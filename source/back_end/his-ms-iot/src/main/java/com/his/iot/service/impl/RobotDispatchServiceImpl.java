@@ -72,10 +72,10 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
     private static final Logger log = LoggerFactory.getLogger(RobotDispatchServiceImpl.class);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
 
-    /** 可接新单的遥测状态：只有原地空闲的车派单；配送/装车/乘梯/签收/返程/充电/暂停/告警都不派。 */
+    /** 可接新单的遥测状态：原地空闲直接可派；充电中的车按电量单独判定（见 pickFreeRobot）。 */
     private static final Set<String> DISPATCHABLE_STATES = Set.of("IDLE");
-    /** 派单最低电量(%)：低于此值车要回桩补能，不接新单。 */
-    private static final double MIN_DISPATCH_BATTERY = 30d;
+    /** 派单最低电量(%)：回桩线再高 10 个点，低于此值车要回桩补能，不接新单。 */
+    private static final double MIN_DISPATCH_BATTERY = RobotDispatchConst.CHARGE_START_BATTERY + 10d;
     /** 楼层文本解析：B1 → -1，2F → 2，12F → 12。存量单据没有站点ID时兜底用。 */
     private static final Pattern FLOOR_PATTERN = Pattern.compile("^(B?)(\\d+)");
 
@@ -389,11 +389,14 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
     // ================= 内部 =================
 
     /**
-     * 自动派车选车：先过硬约束（无活跃单、状态可接单、无告警、电量达标、载重装得下），
+     * 自动派车选车：先过硬约束（无活跃单、状态可接单、无告警、电量够跑完来回、载重装得下），
      * 再按「取货楼层就近 + 电量余量 + 载重余量」加权打分，取最高分；同分按编号兜底。
      * <p>
-     * 对标主流 AGV 车队调度：在途车不重复派单，低电/告警车退出本轮，就近空车优先空驶到取货点，
-     * 装不下的大单不硬塞。所有候选都不满足时单据留在待调度队列，不丢单。
+     * 电量按「够不够跑完这一趟并回桩」判，而不是卡一个固定百分比：拉一趟上十几层楼、背 14kg 货，
+     * 和一楼上下搬 3kg，耗电差着好几倍。充电中的车也不再一票否决——充到离桩线（70%）就进候选，
+     * 30%~70% 之间继续补能，避免「充 30% 就派出去、跑两趟又回桩」的抖动。
+     * 这一层是平台侧兜底：设备侧（仿真器/厂商 RCS）正常会在离桩线自行转空闲。
+     * 所有候选都不满足时单据留在待调度队列，队列任务每 10 秒重试一次，不丢单、不需要人工点。
      */
     private String pickFreeRobot(IotRobotDispatchOrder order) {
         Set<String> busyRobots = baseMapper.selectList(
@@ -412,9 +415,12 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
 
         int fromFloor = fromFloorOf(order);
         double needKg = order.getLoadKg() == null ? 0d : order.getLoadKg();
+        int needPct = tripCostPct(order, fromFloor);
 
         List<Candidate> candidates = new ArrayList<>();
         Map<String, Integer> rejectReasons = new HashMap<>();
+        int chargingCount = 0;
+        double maxChargingBattery = -1d;
 
         for (IotDeviceVO robot : roster) {
             String no = robot.getDeviceNo();
@@ -429,7 +435,9 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
             String location = latest == null ? null : metricText(latest, "location");
             Integer alarm = latest == null ? null : latest.getAlarmLevel();
 
-            if (state != null && !DISPATCHABLE_STATES.contains(state)) {
+            // 充电中的车单独走电量判定：到离桩线才进候选，没到线继续补能，不当成"没车"报给用户
+            boolean charging = "CHARGING".equals(state);
+            if (state != null && !charging && !DISPATCHABLE_STATES.contains(state)) {
                 rejectReasons.merge(rejectStateReason(state), 1, Integer::sum);
                 continue;
             }
@@ -437,21 +445,38 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
                 rejectReasons.merge("告警", 1, Integer::sum);
                 continue;
             }
-            if (battery != null && battery < MIN_DISPATCH_BATTERY) {
-                rejectReasons.merge("低电", 1, Integer::sum);
-                continue;
+            if (charging) {
+                chargingCount++;
+                if (battery != null) {
+                    maxChargingBattery = Math.max(maxChargingBattery, battery);
+                }
+            }
+            if (battery != null) {
+                if (battery < MIN_DISPATCH_BATTERY) {
+                    rejectReasons.merge("低电回桩", 1, Integer::sum);
+                    continue;
+                }
+                if (charging && battery < RobotDispatchConst.CHARGE_RELEASE_BATTERY) {
+                    rejectReasons.merge("充电中(未达离桩线)", 1, Integer::sum);
+                    continue;
+                }
+                // 接得住这一单的前提是跑完回来还剩得下余量，否则半路没电比不派更麻烦
+                if (battery - needPct < RobotDispatchConst.RETURN_RESERVE_BATTERY) {
+                    rejectReasons.merge("电量不够跑完回桩", 1, Integer::sum);
+                    continue;
+                }
             }
             double freeKg = RobotDispatchConst.NOMINAL_PAYLOAD_KG - (onboardKg == null ? 0d : onboardKg);
             if (freeKg < needKg) {
                 rejectReasons.merge("超载", 1, Integer::sum);
                 continue;
             }
-            candidates.add(new Candidate(robot, dispatchScore(fromFloor, floorOf(location), battery, freeKg, needKg)));
+            candidates.add(new Candidate(robot,
+                    dispatchScore(fromFloor, floorOf(location), battery, freeKg, needKg, charging)));
         }
 
         if (candidates.isEmpty()) {
-            throw new BusinessException(400, "当前没有可派机器人：" + summarize(rejectReasons)
-                    + "；任务单留在待调度队列，稍后再派车");
+            throw new BusinessException(400, noCandidateMessage(rejectReasons, chargingCount, maxChargingBattery));
         }
 
         candidates.sort(Comparator.comparingDouble(Candidate::score).reversed()
@@ -466,8 +491,10 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
     /**
      * 调度评分（满分 100）：就近 40 + 电量 40 + 载重余量 20。
      * 楼层或电量取不到时给中性分，不因缺一次遥测就把车淘汰；载重余量按本单重量折算。
+     * 在桩兜底的车扣 12 分：有真空闲车时优先派空闲车，充电车只在车队吃紧时补位。
      */
-    private double dispatchScore(int fromFloor, int robotFloor, Double battery, double freeKg, double needKg) {
+    private double dispatchScore(int fromFloor, int robotFloor, Double battery, double freeKg,
+                                 double needKg, boolean charging) {
         double score;
         if (fromFloor != Integer.MIN_VALUE && robotFloor != Integer.MIN_VALUE) {
             int diff = Math.abs(fromFloor - robotFloor);
@@ -478,7 +505,44 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
         score += battery == null ? 20 : battery / 100d * 40d;
         double capacityRatio = needKg <= 0 ? 1d : Math.max(0d, Math.min(1d, freeKg / needKg));
         score += capacityRatio * 20d;
-        return score;
+        return charging ? score - 12d : score;
+    }
+
+    /**
+     * 本趟预估耗电(%)：基准 4 个点，每跨一层楼加 0.4，每公斤载重加 0.1，上限 12。
+     * 粗估而非精算：估过头会把正常车全拦下，所以宁松勿紧；真机跑一段时间后，
+     * 用 TASK_COMPLETE 回执里的 odometerM 与起止电量差回归真实系数即可替换这几个常量。
+     */
+    private int tripCostPct(IotRobotDispatchOrder order, int fromFloor) {
+        double pct = RobotDispatchConst.TRIP_BASE_COST_PCT;
+        Integer toFloor = order.getToFloor();
+        if (toFloor != null && fromFloor != Integer.MIN_VALUE) {
+            pct += Math.abs(toFloor - fromFloor) * RobotDispatchConst.TRIP_COST_PCT_PER_FLOOR;
+        }
+        double loadKg = order.getLoadKg() == null ? 0d : order.getLoadKg();
+        pct += loadKg * RobotDispatchConst.TRIP_COST_PCT_PER_KG;
+        return (int) Math.min(RobotDispatchConst.TRIP_MAX_ESTIMATE_PCT, Math.max(2d, Math.round(pct)));
+    }
+
+    /**
+     * 无可派车时的提示：除了各部原因台数，再给出「最快一台还差多久可派」。
+     * 值班看到 ETA 就不会干等，也不会以为调度坏了——这条正是替代原来「都在充电，不能派单」的文案。
+     */
+    private String noCandidateMessage(Map<String, Integer> reasons, int chargingCount, double maxChargingBattery) {
+        StringBuilder sb = new StringBuilder("当前没有可派机器人：").append(summarize(reasons));
+        if (chargingCount > 0 && maxChargingBattery >= 0) {
+            double gap = RobotDispatchConst.CHARGE_RELEASE_BATTERY - maxChargingBattery;
+            if (gap <= 0) {
+                sb.append("；充电中 ").append(chargingCount).append(" 台最高 ")
+                        .append((int) maxChargingBattery).append("%，已达离桩线，下一轮补派即会接单");
+            } else {
+                int eta = Math.max(1, (int) Math.ceil(gap / RobotDispatchConst.CHARGE_PCT_PER_MINUTE));
+                sb.append("；充电中 ").append(chargingCount).append(" 台最高 ")
+                        .append((int) maxChargingBattery).append("%，约 ").append(eta).append(" 分钟后可派");
+            }
+        }
+        sb.append("；任务单留在待调度队列，每 10 秒自动补派一次");
+        return sb.toString();
     }
 
     /**
@@ -510,7 +574,6 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
 
     private static String rejectStateReason(String state) {
         return switch (state) {
-            case "CHARGING" -> "充电中";
             case "PAUSED" -> "已暂停";
             case "RETURNING" -> "返程中";
             case "ALARM" -> "告警";
