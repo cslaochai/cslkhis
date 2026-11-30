@@ -507,11 +507,13 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
             command.setSurchargeFee(feeDecision.getSurchargeFee());
             command.setWaived(feeDecision.isWaived());
             command.setWaiveReason(feeDecision.getReason());
-            // 本单结算方式（1-全自费 2-医保联网）：不再单独存挂号单字段，出账时按费别+医保号现算
+            // 本单结算方式（1-全自费 2-医保联网）：不再单独存挂号单字段，出账时按费别+医保号现算。
+            // 湖南口径：挂号要调医保，但诊查费是丙类、只从医保个账扣（统筹恒 0），不是不联网。
             MedicalInsuranceTypeEnum feeEnum = MedicalInsuranceTypeEnum.fromCode(appointInfo.getMedicalInsuranceType());
             boolean insuranceChannel = feeEnum != null && feeEnum.isPoolCovered()
                     && TextUtil.hasText(appointInfo.getMedicalInsuranceNo());
-            command.setSettlementMode(insuranceChannel ? 2 : 1);
+            command.setSettlementMode(insuranceChannel
+                    ? SettlementModeEnum.INSURANCE.getCode() : SettlementModeEnum.SELF_PAY.getCode());
 
             BillBriefVO bill = chargeFacadeService.createRegistCharge(command);
             if (bill != null) {

@@ -106,7 +106,8 @@ public class SystemFacadeServiceImpl implements SystemFacadeService {
                         && (wantHerbal ? d.getDeptName().contains("中药") : d.getDeptName().contains("西药")))
                 .findFirst()
                 .orElse(null);
-        return toDeptBrief(hit);
+        // 命中药房同样走科室摘要缓存，location/电话口径与按 ID 查询一致
+        return hit == null ? null : deptCacheService.findBrief(hit.getId());
     }
 
     @Override

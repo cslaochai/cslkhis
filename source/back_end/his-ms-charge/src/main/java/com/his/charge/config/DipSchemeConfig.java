@@ -7,6 +7,7 @@ import com.his.spi.service.SystemConfigFacadeService;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 /**
@@ -17,6 +18,8 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
+// 与 DrgSchemeConfig 同理：病种库版本必须启动即就绪
+@Lazy(false)
 public class DipSchemeConfig {
 
     public static final String REDIS_KEY = "his:dip:default-version";

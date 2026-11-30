@@ -27,8 +27,14 @@ public class IotDeviceServiceImpl extends ServiceImpl<IotDeviceMapper, IotDevice
 
     private final DeptScopeService deptScopeService;
 
+    /** 共享车队：无使用科室概念（物流机器人全院调度），按类型直取全量，不做科室收口 */
+    private static final Set<String> SHARED_FLEET_TYPES = Set.of("robot");
+
     @Override
     public List<IotDeviceVO> selectList(IotDeviceQueryDTO query) {
+        if (query.getDeviceType() != null && SHARED_FLEET_TYPES.contains(query.getDeviceType())) {
+            return sharedFleetDevices(query);
+        }
         Set<Long> scopeDeptIds = resolveScopeDeptIds(query.getDeptId());
         // 受限角色且授权子树非空才拼 IN；交集为空时强制空结果，不能退化成不加科室条件=全院
         boolean restricted = deptScopeService.isScoped() && !scopeDeptIds.isEmpty();
@@ -50,6 +56,20 @@ public class IotDeviceServiceImpl extends ServiceImpl<IotDeviceMapper, IotDevice
         return list(Wrappers.<IotDevice>lambdaQuery()
                 .eq(IotDevice::getEnabled, 1)
                 .eq(IotDevice::getDeviceType, deviceType)
+                .orderByAsc(IotDevice::getDeviceNo))
+                .stream().map(this::toVO).toList();
+    }
+
+    /**
+     * 共享车队清单：车队全程无固定使用科室，科室/楼层只是收发站点，
+     * 因此不拼 dept_id 条件（也不能用 null 当"全院"隐式表达）。
+     */
+    private List<IotDeviceVO> sharedFleetDevices(IotDeviceQueryDTO query) {
+        return list(Wrappers.<IotDevice>lambdaQuery()
+                .eq(IotDevice::getEnabled, 1)
+                .eq(IotDevice::getDeviceType, query.getDeviceType())
+                .eq(query.getDeviceNo() != null && !query.getDeviceNo().isBlank(),
+                        IotDevice::getDeviceNo, query.getDeviceNo())
                 .orderByAsc(IotDevice::getDeviceNo))
                 .stream().map(this::toVO).toList();
     }

@@ -17,7 +17,7 @@ import lombok.EqualsAndHashCode;
 @TableName("biz_robot_station")
 public class RobotStation extends BaseEntity {
 
-    /** 站点编码（ST-1F-LAB），与厂商停靠点表对码 */
+    /** 站点编码（ST-1F-LAB）：HIS 内部代号，全表唯一，与厂商停靠点码无关 */
     private String stationCode;
 
     /** 站点名称 */
@@ -44,7 +44,10 @@ public class RobotStation extends BaseEntity {
     /** 可作收货点：1-是 0-否 */
     private Integer receiveEnabled;
 
-    /** 机器人停靠点位编码（厂商地图 point） */
+    /**
+     * 厂商停靠点码：厂商 RCS 地图上的 point 编码，命名权在厂商（换厂商/重建地图会全变）。
+     * 派单报文下发 fromDockCode / toDockCode 供机器人精确定位；为空时机器人按站点名称与楼层兜底。
+     */
     private String dockCode;
 
     /** 服务时间窗（如 08:00-17:00）；空为全天 */

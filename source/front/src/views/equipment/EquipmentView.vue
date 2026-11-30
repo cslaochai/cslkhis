@@ -62,23 +62,6 @@
         <el-table-column label="类别" prop="category" width="100">
           <template #default="{ row }">{{ categoryText(row.category) }}</template>
         </el-table-column>
-        <el-table-column label="接入状态" width="140">
-          <template #default="{ row }">
-            <template v-if="isRobot(row)">
-              <el-tag v-if="fleetMap[row.equipmentCode]"
-                      :type="fleetMap[row.equipmentCode].online ? 'success' : 'info'"
-                      size="small">
-                {{ fleetMap[row.equipmentCode].online ? '在线' : '离线' }}
-              </el-tag>
-              <el-tag v-else size="small" type="warning">未接入</el-tag>
-              <span v-if="fleetMap[row.equipmentCode]?.battery != null" class="ml-1 text-xs text-slate-600">
-                {{ Math.round(fleetMap[row.equipmentCode].battery) }}%
-              </span>
-              <div class="text-[11px] text-slate-400">{{ fleetMap[row.equipmentCode]?.stateLabel || '—' }}</div>
-            </template>
-            <span v-else class="text-gray-400">—</span>
-          </template>
-        </el-table-column>
         <el-table-column align="right" label="原值(元)" prop="purchasePrice" width="90">
           <template #default="{ row }">{{
               row.purchasePrice != null ? Number(row.purchasePrice).toLocaleString() : ''
@@ -131,13 +114,13 @@
                        :type="Number(row.status) === 1 ? 'warning' : 'success'" @click="toggleStatus(row)">
               {{ Number(row.status) === 1 ? '停用' : '启用' }}
             </el-button>
-            <el-button v-perm="'asset:equipment:add'" link size="small" type="primary" @click="openMaintain(row)">
+            <el-button v-perm="'asset:equipment:maintain'" link size="small" type="primary" @click="openMaintain(row)">
               维保登记
             </el-button>
             <el-button v-perm="'asset:equipment:add'" link size="small" type="success" @click="openMetering(row)">
               计量登记
             </el-button>
-            <el-button link size="small" @click="openDetail(row)">记录</el-button>
+            <el-button link size="small" v-perm="'asset:equipment:maintain'" @click="openDetail(row)">记录</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -174,7 +157,7 @@
  * - 维保登记成功回写档案「最近维保日期」，下次维保日期 = 最近维保 + 维保周期（前端只展示，计算在后端 VO）
  * - 计量（强检/校准）有效期至过期即台账亮红
  * - 维保/计量记录录错可删（后端会按剩余记录重算最近维保日期）
- * - 物流机器人的「接入状态」列取机器人车队的在线/电量，按设备编码对齐接入编号
+ * - 本页不展示机器人实时接入状态（在线/电量/任务），那是监控大屏的事，台账页不放实时列
  * - 「共享池」列是入池开关：加入 = 允许被临床共享借用，移出 = 停止出借；这是设备科的动作
  *
  * 不放在本页的三件事（2026-11-28 拆分）：
@@ -189,7 +172,6 @@ import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Plus, Refresh, Search} from '@element-plus/icons-vue';
 import {equipmentListPage, updateEquipmentRentable, updateEquipmentStatus} from '@/api/equipment';
-import {robotDispatchFleet} from '@/api/robotDispatch';
 import EquipmentEdit from './EquipmentEdit.vue';
 import EquipmentMaintainAdd from './EquipmentMaintainAdd.vue';
 import EquipmentMeteringAdd from './EquipmentMeteringAdd.vue';
@@ -271,22 +253,11 @@ const onTabChange = () => {
 };
 const statusTag = (v) => ({1: 'success', 2: 'info', 3: 'warning', 4: 'danger'}[v] || 'info');
 
-// ---------------- 机器人接入状态（8-物流设备按设备编码对齐接入编号） ----------------
+// ---------------- 物流设备标识 ----------------
+// 8-物流设备（机器人）不进共享池，本页只按类别识别，不再拉车队实时状态：
+// 在线/电量/任务状态只在监控大屏看，台账页只回答「这台资产归谁、值多少、维保到没到」
 const LOGISTICS_CATEGORY = 8;
 const isRobot = (row) => Number(row.category) === LOGISTICS_CATEGORY;
-const fleetMap = ref({});
-const loadFleet = async () => {
-  try {
-    const res = await robotDispatchFleet();
-    const map = {};
-    (res?.data || []).forEach((car) => { map[car.robotNo] = car; });
-    fleetMap.value = map;
-  } catch (e) {
-    // 没有调度权限的岗位看不到车队，接入状态列留「未接入」不影响设备台账本身
-    console.error('加载机器人车队状态失败', e);
-    fleetMap.value = {};
-  }
-};
 
 // ---------------- 新增 / 编辑 / 停用 ----------------
 const editVisible = ref(false);
@@ -298,7 +269,6 @@ const openEdit = (row) => {
 
 const onSaved = async () => {
   await loadList();
-  await loadFleet();
 };
 
 const toggleStatus = async (row) => {
@@ -375,7 +345,6 @@ const today = (() => {
 onMounted(() => {
   loadDicts();
   loadList();
-  loadFleet();
 });
 </script>
 

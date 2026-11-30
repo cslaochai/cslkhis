@@ -37,8 +37,8 @@
         <el-form-item label="排序号">
           <el-input-number v-model="formData.sortOrder" :min="0" :max="9999" class="w-full"/>
         </el-form-item>
-        <el-form-item label="停靠点位码">
-          <el-input v-model="formData.dockCode" placeholder="厂商地图 point 编码，未对码可留空" maxlength="64"/>
+        <el-form-item label="厂商停靠点" prop="dockCode">
+          <el-input v-model="formData.dockCode" placeholder="NUR-5F-A" maxlength="64"/>
         </el-form-item>
         <el-form-item label="服务时间窗">
           <el-input v-model="formData.serviceWindow" placeholder="08:00-17:00，留空为全天" maxlength="32"/>
@@ -112,6 +112,8 @@ const rules = {
   stationName: [{required: true, message: '请填写站点名称', trigger: 'blur'}],
   stationType: [{required: true, message: '请选择站点类型', trigger: 'change'}],
   floorNo: [{required: true, message: '请填写楼层', trigger: 'change'}],
+  // 真机靠这个码定位停靠，空着等于让车自己猜；历史站点留空的，编辑一次就必须补齐
+  dockCode: [{required: true, message: '请填写厂商停靠点码', trigger: 'blur'}],
 }
 
 const loadDepts = async () => {

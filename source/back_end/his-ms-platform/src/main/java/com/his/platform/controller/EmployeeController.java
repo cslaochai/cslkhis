@@ -2,6 +2,7 @@ package com.his.platform.controller;
 
 import com.his.common.base.PageResult;
 import com.his.common.base.Result;
+import com.his.platform.dto.EmployeeLeaveDTO;
 import com.his.platform.dto.EmployeePostUpsertDTO;
 import com.his.platform.dto.EmployeeQueryDTO;
 import com.his.platform.dto.EmployeeSignUpsertDTO;
@@ -57,6 +58,17 @@ public class EmployeeController {
     @GetMapping("/getById")
     public Result<EmployeeVO> getInfo(@RequestParam Long id) {
         return Result.success(sysEmployeeService.getInfo(id));
+    }
+
+    /**
+     * 办理离职/退休：停用账号、吊销有效签名证书、通知医务科备案。
+     * 与「停用账号」分开，停用不走这里。
+     */
+    @Operation(summary = "办理员工离职/退休")
+    @PostMapping("/leave")
+    @PreAuthorize("hasAuthority('org:employee:add')")
+    public Result<String> leave(@RequestBody @Valid EmployeeLeaveDTO leaveDTO) {
+        return Result.success(sysEmployeeService.leave(leaveDTO));
     }
 
     /**

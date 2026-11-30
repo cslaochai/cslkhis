@@ -20,10 +20,15 @@ public class SignCertBindDTO {
     private Long certId;
 
     /**
-     * CA 签发回来的证书 PEM（含证书链，-----BEGIN CERTIFICATE----- 开头）
+     * CA 签发回来的证书 PEM（只含叶子证书，-----BEGIN CERTIFICATE----- 开头）
      */
     @NotBlank(message = "证书内容不能为空")
     private String certPem;
+
+    /**
+     * CA 回执里的证书链 PEM（可选：只拿到叶子证书时留空，链可后补）
+     */
+    private String chainPem;
 
     /**
      * 备注

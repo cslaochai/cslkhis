@@ -6,7 +6,7 @@
         <div class="flex gap-2">
           <el-button v-perm="'asset:supplies:add'" :icon="Plus" type="primary" @click="openAddDialog">建批入库
           </el-button>
-          <el-button v-perm="'asset:supplies:add'" :icon="TakeawayBox" type="success" @click="openConsumeDialog">
+          <el-button v-perm="'asset:supplies:edit'" :icon="TakeawayBox" type="success" @click="openConsumeDialog">
             科室领用
           </el-button>
         </div>
@@ -256,7 +256,7 @@
               <el-form-item label="用途">
                 <el-input v-model="traceForm.purpose" :rows="2" placeholder="如 PCI 术中植入前降支" type="textarea"/>
               </el-form-item>
-              <el-button v-perm="'asset:supplies:add'" class="w-full" type="primary" @click="handleTraceUseSubmit">
+              <el-button v-perm="'asset:supplies:edit'" class="w-full" type="primary" @click="handleTraceUseSubmit">
                 确认登记（扣库存1件+计费）
               </el-button>
             </el-form>

@@ -88,11 +88,20 @@
         </el-form-item>
       </div>
       <div class="grid grid-cols-2 gap-4">
-        <el-form-item label="状态" prop="status">
-          <el-radio-group v-model="formData.status">
-            <el-radio :value="1">在职</el-radio>
-            <el-radio :value="0">离职</el-radio>
+        <el-form-item label="账号状态" prop="status">
+          <el-radio-group v-model="formData.status" :disabled="formData.employmentStatus !== 1">
+            <el-radio :value="1">启用</el-radio>
+            <el-radio :value="0">停用</el-radio>
           </el-radio-group>
+        </el-form-item>
+        <el-form-item label="任职状态">
+          <el-tag :type="employmentTagType" size="small">{{ employmentStatusText }}</el-tag>
+          <span v-if="formData.employmentStatus !== 1" class="ml-2 text-xs text-slate-400">
+            {{ formData.leaveDate || '' }} {{ formData.leaveReason || '' }}
+          </span>
+          <span v-else class="ml-2 text-xs text-slate-400">
+            离职/退休请走操作列「办理离职」，停用只关账号不动证书
+          </span>
         </el-form-item>
       </div>
       <!-- 工作归属：病区（护理）与医疗组（医疗）是与「科室」正交的维度，不替代岗位授权 -->
@@ -250,6 +259,10 @@ const visible = computed({
 
 const dialogTitle = computed(() => (props.row ? '编辑员工' : '新增员工'))
 
+// 任职状态是员工档案的事实，不在本表单改：离职/退休走独立「办理离职」流程
+const employmentStatusText = computed(() => ({1: '在职', 2: '离职', 3: '退休'}[formData.employmentStatus] || '在职'))
+const employmentTagType = computed(() => (formData.employmentStatus === 2 ? 'danger' : (formData.employmentStatus === 3 ? 'warning' : 'success')))
+
 // 只有本表单用的参照数据（病区、医疗组、证书两张字典）随表单在弹框打开时拉一次
 // 病区（护理人员填）与医疗组（医生填）：与科室是两个正交维度，护士挂病区、医生挂科室+医疗组
 const wardOptions = ref([])
@@ -295,6 +308,9 @@ const formData = reactive({
   phone: '',
   email: '',
   status: 1,
+  employmentStatus: 1,
+  leaveDate: '',
+  leaveReason: '',
   wardId: null,
   groupId: null,
 })
@@ -335,6 +351,9 @@ const resetForm = () => {
   formData.phone = ''
   formData.email = ''
   formData.status = 1
+  formData.employmentStatus = 1
+  formData.leaveDate = ''
+  formData.leaveReason = ''
   formData.wardId = null
   formData.groupId = null
   certRows.value = []
@@ -366,6 +385,9 @@ watch(visible, async (open) => {
       formData.phone = data.phone || ''
       formData.email = data.email || ''
       formData.status = data.status ?? 1
+      formData.employmentStatus = data.employmentStatus ?? 1
+      formData.leaveDate = data.leaveDate || ''
+      formData.leaveReason = data.leaveReason || ''
       formData.wardId = data.wardId || null
       formData.groupId = data.groupId || null
       loadCertRows(data.id)

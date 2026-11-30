@@ -92,38 +92,45 @@
                 <span class="text-orange-600 truncate" v-if="box.allergyHistory">过敏：{{ box.allergyHistory }}</span>
               </div>
 
-              <div class="grid grid-cols-2 gap-2 mt-3">
-                <div class="rounded bg-gray-50 px-2 py-2">
-                  <div class="text-[11px] text-gray-400">心率</div>
-                  <div class="text-[20px] font-semibold leading-6" :class="box.hrBad ? 'text-red-600' : 'text-gray-800'">
-                    {{ box.hr == null || box.hr === 0 ? '' : box.hr }}<span v-if="box.hr" class="text-[11px] text-gray-400 ml-1">bpm</span>
+              <template v-if="box.occupied">
+                <div class="grid grid-cols-2 gap-2 mt-3">
+                  <div class="rounded bg-gray-50 px-2 py-2">
+                    <div class="text-[11px] text-gray-400">心率</div>
+                    <div class="text-[20px] font-semibold leading-6" :class="box.hrBad ? 'text-red-600' : 'text-gray-800'">
+                      {{ box.hr == null || box.hr === 0 ? '' : box.hr }}<span v-if="box.hr" class="text-[11px] text-gray-400 ml-1">bpm</span>
+                    </div>
+                  </div>
+                  <div class="rounded bg-gray-50 px-2 py-2">
+                    <div class="text-[11px] text-gray-400">呼吸</div>
+                    <div class="text-[20px] font-semibold leading-6" :class="box.rrBad ? 'text-red-600' : 'text-gray-800'">
+                      {{ box.rr == null || box.rr === 0 ? '' : box.rr }}<span v-if="box.rr" class="text-[11px] text-gray-400 ml-1">次/分</span>
+                    </div>
+                  </div>
+                  <div class="rounded bg-gray-50 px-2 py-2">
+                    <div class="text-[11px] text-gray-400">体动</div>
+                    <div class="text-[20px] font-semibold leading-6 text-gray-800">{{ box.movement == null ? '' : box.movement }}</div>
+                  </div>
+                  <div class="rounded bg-gray-50 px-2 py-2">
+                    <div class="text-[11px] text-gray-400">累计翻身</div>
+                    <div class="text-[20px] font-semibold leading-6 text-gray-800">
+                      {{ box.turns == null ? '' : box.turns }}<span class="text-[11px] text-gray-400 ml-1">次</span>
+                    </div>
                   </div>
                 </div>
-                <div class="rounded bg-gray-50 px-2 py-2">
-                  <div class="text-[11px] text-gray-400">呼吸</div>
-                  <div class="text-[20px] font-semibold leading-6" :class="box.rrBad ? 'text-red-600' : 'text-gray-800'">
-                    {{ box.rr == null || box.rr === 0 ? '' : box.rr }}<span v-if="box.rr" class="text-[11px] text-gray-400 ml-1">次/分</span>
-                  </div>
-                </div>
-                <div class="rounded bg-gray-50 px-2 py-2">
-                  <div class="text-[11px] text-gray-400">体动</div>
-                  <div class="text-[20px] font-semibold leading-6 text-gray-800">{{ box.movement == null ? '' : box.movement }}</div>
-                </div>
-                <div class="rounded bg-gray-50 px-2 py-2">
-                  <div class="text-[11px] text-gray-400">累计翻身</div>
-                  <div class="text-[20px] font-semibold leading-6 text-gray-800">
-                    {{ box.turns == null ? '' : box.turns }}<span class="text-[11px] text-gray-400 ml-1">次</span>
-                  </div>
-                </div>
-              </div>
 
-              <div v-if="box.alarmText" class="mt-2 text-[13px] text-red-600">{{ box.alarmText }}</div>
-              <div v-else-if="!box.online" class="mt-2 text-[13px] text-red-500">超过 2 分钟未上报，先查网关/床垫供电</div>
-              <div v-else-if="!box.patientName" class="mt-2 text-[13px] text-gray-400">床垫已装，床位当前无人</div>
+                <div v-if="box.alarmText" class="mt-2 text-[13px] text-red-600">{{ box.alarmText }}</div>
+                <div v-else-if="!box.online" class="mt-2 text-[13px] text-red-500">超过 2 分钟未上报，先查网关/床垫供电</div>
+              </template>
+
+              <!-- 空床：床垫在线也只报待机，不出现心率/呼吸/体动，杜绝“没患者却有监测数据” -->
+              <div v-else class="mt-3 rounded bg-gray-50 px-3 py-6 text-center">
+                <div class="text-[13px] text-gray-400">空床 · 无在院患者</div>
+                <div class="mt-1 text-[12px] text-gray-400">床垫待机，不采集心率 / 呼吸 / 体动</div>
+              </div>
 
               <div class="mt-2 flex items-center justify-between text-[12px]">
                 <span class="text-gray-400">床垫 {{ box.deviceNo }}</span>
-                <el-button link type="primary" :disabled="!box.online" @click="openTrend(box)">趋势</el-button>
+                <el-button link type="primary" :disabled="!box.online || !box.occupied" @click="openTrend(box)">趋势</el-button>
               </div>
             </div>
           </div>
@@ -143,7 +150,7 @@
         </div>
       </div>
 
-      <el-table :data="events" v-loading="eventLoading" size="small" height="300">
+      <el-table :data="visibleEvents" v-loading="eventLoading" size="small" height="300">
         <el-table-column prop="ts" label="时间" width="150">
           <template #default="{row}">{{ String(row.ts || '').replace('T', ' ').slice(5, 16) }}</template>
         </el-table-column>
@@ -212,6 +219,7 @@ import {getBedMap} from '@/api/inpatient';
 import {iotDeviceSelectList, iotEventHandle, iotEventListPage, iotLatestList} from '@/api/iot';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';
+import {deviceMatchesBed} from '@/lib/iotBedMatch';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
 
@@ -278,24 +286,27 @@ const latestByNo = computed(() => {
   return map;
 });
 
-const normBed = (no) => String(no == null ? '' : no).trim().replace(/^0+/, '');
-
 const boxes = computed(() => sensors.value.map(dev => {
-  const bed = beds.value.find(b => normBed(b.bedNo) === normBed(dev.bedNo)) || null;
+  // 设备只认「病区 + 床号」都吻合的那张床；同科室其他病区的同号床不借设备
+  const bed = beds.value.find(b => deviceMatchesBed(dev, b)) || null;
   const telemetry = latestByNo.value.get(dev.deviceNo) || null;
-  const inBed = truthy(metricValue(telemetry, 'inBed'));
-  const hr = num(metricValue(telemetry, 'heartRate'));
-  const rr = num(metricValue(telemetry, 'respRate'));
-  const turns = num(metricValue(telemetry, 'turns'));
-  const movement = num(metricValue(telemetry, 'bodyMovement'));
+  // 空床不解读任何体征：床垫可能仍在线，但床上没有在院患者，
+  // 心率/呼吸/体动/翻身一律不展示，也不参与在床/离床/体征异常统计。
+  const occupied = !!bed?.patientName;
+  const inBed = occupied && truthy(metricValue(telemetry, 'inBed'));
+  const hr = occupied ? num(metricValue(telemetry, 'heartRate')) : null;
+  const rr = occupied ? num(metricValue(telemetry, 'respRate')) : null;
+  const turns = occupied ? num(metricValue(telemetry, 'turns')) : null;
+  const movement = occupied ? num(metricValue(telemetry, 'bodyMovement')) : null;
   const online = !!telemetry && !isStale(telemetry);
-  const hrBad = inBed && hr != null && (hr > HR_MAX || hr < HR_MIN);
-  const rrBad = inBed && rr != null && (rr > RR_MAX || rr < RR_MIN);
+  const hrBad = occupied && inBed && hr != null && (hr > HR_MAX || hr < HR_MIN);
+  const rrBad = occupied && inBed && rr != null && (rr > RR_MAX || rr < RR_MIN);
   const vitalBad = hrBad || rrBad;
-  const out = online && telemetry != null && !inBed;
-  const alarm = vitalBad || (out && online);
-  const statusText = !telemetry ? '未上报' : !online ? '离线' : vitalBad ? '体征异常' : out ? '离床' : '在床';
-  const badgeType = !online ? 'info' : vitalBad ? 'danger' : out ? 'warning' : 'success';
+  const out = occupied && online && !inBed;
+  const alarm = occupied && (vitalBad || out);
+  const statusText = !occupied ? '空床'
+      : !telemetry ? '未上报' : !online ? '离线' : vitalBad ? '体征异常' : out ? '离床' : '在床';
+  const badgeType = !occupied ? 'info' : !online ? 'info' : vitalBad ? 'danger' : out ? 'warning' : 'success';
   return {
     ...dev,
     bed,
@@ -303,6 +314,7 @@ const boxes = computed(() => sensors.value.map(dev => {
     bedNo: dev.bedNo || bed?.bedNo || '',
     wardName: bed?.wardName || dev.location || '未分病区',
     patientName: bed?.patientName || '',
+    occupied,
     genderText: genderText(bed?.gender),
     age: bed?.age,
     admitDays: bed?.admitDays,
@@ -322,14 +334,16 @@ const boxes = computed(() => sensors.value.map(dev => {
     alarm,
     statusText,
     badgeType,
-    headerClass: alarm ? 'bg-red-50 border-red-100' : 'bg-[#F2F7FC] border-gray-100',
+    headerClass: alarm ? 'bg-red-50 border-red-100' : occupied ? 'bg-[#F2F7FC] border-gray-100' : 'bg-gray-50 border-gray-100',
     borderClass: alarm ? 'border-red-200' : 'border-gray-100',
-    alarmText: !online ? '床垫离线，当前读数不可信'
-        : vitalBad ? `体征异常：心率 ${hr ?? ''} bpm / 呼吸 ${rr ?? ''} 次/分（正常 ${HR_MIN}~${HR_MAX} / ${RR_MIN}~${RR_MAX}）`
-            : out ? '患者当前不在床上（离床超 2 分钟会进告警表）' : '',
+    alarmText: !occupied ? ''
+        : !online ? '床垫离线，当前读数不可信'
+            : vitalBad ? `体征异常：心率 ${hr ?? ''} bpm / 呼吸 ${rr ?? ''} 次/分（正常 ${HR_MIN}~${HR_MAX} / ${RR_MIN}~${RR_MAX}）`
+                : out ? '患者当前不在床上（离床超 2 分钟会进告警表）' : '',
     lastSeen: telemetry?.ts ? String(telemetry.ts).replace('T', ' ').slice(11, 19) : '',
   };
-}).sort((a, b) => (b.alarm - a.alarm) || (a.online ? 1 : 0) - (b.online ? 1 : 0)
+}).sort((a, b) => (b.alarm - a.alarm) || (a.occupied ? 0 : 1) - (b.occupied ? 0 : 1)
+    || (a.online ? 0 : 1) - (b.online ? 0 : 1)
     || String(a.bedNo).localeCompare(String(b.bedNo), 'zh-CN', {numeric: true})));
 
 const groups = computed(() => {
@@ -342,22 +356,25 @@ const groups = computed(() => {
   return [...map.entries()].map(([wardName, items]) => ({
     wardName,
     items,
-    alarmCount: items.filter(b => b.alarm).length,
-    outCount: items.filter(b => b.out).length,
-    vitalCount: items.filter(b => b.vitalBad).length,
+    alarmCount: items.filter(b => b.occupied && b.alarm).length,
+    outCount: items.filter(b => b.occupied && b.out).length,
+    vitalCount: items.filter(b => b.occupied && b.vitalBad).length,
   }));
 });
 
 const boxByNo = computed(() => new Map(boxes.value.map(b => [b.deviceNo, b])));
+// 告警按「本病区在页的床垫」收口：同科室其他病区的同号床事件不混进来
+const visibleEvents = computed(() => events.value.filter(r => boxByNo.value.has(r.deviceNo)));
 
 const stats = computed(() => {
   const list = boxes.value;
   return {
+    // 监测床位 = 本病区真正装了床垫的床；在院患者 = 床位图上有人的床（不一定装床垫）
     monitored: list.length,
-    patients: list.filter(b => b.patientName).length,
-    inBed: list.filter(b => b.online && b.inBed).length,
-    out: list.filter(b => b.out).length,
-    vital: list.filter(b => b.vitalBad).length,
+    patients: beds.value.filter(b => b.patientName).length,
+    inBed: list.filter(b => b.occupied && b.online && b.inBed).length,
+    out: list.filter(b => b.occupied && b.out).length,
+    vital: list.filter(b => b.occupied && b.vitalBad).length,
     pending: pendingTotal.value,
   };
 });
@@ -372,6 +389,7 @@ const coverageText = computed(() => {
 const siteState = (row) => {
   const box = boxByNo.value.get(row.deviceNo);
   if (!box) return {text: '设备不在本病区', cls: 'text-gray-400'};
+  if (!box.occupied) return {text: '空床，未监测', cls: 'text-gray-400'};
   if (!box.online) return {text: '离线，无法判断', cls: 'text-red-500'};
   if (row.eventCode === 'BED_EXIT_LONG') {
     return box.inBed ? {text: '已回床', cls: 'text-green-600'} : {text: '仍离床', cls: 'text-orange-600 font-semibold'};
@@ -435,9 +453,10 @@ const loadData = async ({silent = false} = {}) => {
     const scopeNames = descendantScope.value.names;
     sensors.value = (devRes.data || []).filter(d => {
       const matchDept = !d.deptName || (scopeNames.size ? scopeNames.has(d.deptName) : true);
-      const matchWard = wardId.value === 'ALL'
-          || (beds.value.some(b => normBed(b.bedNo) === normBed(d.bedNo) && String(b.wardId) === String(wardId.value)));
-      return d.bedNo && matchDept && matchWard;
+      if (!d.bedNo || !matchDept) return false;
+      // 必须落到本次床位图里的某一张床：床号 + 病区名两段都对上。
+      // 同科室其他病区的同号床（如二病区 09 床）不再借一病区的床垫。
+      return beds.value.some(b => deviceMatchesBed(d, b));
     });
     latest.value = latestRes.data || [];
     coverage.value = {totalBeds: (map.beds || []).filter(b => b.bedNo).length, monitored: sensors.value.length};

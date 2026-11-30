@@ -76,7 +76,7 @@ public class RegistChargeCommandVO {
 
     /**
      * 本单结算方式（与收费账单 settlement_mode 同口径）：1-全自费 2-医保联网。
-     * 由挂号单 settlement_type 透传，允许医保患者本单改自费；不传时收费侧按患者费别/医保号推断。
+     * 由挂号单按费别+医保号现算透传；医保患者挂号走 2207 只扣个账，统筹恒 0。
      */
     private Integer settlementMode;
 }

@@ -95,11 +95,12 @@ public class ExamImageServiceImpl extends ServiceImpl<BizExamImageMapper, BizExa
                     + examImageProperties.getMaxBytes().toBytes() / (1024 * 1024) + "MB");
         }
         Anchor anchor = resolveAnchor(uploadDTO.getBizType(), uploadDTO.getApplyId());
+        int seq = nextSeq(uploadDTO.getBizType(), uploadDTO.getApplyId());
 
-        String relativeUrl = saveBytes(buildFileName(ext), readQuietly(file));
+        String relativeUrl = saveBytes(buildFileName(anchor.applyNo(), seq, ext), readQuietly(file));
         BizExamImage row = newAnchorRow(anchor, uploadDTO.getBizType(), uploadDTO.getApplyId(),
                 uploadDTO.getModality());
-        row.setSeq(nextSeq(uploadDTO.getBizType(), uploadDTO.getApplyId()));
+        row.setSeq(seq);
         row.setFileName(TextUtil.cut(originalName, 255));
         row.setFileUrl(relativeUrl);
         row.setFileSize(file.getSize());
@@ -130,7 +131,8 @@ public class ExamImageServiceImpl extends ServiceImpl<BizExamImageMapper, BizExa
                         importDTO.getModality());
                 row.setSeq(seq);
                 row.setFileName("sim_" + anchor.applyNo + "_" + seq + ".png");
-                row.setFileUrl(saveBytes("sim_" + seq + "_" + UUID.randomUUID().toString().replace("-", "") + ".png", png));
+                row.setFileUrl(saveBytes("sim_" + safeNo(anchor.applyNo()) + "_" + seq + "_"
+                        + UUID.randomUUID().toString().replace("-", "").substring(0, 8) + ".png", png));
                 row.setFileSize((long) png.length);
                 row.setMimeType("image/png");
                 row.setSource(ExamImageSourceEnum.MOCK_DICOM.getCode());
@@ -248,8 +250,20 @@ public class ExamImageServiceImpl extends ServiceImpl<BizExamImageMapper, BizExa
         return exists.isEmpty() || exists.get(0).getSeq() == null ? 1 : exists.get(0).getSeq() + 1;
     }
 
-    private String buildFileName(String ext) {
-        return LocalDate.now().format(DateFormats.COMPACT_DATE) + "_" + UUID.randomUUID().toString().replace("-", "") + "." + ext;
+    /**
+     * 落盘文件名带业务单号与帧序号：{@code file_url} 被误清空后，扫盘按 applyNo 即可反查归属，
+     * 不再依赖表格里的那一行。uuid8 只用于区分同单同帧的重传，不参与检索。
+     *
+     * <p>applyNo 取自库内生成的申请单号，仍做白名单过滤——文件名直接参与拼路径。
+     */
+    private String buildFileName(String applyNo, int seq, String ext) {
+        String uuid8 = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+        return safeNo(applyNo) + "_" + seq + "_" + uuid8 + "." + ext;
+    }
+
+    /** 文件名安全片段：只留字母数字与下划线短横，空值退化成 NA */
+    private static String safeNo(String value) {
+        return TextUtil.hasText(value) ? value.replaceAll("[^A-Za-z0-9_-]", "") : "NA";
     }
 
     /**

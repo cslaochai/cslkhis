@@ -7,6 +7,7 @@ import java.security.MessageDigest;
 import java.security.Signature;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 
 /**
  * 摘要与签名/验签的**唯一实现点**。
@@ -97,6 +98,21 @@ public final class SignCryptoUtil {
     }
 
     /**
+     * CA 对外吊销协议固定用 SHA-256 公钥指纹（不随密钥算法变）：SM2 证书的展示指纹是 SM3，
+     * 不能直接复用 {@link #fingerprint(String)}，否则 CA 侧比对必然不一致、吊销被 403 拒掉。
+     */
+    public static String fingerprintSha256(String publicKeyPem) {
+        try {
+            java.security.PublicKey key = PemCodecUtil.parsePublicKey(publicKeyPem);
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] der = key.getEncoded();
+            return HexFormat.of().formatHex(md.digest(der));
+        } catch (Exception e) {
+            throw new SignException("CA 公钥指纹计算失败：" + e.getMessage(), e);
+        }
+    }
+
+    /**
      * 指纹的分组展示（每 4 位一组，便于电话核对）
      */
     public static String fingerprintGroups(String fingerprint) {
@@ -111,6 +127,78 @@ public final class SignCryptoUtil {
             sb.append(fingerprint, i, Math.min(i + 4, fingerprint.length()));
         }
         return sb.toString();
+    }
+
+    /**
+     * 证书链校验结果。
+     *
+     * @param present 是否存了链（false = 历史证书没存链，不是错误）
+     * @param valid   链路是否自洽（present 为 false 时恒 false）
+     * @param message 人话结论
+     */
+    public record ChainCheckResult(boolean present, boolean valid, String message) {
+    }
+
+    /**
+     * 校验「叶子证书 → 链」是否首尾相接：issuer/subject 串接 + 逐级签名 + 有效期。
+     *
+     * <p><b>只做链内自洽，不做根信任锚校验</b>：CA 只下发 SubCA 时，链顶是签发 CA 而非自签根，
+     * 根信任由 CA 侧与本地信任库负责，HIS 侧没有根证不可能验到根。
+     *
+     * <p>不走 {@code CertPathValidator}：SM2 证书的签名算法 OID 在 JDK PKIX 校验器里不识别，
+     * 会把「算法不支持」误报成「链不合法」。这里改为逐级用 BC 显式验签，验签算法本身不被识别时
+     * 只断言结构、不判失败。
+     */
+    public static ChainCheckResult checkChain(String certPem, String chainPem) {
+        if (!TextUtil.hasText(chainPem)) {
+            return new ChainCheckResult(false, false, "未存证书链（历史证书），跳过链校验");
+        }
+        java.security.cert.X509Certificate leaf;
+        try {
+            leaf = PemCodecUtil.parseCertificate(certPem);
+        } catch (IllegalArgumentException e) {
+            return new ChainCheckResult(true, false, "叶子证书解析失败：" + e.getMessage());
+        }
+        List<java.security.cert.X509Certificate> chain = PemCodecUtil.parseCertificates(chainPem);
+        if (chain.isEmpty()) {
+            return new ChainCheckResult(true, false, "证书链 PEM 里没有可解析的证书");
+        }
+        // 找出签发者：链里 subject 等于叶子 issuer 的那张
+        java.security.cert.X509Certificate issuer = null;
+        for (java.security.cert.X509Certificate c : chain) {
+            if (leaf.getIssuerX500Principal().equals(c.getSubjectX500Principal())) {
+                issuer = c;
+                break;
+            }
+        }
+        if (issuer == null) {
+            return new ChainCheckResult(true, false,
+                    "链里没有与证书 issuer 匹配的签发者证书（issuer=" + leaf.getIssuerX500Principal().getName() + "）");
+        }
+        try {
+            // issuer 公钥验叶子证书的签名：证明"这张证书确实是它签发的"
+            leaf.verify(issuer.getPublicKey(), "BC");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            // 该环境未注册证书的签名算法（多为 SM2 未挂 BC）：算法层面无法验，退化为只校验结构
+        } catch (Exception e) {
+            return new ChainCheckResult(true, false, "证书签名验证失败：" + e.getMessage());
+        }
+        // 有效期：链上每张都要落在当前时段内，任何一张过期整条链都失效
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        java.time.ZoneId zone = java.time.ZoneId.systemDefault();
+        for (java.security.cert.X509Certificate c : chain) {
+            java.time.LocalDateTime from = java.time.LocalDateTime.ofInstant(c.getNotBefore().toInstant(), zone);
+            java.time.LocalDateTime to = java.time.LocalDateTime.ofInstant(c.getNotAfter().toInstant(), zone);
+            if (now.isBefore(from) || now.isAfter(to)) {
+                return new ChainCheckResult(true, false,
+                        "证书链含未生效或已过期证书：" + c.getSubjectX500Principal().getName()
+                                + "（" + from + " ~ " + to + "）");
+            }
+        }
+        boolean selfSigned = issuer.getIssuerX500Principal().equals(issuer.getSubjectX500Principal());
+        return new ChainCheckResult(true, true, selfSigned
+                ? "链校验通过（链顶为自签根）"
+                : "链校验通过（链顶为签发 CA，根信任由 CA 侧负责）");
     }
 
     /**

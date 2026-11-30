@@ -212,6 +212,7 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
         // 锁车行 + 复核：选车到锁车之间可能被另一张单抢先派走，锁住之后再确认一次才算数
         lockRobot(robotNo);
         assertRobotIdle(robotNo);
+        assertDockCodeReady(order);
 
         ObjectNode payload = buildPayload(order);
         boolean sent = publisher.publishCommand("robot", robotNo, "ASSIGN_TASK", order.getOrderNo(), payload);
@@ -225,6 +226,37 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
         order.setDispatchById(operatorId);
         order.setDispatchTime(LocalDateTime.now());
         baseMapper.updateById(order);
+    }
+
+    /**
+     * 派车前校验起止站点是否对过厂商停靠点码。
+     * <p>
+     * 真机（MQTT broker 已配置）缺码直接拒派：报文只剩站点名和楼层，车会停在楼里某处或找不到点，
+     * 比"没派出去"更难排查。仿真通道（broker 未配置）只记警告照常放行，演示仍按名称/楼层兜底。
+     * 历史单据没有站点 id（只有文本快照），无从校验，不在此列。
+     */
+    private void assertDockCodeReady(IotRobotDispatchOrder order) {
+        List<String> missing = new ArrayList<>();
+        collectMissingDock(missing, order.getFromStationId(), "取货点");
+        collectMissingDock(missing, order.getToStationId(), "收货点");
+        if (missing.isEmpty()) {
+            return;
+        }
+        String detail = String.join("、", missing) + " 未填厂商停靠点码";
+        if (publisher.isBrokerConfigured()) {
+            throw new BusinessException(400, detail + "，机器人无法定位停靠；请在「机器人站点」补齐后重新派车");
+        }
+        log.warn("派车 {}：{}（仿真通道无真机，按站点名/楼层兜底下发）", order.getOrderNo(), detail);
+    }
+
+    private void collectMissingDock(List<String> missing, Long stationId, String role) {
+        if (stationId == null) {
+            return;
+        }
+        RobotStation station = stationService.findById(stationId);
+        if (station != null && !TextUtil.hasText(station.getDockCode())) {
+            missing.add(role + "「" + station.getStationName() + "」");
+        }
     }
 
     @Override
@@ -374,9 +406,8 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
 
         List<IotDeviceVO> roster = iotDeviceService.listSharedFleet("robot");
 
-        IotLatestQueryDTO latestQuery = new IotLatestQueryDTO();
-        latestQuery.setDeviceType("robot");
-        Map<String, IotLatestVO> latestByNo = iotTelemetryService.latestList(latestQuery).stream()
+        // 选车在定时线程里也要跑，遥测必须走不收口的共享车队口径，否则拿不到车队状态、永远无候选
+        Map<String, IotLatestVO> latestByNo = iotTelemetryService.latestShared("robot").stream()
                 .collect(Collectors.toMap(IotLatestVO::getDeviceNo, v -> v, (a, b) -> a));
 
         int fromFloor = fromFloorOf(order);
@@ -541,7 +572,7 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
         p.put("priority", order.getPriority());
         p.put("boxCount", order.getBoxCount());
         p.put("loadKg", order.getLoadKg());
-        // 真机认停靠点位码，不认站点名：站点维护里对过码就下发，车辆据此精确定位停靠
+        // 真机认厂商停靠点码（RCS 地图 point），不认站点名：站点维护里对过码就下发，车辆据此精确定位停靠
         RobotStation from = stationService.findById(order.getFromStationId());
         if (from != null && TextUtil.hasText(from.getDockCode())) {
             p.put("fromDockCode", from.getDockCode());

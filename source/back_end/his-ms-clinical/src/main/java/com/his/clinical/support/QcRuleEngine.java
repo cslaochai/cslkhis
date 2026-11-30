@@ -7,6 +7,7 @@ import com.his.common.support.ClinicalTextMatcher;
 import com.his.common.util.TextUtil;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -18,6 +19,8 @@ import java.util.regex.Pattern;
  */
 @Slf4j
 @Component
+// 规则完整性属于启动自检，必须 fail fast，不能等到第一次质控才发现少规则
+@Lazy(false)
 public class QcRuleEngine {
 
     /**

@@ -280,6 +280,11 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         // 没点名记账行 = 整单全退；点了名但要退的行数正好等于账单全部行，也算整单
         boolean wholeBill = (CollectionUtils.isEmpty(dto.getFeeIds()) && CollectionUtils.isEmpty(dto.getLines()))
                 || refundLines.size() >= items.size();
+        // 出院结算单不做按行部分退：医院的实际流程是「整单撤销结算 → 病区调整计费 → 重新结算」，
+        // 按行退只把账单金额改小，医保那边已结算的病例没有对应的冲正报文，账就对不上
+        if (BillTypeEnum.DISCHARGE.getCode().equals(bill.getBillType()) && !wholeBill) {
+            throw new BusinessException("出院结算单不支持按行部分退费，请整单撤销结算，调整计费后重新结算");
+        }
         // 医保门禁必须放在动钱之前：清单已报盘时医保侧只有整单冲正（2305），部分退要当场拒绝
         insuranceSettlementService.assertBillRefundable(bill.getId(), wholeBill);
         // 药品闸门同样在动钱之前：药已发到患者手里、钱先退了，退费流程不会替药师把药收回架
@@ -306,6 +311,13 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
             throw new BusinessException("本次退费金额为 0，不生成退费流水");
         }
         BigDecimal charged = NumUtil.scale(NumUtil.orZero(bill.getPaidAmount()).subtract(NumUtil.orZero(bill.getRefundAmount())), AMOUNT_SCALE);
+        if (wholeBill && BillTypeEnum.DISCHARGE.getCode().equals(bill.getBillType()) && paidPart.compareTo(charged) > 0) {
+            // 撤销结算退的是「收进来的钱」，不是「应收的钱」：出院时欠 500 的那部分从头到尾没进柜面，
+            // 撤销结算时它随账单一起核销，不能再当成一笔退款从渠道里退出去
+            log.info("[退费] 出院结算整单撤销：应收患者自付 {}，实际净已收 {}，按实收退，差额为未收欠费",
+                    paidPart.toPlainString(), charged.toPlainString());
+            paidPart = charged;
+        }
         if (paidPart.compareTo(charged) > 0) {
             // 比的是「患者掏的那部分」而不是记账行全额：医保账单里统筹那一段从来没收进柜面，
             // 拿它去比净已收，任何一张有统筹记账的账单都退不掉（关键口径，别改回 refundTotal）
@@ -314,6 +326,9 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         }
 
         List<BizPaymentTxn> refunds = payBackEachOrigTxn(bill, paidPart, source, dto);
+        // 钱退了、费用冲了，单头的应收必须跟着剩余有效明细重算：不然账单还挂着已退掉的金额，
+        // 欠费、日结、医保补结算都会按旧数算（这就是「退费重结」里那一步重新结算）
+        settlementBillService.recalcAfterRefund(bill.getId());
         settlementBillService.refreshFromTxns(bill.getId());
         // 收款即出票的连带口径：钱一退，票面就和实收不符，有效票必须同步作废；
         // 收齐后重开走发票管理「重开」，收费台不再留手工出票口
@@ -324,6 +339,14 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         // 部分退 → 三个数不再成立，退回待结算等钱收齐后重新结算
         if (wholeBill) {
             insuranceSettlementService.voidByBill(bill.getId(), dto.getReason());
+            // 出院结算整单退 = 撤销结算：钱全退、费用全冲之后，原结算单必须置作废，
+            // 住院账上才不会再挂着一张"已退费"的结算单挡着重新结算
+            if (BillTypeEnum.DISCHARGE.getCode().equals(bill.getBillType())) {
+                BillVoidDTO voidDto = new BillVoidDTO();
+                voidDto.setBillId(bill.getId());
+                voidDto.setReason("退费重结：整单撤销原出院结算（" + dto.getReason() + "）");
+                settlementBillService.voidBill(voidDto);
+            }
         } else {
             insuranceSettlementService.resetByBill(bill.getId(), dto.getReason());
         }

@@ -23,7 +23,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/supplier")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('pharmacy:supplier:list')")
+@PreAuthorize("hasAuthority('asset:supplier:list')")
 public class SupplierController {
 
     private final SupplierService supplierService;
@@ -66,7 +66,7 @@ public class SupplierController {
      * 新增或修改供应商：档案主键为空走新增，保存后返回落库的完整档案。
      * 用于供应商管理页的新增/编辑弹框。
      */
-    @PreAuthorize("hasAuthority('pharmacy:supplier:add')")
+    @PreAuthorize("hasAuthority('asset:supplier:add')")
     @Operation(summary = "新增/修改供应商")
     @PostMapping("/upsert")
     public Result<SysSupplierVO> upsert(@Valid @RequestBody SupplierUpsertDTO upsertDTO) {
@@ -78,7 +78,7 @@ public class SupplierController {
      * 删除供应商：被采购订单引用过的档案拒绝删除。
      * 用于供应商管理页清掉误建的档案；停止合作应当把状态改成停用，让历史单据还能查到供货商。
      */
-    @PreAuthorize("hasAuthority('pharmacy:supplier:delete')")
+    @PreAuthorize("hasAuthority('asset:supplier:delete')")
     @Operation(summary = "删除供应商")
     @DeleteMapping("/deleteById")
     public Result<Void> deleteById(@RequestParam Long supplierId) {

@@ -16,7 +16,7 @@ public final class CanonicalText {
     /**
      * 规范化格式版本。改动 put 规则/转义规则时必须 +1
      */
-    public static final String FORMAT_VERSION = "WN-HIS-SIGN-V1";
+    public static final String FORMAT_VERSION = "CSLK-SIGN-V1";
 
     /**
      * 时间统一渲染格式（见 {@link #normalize} 说明）

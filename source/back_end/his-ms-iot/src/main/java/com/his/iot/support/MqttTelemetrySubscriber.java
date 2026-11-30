@@ -17,6 +17,7 @@ import org.eclipse.paho.client.mqttv3.MqttMessage;
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -38,6 +39,8 @@ import java.util.concurrent.TimeUnit;
  * 只有 {@code his.iot.ingest-enabled=true} 且配了 broker 才启动，否则 HIS 只做查询。
  */
 @Component
+// 订阅要在启动时挂上，懒初始化会让设备报文在没人访问前全丢
+@Lazy(false)
 @RequiredArgsConstructor
 public class MqttTelemetrySubscriber {
 
@@ -57,7 +60,8 @@ public class MqttTelemetrySubscriber {
         return t;
     });
 
-    private MqttAsyncClient client;
+    /** 连接线程与停机线程读写，必须 volatile */
+    private volatile MqttAsyncClient client;
     private boolean attempted;
 
     @PostConstruct
@@ -72,7 +76,14 @@ public class MqttTelemetrySubscriber {
             return;
         }
         attempted = true;
+        // 启动阶段不等待 broker：connect() 的 waitForCompletion 最长 10s，会整段卡住 ApplicationContext 初始化。
+        // 设备接入只是增强能力，交给已有重连线程后台连接，连不上按原逻辑退避重连。
+        reconnector.execute(this::connectInitial);
+    }
+
+    private void connectInitial() {
         try {
+            IotProperties.Mqtt mqtt = properties.getMqtt();
             client = new MqttAsyncClient(mqtt.getBroker(),
                     mqtt.getClientIdPrefix() + "-" + Long.toHexString(System.nanoTime()),
                     new MemoryPersistence());
@@ -104,6 +115,7 @@ public class MqttTelemetrySubscriber {
         } catch (Exception e) {
             // 订阅失败不该拖垮 HIS 启动：设备接入是增强能力，业务主链路必须能起来
             log.warn("物联网 MQTT 订阅启动失败（不影响 HIS 启动）：{}", e.getMessage());
+            reconnectLater(5);
         }
     }
 
@@ -136,7 +148,10 @@ public class MqttTelemetrySubscriber {
         }
         reconnector.schedule(() -> {
             try {
-                if (client != null && !client.isConnected()) {
+                if (client == null) {
+                    // 首次构造就没成功（broker 不可达等），整条连接流程重来
+                    connectInitial();
+                } else if (!client.isConnected()) {
                     connect();
                 }
             } catch (Exception e) {

@@ -31,6 +31,7 @@ public class RobotStationVO {
     private Integer pickupEnabled;
     private Integer receiveEnabled;
 
+    /** 厂商停靠点码（RCS 地图 point）；空 = 未对码 */
     private String dockCode;
     private String serviceWindow;
 

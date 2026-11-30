@@ -595,6 +595,13 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
             row.setUserName(name);
             row.setRemark(dto.getRemark());
             bizInpatientRecordLogMapper.insert(row);
+
+            // 闭环「住院文书草稿超时」催办：文书已提交，名下待办置为已处理（与门诊病历结诊收尾同一口径）
+            try {
+                sysMessageService.closeTodoByBiz(BizTypeEnum.INPAT_DRAFT_OVERDUE.getType(), r.getId(), 1);
+            } catch (Exception ex) {
+                log.warn("[提交收尾] 关闭文书超时催办待办失败 recordNo={}", r.getRecordNo(), ex);
+            }
         }
         log.info("提交病历文书 {} 份：{}", records.size(),
                 records.stream().map(BizInpatientRecord::getRecordNo).toList());

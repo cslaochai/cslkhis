@@ -7,7 +7,6 @@ import cn.hutool.crypto.digest.DigestUtil;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.platform.config.PasswordCryptoProperties;
-import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,13 +55,33 @@ public class PasswordCipherService {
 
     @Getter
     private volatile String privateKeyHex;
-    @Getter
     private volatile String publicKeyHex;
     /**
      * 公钥指纹，前端用来判断"公钥换了要不要重拉"
      */
-    @Getter
     private volatile String keyId;
+    /**
+     * 密钥装配延后到第一次真正被用到（取公钥或解密口令）。
+     * BouncyCastle 的 SM2 曲线表首次加载要 1~2 秒，放在 @PostConstruct 里会白等整个启动过程；
+     * 登录页第一次拉公钥付这一次成本即可。synchronized 双检保证并发首登只装配一次。
+     */
+    private volatile boolean initialized;
+
+    /**
+     * 公钥指纹：首次调用时装配密钥（前端下拉公钥接口）
+     */
+    public String getKeyId() {
+        ensureInit();
+        return keyId;
+    }
+
+    /**
+     * 未压缩公钥点：首次调用时装配密钥
+     */
+    public String getPublicKeyHex() {
+        ensureInit();
+        return publicKeyHex;
+    }
 
     /**
      * 现生成一对 SM2 密钥，返回「私钥十六进制 + 未压缩公钥点十六进制」。
@@ -121,10 +140,21 @@ public class PasswordCipherService {
     /**
      * 装配期定下本次会话用的密钥对：配了私钥就按它推导（或直接用配置的）公钥，没配则临时生成一对并告警；
      * 同时算出公钥指纹供前端判断要不要重拉公钥。
-     * 服务启动时执行一次，登录页取公钥与登录时的口令解密都依赖它先就绪。
      */
-    @PostConstruct
-    public void init() {
+    private void ensureInit() {
+        if (initialized) {
+            return;
+        }
+        synchronized (this) {
+            if (initialized) {
+                return;
+            }
+            doInit();
+            initialized = true;
+        }
+    }
+
+    private void doInit() {
         String prv = TextUtil.trimToNull(passwordCryptoProperties.getPrivateKey());
         if (prv == null) {
             String[] pair = generateKeyPair();
@@ -149,6 +179,7 @@ public class PasswordCipherService {
      * @return 明文口令
      */
     public String decrypt(String cipherHex) {
+        ensureInit();
         if (!TextUtil.hasText(cipherHex)) {
             throw new BusinessException("登录密码不能为空");
         }

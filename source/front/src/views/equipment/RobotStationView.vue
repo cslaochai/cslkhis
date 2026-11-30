@@ -51,7 +51,7 @@
             <span v-if="row.pickupEnabled !== 1 && row.receiveEnabled !== 1" class="text-gray-400">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="停靠点位" width="140">
+        <el-table-column label="厂商停靠点" width="150">
           <template #default="{row}">
             <span v-if="row.dockCode" class="font-mono text-[12px]">{{ row.dockCode }}</span>
             <span v-else class="text-gray-400">未对码</span>
@@ -95,8 +95,11 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import RobotStationEdit from './RobotStationEdit.vue'
 
 /**
- * 机器人收发站点维护（设备管理下）：编码、名称、楼栋楼层、归属科室、取/收能力、停靠点位码。
+ * 机器人收发站点维护（设备管理下）：编码、名称、楼栋楼层、归属科室、取/收能力、厂商停靠点码。
  * 站点是物理收发点，不是组织节点 —— 一个科室可有多站点，充电桩/中转驿站不属任何科室。
+ *
+ * 两种编码不是一回事：station_code 是 HIS 内部站点代号（本页维护、可对人），
+ * dock_code 是厂商 RCS 地图上的 point 号（现场实施时对表填入），派车随报文下发，机器人据此精确定位停靠。
  */
 
 const loading = ref(false)

@@ -6,6 +6,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.sql.Connection;
@@ -33,6 +34,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * 只有 {@code his.iot.ingest-enabled=true} 才启动；联调期若另有独立落库进程，两边会写重，靠开关互斥。
  */
 @Component
+// 落库线程必须随启动拉起，懒初始化会让遥测在第一次有业务访问前无人消费
+@Lazy(false)
 @RequiredArgsConstructor
 public class TsdbTelemetryWriter {
 

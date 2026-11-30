@@ -10,6 +10,7 @@ import com.his.platform.service.SignCertService;
 import com.his.platform.utils.SignCryptoUtil;
 import com.his.spi.dto.SignCaPushDTO;
 import com.his.spi.dto.SignCertBindDTO;
+import com.his.spi.dto.SignCertChainDTO;
 import com.his.spi.dto.SignCertKeygenDTO;
 import com.his.spi.dto.SignCertPageQueryDTO;
 import com.his.spi.dto.SignCertRevokeDTO;
@@ -203,6 +204,19 @@ public class SignCertFacadeServiceImpl implements SignCertFacadeService {
     @Override
     public SignCertVO bindCertFile(Long certId, byte[] fileBytes) {
         com.his.platform.vo.SignCertVO inner = signCertService.bindFile(certId, fileBytes, null, null);
+        SignCertVO vo = new SignCertVO();
+        BeanUtils.copyProperties(inner, vo);
+        return vo;
+    }
+
+    @Override
+    public SignCertChainCheckVO verifyCertChain(Long certId) {
+        return signCertService.verifyCertChain(certId);
+    }
+
+    @Override
+    public SignCertVO updateCertChain(SignCertChainDTO dto) {
+        com.his.platform.vo.SignCertVO inner = signCertService.updateCertChain(dto);
         SignCertVO vo = new SignCertVO();
         BeanUtils.copyProperties(inner, vo);
         return vo;

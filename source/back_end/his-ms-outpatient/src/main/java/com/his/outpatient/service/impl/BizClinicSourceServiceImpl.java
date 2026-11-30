@@ -135,6 +135,7 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean addSchedule(BizClinicSource schedule) {
+        assertDeptInScope(schedule.getDeptId(), "新增");
         applyShift(schedule);
         assertNotPast(schedule.getScheduleDate(), "新增排班");
         // 新增号源一律草稿态（出号逻辑在 initNewScheduleRow 之后；这里提前给 bindCoreSchedule 读，
@@ -246,6 +247,9 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         if (existing == null) {
             throw new BusinessException("排班记录不存在");
         }
+        // 原行科室和改后科室都要在范围内：改别人的班次、把本科室班次挪到别的科室，都算越权
+        assertDeptInScope(existing.getDeptId(), "修改");
+        assertDeptInScope(schedule.getDeptId(), "把排班改到");
         assertNotPast(existing.getScheduleDate(), "修改");
         assertNotPast(schedule.getScheduleDate(), "修改");
         if (!Objects.equals(existing.getStaffType(), schedule.getStaffType())
@@ -322,6 +326,7 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         if (existing == null) {
             throw new BusinessException("排班记录不存在");
         }
+        assertDeptInScope(existing.getDeptId(), "删除");
         if (existing.getUsedSource() > 0) {
             throw new BusinessException("该排班已有挂号记录，无法删除");
         }
@@ -784,6 +789,21 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
     }
 
     /**
+     * 写入口的科室范围闸。
+     *
+     * <p>读接口靠 {@code deptScopeService.resolveDeptId/allowedDeptIds} 收口，写接口没有查询参数可挂，
+     * 只能按「这条排班属于哪个科室」逐处断言：{@code outpatient:schedule:add} 是全院通用权限码，
+     * 不加这一道，科室排班员就能绕过前端给任意科室建草稿、撤回别人的班次。
+     * 全院角色（{@code data_scope=1}，门诊办/医务调配员）{@code canAccessDept} 恒真，不受影响。
+     */
+    private void assertDeptInScope(Long deptId, String action) {
+        if (deptId == null || deptScopeService.canAccessDept(deptId)) {
+            return;
+        }
+        throw new BusinessException("无权" + action + "该科室的排班（科室不在当前岗位的数据范围内）");
+    }
+
+    /**
      * 校验同一医生同一天的时间段是否冲突
      */
     private void checkScheduleOverlap(BizClinicSource schedule, Long excludeId) {
@@ -900,6 +920,7 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         if (old == null) {
             throw new BusinessException("排班记录不存在");
         }
+        assertDeptInScope(old.getDeptId(), ScheduleStatusEnum.stopped(status) ? "停诊" : "启用");
         assertNotPast(old.getScheduleDate(), ScheduleStatusEnum.stopped(status) ? "停诊" : "启用");
         BizClinicSource schedule = new BizClinicSource();
         schedule.setId(scheduleId);
@@ -981,6 +1002,7 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         if (existing == null) {
             throw new BusinessException("排班记录不存在");
         }
+        assertDeptInScope(existing.getDeptId(), "提交审核");
         assertNotPast(existing.getScheduleDate(), "提交审核");
         doSubmit(existing);
     }
@@ -1105,6 +1127,7 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
             throw new BusinessException("排班记录不存在");
         }
         assertNotPast(existing.getScheduleDate(), "撤回");
+        assertDeptInScope(existing.getDeptId(), "撤回");
         // 任意态可撤回回草稿，并清掉已生成号源（撤回即不生效、不出号）
         BizClinicSource update = new BizClinicSource();
         update.setId(id);
@@ -1126,6 +1149,7 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         if (existing == null) {
             throw new BusinessException("排班记录不存在");
         }
+        assertDeptInScope(existing.getDeptId(), "进入调班");
         assertNotPast(existing.getScheduleDate(), "进入调班");
         if (!PublishStatusEnum.isEffective(existing.getPublishStatus())) {
             throw new BusinessException("只有已发布/已变更的排班可以进入调班");

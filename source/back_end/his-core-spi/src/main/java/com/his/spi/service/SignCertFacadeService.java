@@ -3,6 +3,7 @@ package com.his.spi.service;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.spi.dto.SignCaPushDTO;
 import com.his.spi.dto.SignCertBindDTO;
+import com.his.spi.dto.SignCertChainDTO;
 import com.his.spi.dto.SignCertKeygenDTO;
 import com.his.spi.dto.SignCertPageQueryDTO;
 import com.his.spi.dto.SignCertRevokeDTO;
@@ -180,6 +181,18 @@ public interface SignCertFacadeService {
      * 解析出的证书链里取公钥与本地密钥对一致的那张生效。证书（含链）存库，不落文件。
      */
     SignCertVO bindCertFile(Long certId, byte[] fileBytes);
+
+    /**
+     * 校验一张证书的链（只读）：叶子 → 链内签发者是否首尾相接、逐级签名与有效期是否成立。
+     *
+     * <p>历史证书没存链时给出「未存链」结论，不算校验失败。
+     */
+    SignCertChainCheckVO verifyCertChain(Long certId);
+
+    /**
+     * 给已生效证书补存证书链：先校验再落库，链接不上的直接拒掉。
+     */
+    SignCertVO updateCertChain(SignCertChainDTO dto);
 
     /**
      * 吊销证书：必须写明理由，只改状态不删行——历史签名仍要靠它的公钥验通。

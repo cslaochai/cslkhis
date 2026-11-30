@@ -114,8 +114,36 @@ public final class PemCodecUtil {
         }
     }
 
-    public static String toPem(PrivateKey key) {
-        return wrap(PRIVATE_HEADER, PRIVATE_FOOTER, key.getEncoded());
+    /**
+     * 解析可能含多段证书的 PEM（证书链）：顺序与 PEM 文本中的顺序一致，叶子在最前。
+     *
+     * <p>CA 回执里的 chainPem 通常只含签发者证书（SubCA），也可能带整条链；解析失败返回空列表，
+     * 由调用方决定是否视为错误——链缺失不影响验签主流程。
+     */
+    public static java.util.List<java.security.cert.X509Certificate> parseCertificates(String pem) {
+        if (pem == null || pem.isBlank()) {
+            return java.util.List.of();
+        }
+        java.util.List<java.security.cert.X509Certificate> out = new java.util.ArrayList<>();
+        try {
+            java.security.cert.CertificateFactory cf =
+                    java.security.cert.CertificateFactory.getInstance("X.509",
+                            new org.bouncycastle.jce.provider.BouncyCastleProvider());
+            try (java.io.ByteArrayInputStream in = new java.io.ByteArrayInputStream(
+                    pem.getBytes(java.nio.charset.StandardCharsets.US_ASCII))) {
+                for (java.security.cert.Certificate c : cf.generateCertificates(in)) {
+                    if (c instanceof java.security.cert.X509Certificate x) {
+                        out.add(x);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            return java.util.List.of();
+        }
+        return out;
+    }
+
+    public static String toPem(PrivateKey key) {        return wrap(PRIVATE_HEADER, PRIVATE_FOOTER, key.getEncoded());
     }
 
     public static PublicKey parsePublicKey(String pem) {

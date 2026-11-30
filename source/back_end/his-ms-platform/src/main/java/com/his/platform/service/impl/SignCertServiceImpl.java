@@ -38,6 +38,7 @@ import com.his.platform.utils.*;
 import com.his.platform.vo.SignCertVO;
 import com.his.spi.dto.SignCaPushDTO;
 import com.his.spi.dto.SignCertBindDTO;
+import com.his.spi.dto.SignCertChainDTO;
 import com.his.spi.dto.SignCertKeygenDTO;
 import com.his.spi.dto.SignCertRevokeDTO;
 import com.his.spi.dto.SignPinChangeDTO;
@@ -45,6 +46,7 @@ import com.his.spi.vo.SignCaApplyRecordVO;
 import com.his.spi.vo.SignCaApplyVO;
 import com.his.spi.vo.SignCaStatusVO;
 import com.his.spi.vo.SignCaPushResultVO;
+import com.his.spi.vo.SignCertChainCheckVO;
 import com.his.spi.vo.SignCertEmpTimelineVO;
 import com.his.spi.vo.SignPreCheckVO;
 import lombok.RequiredArgsConstructor;
@@ -258,7 +260,7 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
         if (!TextUtil.hasText(dto.getCertPem()) || !dto.getCertPem().contains("BEGIN CERTIFICATE")) {
             throw new BusinessException("证书内容不合法：应为 CA 签发的 PEM 文本（含 -----BEGIN CERTIFICATE----- 段）");
         }
-        java.security.cert.X509Certificate x509 = bindCertificate(cert, dto.getCertPem(),
+        java.security.cert.X509Certificate x509 = bindCertificate(cert, dto.getCertPem(), dto.getChainPem(),
                 TextUtil.hasText(dto.getRemark()) ? dto.getRemark()
                         : "CA 线下签发，证书由管理员人工回填（私钥本地生成并加密托管，未出 HIS）");
         // 线下回填同样给最近一单打上「回填生效」并翻「已签发」：没送过在线单（纯人工流程）
@@ -295,8 +297,9 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
         if (fileBytes == null || fileBytes.length == 0) {
             throw new BusinessException("上传文件内容为空");
         }
-        java.security.cert.X509Certificate x509 = extractCertFromFile(fileBytes, cert);
-        bindCertificate(cert, PemCodecUtil.toPem(x509),
+        ParsedCert parsed = extractCertFromFile(fileBytes, cert);
+        java.security.cert.X509Certificate x509 = parsed.leaf();
+        bindCertificate(cert, PemCodecUtil.toPem(x509), parsed.chainPem(),
                 "CA 线下签发，证书由管理员上传 CA 导出的证书文件回填（私钥本地生成并加密托管，未出 HIS）");
         // 线下回填同样给最近一单打上「回填生效」并翻「已签发」：没送过在线单（纯人工流程）
         // 或送单失败/在途，都不影响「证书已由 CA 签发」这一事实成立
@@ -311,16 +314,69 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
     }
 
     /**
-     * 从上传文件里挑出公钥与本地密钥对一致的那张证书。
+     * 校验一张证书的链（只读）：叶子 → 链内签发者是否首尾相接、逐级签名与有效期是否成立。
+     */
+    @Override
+    public SignCertChainCheckVO verifyCertChain(Long certId) {
+        if (certId == null) {
+            throw new BusinessException("证书ID不能为空");
+        }
+        SysSignCert cert = sysSignCertMapper.selectById(certId);
+        if (cert == null) {
+            throw new BusinessException("证书不存在");
+        }
+        SignCryptoUtil.ChainCheckResult check = SignCryptoUtil.checkChain(cert.getCertPem(), cert.getChainPem());
+        SignCertChainCheckVO vo = new SignCertChainCheckVO();
+        vo.setCertId(cert.getId());
+        vo.setCertNo(cert.getCertNo());
+        vo.setCertStatus(cert.getCertStatus());
+        vo.setChainPresent(check.present());
+        vo.setChainValid(check.valid());
+        vo.setMessage(check.message());
+        return vo;
+    }
+
+    /**
+     * 给已生效证书补存证书链：先校验再落库，链接不上的直接拒掉。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SignCertVO updateCertChain(SignCertChainDTO dto) {
+        if (dto == null || dto.getCertId() == null) {
+            throw new BusinessException("证书ID不能为空");
+        }
+        if (!TextUtil.hasText(dto.getChainPem())) {
+            throw new BusinessException("证书链内容不能为空");
+        }
+        SysSignCert cert = sysSignCertMapper.selectById(dto.getCertId());
+        if (cert == null) {
+            throw new BusinessException("证书不存在");
+        }
+        if (!TextUtil.hasText(cert.getCertPem())) {
+            throw new BusinessException("证书 " + cert.getCertNo() + " 还没有回填证书，没有可对接的叶子证书");
+        }
+        SignCryptoUtil.ChainCheckResult check = SignCryptoUtil.checkChain(cert.getCertPem(), dto.getChainPem());
+        if (!check.valid()) {
+            throw new BusinessException("证书链未通过校验：" + check.message());
+        }
+        cert.setChainPem(dto.getChainPem().trim());
+        sysSignCertMapper.updateById(cert);
+        log.info("补存证书链 certNo={} 结论={}", cert.getCertNo(), check.message());
+        return toVO(cert, true);
+    }
+
+    /**
+     * 从上传文件里挑出公钥与本地密钥对一致的那张证书，顺带把能串上的签发者证书拼成链。
      *
      * <p>按内容嗅探而不是按扩展名硬判：
      * <ul>
      *   <li>ZIP（PK 魔数，CA「导出ZIP」产物，<b>不加密、不带口令</b>）→ 用 JDK ZipInputStream 解包后逐个条目解析；</li>
      *   <li>证书文件本身（.pem/.crt/.cer/.der，常带整条链）→ 直接解析。</li>
      * </ul>
-     * 解析出的可能是证书链（终端实体证 + 签发 CA 证），只有终端实体证公钥才与本地一致。
+     * 解析出的可能是证书链（终端实体证 + 签发 CA 证），只有终端实体证公钥才与本地一致；
+     * 其余证书里能按 issuer→subject 串上的，按顺序拼成 chainPem 一并入库。
      */
-    private java.security.cert.X509Certificate extractCertFromFile(byte[] data, SysSignCert cert) {
+    private ParsedCert extractCertFromFile(byte[] data, SysSignCert cert) {
         List<java.security.cert.X509Certificate> certs = isZip(data)
                 ? readCertsFromZip(data)
                 : parseCertsAny(data);
@@ -329,17 +385,68 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
         }
         // 优先取公钥与本地密钥对一致的那张
         String localPub = cert.getPublicKey();
+        java.security.cert.X509Certificate leaf = null;
         for (java.security.cert.X509Certificate x : certs) {
             if (PemCodecUtil.toPem(x.getPublicKey()).trim().equals(localPub.trim())) {
-                return x;
+                leaf = x;
+                break;
             }
         }
-        if (certs.size() == 1) {
-            // 仅一张但公钥不匹配：交给 bindCertificate 给出精确的「公钥不一致」报错
-            return certs.get(0);
+        if (leaf == null) {
+            if (certs.size() == 1) {
+                // 仅一张但公钥不匹配：交给 bindCertificate 给出精确的「公钥不一致」报错
+                return new ParsedCert(certs.get(0), null);
+            }
+            throw new BusinessException("文件里未找到与本地密钥对公钥一致的证书（共解析到 " + certs.size()
+                    + " 张，多为签发 CA 的证书）；请确认这是 CA 为本证书签发的那一份，而不是只下了 CA 根证");
         }
-        throw new BusinessException("文件里未找到与本地密钥对公钥一致的证书（共解析到 " + certs.size()
-                + " 张，多为签发 CA 的证书）；请确认这是 CA 为本证书签发的那一份，而不是只下了 CA 根证");
+        return new ParsedCert(leaf, buildChainPem(certs, leaf));
+    }
+
+    /**
+     * 从文件里解析出的证书集合中，按 issuer→subject 串出 leaf 之上的签发者证书，拼成 PEM 链。
+     *
+     * <p>文件里常常只有叶子（CA「下载证书」），此时返回 null——链留空，不影响证书生效。
+     * 遇到自签根即停（根证再往上没有签发者）。
+     */
+    private String buildChainPem(List<java.security.cert.X509Certificate> all, java.security.cert.X509Certificate leaf) {
+        StringBuilder sb = new StringBuilder();
+        java.util.Set<String> used = new java.util.HashSet<>();
+        used.add(certIdentity(leaf));
+        java.security.cert.X509Certificate current = leaf;
+        while (true) {
+            java.security.cert.X509Certificate issuer = null;
+            for (java.security.cert.X509Certificate c : all) {
+                if (!current.getIssuerX500Principal().equals(c.getSubjectX500Principal())) {
+                    continue;
+                }
+                if (used.contains(certIdentity(c))) {
+                    continue;
+                }
+                issuer = c;
+                break;
+            }
+            if (issuer == null) {
+                break;
+            }
+            used.add(certIdentity(issuer));
+            sb.append(PemCodecUtil.toPem(issuer)).append('\n');
+            current = issuer;
+            if (issuer.getIssuerX500Principal().equals(issuer.getSubjectX500Principal())) {
+                // 自签根：链到顶
+                break;
+            }
+        }
+        return sb.length() == 0 ? null : sb.toString().trim();
+    }
+
+    /** 证书去重键：主体 DN + 序列号（同名不同批的证书靠序列号区分） */
+    private String certIdentity(java.security.cert.X509Certificate cert) {
+        return cert.getSubjectX500Principal().getName() + "|" + cert.getSerialNumber().toString(16);
+    }
+
+    /** 上传文件解析结果：生效的叶子证书 + 顺带串出的证书链（可为 null） */
+    private record ParsedCert(java.security.cert.X509Certificate leaf, String chainPem) {
     }
 
     /**
@@ -403,9 +510,11 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
      * 用 CA 证书 PEM 覆盖证书行：序列号与有效期全部从证书文件解析，
      * 并校验证书公钥与本地密钥对一致——证书文件是唯一事实源，抄写值不许进库。
      *
+     * @param chainPem CA 回执里的签发者证书 PEM；为空表示本次没拿到链，不覆盖已有链的语义由调用方决定
      * @return 解析出的证书，供调用方取签发者与主体
      */
-    private java.security.cert.X509Certificate bindCertificate(SysSignCert cert, String certPem, String remark) {
+    private java.security.cert.X509Certificate bindCertificate(SysSignCert cert, String certPem, String chainPem,
+                                                              String remark) {
         java.security.cert.X509Certificate x509;
         try {
             x509 = PemCodecUtil.parseCertificate(certPem);
@@ -420,6 +529,8 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
                     + "请核对签发的是否为本次申请的公钥");
         }
         cert.setCertPem(certPem);
+        // 链跟着本次证书走：没给链就清空，避免旧证书的链留在新证书上，让链校验误判为通过
+        cert.setChainPem(TextUtil.hasText(chainPem) ? chainPem.trim() : null);
         cert.setCaSerial(x509.getSerialNumber().toString(16));
         cert.setValidFrom(LocalDateTime.ofInstant(x509.getNotBefore().toInstant(), java.time.ZoneId.systemDefault()));
         cert.setValidTo(LocalDateTime.ofInstant(x509.getNotAfter().toInstant(), java.time.ZoneId.systemDefault()));
@@ -578,6 +689,7 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
         }
         try {
             java.security.cert.X509Certificate x509 = bindCertificate(cert, certificate.getCertPem(),
+                    certificate.getChainPem(),
                     "CA 在线签发（申请单 " + apply.getApplyNo() + "，CA 推送）；私钥本地生成并加密托管，未出 HIS");
             signCaApplyService.markBound(apply, issuerOf(x509));
             signCaApplyService.updateMessage(apply, "CA 已签发并自动回填生效；证书序列号 " + cert.getCaSerial()
@@ -872,6 +984,18 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
     @Override
     @Transactional(rollbackFor = Exception.class)
     public SignCertVO revoke(SignCertRevokeDTO dto, Long operatorId, String operatorName) {
+        return doRevoke(dto, operatorName, resolveRevokeType(), true);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public SignCertVO revokeForLeave(SignCertRevokeDTO dto, Long operatorId, String operatorName) {
+        // 离职是人事事实，不是医务科的临床判断；仍按业务吊销留痕，但不发「请重新签发」派单
+        return doRevoke(dto, operatorName, SignCertRevokeTypeEnum.BUSINESS, false);
+    }
+
+    private SignCertVO doRevoke(SignCertRevokeDTO dto, String operatorName,
+                                SignCertRevokeTypeEnum revokeType, boolean notify) {
         // C-非 web 入参：同 issue —— system 模块的 SignatureCenterServiceImpl 直接调用，注解与 @Valid 挂那侧接口，本层拿不到绑定校验；
         // 吊销理由是废止签名能力的留痕依据，任何调用路径都必须带上，Bean Validation 不覆盖，保留
         if (dto.getCertId() == null) {
@@ -887,7 +1011,6 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
         if (Objects.equals(CertStatusEnum.REVOKED.getCode(), cert.getCertStatus())) {
             throw new BusinessException("证书 " + cert.getCertNo() + " 已是吊销状态，不能重复吊销");
         }
-        SignCertRevokeTypeEnum revokeType = resolveRevokeType();
         cert.setCertStatus(CertStatusEnum.REVOKED.getCode());
         cert.setRevokeReason(dto.getReason());
         cert.setRevokeTime(TimeUtil.nowSeconds());
@@ -898,7 +1021,9 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
         pushRevokeToCa(cert, dto.getReason());
         log.info("吊销签名证书[{}] certNo={} empId={} 原因={} 操作人={}",
                 revokeType.getLabel(), cert.getCertNo(), cert.getEmpId(), dto.getReason(), operatorName);
-        notifyAfterRevoke(cert, revokeType, operatorName, dto.getReason());
+        if (notify) {
+            notifyAfterRevoke(cert, revokeType, operatorName, dto.getReason());
+        }
         return toVO(cert, true);
     }
 
@@ -986,7 +1111,11 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
             log.info("证书 {} 尚未被 CA 签发（无序列号），无需推送吊销", cert.getCertNo());
             return;
         }
-        signCaApiClient.revoke(cert.getCaSerial(), reason, cert.getKeyFingerprint());
+        // CA 吊销协议固定校验 SHA-256 公钥指纹；key_fingerprint 是展示口径（SM2 用 SM3），不能直接复用
+        String caFingerprint = TextUtil.hasText(cert.getPublicKey())
+                ? SignCryptoUtil.fingerprintSha256(cert.getPublicKey())
+                : cert.getKeyFingerprint();
+        signCaApiClient.revoke(cert.getCaSerial(), reason, caFingerprint);
         SysSignCaApply latest = signCaApplyService.latestOf(cert.getId());
         if (latest != null) {
             signCaApplyService.updateMessage(latest, "HIS 已吊销证书并向 CA 推送吊销（原因："
@@ -1501,6 +1630,7 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
         if (withPublicKey) {
             vo.setPublicKey(c.getPublicKey());
             vo.setCertPem(c.getCertPem());
+            vo.setChainPem(c.getChainPem());
         }
         // 待 CA 签发的证书，库里的有效期只是申请预估，不能据此判「已过期」
         boolean pendingCa = Objects.equals(CertStatusEnum.PENDING_CA.getCode(), c.getCertStatus());

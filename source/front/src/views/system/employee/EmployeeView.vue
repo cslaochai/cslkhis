@@ -23,10 +23,17 @@
               />
             </el-select>
           </el-form-item>
-          <el-form-item label="状态">
+          <el-form-item label="账号状态">
             <el-select v-model="searchForm.status" clearable placeholder="全部">
+              <el-option :value="1" label="启用"/>
+              <el-option :value="0" label="停用"/>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="任职状态">
+            <el-select v-model="searchForm.employmentStatus" clearable placeholder="全部">
               <el-option :value="1" label="在职"/>
-              <el-option :value="0" label="离职"/>
+              <el-option :value="2" label="离职"/>
+              <el-option :value="3" label="退休"/>
             </el-select>
           </el-form-item>
           <el-form-item label="职称">
@@ -121,19 +128,29 @@
         <el-table-column label="联系电话" prop="phone" width="140"/>
         <el-table-column label="邮箱" min-width="100" prop="email"/>
         <el-table-column label="入职日期" prop="hireDate" width="120"/>
-        <el-table-column label="状态" prop="status" width="80">
+        <el-table-column label="账号状态" prop="status" width="90">
           <template #default="{ row }">
-            <el-tag :type="row.status === 1 ? 'success' : 'danger'" size="small">
-              {{ row.status === 1 ? '在职' : '离职' }}
+            <el-tag :type="row.status === 1 ? 'success' : 'info'" size="small">
+              {{ row.status === 1 ? '启用' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="320">
+        <el-table-column label="任职状态" prop="employmentStatus" width="110">
+          <template #default="{ row }">
+            <el-tag :type="row.employmentStatus === 2 ? 'danger' : (row.employmentStatus === 3 ? 'warning' : 'success')" size="small">
+              {{ row.employmentStatusText || '在职' }}
+            </el-tag>
+            <span v-if="row.leaveDate" class="ml-1 text-xs text-slate-400">{{ row.leaveDate }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column fixed="right" label="操作" width="400">
           <template #default="{ row }">
             <el-button :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
             <el-button link type="primary" @click="handleSignImage(row)">签名笔迹</el-button>
             <el-button link type="primary" @click="handlePost(row)">岗位调配</el-button>
             <el-button link type="warning" @click="handleCertDialog(row)">数字证书</el-button>
+            <el-button v-if="row.employmentStatus === 1" v-perm="'org:employee:add'" link type="danger"
+                       @click="handleLeave(row)">办理离职</el-button>
             <el-button v-perm="'org:employee:delete'" :icon="Delete" link type="danger" @click="handleDelete(row)">
               删除
             </el-button>
@@ -173,6 +190,9 @@
 
     <!-- 数字证书：只读查看该员工的 CA 签名证书（取数与渲染都在 EmployeeSignDialog.vue） -->
     <EmployeeSignDialog v-model="signDialogVisible" :employee="signDialogRow"/>
+
+    <!-- 办理离职/退休：停用账号 + 吊销签名证书 + 通知医务科备案（与停用账号分开） -->
+    <EmployeeLeaveDialog v-model="leaveDialogVisible" :employee="leaveDialogRow" @saved="loadData"/>
   </div>
 </template>
 
@@ -186,6 +206,7 @@ import EmployeeEdit from './EmployeeEdit.vue'
 import EmployeeSignEdit from './EmployeeSignEdit.vue'
 import EmployeePostEdit from './EmployeePostEdit.vue'
 import EmployeeSignDialog from './EmployeeSignDialog.vue'
+import EmployeeLeaveDialog from './EmployeeLeaveDialog.vue'
 import {getDictLabelByValue} from '@/lib/employeeDict'
 import {deleteEmployee, getEmployeeListPage} from '@/api/system'
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue'
@@ -198,6 +219,7 @@ const searchForm = reactive({
   deptId: null,
   empType: null,
   status: null,
+  employmentStatus: null,
   title: '',
   position: '',
   education: '',
@@ -235,6 +257,10 @@ const postEditRow = ref(null)
 // 数字证书（CA 证书只读）弹框
 const signDialogVisible = ref(false)
 const signDialogRow = ref(null)
+
+// 办理离职/退休弹框
+const leaveDialogVisible = ref(false)
+const leaveDialogRow = ref(null)
 
 onMounted(() => {
   loadData()
@@ -296,6 +322,7 @@ const handleReset = () => {
   searchForm.deptId = null
   searchForm.empType = null
   searchForm.status = null
+  searchForm.employmentStatus = null
   searchForm.title = ''
   searchForm.position = ''
   searchForm.education = ''
@@ -331,6 +358,12 @@ const handlePost = (row) => {
 const handleCertDialog = (row) => {
   signDialogRow.value = row
   signDialogVisible.value = true
+}
+
+// 办理离职：停用账号 + 吊销证书 + 医务科备案，单独流程，不走编辑里的账号状态
+const handleLeave = (row) => {
+  leaveDialogRow.value = row
+  leaveDialogVisible.value = true
 }
 
 const handleDelete = async (row) => {

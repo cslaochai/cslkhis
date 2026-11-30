@@ -29,6 +29,15 @@ public interface IotTelemetryService {
     List<IotLatestVO> latestList(IotLatestQueryDTO query);
 
     /**
+     * 全院共享车队（机器人等）的设备最新一行遥测，<b>不做科室收口</b>。
+     * <p>
+     * 只给后台任务用：补派、超时兜底、告警巡检都跑在没有登录态的定时线程里，
+     * 走 {@link #latestList} 会被科室权限 fail-closed 拦住（"未登录，无权查看，请重新登录"），
+     * 结果是每轮静默失败、车队永远看不到真实状态。放行范围限定在共享车队清单，不放成全院。
+     */
+    List<IotLatestVO> latestShared(String deviceType);
+
+    /**
      * 单台设备的历史遥测点，按时间升序，最多 {@code limit} 行。
      */
     List<IotHistoryPointVO> historyList(IotHistoryQueryDTO query);

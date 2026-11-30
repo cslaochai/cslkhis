@@ -270,6 +270,9 @@ java -jar his-web/target/his-backend.jar
 # 或在 IDE 中运行 com.his.HisApplication
 ```
 
+开发期可用 `tools/backend-start.ps1` 启动（AppCDS + 精简 JVM 参数，比默认少 5~10 秒）；
+耗时构成和其余可压缩项见 `docs/00-开发文档/后端启动耗时诊断与加速.md`。
+
 启动后：
 
 - 业务接口：`http://localhost:8080/api`

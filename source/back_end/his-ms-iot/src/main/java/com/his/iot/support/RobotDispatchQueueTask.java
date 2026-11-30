@@ -52,8 +52,10 @@ public class RobotDispatchQueueTask {
                     log.debug("任务单 {} 暂无可派机器人：{}", id, e.getMessage());
                     continue;
                 }
-                // 通道不可用 / 状态已变：整轮停等，不对后面的单重复打同一个失败点
-                log.debug("任务单 {} 补派停止本轮：{}", id, e.getMessage());
+                // 通道不可用 / 状态已变：整轮停等，不对后面的单重复打同一个失败点。
+                // 这里必须 warn：曾经写成 debug 且静默 return，权限校验把整轮打回后日志里一点痕迹没有，
+                // 表现就是"车在桩上待命 + 单在队列里躺着"，只能靠数库里的 update_by 才查得出来。
+                log.warn("任务单 {} 补派停止本轮：{}", id, e.getMessage());
                 return;
             } catch (Exception e) {
                 // 单张单异常不拖垮整轮（例如单据被并发取消）

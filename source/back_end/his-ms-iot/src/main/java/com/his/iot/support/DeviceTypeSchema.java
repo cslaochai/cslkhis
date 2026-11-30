@@ -106,6 +106,34 @@ public final class DeviceTypeSchema {
                 i("box_count", "boxCount", "本单箱数", "箱"), i("boxes_onboard", "boxesOnboard", "车上箱数", "箱"),
                 s("priority", "priority", "优先级", ""),
                 d("odometer_m", "odometerM", "里程", "m"));
+
+        // 影像设备：大型固定装备，市电驱动，没有电池；共性指标是扫描进度与已完成例数，
+        // 专属指标按类型分开（CT 管电压/层数、MR 序列/通道、DR 摄片数、超声探头/帧率）。
+        reg("ct", "CT", "st_ct",
+                i("kvp", "kvp", "管电压", "kV"), i("ma", "ma", "管电流", "mA"),
+                d("dose_mas", "doseMas", "管电流时间积", "mAs"), i("slice_count", "sliceCount", "层数", "层"),
+                i("progress_pct", "progressPct", "扫描进度", "%"),
+                i("studies_done", "studiesDone", "已完成检查", "例"),
+                s("exam_ref", "examRef", "检查号", ""), s("room", "room", "机房", ""));
+        reg("mri", "磁共振", "st_mri",
+                s("sequence", "sequence", "扫描序列", ""), i("channels", "channels", "通道数", "通道"),
+                i("slice_count", "sliceCount", "层数", "层"),
+                d("gradient_temp_c", "gradientTempC", "梯度温度", "℃"),
+                i("progress_pct", "progressPct", "扫描进度", "%"),
+                i("studies_done", "studiesDone", "已完成检查", "例"),
+                s("exam_ref", "examRef", "检查号", ""), s("room", "room", "机房", ""));
+        reg("dr", "DR", "st_dr",
+                i("kvp", "kvp", "管电压", "kV"), d("exposure_mas", "mas", "曝光量", "mAs"),
+                i("shot_count", "views", "摄片数", "张"), i("exposure_ms", "exposureMs", "曝光时间", "ms"),
+                i("progress_pct", "progressPct", "检查进度", "%"),
+                i("studies_done", "studiesDone", "已完成检查", "例"),
+                s("exam_ref", "examRef", "检查号", ""), s("room", "room", "机房", ""));
+        reg("ultrasound", "彩色多普勒超声", "st_ultrasound",
+                s("probe", "probe", "探头", ""), i("depth_mm", "depthMm", "探查深度", "mm"),
+                d("frame_rate", "frameRate", "帧率", "fps"),
+                i("progress_pct", "progressPct", "检查进度", "%"),
+                i("studies_done", "studiesDone", "已完成检查", "例"),
+                s("exam_ref", "examRef", "检查号", ""), s("room", "room", "机房", ""));
     }
 
     private DeviceTypeSchema() {

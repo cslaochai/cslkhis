@@ -2236,10 +2236,10 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
             // 中文字体 - 使用系统字体
             com.lowagie.text.pdf.BaseFont bfChinese = com.lowagie.text.pdf.BaseFont.createFont(
                     "C:/Windows/Fonts/simsun.ttc,0", "Identity-H", com.lowagie.text.pdf.BaseFont.EMBEDDED);
-            com.lowagie.text.Font titleFont = new com.lowagie.text.Font(bfChinese, 18, com.lowagie.text.Font.BOLD);
-            com.lowagie.text.Font headerFont = new com.lowagie.text.Font(bfChinese, 12, com.lowagie.text.Font.BOLD);
-            com.lowagie.text.Font normalFont = new com.lowagie.text.Font(bfChinese, 10, com.lowagie.text.Font.NORMAL);
-            com.lowagie.text.Font smallFont = new com.lowagie.text.Font(bfChinese, 8, com.lowagie.text.Font.NORMAL);
+            com.lowagie.text.Font titleFont = new com.lowagie.text.Font(bfChinese, 15, com.lowagie.text.Font.BOLD);
+            com.lowagie.text.Font headerFont = new com.lowagie.text.Font(bfChinese, 10.5f, com.lowagie.text.Font.BOLD);
+            com.lowagie.text.Font normalFont = new com.lowagie.text.Font(bfChinese, 9, com.lowagie.text.Font.NORMAL);
+            com.lowagie.text.Font smallFont = new com.lowagie.text.Font(bfChinese, 7.5f, com.lowagie.text.Font.NORMAL);
 
             // 头部表格：左列 = 付款二维码（真实聚合码，位于左上角），右列 = 标题 + 患者信息
             com.lowagie.text.pdf.PdfPTable headTable = new com.lowagie.text.pdf.PdfPTable(2);
@@ -2248,13 +2248,13 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
             com.lowagie.text.pdf.PdfPCell qrCell = new com.lowagie.text.pdf.PdfPCell();
             qrCell.setBorder(com.lowagie.text.Rectangle.NO_BORDER);
             qrCell.setVerticalAlignment(com.lowagie.text.Element.ALIGN_MIDDLE);
-            qrCell.setPadding(4);
+            qrCell.setPadding(2);
             renderPayQrCode(record, qrCell, smallFont);
             com.lowagie.text.pdf.PdfPCell infoCell = new com.lowagie.text.pdf.PdfPCell();
             infoCell.setBorder(com.lowagie.text.Rectangle.NO_BORDER);
-            infoCell.setPadding(4);
+            infoCell.setPadding(2);
             com.lowagie.text.Paragraph title = new com.lowagie.text.Paragraph("患者就诊引导单", titleFont);
-            title.setSpacingAfter(10);
+            title.setSpacingAfter(6);
             infoCell.addElement(title);
             infoCell.addElement(createParagraph("患者姓名：" + record.getPatientName(), normalFont));
             infoCell.addElement(createParagraph("病历号：" + record.getRecordNo(), normalFont));
@@ -2264,16 +2264,14 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
             headTable.addCell(qrCell);
             headTable.addCell(infoCell);
             document.add(headTable);
-            document.add(createParagraph(" ", normalFont));
 
             // 诊断信息
-            document.add(createParagraph("【诊断信息】", headerFont));
+            document.add(createSectionParagraph("【诊断信息】", headerFont));
             document.add(createParagraph("诊断：" + record.getDiagnosisName(), normalFont));
-            document.add(createParagraph(" ", normalFont));
 
             // 检验项目
             if (!labApplies.isEmpty()) {
-                document.add(createParagraph("【检验项目】", headerFont));
+                document.add(createSectionParagraph("【检验项目】", headerFont));
                 for (BizLaboratoryApply lab : labApplies) {
                     StringBuilder labItem = new StringBuilder("  - " + lab.getLaboratoryItemName());
                     if (lab.getSpecimenType() != null) {
@@ -2287,12 +2285,11 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                 }
                 boolean isFasting = labApplies.get(0).getIsFasting() != null && labApplies.get(0).getIsFasting() == 1;
                 document.add(createParagraph("  注意事项：" + (isFasting ? "需空腹" : "无特殊要求"), smallFont));
-                document.add(createParagraph(" ", normalFont));
             }
 
             // 检查项目
             if (!insApplies.isEmpty()) {
-                document.add(createParagraph("【检查项目】", headerFont));
+                document.add(createSectionParagraph("【检查项目】", headerFont));
                 for (BizInspectionApply ins : insApplies) {
                     StringBuilder insItem = new StringBuilder("  - " + ins.getInspectionItemName());
                     if (ins.getBodyPart() != null) {
@@ -2304,26 +2301,23 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                         insApplies.stream().map(BizInspectionApply::getInspectionDeptId).collect(Collectors.toList()))) {
                     document.add(createParagraph("  检查地点：" + location, smallFont));
                 }
-                document.add(createParagraph(" ", normalFont));
             }
 
             // 费用明细
-            document.add(createParagraph("【费用明细】", headerFont));
+            document.add(createSectionParagraph("【费用明细】", headerFont));
             for (FeeTypeSumVO receivable : receivables) {
                 BigDecimal amount = receivable.getAmount() != null ? receivable.getAmount() : BigDecimal.ZERO;
                 document.add(createParagraph("  " + feeItemTypeName(receivable.getItemType()) + "：¥" + amount.toPlainString(), normalFont));
             }
             document.add(createParagraph("  合计：¥" + totalAmount.toPlainString(), headerFont));
-            document.add(createParagraph(" ", normalFont));
 
             // 缴费指引（二维码已渲染在左上角头部）
-            document.add(createParagraph("【缴费指引】", headerFont));
+            document.add(createSectionParagraph("【缴费指引】", headerFont));
             document.add(createParagraph("请扫描左上角二维码完成在线缴费", normalFont));
             document.add(createParagraph("支持支付方式：微信、支付宝、医保电子凭证", normalFont));
-            document.add(createParagraph(" ", normalFont));
 
             // 取药流程
-            document.add(createParagraph("【取药流程】", headerFont));
+            document.add(createSectionParagraph("【取药流程】", headerFont));
             if (receivables.stream().anyMatch(r -> isDrugItemType(r.getItemType()))) {
                 boolean herbalRx = prescriptions.stream()
                         .anyMatch(p -> Objects.equals(p.getPrescriptionType(), PrescriptionTypeEnum.TCM.getCode()));
@@ -2337,14 +2331,12 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
             } else {
                 document.add(createParagraph("本次就诊无药品费用", normalFont));
             }
-            document.add(createParagraph(" ", normalFont));
 
             // 注意事项
-            document.add(createParagraph("【注意事项】", headerFont));
+            document.add(createSectionParagraph("【注意事项】", headerFont));
             document.add(createParagraph("1. 请妥善保管此引导单", normalFont));
             document.add(createParagraph("2. 如有不适请及时就医", normalFont));
             document.add(createParagraph("3. 复诊时间请遵医嘱", normalFont));
-            document.add(createParagraph(" ", normalFont));
 
             // 医院信息（地址 / 电话取自系统参数，未配置则不渲染该行，不写死院址）
             String hospitalAddress = systemFacadeService.findConfigValue(SystemConfigKeyConst.HOSPITAL_ADDRESS);
@@ -2366,7 +2358,25 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
 
     private com.lowagie.text.Paragraph createParagraph(String text, com.lowagie.text.Font font) {
         com.lowagie.text.Paragraph p = new com.lowagie.text.Paragraph(text, font);
-        p.setSpacingAfter(4);
+        p.setLeading(font.getSize() * 1.25f);
+        p.setSpacingAfter(2);
+        return p;
+    }
+
+    /** 板块标题：段前留白替代原先的空行占位，行距与正文一致。 */
+    private com.lowagie.text.Paragraph createSectionParagraph(String text, com.lowagie.text.Font font) {
+        com.lowagie.text.Paragraph p = new com.lowagie.text.Paragraph(text, font);
+        p.setLeading(font.getSize() * 1.25f);
+        p.setSpacingBefore(5);
+        p.setSpacingAfter(2);
+        return p;
+    }
+
+    /** 处方笺正文：行距 1.75、段后 6pt，行与行留出明显间距。 */
+    private com.lowagie.text.Paragraph rxParagraph(String text, com.lowagie.text.Font font) {
+        com.lowagie.text.Paragraph p = new com.lowagie.text.Paragraph(text, font);
+        p.setLeading(font.getSize() * 1.75f);
+        p.setSpacingAfter(6);
         return p;
     }
 
@@ -2453,7 +2463,7 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                 cell.addElement(createParagraph("请到收费窗口结算", smallFont));
                 return;
             }
-            com.lowagie.text.Image image = qrImageOf(payResult.getQrImage(), 130, 130);
+            com.lowagie.text.Image image = qrImageOf(payResult.getQrImage(), 110, 110);
             if (image == null) {
                 cell.addElement(createParagraph("付款码暂不可用", smallFont));
                 cell.addElement(createParagraph("请到收费窗口结算", smallFont));
@@ -2490,8 +2500,25 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
         }
     }
 
+    private com.lowagie.text.Image signatureImageOf(String dataUrl, float maxHeight) {
+        try {
+            String base64 = dataUrl;
+            int idx = dataUrl.indexOf("base64,");
+            if (idx >= 0) {
+                base64 = dataUrl.substring(idx + "base64,".length());
+            }
+            byte[] bytes = java.util.Base64.getDecoder().decode(base64);
+            com.lowagie.text.Image image = com.lowagie.text.Image.getInstance(bytes);
+            image.scaleToFit(72, maxHeight);
+            return image;
+        } catch (Exception e) {
+            log.error("手写笔迹解析失败", e);
+            return null;
+        }
+    }
+
     /**
-     * 生成处方签 PDF：结诊提交后由开方医师签名（电子签名 + 手写笔迹）锁定，供患者取药/核对。
+     * 生成处方签 PDF：结诊提交后由开方医师签名锁定，供患者取药/核对。
      *
      * <p>按《处方管理办法》第六条第六款拆分：
      * <ul>
@@ -2563,10 +2590,10 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
 
             com.lowagie.text.pdf.BaseFont bfChinese = com.lowagie.text.pdf.BaseFont.createFont(
                     "C:/Windows/Fonts/simsun.ttc,0", "Identity-H", com.lowagie.text.pdf.BaseFont.EMBEDDED);
-            com.lowagie.text.Font titleFont = new com.lowagie.text.Font(bfChinese, 18, com.lowagie.text.Font.BOLD);
-            com.lowagie.text.Font headerFont = new com.lowagie.text.Font(bfChinese, 12, com.lowagie.text.Font.BOLD);
-            com.lowagie.text.Font normalFont = new com.lowagie.text.Font(bfChinese, 10, com.lowagie.text.Font.NORMAL);
-            com.lowagie.text.Font smallFont = new com.lowagie.text.Font(bfChinese, 8, com.lowagie.text.Font.NORMAL);
+            com.lowagie.text.Font titleFont = new com.lowagie.text.Font(bfChinese, 15, com.lowagie.text.Font.BOLD);
+            com.lowagie.text.Font headerFont = new com.lowagie.text.Font(bfChinese, 10, com.lowagie.text.Font.BOLD);
+            com.lowagie.text.Font normalFont = new com.lowagie.text.Font(bfChinese, 9, com.lowagie.text.Font.NORMAL);
+            com.lowagie.text.Font smallFont = new com.lowagie.text.Font(bfChinese, 7.5f, com.lowagie.text.Font.NORMAL);
 
             BizPrescription signed = prescriptions.stream()
                     .filter(p -> p.getDoctorSignId() != null)
@@ -2602,35 +2629,37 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
         infoCell.setPadding(4);
         com.lowagie.text.Paragraph title = new com.lowagie.text.Paragraph(pageTitle, titleFont);
         title.setAlignment(com.lowagie.text.Element.ALIGN_CENTER);
-        title.setSpacingAfter(10);
+        title.setSpacingAfter(6);
         infoCell.addElement(title);
-        infoCell.addElement(createParagraph("姓名：" + record.getPatientName()
+        infoCell.addElement(rxParagraph("姓名：" + record.getPatientName()
                 + "    性别：" + SysGenderEnum.getLabel(record.getGender(), "未知")
                 + "    年龄：" + (record.getAge() != null ? record.getAge() + "岁" : ""), normalFont));
-        infoCell.addElement(createParagraph("科别：" + record.getDeptName()
+        infoCell.addElement(rxParagraph("科别：" + record.getDeptName()
                 + "    病历号：" + record.getRecordNo(), normalFont));
-        infoCell.addElement(createParagraph("临床诊断：" + (TextUtil.hasText(record.getDiagnosisName()) ? record.getDiagnosisName() : ""), normalFont));
-        infoCell.addElement(createParagraph("开具日期：" + record.getVisitDate(), normalFont));
+        infoCell.addElement(rxParagraph("临床诊断：" + (TextUtil.hasText(record.getDiagnosisName()) ? record.getDiagnosisName() : ""), normalFont));
+        infoCell.addElement(rxParagraph("开具日期：" + record.getVisitDate(), normalFont));
         headTable.addCell(infoCell);
         document.add(headTable);
-        document.add(createParagraph(" ", normalFont));
 
         // Rp 标示（处方正文起首，法规附件1要求）
-        document.add(createParagraph("Rp", headerFont));
-        document.add(createParagraph(" ", normalFont));
+        document.add(rxParagraph("Rp", headerFont));
 
-        // 药品明细
+        // 药品明细（多张处方合并到同一张表，表头只出一次）
+        boolean headerRendered = false;
         for (BizPrescription prescription : rxs) {
             List<BizPrescriptionDetail> rxDetails = detailMap.getOrDefault(prescription.getId(), List.of());
             com.lowagie.text.pdf.PdfPTable table = new com.lowagie.text.pdf.PdfPTable(6);
             table.setWidthPercentage(100);
             table.setWidths(new float[]{3.4f, 2.2f, 1.0f, 1.8f, 1.6f, 1.2f});
-            addCell(table, "药品名称", headerFont);
-            addCell(table, "规格", headerFont);
-            addCell(table, "数量", headerFont);
-            addCell(table, "用法", headerFont);
-            addCell(table, "频次", headerFont);
-            addCell(table, "天数", headerFont);
+            if (!headerRendered) {
+                addCell(table, "药品名称", headerFont);
+                addCell(table, "规格", headerFont);
+                addCell(table, "数量", headerFont);
+                addCell(table, "用法", headerFont);
+                addCell(table, "频次", headerFont);
+                addCell(table, "天数", headerFont);
+                headerRendered = true;
+            }
             for (BizPrescriptionDetail d : rxDetails) {
                 addCell(table, nullToDash(d.getDrugName()), normalFont);
                 addCell(table, nullToDash(d.getSpecification()), normalFont);
@@ -2641,44 +2670,65 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                 addCell(table, d.getDuration() != null ? String.valueOf(d.getDuration()) : "", normalFont);
             }
             document.add(table);
-            document.add(createParagraph(" ", normalFont));
         }
 
-        // 医师签名区
-        com.lowagie.text.Paragraph signTitle = new com.lowagie.text.Paragraph("医师签名：", headerFont);
-        signTitle.setSpacingAfter(6);
-        document.add(signTitle);
-        if (signed != null) {
-            if (TextUtil.hasText(signed.getDoctorSignature())) {
-                com.lowagie.text.Image signImg = qrImageOf(signed.getDoctorSignature(), 160, 60);
-                if (signImg != null) {
-                    signImg.setSpacingAfter(4);
-                    document.add(signImg);
-                }
-            }
-            document.add(createParagraph((TextUtil.hasText(signed.getDoctorName()) ? signed.getDoctorName() : record.getDoctorName())
-                    + (signed.getDoctorSignedTime() != null
-                    ? "（电子签名 · " + signed.getDoctorSignedTime().format(DateFormats.DATETIME) + "，可验签）"
-                    : "（电子签名，可验签）"), normalFont));
+        // 医师签名区：患者面只落「称谓 + 姓名 + 手写笔迹」，不印电子签名 / 验签 / 签署时间等后台证据链字样。
+        // 灰底只垫在手写字迹那块；左侧标签与打印姓名均白底不着色。
+        String signerName = signed != null && TextUtil.hasText(signed.getDoctorName())
+                ? signed.getDoctorName() : record.getDoctorName();
+        com.lowagie.text.Image signImg = null;
+        if (signed != null && TextUtil.hasText(signed.getDoctorSignature())) {
+            signImg = signatureImageOf(signed.getDoctorSignature(), 15);
+        }
+        boolean hasSignImg = signImg != null;
+        com.lowagie.text.pdf.PdfPTable signTable = new com.lowagie.text.pdf.PdfPTable(hasSignImg ? 3 : 2);
+        // 表格按固定点宽左对齐，不随页面撑成通栏。
+        if (hasSignImg) {
+            signTable.setTotalWidth(new float[]{64f, 56f, 72f});
         } else {
-            document.add(createParagraph(record.getDoctorName(), normalFont));
+            signTable.setTotalWidth(new float[]{64f, 56f});
         }
+        signTable.setLockedWidth(true);
+        signTable.setHorizontalAlignment(com.lowagie.text.Element.ALIGN_LEFT);
+        com.lowagie.text.pdf.PdfPCell labelCell = new com.lowagie.text.pdf.PdfPCell(
+                new com.lowagie.text.Phrase("医师签名：", headerFont));
+        labelCell.setBorder(com.lowagie.text.Rectangle.NO_BORDER);
+        labelCell.setPadding(6);
+        labelCell.setVerticalAlignment(com.lowagie.text.pdf.PdfPCell.ALIGN_MIDDLE);
+        com.lowagie.text.pdf.PdfPCell nameCell = new com.lowagie.text.pdf.PdfPCell(
+                new com.lowagie.text.Phrase(nullToDash(signerName), normalFont));
+        nameCell.setBorder(com.lowagie.text.Rectangle.NO_BORDER);
+        nameCell.setPadding(6);
+        nameCell.setVerticalAlignment(com.lowagie.text.pdf.PdfPCell.ALIGN_MIDDLE);
+        signTable.addCell(labelCell);
+        signTable.addCell(nameCell);
+        if (hasSignImg) {
+            com.lowagie.text.Paragraph signInner = new com.lowagie.text.Paragraph();
+            signInner.setLeading(normalFont.getSize() * 1.6f);
+            signInner.add(new com.lowagie.text.Chunk(signImg, 0, -3));
+            com.lowagie.text.pdf.PdfPCell signCell = new com.lowagie.text.pdf.PdfPCell(signInner);
+            signCell.setBackgroundColor(new java.awt.Color(0xEE, 0xEE, 0xEE));
+            signCell.setPadding(6);
+            signCell.setBorder(com.lowagie.text.Rectangle.NO_BORDER);
+            signCell.setVerticalAlignment(com.lowagie.text.pdf.PdfPCell.ALIGN_MIDDLE);
+            signTable.addCell(signCell);
+        }
+        document.add(signTable);
 
-        document.add(createParagraph(" ", normalFont));
         boolean herbalRx = rxs.stream()
                 .anyMatch(p -> Objects.equals(p.getPrescriptionType(), PrescriptionTypeEnum.TCM.getCode()));
         String pharmacy = pharmacyLocationText(herbalRx);
-        document.add(createParagraph(TextUtil.hasText(pharmacy)
+        document.add(rxParagraph(TextUtil.hasText(pharmacy)
                 ? "取药流程：请凭本处方笺前往" + pharmacy + "取药"
                 : "取药流程：请凭本处方笺到门诊药房取药", smallFont));
-        document.add(createParagraph("取药时间：周一至周五 8:00-17:30", smallFont));
+        document.add(rxParagraph("取药时间：周一至周五 8:00-17:30", smallFont));
         String hospitalAddress = systemFacadeService.findConfigValue(SystemConfigKeyConst.HOSPITAL_ADDRESS);
         String hospitalPhone = systemFacadeService.findConfigValue(SystemConfigKeyConst.HOSPITAL_PHONE);
         if (TextUtil.hasText(hospitalAddress)) {
-            document.add(createParagraph("医院地址：" + hospitalAddress, smallFont));
+            document.add(rxParagraph("医院地址：" + hospitalAddress, smallFont));
         }
         if (TextUtil.hasText(hospitalPhone)) {
-            document.add(createParagraph("咨询电话：" + hospitalPhone, smallFont));
+            document.add(rxParagraph("咨询电话：" + hospitalPhone, smallFont));
         }
     }
 
@@ -2688,7 +2738,7 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
     private void addCell(com.lowagie.text.pdf.PdfPTable table, String text, com.lowagie.text.Font font) {
         com.lowagie.text.pdf.PdfPCell cell = new com.lowagie.text.pdf.PdfPCell(new com.lowagie.text.Phrase(
                 text == null ? "" : text, font));
-        cell.setPadding(4);
+        cell.setPadding(8);
         table.addCell(cell);
     }
 

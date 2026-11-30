@@ -14,6 +14,7 @@ import com.his.medicaltech.vo.*;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -28,6 +29,8 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Service
+// 规则注册表缺项属于启动自检，必须 fail fast
+@Lazy(false)
 @RequiredArgsConstructor
 public class QualityServiceImpl implements QualityService {
 

@@ -5,35 +5,48 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.base.PageResult;
+import com.his.common.entity.CurrentUser;
+import com.his.common.enums.BizTypeEnum;
+import com.his.common.enums.EnableStatusEnum;
+import com.his.common.enums.EmploymentStatusEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.SensitiveMaskUtil;
 import com.his.common.util.TextUtil;
 import com.his.common.utils.UserUtils;
 import com.his.platform.constant.SignConst;
+import com.his.platform.dto.EmployeeLeaveDTO;
 import com.his.platform.dto.EmployeePostDTO;
 import com.his.platform.dto.EmployeeQueryDTO;
 import com.his.platform.dto.EmployeeUpsertDTO;
 import com.his.platform.entity.SysDepartment;
 import com.his.platform.entity.SysEmployee;
 import com.his.platform.entity.SysMedGroup;
+import com.his.platform.entity.SysUser;
 import com.his.platform.entity.SysWard;
 import com.his.platform.mapper.SysDepartmentMapper;
 import com.his.platform.mapper.SysEmployeeMapper;
 import com.his.platform.mapper.SysMedGroupMapper;
+import com.his.platform.mapper.SysUserMapper;
 import com.his.platform.mapper.SysWardMapper;
 import com.his.platform.service.DeptScopeService;
 import com.his.platform.service.EmployeePostService;
 import com.his.platform.service.RedisSequenceService;
 import com.his.platform.service.SignCertService;
 import com.his.platform.service.SysEmployeeService;
+import com.his.platform.service.SysMessageService;
 import com.his.platform.service.UserIdentityCache;
 import com.his.platform.support.EmployeeDispatchScope;
 import com.his.platform.vo.EmployeePostVO;
 import com.his.platform.vo.EmployeeVO;
+import com.his.platform.vo.SignCertVO;
 import com.his.spi.dto.SignCertKeygenDTO;
+import com.his.spi.dto.SignCertRevokeDTO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDate;
 import java.util.Collections;
@@ -43,10 +56,13 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 @RequiredArgsConstructor
 public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEmployee> implements SysEmployeeService {
 
     private final SysEmployeeMapper sysEmployeeMapper;
+    private final SysUserMapper sysUserMapper;
+    private final SysMessageService sysMessageService;
     private final SysDepartmentMapper sysDepartmentMapper;
     private final SysWardMapper sysWardMapper;
     private final SysMedGroupMapper sysMedGroupMapper;
@@ -63,6 +79,7 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
                 .like(TextUtil.hasText(queryDTO.getEmpCode()), SysEmployee::getEmpCode, queryDTO.getEmpCode())
                 .eq(queryDTO.getEmpType() != null, SysEmployee::getEmpType, queryDTO.getEmpType())
                 .eq(queryDTO.getStatus() != null, SysEmployee::getStatus, queryDTO.getStatus())
+                .eq(queryDTO.getEmploymentStatus() != null, SysEmployee::getEmploymentStatus, queryDTO.getEmploymentStatus())
                 .eq(TextUtil.hasText(queryDTO.getTitle()), SysEmployee::getTitle, queryDTO.getTitle())
                 .eq(TextUtil.hasText(queryDTO.getPosition()), SysEmployee::getPosition, queryDTO.getPosition())
                 .eq(TextUtil.hasText(queryDTO.getEducation()), SysEmployee::getEducation, queryDTO.getEducation())
@@ -91,7 +108,8 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
         LambdaQueryWrapper<SysEmployee> wrapper = new LambdaQueryWrapper<>();
         wrapper.like(TextUtil.hasText(queryDTO.getEmpName()), SysEmployee::getEmpName, queryDTO.getEmpName())
                 .eq(queryDTO.getEmpType() != null, SysEmployee::getEmpType, queryDTO.getEmpType())
-                .eq(queryDTO.getStatus() != null, SysEmployee::getStatus, queryDTO.getStatus());
+                .eq(queryDTO.getStatus() != null, SysEmployee::getStatus, queryDTO.getStatus())
+                .eq(queryDTO.getEmploymentStatus() != null, SysEmployee::getEmploymentStatus, queryDTO.getEmploymentStatus());
         if (Boolean.TRUE.equals(queryDTO.getOnlyScheduled())) {
             applyScheduledFilter(wrapper, queryDTO);
         } else {
@@ -245,6 +263,103 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
         }
 
         return isNew ? "新增成功" : "修改成功";
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public String leave(EmployeeLeaveDTO leaveDTO) {
+        SysEmployee emp = sysEmployeeMapper.selectById(leaveDTO.getId());
+        if (emp == null) {
+            throw new BusinessException("员工不存在");
+        }
+        EmploymentStatusEnum target = EmploymentStatusEnum.fromCode(leaveDTO.getEmploymentStatus());
+        if (target == null || target == EmploymentStatusEnum.ON_JOB) {
+            throw new BusinessException("离职类型只能是离职或退休");
+        }
+        if (emp.getEmploymentStatus() != null
+                && !Objects.equals(EmploymentStatusEnum.ON_JOB.getCode(), emp.getEmploymentStatus())) {
+            throw new BusinessException("该员工已办理过" + EmploymentStatusEnum.getLabel(emp.getEmploymentStatus()) + "，不能重复办理");
+        }
+        LocalDate leaveDate = leaveDTO.getLeaveDate() == null ? LocalDate.now() : leaveDTO.getLeaveDate();
+        if (emp.getHireDate() != null && leaveDate.isBefore(emp.getHireDate())) {
+            throw new BusinessException("离职日期不能早于入职日期（" + emp.getHireDate() + "）");
+        }
+        String reason = leaveDTO.getLeaveReason().trim();
+
+        // 1. 终止任职关系并停用档案状态。账号状态与任职状态分开：单纯停用不走本方法，也不会动证书。
+        sysEmployeeMapper.update(null, new LambdaUpdateWrapper<SysEmployee>()
+                .eq(SysEmployee::getId, emp.getId())
+                .set(SysEmployee::getEmploymentStatus, target.getCode())
+                .set(SysEmployee::getLeaveDate, leaveDate)
+                .set(SysEmployee::getLeaveReason, reason)
+                .set(SysEmployee::getStatus, 0));
+
+        // 2. 关联账号一并停用，否则 sys_user.status 仍为启用时还能登录（员工状态本身不参与登录校验）
+        sysUserMapper.update(null, new LambdaUpdateWrapper<SysUser>()
+                .eq(SysUser::getEmpId, emp.getId())
+                .set(SysUser::getStatus, 0));
+
+        // 3. 有效签名证书直接吊销：离职是既定人事事实，不需要医务科再判断一次；
+        //    但吊销要留痕、要推 CA，仍走签名证书服务，不能绕过它改状态。
+        SignCertVO cert = signCertService.getActiveCertVO(emp.getId());
+        if (cert != null) {
+            SignCertRevokeDTO revokeDTO = new SignCertRevokeDTO();
+            revokeDTO.setCertId(cert.getId());
+            revokeDTO.setReason(target.getLabel() + "（" + leaveDate + "）：" + reason);
+            CurrentUser operator = UserUtils.getCurrentUser();
+            signCertService.revokeForLeave(revokeDTO,
+                    operator == null ? null : operator.getEmployeeId(),
+                    operator == null ? "unknown" : operator.getRealName());
+        }
+
+        // 账号/身份缓存必须立刻失效，否则已登录会话在 token 到期前还能继续用
+        userIdentityCache.invalidateByEmployeeId(emp.getId());
+
+        afterCommit(() -> notifyLeave(emp, target, leaveDate, reason, cert));
+        return target.getLabel() + "办理成功" + (cert == null ? "（名下无有效签名证书）" : "，签名证书已吊销");
+    }
+
+    private void afterCommit(Runnable task) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
+        }
+    }
+
+    /**
+     * 离职备案通知医务科（只备案，不再要求其审批；证书已吊销）。
+     * 二级动作失败只记日志，不回滚离职事务。
+     */
+    private void notifyLeave(SysEmployee emp, EmploymentStatusEnum target, LocalDate leaveDate,
+                             String reason, SignCertVO cert) {
+        try {
+            List<Long> empIds = sysUserMapper.selectEmployeeIdsByPermission("sign:cert:revoke");
+            if (empIds == null || empIds.isEmpty()) {
+                log.warn("离职备案通知无接收人 permission=sign:cert:revoke empId={}", emp.getId());
+                return;
+            }
+            String title = "员工" + target.getLabel() + "备案：" + emp.getEmpName();
+            String content = cert == null
+                    ? String.format("已办理 %s 的%s（%s，原因：%s），账号已停用；其名下无有效签名证书，无需吊销。",
+                    emp.getEmpName(), target.getLabel(), leaveDate, reason)
+                    : String.format("已办理 %s 的%s（%s，原因：%s），账号已停用，签名证书 %s 已吊销。请医务科备案。",
+                    emp.getEmpName(), target.getLabel(), leaveDate, reason, cert.getCertNo());
+            List<SysEmployee> receivers = sysEmployeeMapper.selectList(new LambdaQueryWrapper<SysEmployee>()
+                    .in(SysEmployee::getId, empIds)
+                    .eq(SysEmployee::getStatus, EnableStatusEnum.ENABLED.getCode()));
+            for (SysEmployee receiver : receivers) {
+                sysMessageService.sendSystemMessage(receiver.getId(), receiver.getEmpName(), title, content,
+                        BizTypeEnum.SIGN_CERT.getType(), cert == null ? emp.getId() : cert.getId(), "warning", null, 0);
+            }
+        } catch (Exception e) {
+            log.warn("离职备案通知发送失败 empId={}", emp.getId(), e);
+        }
     }
 
     private void keygenForNewDoctor(SysEmployee emp, EmployeePostVO primaryPost) {
@@ -515,6 +630,10 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
         vo.setIsExpert(emp.getIsExpert());
         vo.setExpertPrice(emp.getExpertPrice());
         vo.setStatus(emp.getStatus());
+        vo.setEmploymentStatus(emp.getEmploymentStatus());
+        vo.setEmploymentStatusText(EmploymentStatusEnum.getLabel(emp.getEmploymentStatus()));
+        vo.setLeaveDate(emp.getLeaveDate());
+        vo.setLeaveReason(emp.getLeaveReason());
         vo.setDeptId(emp.getDeptId());
         vo.setDeptName(emp.getDeptName());
         // 病区与医疗组只填 ID：列表页按人查名会变成 N+1，名称在 getInfo 里补

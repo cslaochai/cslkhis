@@ -34,9 +34,10 @@ export function finishShoot(recordId) {
 }
 
 // 审核检查报告（同时完成审核医师签名）
+// 审核人取登录态，不传名字（客户端传名字等于可伪造签名）
 // pin：软签二次确认口令，签名人本人输入；为 null 时后端拒签
-export function auditInspection(recordId, auditBy, pin) {
-  return request.post('/medicaltech/inspection/audit', { recordId, auditBy, pin })
+export function auditInspection(recordId, pin) {
+  return request.post('/medicaltech/inspection/audit', { recordId, pin })
 }
 
 // 检查报告签名 PDF 验签（文件级数字签名）
@@ -72,9 +73,10 @@ export function inputLabResult(recordId, data, pin) {
 }
 
 // 审核检验报告（同时完成审核医师签名）
+// 审核人取登录态，不传名字（客户端传名字等于可伪造签名）
 // pin：软签二次确认口令，签名人本人输入；为 null 时后端拒签
-export function auditLaboratory(recordId, auditBy, pin) {
-  return request.post('/medicaltech/laboratory/audit', { recordId, auditBy, pin })
+export function auditLaboratory(recordId, pin) {
+  return request.post('/medicaltech/laboratory/audit', { recordId, pin })
 }
 
 // 检验报告签名 PDF 验签（文件级数字签名）

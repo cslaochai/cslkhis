@@ -1,6 +1,7 @@
 package com.his.platform.service;
 
 import com.his.common.base.PageResult;
+import com.his.platform.dto.EmployeeLeaveDTO;
 import com.his.platform.dto.EmployeePostDTO;
 import com.his.platform.dto.EmployeeQueryDTO;
 import com.his.platform.dto.EmployeeUpsertDTO;
@@ -41,6 +42,15 @@ public interface SysEmployeeService {
      * @return 面向用户的操作结果文案（新增/修改两条路文案不同）
      */
     String upsert(EmployeeUpsertDTO upsertDTO);
+
+    /**
+     * 办理离职/退休：终止任职关系、停用账号、吊销有效签名证书，并通知医务科备案。
+     *
+     * <p>与「停用账号」分开：停用只改 status，不调本方法，也不会动证书。
+     *
+     * @return 面向用户的操作结果文案
+     */
+    String leave(EmployeeLeaveDTO leaveDTO);
 
     /**
      * 删除员工档案，并连带清空该员工的全部岗位（角色×科室）配置。

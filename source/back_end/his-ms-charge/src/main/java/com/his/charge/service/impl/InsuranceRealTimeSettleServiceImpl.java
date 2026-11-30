@@ -207,9 +207,27 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         if (netTotal.signum() <= 0) {
             throw new BusinessException("账单净额为 0，无法回写医保 splits");
         }
-        BigDecimal leftPool = NumUtil.orZero(split.getInsurancePay());
-        BigDecimal leftAccount = NumUtil.orZero(split.getPersonalAccount());
-        BigDecimal leftSelf = NumUtil.orZero(split.getSelfPay());
+        BigDecimal total = NumUtil.orZero(bill.getTotalAmount());
+        BigDecimal discount = NumUtil.orZero(bill.getDiscountAmount());
+        BigDecimal billNet = NumUtil.scale(total.subtract(discount), AMOUNT_SCALE);
+        BigDecimal pool = NumUtil.orZero(split.getInsurancePay());
+        BigDecimal account = NumUtil.orZero(split.getPersonalAccount());
+        // 医保返回的 selfPay 是「个人负担合计（个账 + 现金）」，不是现金段。现金必须取 cashPay，
+        // 否则个账会被重复计一次（实锤：9 元丙类诊查费写成 自付 9 + 个账 3.6 = 12.6）。
+        BigDecimal cash = NumUtil.orZero(split.getCashPay());
+        BigDecimal derived = NumUtil.scale(billNet.subtract(pool).subtract(account), AMOUNT_SCALE);
+        if (derived.signum() < 0) {
+            derived = BigDecimal.ZERO;
+        }
+        if (cash.compareTo(derived) != 0) {
+            log.warn("[医保回写] 医保现金段 ¥{} 与账单净额倒挤 ¥{} 不一致，按净额倒挤回写 billNo={}",
+                    cash.toPlainString(), derived.toPlainString(), bill.getBillNo());
+            cash = derived;
+        }
+
+        BigDecimal leftPool = pool;
+        BigDecimal leftAccount = account;
+        BigDecimal leftSelf = cash;
         BigDecimal totalPool = leftPool;
         BigDecimal totalAccount = leftAccount;
         BigDecimal totalSelf = leftSelf;
@@ -217,29 +235,25 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
             BizSettlementBillItem row = items.get(i);
             BigDecimal net = NetAmount.net(row);
             BigDecimal ratio = net.divide(netTotal, 6, RoundingMode.HALF_UP);
-            BigDecimal pool = i == items.size() - 1 ? leftPool
+            BigDecimal rowPool = i == items.size() - 1 ? leftPool
                     : NumUtil.scale(totalPool.multiply(ratio), AMOUNT_SCALE);
-            BigDecimal account = i == items.size() - 1 ? leftAccount
+            BigDecimal rowAccount = i == items.size() - 1 ? leftAccount
                     : NumUtil.scale(totalAccount.multiply(ratio), AMOUNT_SCALE);
-            BigDecimal self = i == items.size() - 1 ? leftSelf
+            BigDecimal rowSelf = i == items.size() - 1 ? leftSelf
                     : NumUtil.scale(totalSelf.multiply(ratio), AMOUNT_SCALE);
-            leftPool = leftPool.subtract(pool);
-            leftAccount = leftAccount.subtract(account);
-            leftSelf = leftSelf.subtract(self);
-            row.setPoolAmount(pool);
-            row.setAccountAmount(account);
-            row.setSelfAmount(self);
+            leftPool = leftPool.subtract(rowPool);
+            leftAccount = leftAccount.subtract(rowAccount);
+            leftSelf = leftSelf.subtract(rowSelf);
+            row.setPoolAmount(rowPool);
+            row.setAccountAmount(rowAccount);
+            row.setSelfAmount(rowSelf);
             billItemMapper.updateById(row);
         }
-        // 账单头回写：pool/account/self + payable = total - discount - pool - account
-        BigDecimal total = NumUtil.orZero(bill.getTotalAmount());
-        BigDecimal discount = NumUtil.orZero(bill.getDiscountAmount());
-        BigDecimal pool = NumUtil.orZero(split.getInsurancePay());
-        BigDecimal account = NumUtil.orZero(split.getPersonalAccount());
+        // 账单头回写：pool/account/self(现金) + payable = total - discount - pool - account
         bill.setPoolAmount(pool);
         bill.setAccountAmount(account);
-        bill.setSelfAmount(NumUtil.orZero(split.getSelfPay()));
-        bill.setPayableAmount(NumUtil.scale(total.subtract(discount).subtract(pool).subtract(account), AMOUNT_SCALE));
+        bill.setSelfAmount(cash);
+        bill.setPayableAmount(NumUtil.scale(billNet.subtract(pool).subtract(account), AMOUNT_SCALE));
         billMapper.updateById(bill);
     }
 

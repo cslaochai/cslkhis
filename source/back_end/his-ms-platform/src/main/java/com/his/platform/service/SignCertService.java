@@ -6,6 +6,7 @@ import com.his.platform.entity.SysSignCert;
 import com.his.platform.vo.SignCertVO;
 import com.his.spi.dto.SignCaPushDTO;
 import com.his.spi.dto.SignCertBindDTO;
+import com.his.spi.dto.SignCertChainDTO;
 import com.his.spi.dto.SignCertKeygenDTO;
 import com.his.spi.dto.SignCertRevokeDTO;
 import com.his.spi.dto.SignPinChangeDTO;
@@ -13,6 +14,7 @@ import com.his.spi.vo.SignCaApplyRecordVO;
 import com.his.spi.vo.SignCaApplyVO;
 import com.his.spi.vo.SignCaStatusVO;
 import com.his.spi.vo.SignCaPushResultVO;
+import com.his.spi.vo.SignCertChainCheckVO;
 import com.his.spi.vo.SignCertEmpTimelineVO;
 import com.his.spi.vo.SignPreCheckVO;
 
@@ -65,10 +67,30 @@ public interface SignCertService {
     SignCertVO bindFile(Long certId, byte[] fileBytes, Long operatorId, String operatorName);
 
     /**
+     * 校验一张证书的链：叶子 → 链内签发者是否首尾相接、逐级签名与有效期是否成立。
+     *
+     * <p>只读不写库；历史证书没存链时给出「未存链」结论，不算校验失败。
+     */
+    SignCertChainCheckVO verifyCertChain(Long certId);
+
+    /**
+     * 给已生效证书补存证书链（CA 先只给了叶子、后来才拿到签发者证书的情形）。
+     *
+     * <p>补之前先跑一遍链校验，链接不上的直接拒掉——存一条不成立的链比不存更危险。
+     */
+    SignCertVO updateCertChain(SignCertChainDTO dto);
+
+    /**
      * 吊销证书：必须写明理由，只改状态不删行——历史签名仍要靠它的公钥验通。
      * 用于「签名证书」签表格行上的吊销动作。
      */
     SignCertVO revoke(SignCertRevokeDTO dto, Long operatorId, String operatorName);
+
+    /**
+     * 离职/退休吊销：员工离职流程专用。与 {@link #revoke} 同样落库并推 CA，
+     * 但不走「通知信息科重新签发」那条派单——人已离岗，由离职流程自行通知医务科备案。
+     */
+    SignCertVO revokeForLeave(SignCertRevokeDTO dto, Long operatorId, String operatorName);
 
     /**
      * 单张证书详情：含公钥 PEM 与指纹，可核对持有人、算法与有效期。

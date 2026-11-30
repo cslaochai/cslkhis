@@ -20,13 +20,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 医保前置系统（csmig）报文客户端：HTTP 传输 + CSSSL-SEC-V1 国密信封 + 回执按交易码绑定类型。
+ * 医保前置系统（csmig）报文客户端：院内 HTTP 明文传输，回执按交易码绑定类型。
  *
  * <p>只回答「一份业务报文怎么送出去、回执怎么还原成有类型的业务对象」，不含参保核验/结算拆分等判定——
  * 那些留在通道实现里，由它声明交易码对应的入参与出参类型。
  *
- * <p>信封收发委托 {@link InsuranceMessageCrypto}：国密开关开着时，发出前 SM4 加密 + SM2 加签，
- * 回执先验签解密再绑类型；日对账按前置机约定走 GET 明文，不进信封。
+ * <p>HIS 与前置机同属院内可信域，报文明文 JSON 上送；国密加签加密由前置机在局端段完成，本客户端不持医保证书、不做信封。
+ * 日对账按前置机约定走 GET 明文。
  */
 @Slf4j
 @Component
@@ -46,7 +46,6 @@ public class InsuranceGatewayClient {
     private final ObjectMapper objectMapper;
     private final InsuranceProperties properties;
     private final RestClient restClient;
-    private volatile InsuranceMessageCrypto crypto;
 
     public InsuranceGatewayClient(ObjectMapper objectMapper, InsuranceProperties properties) {
         this.objectMapper = objectMapper;
@@ -56,9 +55,7 @@ public class InsuranceGatewayClient {
         factory.setConnectTimeout(channel.getConnectTimeoutMs());
         factory.setReadTimeout(channel.getReadTimeoutMs());
         this.restClient = RestClient.builder().baseUrl(channel.getBaseUrl()).requestFactory(factory).build();
-        log.info("[医保通道] 已启用远程医保结算经办平台 HTTP 通道：{}，报文国密：{}",
-                channel.getBaseUrl(),
-                properties.getCrypto().isEnabled() ? "SM2签名+SM4加密（csssl证书）" : "明文（开发期）");
+        log.info("[医保通道] 已启用远程医保前置机 HTTP 通道（院内明文）：{}", channel.getBaseUrl());
     }
 
     /**
@@ -68,14 +65,13 @@ public class InsuranceGatewayClient {
      * @param businessPayload 业务报文对象；已是 JSON 字符串（2304 报盘原文）时原样送出
      * @param dataType        回执 {@code data} 段的类型，与本交易码一一对应
      * @throws TransportException 传输层失败（请求是否已达前置机由 uncertain 区分）
-     * @throws EnvelopeException  国密开启时回执验签/解密未通过
      * @throws ReplyException     回执不是合法 JSON 或与 dataType 绑不上
      */
     public <T> InsReply<T> post(String path, Object businessPayload, Class<T> dataType) {
         String businessJson = asBusinessJson(businessPayload);
         log.info("[医保通道] POST {} 请求报文：{}", path, businessJson);
         String rawResponse = postForRawBody(path, businessJson);
-        return parseReply(unwrapEnvelope(path, rawResponse), dataType);
+        return parseReply(rawResponse, dataType);
     }
 
     /**
@@ -127,7 +123,7 @@ public class InsuranceGatewayClient {
                     .uri(path)
                     .contentType(JSON_UTF8)
                     .accept(MediaType.APPLICATION_JSON)
-                    .body(sendBody(businessJson))
+                    .body(businessJson)
                     .retrieve()
                     .body(String.class);
             log.info("[医保通道] POST {} 响应报文：{}", path, rawResponse);
@@ -136,27 +132,6 @@ public class InsuranceGatewayClient {
             log.error("[医保通道] POST {} 发送失败 uncertain={}：{}", path, isUncertainTransport(e), e.getMessage());
             throw new TransportException(isUncertainTransport(e), "POST " + path + " 失败：" + e.getMessage(), e);
         }
-    }
-
-    /** 国密开启时解安全信封；关闭时原样返回。验签/解密未过转成 {@link EnvelopeException}，带上原始报文供台账 */
-    private String unwrapEnvelope(String path, String rawResponse) {
-        if (!properties.getCrypto().isEnabled()) {
-            return rawResponse;
-        }
-        try {
-            return crypto().unpackEnvelope(rawResponse);
-        } catch (IllegalStateException e) {
-            log.error("[医保通道] POST {} 回执安全校验失败：{}", path, e.getMessage());
-            throw new EnvelopeException(e.getMessage(), rawResponse, e);
-        }
-    }
-
-    /** 国密开启时发出安全信封；关闭时原样发业务 JSON */
-    private String sendBody(String businessJson) {
-        if (properties.getCrypto().isEnabled()) {
-            return crypto().buildEnvelope(businessJson);
-        }
-        return businessJson;
     }
 
     /**
@@ -199,19 +174,6 @@ public class InsuranceGatewayClient {
         return false;
     }
 
-    private InsuranceMessageCrypto crypto() {
-        if (crypto == null) {
-            synchronized (this) {
-                if (crypto == null) {
-                    crypto = new InsuranceMessageCrypto(properties.getCrypto());
-                    log.info("[医保通道] 报文安全通道就绪（SM4 会话密钥/证书链已加载），时间窗 {}s",
-                            properties.getCrypto().getClockSkewSeconds());
-                }
-            }
-        }
-        return crypto;
-    }
-
     /** 传输失败：请求是否可能已达医保侧，由调用方决定能否降级 */
     public static class TransportException extends RuntimeException {
 
@@ -237,21 +199,6 @@ public class InsuranceGatewayClient {
         private final String rawBody;
 
         public ReplyException(String message, String rawBody, Throwable cause) {
-            super(message, cause);
-            this.rawBody = rawBody;
-        }
-
-        public String getRawBody() {
-            return rawBody;
-        }
-    }
-
-    /** 安全信封未过（版本不符/字段缺失/超时间窗/证书链或验签失败），携带原始报文供台账与排障 */
-    public static class EnvelopeException extends RuntimeException {
-
-        private final String rawBody;
-
-        public EnvelopeException(String message, String rawBody, Throwable cause) {
             super(message, cause);
             this.rawBody = rawBody;
         }

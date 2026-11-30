@@ -367,6 +367,74 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
         return bill;
     }
 
+    /**
+     * 退费后重算账单金额。
+     *
+     * <p>账单行是出账那一刻的快照，红冲只动记账行、不动快照；所以退完必须按<b>剩余有效金额</b>
+     * 把单头的应收/优惠/统筹/个账/应缴重算一遍，否则账单还是「1500 应收、1000 实收、欠 500」，
+     * 而明细里已经退掉的 750 根本不在应收里了 —— 欠费追缴、日结、医保补结算全都会算错。
+     * 这就是出院结算后退费必须走「红冲费用 → 重新结算」的原因，重算等价于重新结算的结果。
+     *
+     * <p>逐行按「剩余金额 / 原金额」的占比折算行级优惠与医保三段分摊，个付用减法兜尾差，
+     * 保证 total = discount + pool + account + self 恒等，不出现分位漂移。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public BizSettlementBill recalcAfterRefund(Long billId) {
+        BizSettlementBill bill = getByIdForUpdate(billId);
+        List<BizSettlementBillItem> items = bizSettlementBillItemMapper.selectByBill(billId);
+        if (CollectionUtils.isEmpty(items)) {
+            return bill;
+        }
+        List<Long> feeIds = items.stream().map(BizSettlementBillItem::getFeeRecordId).filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        Map<Long, BizFeeRecord> feeById = feeRecordService.listByIds(feeIds).stream()
+                .collect(Collectors.toMap(BizFeeRecord::getId, Function.identity(), (a, b) -> a));
+
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal discount = BigDecimal.ZERO;
+        BigDecimal pool = BigDecimal.ZERO;
+        BigDecimal account = BigDecimal.ZERO;
+        BigDecimal self = BigDecimal.ZERO;
+        int alive = 0;
+        for (BizSettlementBillItem item : items) {
+            BigDecimal amount = NumUtil.scale(NumUtil.orZero(item.getAmount()), AMOUNT_SCALE);
+            BizFeeRecord fee = feeById.get(item.getFeeRecordId());
+            BigDecimal refunded = NumUtil.scale(NumUtil.orZero(fee == null ? null : fee.getRefundedAmount()), AMOUNT_SCALE);
+            BigDecimal left = amount.subtract(refunded);
+            if (left.signum() <= 0) {
+                continue;
+            }
+            alive++;
+            BigDecimal ratio = amount.signum() == 0 ? BigDecimal.ZERO
+                    : left.divide(amount, 6, RoundingMode.HALF_UP);
+            BigDecimal lineDiscount = NumUtil.scale(NumUtil.orZero(item.getDiscountAmount()).multiply(ratio), AMOUNT_SCALE);
+            BigDecimal linePool = NumUtil.scale(NumUtil.orZero(item.getPoolAmount()).multiply(ratio), AMOUNT_SCALE);
+            BigDecimal lineAccount = NumUtil.scale(NumUtil.orZero(item.getAccountAmount()).multiply(ratio), AMOUNT_SCALE);
+            BigDecimal lineSelf = left.subtract(lineDiscount).subtract(linePool).subtract(lineAccount);
+            if (lineSelf.signum() < 0) {
+                lineSelf = BigDecimal.ZERO;
+            }
+            total = total.add(left);
+            discount = discount.add(lineDiscount);
+            pool = pool.add(linePool);
+            account = account.add(lineAccount);
+            self = self.add(lineSelf);
+        }
+        bill.setFeeCount(alive);
+        bill.setTotalAmount(NumUtil.scale(total, AMOUNT_SCALE));
+        bill.setDiscountAmount(NumUtil.scale(discount, AMOUNT_SCALE));
+        bill.setPoolAmount(NumUtil.scale(pool, AMOUNT_SCALE));
+        bill.setAccountAmount(NumUtil.scale(account, AMOUNT_SCALE));
+        bill.setSelfAmount(NumUtil.scale(self, AMOUNT_SCALE));
+        bill.setPayableAmount(NumUtil.scale(total.subtract(discount).subtract(pool).subtract(account), AMOUNT_SCALE));
+        this.updateById(bill);
+        log.info("[退费重算] 账单 {} 剩余应收 ¥{}（统筹 ¥{} 个账 ¥{} 个付 ¥{} 应缴 ¥{}，行 {} 条）",
+                bill.getBillNo(), bill.getTotalAmount(), bill.getPoolAmount(), bill.getAccountAmount(),
+                bill.getSelfAmount(), bill.getPayableAmount(), alive);
+        return bill;
+    }
+
     @Override
     public BizSettlementBill getByIdForUpdate(Long billId) {
         BizSettlementBill bill = baseMapper.selectByIdForUpdate(billId);

@@ -101,7 +101,7 @@
             </el-button>
             <el-button
                 v-if="row.statusCode === 4 || row.statusCode === 5"
-                v-perm="'medtech:laboratoryWorkstation:edit'"
+                v-perm="'medtech:laboratoryWorkstation:audit'"
                 link size="small" type="success"
                 @click="handleAudit(row)">
               审核
@@ -229,6 +229,9 @@
               <div><span class="text-slate-500">标本类型：</span><span class="font-medium">{{
                   selectedOrder.specimenType
                 }}</span></div>
+              <div><span class="text-slate-500">报告医师：</span><span class="font-medium">{{
+                  selectedOrder.reportBy || selectedOrder.executeBy || '—'
+                }}</span></div>
             </div>
           </div>
 
@@ -271,7 +274,7 @@
         </div>
       </template>
       <template #footer>
-        <el-button v-perm="'medtech:laboratoryWorkstation:edit'" type="primary" @click="handleSubmitAudit">
+        <el-button v-perm="'medtech:laboratoryWorkstation:audit'" type="primary" @click="handleSubmitAudit">
           <el-icon class="mr-0.5">
             <Check/>
           </el-icon>
@@ -315,6 +318,8 @@ const showAuditDialog = ref(false);
 const auditRemark = ref('');
 // 当前登录医师档案预维护的签名笔迹（审核弹框预览用）
 const auditSignImage = ref('');
+// 当前登录医师姓名：提交审核前先拦「自己审自己」，省掉一次无意义的 PIN 输入（后端还有同一道闸）
+const currentEmpName = ref('');
 const auditSignLoading = ref(false);
 // 软签二次确认：PIN 由签名人本人输入，服务端校验通过才解密私钥
 const pinDialogRef = ref(null);
@@ -571,6 +576,7 @@ const handleAudit = async (row) => {
     if (res.code === 200 && res.data?.signImage) {
       auditSignImage.value = res.data.signImage;
     }
+    currentEmpName.value = res.data?.empName || '';
   }).catch(() => {
     auditSignImage.value = '';
   }).finally(() => {
@@ -593,6 +599,11 @@ const handleAudit = async (row) => {
 const handleSubmitAudit = async () => {
   if (!selectedOrder.value)
     return;
+  // 报告医师与审核医师必须两个人：同一账号不能自写自审（后端硬闸，这里先提示省一次 PIN）
+  if (selectedOrder.value.reportBy && currentEmpName.value === selectedOrder.value.reportBy) {
+    ElMessage.warning('这份检验报告的报告医师就是您本人，不能审核自己书写的报告，请由另一位医师审核');
+    return;
+  }
   // 审核即落审核医师签名：先取 PIN，取消则不提交
   const pin = await pinDialogRef.value.askPin();
   if (!pin) {
@@ -600,7 +611,7 @@ const handleSubmitAudit = async () => {
     return;
   }
   try {
-    await auditLaboratory(selectedOrder.value.id, '当前用户', pin);
+    await auditLaboratory(selectedOrder.value.id, pin);
     ElMessage.success('审核成功');
     showAuditDialog.value = false;
     loadData();

@@ -5,7 +5,6 @@ import com.his.charge.service.InsuranceChannelService;
 import com.his.charge.support.InsuranceGatewayClient;
 import com.his.charge.support.InsuranceGatewayClient.CancelInput;
 import com.his.charge.support.InsuranceGatewayClient.DayBillItem;
-import com.his.charge.support.InsuranceGatewayClient.EnvelopeException;
 import com.his.charge.support.InsuranceGatewayClient.InsReply;
 import com.his.charge.support.InsuranceGatewayClient.PersonData;
 import com.his.charge.support.InsuranceGatewayClient.PersonQueryInput;
@@ -77,8 +76,6 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         } catch (TransportException e) {
             // 平台连不上不抛断业务链路：落一条失败回执，由台账体现，便于重试（与本地 mock 失败语义一致）
             return new Receipt(false, null, null, "医保平台连接失败：" + e.getMessage());
-        } catch (EnvelopeException e) {
-            return new Receipt(false, null, e.getRawBody(), "医保平台回执安全校验失败：" + e.getMessage());
         } catch (ReplyException e) {
             return new Receipt(false, null, e.getRawBody(), "医保平台回执解析失败：" + e.getMessage());
         }
@@ -126,8 +123,6 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         } catch (TransportException e) {
             // 参保状态不可知，按「不可用」返回，结算侧据此拒医保
             return new InsuredStatus(false, false, null, null, "医保平台连接失败：" + e.getMessage());
-        } catch (EnvelopeException e) {
-            return new InsuredStatus(false, false, null, null, "医保平台回执安全校验失败：" + e.getMessage());
         } catch (ReplyException e) {
             return new InsuredStatus(false, false, null, null, "医保平台参保查询结果解析失败：" + e.getMessage());
         } catch (IllegalArgumentException e) {
@@ -187,8 +182,6 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
                     : "医保平台连接失败：" + e.getMessage());
             err.setUncertain(uncertain);
             return err;
-        } catch (EnvelopeException e) {
-            return settleError(request, "医保平台回执安全校验失败：" + e.getMessage());
         } catch (ReplyException e) {
             return settleError(request, "医保平台响应解析失败");
         } catch (IllegalArgumentException e) {
@@ -226,8 +219,6 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
             reply = insuranceGatewayClient.post(paths.getCancel(), input, ReceiptData.class);
         } catch (TransportException e) {
             return new Receipt(false, null, null, "医保平台连接失败：" + e.getMessage());
-        } catch (EnvelopeException e) {
-            return new Receipt(false, null, e.getRawBody(), "医保平台冲正回执安全校验失败：" + e.getMessage());
         } catch (ReplyException | IllegalArgumentException e) {
             return new Receipt(false, null, null, "医保平台冲正回执解析失败：" + e.getMessage());
         }

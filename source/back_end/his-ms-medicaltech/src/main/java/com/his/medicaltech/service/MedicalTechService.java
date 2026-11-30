@@ -84,9 +84,9 @@ public interface MedicalTechService extends IService<BizInspectionRecord> {
     boolean finishShoot(Long recordId);
 
     /**
-     * 审核检查报告
+     * 审核检查报告。审核人取自登录态，报告医师与审核医师必须两人（同一员工不得自审）。
      */
-    boolean auditInspection(Long recordId, String auditBy, String pin);
+    boolean auditInspection(Long recordId, String pin);
 
     /**
      * 检查报告签名 PDF 验签：重算文件 SHA-256 与落库签名值 + 证书公钥比对。
@@ -138,9 +138,9 @@ public interface MedicalTechService extends IService<BizInspectionRecord> {
                            String diagnosis, String suggestions, String pin);
 
     /**
-     * 审核检验报告
+     * 审核检验报告。审核人取自登录态，报告医师与审核医师必须两人（同一员工不得自审）。
      */
-    boolean auditLaboratory(Long recordId, String auditBy, String pin);
+    boolean auditLaboratory(Long recordId, String pin);
 
     /**
      * 检验报告签名 PDF 验签：重算文件 SHA-256 与落库签名值 + 证书公钥比对。

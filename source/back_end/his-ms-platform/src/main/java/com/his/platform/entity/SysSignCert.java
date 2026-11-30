@@ -148,9 +148,14 @@ public class SysSignCert extends BaseEntity {
     private String remark;
 
     /**
-     * CA 签发的证书链 PEM（远程 CA 模式由 csssl 回执写入）
+     * CA 签发的叶子证书 PEM（csssl 回执写入；序列号与有效期以它为准）
      */
     private String certPem;
+
+    /**
+     * CA 证书链 PEM（签发者证书，不含叶子；历史证书为空）
+     */
+    private String chainPem;
 
     /**
      * CA 证书序列号（与 CA 侧同一张证书的唯一凭据）

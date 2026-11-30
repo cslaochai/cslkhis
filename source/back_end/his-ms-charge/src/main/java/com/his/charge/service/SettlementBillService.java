@@ -60,6 +60,11 @@ public interface SettlementBillService extends IService<BizSettlementBill> {
     BizSettlementBill refreshFromTxns(Long billId);
 
     /**
+     * 退费后按剩余有效金额重算单头应收/优惠/统筹/个账/个付/应缴（退费重结的核心一步）。
+     */
+    BizSettlementBill recalcAfterRefund(Long billId);
+
+    /**
      * 收款专用：锁行读取账单（SELECT ... FOR UPDATE），必须在事务内调用。
      *
      * <p>消掉「收款合计 &gt; 尚需缴纳」查询式校验的竞态窗口：同一账单并发收款时，

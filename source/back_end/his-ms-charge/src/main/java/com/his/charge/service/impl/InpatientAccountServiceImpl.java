@@ -388,10 +388,17 @@ public class InpatientAccountServiceImpl extends ServiceImpl<BizAlertMapper, Biz
      */
     private void assertNotSettled(Long admissionId) {
         BizSettlementBill exist = settlementBillService.latestDischargeBill(admissionId);
-        if (exist != null) {
-            throw new BusinessException("该住院已办理出院结算（账单号 " + exist.getBillNo()
-                    + "），如需重新结算请先作废原账单");
+        if (exist == null) {
+            return;
         }
+        // 上一步走完「退费重结」：原结算单已作废或已全额退回，这时重新结算不是重复结算，
+        // 正是病区调整计费后要走的第二次出院结算；仍挂着的未作废结算单才拦
+        Integer status = exist.getBillStatus();
+        if (BillStatusEnum.VOIDED.getCode().equals(status) || BillStatusEnum.REFUNDED.getCode().equals(status)) {
+            return;
+        }
+        throw new BusinessException("该住院已办理出院结算（账单号 " + exist.getBillNo()
+                + "），如需重新结算请先作废原账单");
     }
 
     /**

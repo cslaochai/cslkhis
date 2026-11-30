@@ -120,8 +120,9 @@ public class BizInspectionController {
      */
     @Operation(summary = "审核检查报告")
     @PostMapping("/audit")
+    @PreAuthorize("hasAuthority('medtech:inspectionWorkstation:audit')")
     public Result<Void> auditInspection(@Valid @RequestBody InspectionAuditDTO auditDTO) {
-        boolean success = medicalTechService.auditInspection(auditDTO.getRecordId(), auditDTO.getAuditBy(), auditDTO.getPin());
+        boolean success = medicalTechService.auditInspection(auditDTO.getRecordId(), auditDTO.getPin());
         return success ? Result.success("审核成功", null) : Result.error("审核失败");
     }
 

@@ -36,29 +36,39 @@ public class SimlabNotifyClient {
 
     private final SimlabProperties props;
     private final ObjectMapper objectMapper;
+    private final SimlabMqBridge mqBridge;
 
     private volatile HttpClient httpClient;
 
     /** 缴费建单：把检查单快照交给仿真平台留存。 */
     public void notifyAssigned(BizInspectionRecord record) {
-        post(props.getAssignPath(), "ASSIGNED", record);
+        post("ASSIGNED", record);
     }
 
     /** 签到到检：通知仿真平台患者已到设备科，开始排队计时。 */
     public void notifyArrived(BizInspectionRecord record) {
-        post(props.getArrivePath(), "ARRIVED", record);
+        post("ARRIVED", record);
     }
 
-    private void post(String path, String event, BizInspectionRecord record) {
+    private void post(String event, BizInspectionRecord record) {
         if (!props.isEnabled()) {
+            return;
+        }
+        // MQ 通道：只往 broker 丢一条任务消息，不等仿真平台响应；
+        // 结果由订阅 his/sim/exam/result 的 SimlabMqBridge 异步落库。
+        if ("mq".equalsIgnoreCase(props.getTransport())) {
+            if (!mqBridge.publishTask(event, buildBodyNode(event, record))) {
+                log.warn("[simlab] {} 未投递到 MQ（broker 未连接）：recordNo={}", event, record.getRecordNo());
+            }
             return;
         }
         if (!TextUtil.hasText(props.getSecret())) {
             log.warn("[simlab] 未配置 his.simlab.secret，跳过 {} 下发（recordNo={}）", event, record.getRecordNo());
             return;
         }
+        String path = "ASSIGNED".equals(event) ? props.getAssignPath() : props.getArrivePath();
         try {
-            String body = buildBody(event, record);
+            String body = buildBodyNode(event, record).toString();
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             String timestamp = String.valueOf(System.currentTimeMillis());
             String nonce = SimSignatureUtil.newNonce();
@@ -84,7 +94,7 @@ public class SimlabNotifyClient {
         }
     }
 
-    private String buildBody(String event, BizInspectionRecord record) {
+    private ObjectNode buildBodyNode(String event, BizInspectionRecord record) {
         ObjectNode body = objectMapper.createObjectNode();
         body.put("event", event);
         body.put("recordId", record.getId());
@@ -106,7 +116,7 @@ public class SimlabNotifyClient {
         body.put("bodyPart", nullToEmpty(record.getBodyPart()));
         body.put("clinicalDiagnosis", nullToEmpty(record.getClinicalDiagnosis()));
         body.put("checkInTime", formatDateTime(record.getCheckInTime()));
-        return body.toString();
+        return body;
     }
 
     private HttpClient client() {

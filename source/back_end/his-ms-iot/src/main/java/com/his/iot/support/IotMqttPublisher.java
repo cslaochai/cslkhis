@@ -39,6 +39,14 @@ public class IotMqttPublisher {
     private final Object connectLock = new Object();
 
     /**
+     * 下行通道是否真的接了设备：broker 未配置说明当前是仿真/联调环境（指令发不出去）。
+     * 派车前的站点对码校验按它分流——真机缺码直接拒派，仿真放行留警告。
+     */
+    public boolean isBrokerConfigured() {
+        return TextUtil.hasText(properties.getMqtt().getBroker());
+    }
+
+    /**
      * 发布一条下行指令。
      *
      * @param deviceType 设备类型（robot）

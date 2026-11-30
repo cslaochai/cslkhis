@@ -10,6 +10,7 @@ import com.his.spi.service.SystemConfigFacadeService;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,6 +24,8 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
+// 结算版本要在启动时从 Redis 读定，懒初始化会让首笔结算才暴露版本未配置
+@Lazy(false)
 public class DrgSchemeConfig {
 
     public static final String REDIS_KEY = "his:drg:default-version";

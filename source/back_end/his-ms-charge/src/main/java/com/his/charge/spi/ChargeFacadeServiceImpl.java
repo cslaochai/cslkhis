@@ -424,7 +424,7 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
         settleDTO.setEncounterId(command.getRegistId());
         settleDTO.setFeeIds(feeIds);
         settleDTO.setBillType(BillTypeEnum.REGISTRATION.getCode());
-        // 本单结算方式（1-全自费 2-医保联网）由挂号单透传，允许医保患者本单改自费
+        // 本单结算方式（1-全自费 2-医保联网）由挂号单透传：医保患者挂号走联网，但诊查费丙类、只扣个账
         settleDTO.setSettlementMode(command.getSettlementMode());
         // 部分免收（只免挂号费、诊查费照收）时账单仍要缴，但备注里必须留「免了哪一项、依据哪条策略」
         settleDTO.setRemark(TextUtil.hasText(command.getWaiveReason()) ? command.getWaiveReason() : null);
@@ -432,31 +432,25 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
         log.info("[挂号费] 记账出账完成 registNo={} 账单={} 应缴 ¥{}",
                 command.getRegistNo(), bill.getBillNo(), bill.getPayableAmount().toPlainString());
 
-        // 医保患者（settlementMode=2）：挂号时自动调 2207 正式结算。
-        // 失败重试 2 次；仍失败则账单降级为自费（settlementMode=1、splits=0），患者先全额付，
-        // 后续医保恢复后操作员在窗口做「医保补结算」（冲正自费账→重走2206+2207→退多收）。
+        // 医保患者（settlementMode=2）：挂号时自动调 2207，只扣医保个账，统筹恒 0（诊查费丙类）。
+        // 资金类交易不做自动重发：2207 当场扣个账，超时重发有重复扣费风险，只单次上送；
+        // 结果未知由 formalSettle 内部先冲正确认，仍失败则账单降级自费（settlementMode=1、splits=0），
+        // 患者先全额付，后续医保恢复后操作员在窗口做「医保补结算」（冲正自费账→重走2206+2207→退多收）。
         // 账单不回滚——号要挂上、患者要走完付款流程，不能让他在窗口干等医保恢复。
         String insuranceWarning = null;
         if (bill.getSettlementMode() != null && bill.getSettlementMode() == 2) {
             Exception lastErr = null;
-            for (int attempt = 1; attempt <= 3; attempt++) {
-                try {
-                    insuranceRealTimeSettleService.formalSettle(bill.getId());
-                    log.info("[挂号费] 医保自动结算成功（第{}次）billNo={} 统筹 ¥{} 个账 ¥{} 自付 ¥{}",
-                            attempt, bill.getBillNo(), NumUtil.plain(bill.getPoolAmount()),
-                            NumUtil.plain(bill.getAccountAmount()), NumUtil.plain(bill.getSelfAmount()));
-                    lastErr = null;
-                    break;
-                } catch (Exception e) {
-                    lastErr = e;
-                    log.warn("[挂号费] 医保自动结算第{}次失败 billNo={} err={}", attempt, bill.getBillNo(), e.getMessage());
-                    if (attempt < 3) {
-                        try { Thread.sleep(800L); } catch (InterruptedException ie) { Thread.currentThread().interrupt(); }
-                    }
-                }
+            try {
+                insuranceRealTimeSettleService.formalSettle(bill.getId());
+                log.info("[挂号费] 医保自动结算成功 billNo={} 统筹 ¥{} 个账 ¥{} 现金自付 ¥{}",
+                        bill.getBillNo(), NumUtil.plain(bill.getPoolAmount()),
+                        NumUtil.plain(bill.getAccountAmount()), NumUtil.plain(bill.getSelfAmount()));
+            } catch (Exception e) {
+                lastErr = e;
+                log.warn("[挂号费] 医保自动结算失败（不自动重发）billNo={} err={}", bill.getBillNo(), e.getMessage());
             }
             if (lastErr != null) {
-                log.error("[挂号费] 医保自动结算3次均失败 billNo={}，降级按自费出账 err={}", bill.getBillNo(), lastErr.getMessage());
+                log.error("[挂号费] 医保自动结算失败 billNo={}，降级按自费出账 err={}", bill.getBillNo(), lastErr.getMessage());
                 // 降级：账单改回全自费（同事务内改，不回滚记账/账单头）
                 BigDecimal net = NumUtil.orZero(bill.getTotalAmount()).subtract(NumUtil.orZero(bill.getDiscountAmount()));
                 bill.setSettlementMode(1);
@@ -482,7 +476,7 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
             }
         }
         // 另一条降级路径：出账时参保核验/平台连通失败，settle() 内已直接按自费出账并打标记——
-        // 这条路不走上面的 formalSettle 重试，但操作员同样要被告知"此单可补医保"
+        // 这条路不走上面的 formalSettle 提交，但操作员同样要被告知"此单可补医保"
         if (insuranceWarning == null && bill.getRemark() != null
                 && bill.getRemark().contains(InsuranceRealTimeSettleService.DEGRADE_MARKER)) {
             insuranceWarning = "医保联网核验未通过，已按自费出账收费，后续可到收费窗口补医保统筹报销";

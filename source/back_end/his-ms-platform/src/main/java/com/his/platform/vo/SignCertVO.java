@@ -181,9 +181,14 @@ public class SignCertVO {
     private String publicKey;
 
     /**
-     * CA 签发回填的证书链 PEM（详情接口回填；待 CA 签发/线下未回填时为 null）
+     * CA 签发回填的叶子证书 PEM（详情接口回填；待 CA 签发/线下未回填时为 null）
      */
     private String certPem;
+
+    /**
+     * CA 证书链 PEM（签发者证书，不含叶子；历史证书未存链时为 null）
+     */
+    private String chainPem;
 
     /**
      * 是否可吊销

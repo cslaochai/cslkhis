@@ -45,7 +45,8 @@ public class RobotStationUpsertDTO implements Serializable {
     @AllowedValues(values = {"0", "1"}, message = "收货能力取值不合法")
     private Integer receiveEnabled;
 
-    /** 厂商停靠点位码，空表示尚未与机器人地图对码 */
+    /** 厂商停靠点码（厂商 RCS 地图 point）：真机凭它定位停靠，必填；与站点编码不是同一件事 */
+    @NotBlank(message = "厂商停靠点码不能为空")
     private String dockCode;
 
     /** 服务时间窗（08:00-17:00），空为全天 */

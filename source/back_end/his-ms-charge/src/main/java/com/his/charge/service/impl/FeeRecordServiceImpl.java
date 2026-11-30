@@ -344,9 +344,11 @@ public class FeeRecordServiceImpl extends ServiceImpl<BizFeeRecordMapper, BizFee
     /**
      * 可红冲性检查。
      *
-     * <p>「1-待结算」随时可冲；「2-已锁定」正被一张未付账单占着，要冲先作废账单，
-     * 否则账单合计与记账行当场对不上；「3-已结算」只有退费流程（{@code forRefund}）能冲，
-     * 因为钱已经收进来了，冲费用必须同时把钱退回去。
+     * <p>「1-待结算」随时可冲；「2-已锁定」在记账层要冲必须先作废账单，否则账单合计与记账行当场对不上；
+     * 「3-已结算」在记账层一律不许冲。但<b>退费流程（{@code forRefund}）是例外</b>：
+     * 它先把钱原路退回、再冲费用，两个动作同一个事务，冲的就是账单名下的行——
+     * 一张「部分收款」的账单（比如出院结算余额抵了 1000、还欠 500），记账行停在「已锁定」，
+     * 如果连退费都按「先作废账单」拦，而作废又要求净已收为 0，就成了谁也走不通的死锁。
      */
     private BizFeeRecord requireReversible(Long feeId, boolean forRefund) {
         if (feeId == null) {
@@ -363,7 +365,7 @@ public class FeeRecordServiceImpl extends ServiceImpl<BizFeeRecordMapper, BizFee
         if (status == FeeStatusEnum.REVERSED) {
             throw new BusinessException("该记账行已全额红冲");
         }
-        if (status == FeeStatusEnum.LOCKED) {
+        if (status == FeeStatusEnum.LOCKED && !forRefund) {
             throw new BusinessException("该费用已进入结算账单，请先作废账单再红冲");
         }
         if (status == FeeStatusEnum.SETTLED && !forRefund) {

@@ -39,4 +39,34 @@ public class SimlabProperties {
 
     /** 签到后下发路径（相对 base-url）。 */
     private String arrivePath = "/api/sim/medtech/arrive";
+
+    /**
+     * 传输方式：http = 原直连（HIS 推任务 + 仿真回调结果都走 REST）；
+     * mq = 走 EMQX 解耦（推荐）：任务/结果各一条主题，双方只依赖 broker。
+     */
+    private String transport = "http";
+
+    /** MQ broker 地址（院内 EMQX）。 */
+    private String mqBroker = "tcp://192.168.88.132:1883";
+
+    /** MQ 客户端前缀（实际 clientId 会拼进程随机后缀，避免多实例撞车）。 */
+    private String mqClientId = "his-medicaltech-simlab";
+
+    /** HIS → 仿真：检查任务主题。 */
+    private String mqTaskTopic = "his/sim/exam/task";
+
+    /** 仿真 → HIS：检查结果主题。 */
+    private String mqResultTopic = "his/sim/exam/result";
+
+    /** MQ QoS：1 = 至少一次（允许重复，由 msgId 去重兜底）。 */
+    private int mqQos = 1;
+
+    /** 是否定时重发在检单子的 ARRIVED（MQ 模式下仿真侧不再反向拉 HIS 列表，靠这里补齐）。 */
+    private boolean republishEnabled = true;
+
+    /** 重发周期（毫秒）。 */
+    private long republishIntervalMs = 600_000L;
+
+    /** 首次重发延迟（毫秒），避开启动高峰。 */
+    private long republishInitialDelayMs = 180_000L;
 }

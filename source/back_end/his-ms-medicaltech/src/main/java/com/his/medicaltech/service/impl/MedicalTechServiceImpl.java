@@ -298,6 +298,11 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
         report.setConclusion(resultConclusion);
         report.setSuggestions(suggestions);
         report.setReportStatus(ReportStatusEnum.PENDING_REVIEW.getCode());
+        // 报告医师身份落库：审核时要按员工 ID 判「不能自己审自己」——
+        // 只留姓名字符串的话，同名同姓的两位医师会被判成同一人。
+        report.setWriteBy(record.getReportBy());
+        report.setWriteById(UserUtils.getCurrentUser().getEmployeeId());
+        report.setWriteTime(LocalDateTime.now());
         bizReportMapper.insert(report);
 
         // 批次E（E4）：不再回写申请单 apply_status。原来这里把申请单写成「已出报告」，
@@ -345,7 +350,7 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public boolean auditInspection(Long recordId, String auditBy, String pin) {
+    public boolean auditInspection(Long recordId, String pin) {
         BizInspectionRecord record = this.getById(recordId);
         if (record == null) {
             throw new BusinessException("检查记录不存在");
@@ -357,12 +362,23 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
                 || InsRecordStatusEnum.PUBLISHED.getCode().equals(record.getRecordStatus())) {
             throw new BusinessException("检查报告已审核，不能重复审核；如需修改请先退回报告");
         }
+        // 关联报告先取出来：双签闸要判「写报告的人」是谁，后面改报告状态也用这一份
+        LambdaQueryWrapper<BizReport> reportWrapper = new LambdaQueryWrapper<>();
+        reportWrapper.eq(BizReport::getRecordId, recordId);
+        BizReport report = bizReportMapper.selectOne(reportWrapper);
+        // 双签闸：报告医师与审核医师必须两人（与放射/心电工作站同一口径）。闸必须在签名之前，
+        // 否则会先落一份审核医师签名再回滚，白耗证书解密与 PIN 校验。
+        assertNotSelfAudit(report == null ? null : report.getWriteById(),
+                report != null && TextUtil.hasText(report.getWriteBy()) ? report.getWriteBy() : record.getReportBy(),
+                "检查报告");
         // 先签名、后改状态：签名层的准入规则要求记录处于「已出结果」，先把状态写成
         // 「已审核」会让签名层把自己拒掉（"已审核的不能重复签"）。
         SignatureVO sign = signInspectionReport(record, true, pin);
         record.setAuditSignId(sign.getId());
         record.setAuditSignedTime(sign.getSignedTime());
-        record.setAuditBy(auditBy);
+        // 审核人只认登录态：客户端传什么名字都不可信（可伪造成别人，签名不可否认性归零）
+        String auditByName = UserUtils.getCurrentUser().getRealName();
+        record.setAuditBy(auditByName);
         // 审核时间取签名时刻，保证「审核时间」与「签名时间」是同一瞬间（否则两处差几百毫秒）
         record.setAuditTime(sign.getSignedTime());
         record.setRecordStatus(InsRecordStatusEnum.REVIEWED.getCode()); // 已审核
@@ -384,13 +400,10 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
             log.error("检查报告签名 PDF 生成失败 recordNo={}", record.getRecordNo(), e);
         }
 
-        // 更新关联的报告状态为已审核
-        LambdaQueryWrapper<BizReport> reportWrapper = new LambdaQueryWrapper<>();
-        reportWrapper.eq(BizReport::getRecordId, recordId);
-        BizReport report = bizReportMapper.selectOne(reportWrapper);
+        // 更新关联的报告状态为已审核（report 在方法开头已取，不重复查库）
         if (report != null) {
             report.setReportStatus(ReportStatusEnum.PUBLISHED.getCode()); // 已审核
-            report.setAuditBy(auditBy);
+            report.setAuditBy(auditByName);
             report.setAuditTime(LocalDateTime.now());
             bizReportMapper.updateById(report);
         }
@@ -849,17 +862,22 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public boolean auditLaboratory(Long recordId, String auditBy, String pin) {
+    public boolean auditLaboratory(Long recordId, String pin) {
         BizLaboratoryRecord record = bizLaboratoryRecordMapper.selectById(recordId);
         if (record == null) {
             throw new BusinessException("检验记录不存在");
         }
         deptScopeService.assertDeptAccessible(record.getLaboratoryDeptId());
+        // 双签闸：检验报告同样必须两级签署（录入结果的检验者 ≠ 审核者）。
+        // 检验记录没有独立的报告行（biz_report 不落 LAB_TEST），只能按报告医师姓名比；
+        // 报告医师是录入时按登录态落库的，客户端填不了别人的名字。
+        assertNotSelfAudit(null, record.getReportBy(), "检验报告");
         // 先签名、后改状态（同 auditInspection 的理由：签名层要求"已出结果未审核"）
         SignatureVO sign = signLabReport(record, true, pin);
         record.setAuditSignId(sign.getId());
         record.setAuditSignedTime(sign.getSignedTime());
-        record.setAuditBy(auditBy);
+        // 审核人只认登录态：不取客户端传的名字
+        record.setAuditBy(UserUtils.getCurrentUser().getRealName());
         record.setAuditTime(sign.getSignedTime());
         record.setRecordStatus(LabRecordStatusEnum.RELEASED.getCode());
         bizLaboratoryRecordMapper.updateById(record);
@@ -918,6 +936,29 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
         BizInspectionRecord ins = bizInspectionRecordMapper.selectById(report.getRecordId());
         if (ins != null) {
             deptScopeService.assertDeptAccessible(ins.getInspectionDeptId());
+        }
+    }
+
+    /**
+     * 报告双签闸：审核人不得是报告医师本人。
+     *
+     * <p>报告是法律文书，书写与审核必须两人（LIS/PACS 通行做法）。通用检查/检验此前没有这道闸，
+     * 同一账号先写后审会落成「姚悦 → 姚悦」，库里看起来像一个人既写又签。
+     * <p><b>优先按员工 ID 比</b>：同名同姓的两位医师用姓名判会互相误判（要么拦错人，要么放过去）；
+     * 只有历史行/仿真报告没落 writeById 时才退回姓名比。
+     */
+    private void assertNotSelfAudit(Long writerId, String writerName, String reportLabel) {
+        CurrentUser current = UserUtils.getCurrentUser();
+        if (current == null || current.getEmployeeId() == null) {
+            throw new BusinessException("取不到当前登录用户，无法确定审核人");
+        }
+        boolean samePerson = writerId != null && writerId.equals(current.getEmployeeId());
+        if (writerId == null) {
+            samePerson = TextUtil.hasText(writerName) && writerName.equals(current.getRealName());
+        }
+        if (samePerson) {
+            throw new BusinessException("不能审核自己书写的" + reportLabel
+                    + "：报告医师与审核医师必须是两个人，请由另一位具备审核权限的医师审核");
         }
     }
 

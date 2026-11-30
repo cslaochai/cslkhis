@@ -153,6 +153,13 @@ const routes = [
                 meta: {title: '告警中心'}
             },
             {path: 'nurse', name: 'Nurse', component: () => import('@/views/nurse/NurseView.vue')},
+            // 护士长手册：病区级管理视角聚合页（sys_menu 8920614350000000001，护理管理 330 下 sort 1）
+            {
+                path: 'nurse-lead',
+                name: 'NurseLeadBoard',
+                component: () => import('@/views/nurse/NurseLeadBoard.vue'),
+                meta: {title: '护士长手册'}
+            },
             {
                 path: 'nurse-schedule',
                 name: 'NurseSchedule',

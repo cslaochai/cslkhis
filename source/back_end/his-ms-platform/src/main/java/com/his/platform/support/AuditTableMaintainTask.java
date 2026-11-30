@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -85,9 +87,11 @@ public class AuditTableMaintainTask {
     private String archiveDir;
 
     /**
-     * 每月 1 号 03:00 预建分区。
+     * 每月 1 号 03:00 预建分区；同时启动后补一次——定时任务在 1 号那天恰好没启动，
+     * 之后一个月新增的数据就全落 pmax（不报错，但按时间归档挑不出来）。
      */
     @Scheduled(cron = "0 0 3 1 * ?")
+    @EventListener(ApplicationReadyEvent.class)
     public void maintainPartitions() {
         AUDIT_TABLES.forEach(table -> {
             try {

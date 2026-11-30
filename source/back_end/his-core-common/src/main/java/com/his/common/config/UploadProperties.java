@@ -5,6 +5,7 @@ import com.his.common.util.TextUtil;
 import jakarta.annotation.PostConstruct;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
@@ -14,6 +15,8 @@ import java.io.File;
  */
 @Data
 @Component
+// base-dir 缺失要在启动时就报，不能等第一次上传才炸
+@Lazy(false)
 @ConfigurationProperties(prefix = "his.upload")
 public class UploadProperties {
 

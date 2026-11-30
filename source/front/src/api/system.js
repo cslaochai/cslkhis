@@ -123,6 +123,11 @@ export function deleteEmployee(id) {
     return request.delete('/system/employee/deleteById', {params: {id}})
 }
 
+// 办理离职/退休：停用账号 + 吊销有效签名证书 + 通知医务科备案
+export function leaveEmployee(data) {
+    return request.post('/system/employee/leave', data)
+}
+
 // 岗位调配：只整体替换某员工的岗位，不更新档案其他字段
 export function saveEmployeePosts(data) {
     return request.post('/system/employee/postsUpsert', data)

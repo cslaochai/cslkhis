@@ -3,7 +3,7 @@
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-lg font-semibold text-slate-800">供应商管理</h2>
-        <el-button v-perm="'pharmacy:supplier:add'" :icon="Plus" data-testid="supplier-add-btn" type="primary"
+        <el-button v-perm="'asset:supplier:add'" :icon="Plus" data-testid="supplier-add-btn" type="primary"
                    @click="openCreate">
           新增供应商
         </el-button>
@@ -95,9 +95,9 @@
         <el-table-column label="备注" min-width="120" prop="remark" show-overflow-tooltip/>
         <el-table-column fixed="right" label="操作" width="140">
           <template #default="{ row }">
-            <el-button v-perm="'pharmacy:supplier:add'" :icon="Edit" link type="primary" @click="openEdit(row)">编辑
+            <el-button v-perm="'asset:supplier:add'" :icon="Edit" link type="primary" @click="openEdit(row)">编辑
             </el-button>
-            <el-button v-perm="'pharmacy:supplier:delete'" :icon="Delete" link type="danger" @click="remove(row)">删除
+            <el-button v-perm="'asset:supplier:delete'" :icon="Delete" link type="danger" @click="remove(row)">删除
             </el-button>
           </template>
         </el-table-column>

@@ -30,6 +30,11 @@
             <groupId>com.github.librepdf</groupId>
             <artifactId>openpdf</artifactId>
         </dependency>
+        <!-- 检查链路 MQ 通道：任务下发/结果订阅走 EMQX，版本由父 pom 管理 -->
+        <dependency>
+            <groupId>org.eclipse.paho</groupId>
+            <artifactId>org.eclipse.paho.client.mqttv3</artifactId>
+        </dependency>
     </dependencies>
 
     <build>

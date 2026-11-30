@@ -36,9 +36,14 @@ public class EmployeeQueryDTO extends PageParam {
     private Integer empType;
 
     /**
-     * 状态：0-停用 1-启用
+     * 账号状态：0-停用 1-启用
      */
     private Integer status;
+
+    /**
+     * 任职状态：1-在职 2-离职 3-退休
+     */
+    private Integer employmentStatus;
 
     /**
      * 职称字典码值，精确匹配

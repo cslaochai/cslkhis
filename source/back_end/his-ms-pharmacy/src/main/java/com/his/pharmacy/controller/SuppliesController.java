@@ -19,13 +19,16 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 物资耗材控制器
+ * 物资耗材控制器。
+ *
+ * <p>读接口逐个挂 {@code asset:supplies:list}（页面 901 自带该码），写接口按 add/edit 落位。
+ * 禁止类级 {@code @PreAuthorize}——类级会静默覆盖没写自己注解的方法，
+ * 让写接口（高值登记/作废/补记费）退化成「有 list 就能写」。
  */
 @Tag(name = "物资耗材管理")
 @RestController
 @RequestMapping("/supplies")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('asset:supplies:list')")
 public class SuppliesController {
 
     private final SuppliesService suppliesService;
@@ -34,6 +37,7 @@ public class SuppliesController {
     // 耗材字典
 
     @Operation(summary = "耗材字典分页")
+    @PreAuthorize("hasAuthority('asset:supplies:list')")
     @PostMapping("/consumableListPage")
     public Result<PageResult<SysConsumableVO>> consumableListPage(@Valid @RequestBody ConsumablePageQueryDTO queryDTO) {
         return Result.success(suppliesService.selectConsumablePage(
@@ -46,6 +50,7 @@ public class SuppliesController {
      * 供耗材字典行点开或改单前取全量字段，列表页本身只吃分页结果。
      */
     @Operation(summary = "获取耗材详情")
+    @PreAuthorize("hasAuthority('asset:supplies:list')")
     @GetMapping("/getConsumableById")
     public Result<SysConsumableVO> getConsumableById(@RequestParam Long id) {
         return Result.success(suppliesService.getConsumableById(id));
@@ -53,9 +58,9 @@ public class SuppliesController {
 
     /**
      * 新增或修改耗材字典条目（无ID为新增，编码全表唯一）。
-     * 用于耗材字典页的新增/修改弹框保存。
+     * 用于耗材字典页的新增/修改弹框保存：新增走 add，改档走 edit，故两个码任一即可。
      */
-    @PreAuthorize("hasAuthority('asset:supplies:add')")
+    @PreAuthorize("hasAnyAuthority('asset:supplies:add', 'asset:supplies:edit')")
     @Operation(summary = "耗材字典新增/修改")
     @PostMapping("/consumableUpsert")
     public Result<Void> consumableUpsert(@Valid @RequestBody ConsumableUpsertDTO dto) {
@@ -77,6 +82,7 @@ public class SuppliesController {
     // 批次库存
 
     @Operation(summary = "库存分页")
+    @PreAuthorize("hasAuthority('asset:supplies:list')")
     @PostMapping("/stockListPage")
     public Result<PageResult<BizConsumableStockVO>> stockListPage(@Valid @RequestBody ConsumableStockPageQueryDTO queryDTO) {
         return Result.success(suppliesService.selectStockPage(
@@ -89,6 +95,7 @@ public class SuppliesController {
      * 供补货/出库等动作前按批次ID取数核对，列表页本身只吃分页结果。
      */
     @Operation(summary = "获取库存详情")
+    @PreAuthorize("hasAuthority('asset:supplies:list')")
     @GetMapping("/getStockById")
     public Result<BizConsumableStockVO> getStockById(@RequestParam Long stockId) {
         return Result.success(suppliesService.getStockDetailById(stockId));
@@ -162,8 +169,9 @@ public class SuppliesController {
     /**
      * 科室领用台账分页，可按耗材关键字与领用科室筛。
      * 用于物资耗材页「科室领用台账」页签，月度科室耗材消耗归集靠这张表。
+     * 只读查询挂页面码 list：写码 edit 会让只有页面授权的角色（含超管只读口径）连台账数据都拉不出来。
      */
-    @PreAuthorize("hasAuthority('asset:supplies:edit')")
+    @PreAuthorize("hasAuthority('asset:supplies:list')")
     @Operation(summary = "领用台账分页")
     @PostMapping("/consumeListPage")
     public Result<PageResult<BizConsumableConsumeVO>> consumeListPage(@Valid @RequestBody ConsumableConsumePageQueryDTO queryDTO) {
@@ -174,6 +182,7 @@ public class SuppliesController {
     // 流水
 
     @Operation(summary = "出入库流水分页")
+    @PreAuthorize("hasAuthority('asset:supplies:list')")
     @PostMapping("/stockLogListPage")
     public Result<PageResult<BizConsumableStockLogVO>> stockLogListPage(@Valid @RequestBody ConsumableStockLogPageQueryDTO queryDTO) {
         return Result.success(suppliesService.selectStockLogPage(
@@ -183,6 +192,7 @@ public class SuppliesController {
     // 高值耗材 UDI 扫码溯源（L11）
 
     @Operation(summary = "UDI 扫码解析（拆DI/序列号/批号/有效期 + 字典命中 + 有货批次候选）")
+    @PreAuthorize("hasAuthority('asset:supplies:list')")
     @PostMapping("/udiScan")
     public Result<UdiScanVO> udiScan(@Valid @RequestBody UdiScanDTO dto) {
         return Result.success(highValueTraceService.scanUdi(dto.getUdiCode()));
@@ -193,6 +203,7 @@ public class SuppliesController {
      * 用于物资耗材页「高值扫码登记」页签在扫码解析出候选批次后的确认动作。
      */
     @Operation(summary = "高值耗材使用登记（关联患者+扣批次1件+计费尝试）")
+    @PreAuthorize("hasAuthority('asset:supplies:edit')")
     @PostMapping("/traceUse")
     public Result<BizConsumableTraceVO> traceUse(@Valid @RequestBody HighValueUseDTO dto) {
         CurrentUser operatorUser = UserUtils.getCurrentUser();
@@ -207,6 +218,7 @@ public class SuppliesController {
      * 用于物资耗材页「溯源台账」页签。
      */
     @Operation(summary = "溯源台账分页（正/反向追溯）")
+    @PreAuthorize("hasAuthority('asset:supplies:list')")
     @PostMapping("/traceListPage")
     public Result<PageResult<BizConsumableTraceVO>> traceListPage(@Valid @RequestBody ConsumableTracePageQueryDTO queryDTO) {
         return Result.success(highValueTraceService.selectTracePage(queryDTO));
@@ -217,6 +229,7 @@ public class SuppliesController {
      * 用于溯源台账行点开的详情弹框，回答「这一件从哪来、用到谁身上、收没收到钱」。
      */
     @Operation(summary = "溯源详情（字典→入库批次→使用患者→计费 全链）")
+    @PreAuthorize("hasAuthority('asset:supplies:list')")
     @GetMapping("/getTraceDetailById")
     public Result<ConsumableTraceDetailVO> getTraceDetailById(@RequestParam Long traceId) {
         return Result.success(highValueTraceService.getTraceDetailById(traceId));
@@ -227,6 +240,7 @@ public class SuppliesController {
      * 用于溯源台账行内的作废登记，比如发错型号、患者拒用把耗材收回库房。
      */
     @Operation(summary = "溯源记录作废（退货回库；已计费拒绝）")
+    @PreAuthorize("hasAuthority('asset:supplies:edit')")
     @PostMapping("/traceVoid")
     public Result<BizConsumableTraceVO> traceVoid(@Valid @RequestBody TraceVoidDTO dto) {
         CurrentUser operatorUser = UserUtils.getCurrentUser();
@@ -241,6 +255,7 @@ public class SuppliesController {
      * 用于溯源台账行内的计费失败补记：药用了、库存扣了，费用漏收时靠这一步补上。
      */
     @Operation(summary = "计费失败补记（按台账快照重走计费）")
+    @PreAuthorize("hasAuthority('asset:supplies:edit')")
     @PostMapping("/traceRecharge")
     public Result<BizConsumableTraceVO> traceRecharge(@Valid @RequestBody TraceRechargeDTO dto) {
         CurrentUser operatorUser = UserUtils.getCurrentUser();

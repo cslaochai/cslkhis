@@ -777,6 +777,42 @@ grep -E "(//|\*+ ).*\b(biz|sys)_[a-z_]{3,}" --include=*.java -rn source/back_end
 
 ---
 
+## 13. 审计流水表：append-only + 分区 + 归档（sql/438 起）
+
+- **审计表只有 INSERT，没有 UPDATE / DELETE / 逻辑删**：`sys_oper_log`、`sys_field_change_log` 及今后同类。
+  它们要能自证"没被改过"，软删等于给篡改留了后门。因此：
+    - **实体禁声明 `delFlag` + 禁 `@TableLogic`**。全局配置 `mybatis-plus.global-config.db-config.logic-delete-field: delFlag`
+      按"实体上有没有这个属性"生效，属性一加就自动软删，代码里看不出来；
+    - 需要"作废"就用状态列另记一行，不改审计行本身；
+    - 清除历史只有一条合法路径：**归档导出 + 台账 + DROP PARTITION**，禁 `DELETE FROM`（会锁表、也说不清删了什么）。
+- **按月 RANGE 分区，键是业务时间**（`oper_time` / `change_time`），不是 `id`、不是 `create_time`：
+    - MySQL 要求所有唯一键都含分区列 → 主键是 `(id, 业务时间)`；`id` 仍由雪花生成、全局唯一，`selectById` 不受影响；
+    - **`p_hist` 必须存在**（吸收历史行，否则 ALTER 报 1526）；**`pmax` 必须存在**（分区维护漏跑时新数据兜底落这里，
+      不报错也写不进才对，写进 pmax 至少不丢）；
+    - 分区表不允许外键，建表时就别加。
+- **分区维护任务 `AuditTableMaintainTask`**：每月 1 号预建未来 3 个月分区。**新增审计表必须同时登记进 `AUDIT_TABLES`
+  与 `KEEP_MONTHS`**，漏登记 = 永不预建 = 数据全落 pmax = 按时间归档永远挑不出（零报错、静默丢账）。
+- **热层保留期**：`sys_oper_log` 12 个月、`sys_field_change_log` 36 个月。病历类 15/30 年（电子病历应用管理规范第
+  19 条）由归档文件 + `sys_audit_archive_index` 承担，不指望 MySQL 热层存 30 年。
+- **归档口径**：整分区 `SELECT * FROM t PARTITION (p)` 流式导出 CSV.gz（**必须 `setFetchSize(Integer.MIN_VALUE)`**，
+  MySQL 驱动默认整结果集进堆）→ 算 sha256 + 行数 → 写 `sys_audit_archive_index` → 校验文件存在且非空 → `DROP PARTITION`。
+  台账已有记录但文件缺失时**拒绝删分区**。开关 `his.audit.archive.enabled` 默认 false，归档目录纳入备份后再打开。
+- **追踪号串联**：`trace_id` 与 `TraceIdFilter` 写进 MDC 的 `traceId` 同值。字段留痕表与接口日志表都填，
+  审计查询靠它把"这次保存改的字段"和"那条接口日志"对上号。
+- 判据：
+  ```bash
+  grep -rn "getDelFlag\|setDelFlag\|@TableLogic" --include=SysOperLog.java --include=SysFieldChangeLog.java source/back_end   # 必须 0
+  grep -rn "sysOperLogMapper\.delete\|sysFieldChangeLogMapper\.delete\|DELETE FROM sys_oper_log\|DELETE FROM sys_field_change_log" --include=*.java --include=*.xml source/back_end   # 必须 0
+  ```
+  ```sql
+  -- 分区是否还在（期望两表各 38 个，且 p_hist / pmax 都在）
+  SELECT TABLE_NAME, COUNT(*) FROM information_schema.PARTITIONS
+   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('sys_oper_log','sys_field_change_log')
+     AND PARTITION_NAME IS NOT NULL GROUP BY TABLE_NAME;
+  ```
+
+---
+
 ## 附录 A：全仓代码质量扫描结果（2026-10-17，全量源码）
 
 > 扫描方式：5 个并行审查 agent 按 §1–§19 机械判据 grep 全仓（后端 3495 个 Java、前端 740 个 Vue/JS、小程序 31 个 JS），主

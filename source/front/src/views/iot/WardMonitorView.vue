@@ -282,6 +282,7 @@ import MonitorEcgCanvas from './MonitorEcgCanvas.vue';
 // 提示音：与顶栏站内消息共用同一套静音开关与音色（浏览器解锁策略也在那个模块处理）
 import {ALARM_REPEAT_MS, alertAudioReady, alertMuted, lastAlertAt, playAlert} from '@/lib/alertSound';
 import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';
+import {deviceMatchesBed} from '@/lib/iotBedMatch';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
 
@@ -382,30 +383,27 @@ const telemetryByNo = computed(() => {
     return map;
 });
 
-/** 床垫固定装在床位，按 bed_no 对齐；不同病区床号会重复，必须同时限定科室 */
-const normBed = (no) => String(no == null ? '' : no).trim().replace(/^0+/, '');
+/** 床垫固定装在床位；同一科室多病区床号会重复，必须「病区 + 床号」两段一起判 */
 const bedTelemetryByNo = computed(() => {
     const map = new Map();
     for (const d of bedLatest.value) map.set(d.deviceNo, d);
     return map;
 });
-const bedDeviceByBedNo = computed(() => {
-    const map = new Map();
+const scopedBedDevices = computed(() => {
     const names = descendantScope.value.names;
-    for (const dev of bedDevices.value) {
-        if (!dev.bedNo) continue;
-        const sameDept = !dev.deptName || (names.size ? names.has(dev.deptName) : true);
-        if (sameDept) map.set(normBed(dev.bedNo), dev);
-    }
-    return map;
+    return bedDevices.value.filter(dev => dev.bedNo
+        && (!dev.deptName || (names.size ? names.has(dev.deptName) : true)));
 });
+const bedDeviceOf = (bed) => scopedBedDevices.value.find(dev => deviceMatchesBed(dev, bed)) || null;
 
 /**
  * 床位对应的床垫体征。床垫是固定设备，患者转床后床垫不跟着走，
- * 因此按 bedNo 找设备、再看该设备最新值，而不是按 admissionId。
+ * 因此按「病区 + 床号」找设备、再看该设备最新值，而不是按 admissionId。
+ * 空床一律不返回设备：床上没有在院患者，床垫读数不代表任何人，不能拿来展示或告警。
  */
 const bedSensorOf = (bed) => {
-    const dev = bedDeviceByBedNo.value.get(normBed(bed?.bedNo));
+    if (!bed?.patientName) return null;
+    const dev = bedDeviceOf(bed);
     if (!dev) return null;
     const telemetry = bedTelemetryByNo.value.get(dev.deviceNo) || null;
     const online = !!telemetry && !isStale(telemetry);
@@ -439,24 +437,22 @@ const monitorWaveByNo = computed(() => {
   for (const w of monitorWave.value) map.set(w.deviceNo, w);
   return map;
 });
-/** 监护仪固定装在床旁，按 bed_no 对齐（口径同床垫）；不同病区床号重复，同时限定科室 */
-const monitorDeviceByBedNo = computed(() => {
-  const map = new Map();
+/** 监护仪固定装在床旁；口径同床垫，按「病区 + 床号」找设备 */
+const scopedMonitorDevices = computed(() => {
   const names = descendantScope.value.names;
-  for (const dev of monitorDevices.value) {
-    if (!dev.bedNo) continue;
-    const sameDept = !dev.deptName || (names.size ? names.has(dev.deptName) : true);
-    if (sameDept) map.set(normBed(dev.bedNo), dev);
-  }
-  return map;
+  return monitorDevices.value.filter(dev => dev.bedNo
+      && (!dev.deptName || (names.size ? names.has(dev.deptName) : true)));
 });
+const monitorDeviceOf = (bed) => scopedMonitorDevices.value.find(dev => deviceMatchesBed(dev, bed)) || null;
 
 /**
- * 这张床的床旁监护仪。监护仪跟床走，按 bedNo 找台账、再按设备编号取最新遥测与波形窗。
+ * 这张床的床旁监护仪。监护仪跟床走，按「病区 + 床号」找台账、再按设备编号取最新遥测与波形窗。
+ * 空床不返回监护数据：床上没人，波形和生命体征都不属于任何人。
  * 越界阈值与床垫体征口径一致：心率 50~120、血氧 ≥93、血压 90~160/55~100、呼吸 10~26、体温 ≤37.5。
  */
 const monitorOf = (bed) => {
-  const dev = monitorDeviceByBedNo.value.get(normBed(bed?.bedNo));
+  if (!bed?.patientName) return null;
+  const dev = monitorDeviceOf(bed);
   if (!dev) return null;
   const telemetry = monitorTelemetryByNo.value.get(dev.deviceNo) || null;
   const wave = monitorWaveByNo.value.get(dev.deviceNo) || null;

@@ -42,7 +42,7 @@
       <div v-if="onDutyNurseList.length" class="flex flex-wrap items-center gap-2">
         <el-tag v-for="n in onDutyNurseList" :key="n.scheduleId"
                 effect="light" size="large" type="success">
-          {{ n.employeeName || n.staffName }}
+          {{ n.employeeName }}{{ n.shiftName ? ' · ' + n.shiftName : '' }}
         </el-tag>
       </div>
       <div v-else class="py-2 text-sm text-slate-400">暂无在岗护士</div>
@@ -418,9 +418,23 @@ const filterNurseId = ref(null);
 // ---------------- 今日在岗护士 ----------------
 const onDutyNurseList = ref([]);
 const wardName = ref('');
-const loadOnDutyNurses = async () => {
-  // 占位：后续接入真实在岗接口
-  onDutyNurseList.value = [];
+/** 网格 {@code cells} 才是排班事实（nurses 上只有人，没有班）：在岗与统计都从这里算 */
+const nurseNameOf = (employeeId) => (matrix.value?.nurses || [])
+    .find((n) => String(n.employeeId) === String(employeeId))?.nurseName || '';
+const loadOnDutyNurses = () => {
+  wardName.value = matrix.value?.wardName || '';
+  const inWeek = (matrix.value?.days || []).includes(today);
+  onDutyNurseList.value = inWeek
+      ? (matrix.value?.cells || [])
+          .filter((c) => c.scheduleDate === today && Number(c.scheduleStatus) === 1)
+          .map((c) => ({
+            scheduleId: c.id,
+            employeeName: nurseNameOf(c.employeeId),
+            shiftName: c.shiftName,
+            startTime: c.startTime,
+            endTime: c.endTime,
+          }))
+      : [];
 };
 const weekOffset = ref(0);
 
@@ -482,6 +496,7 @@ const loadMatrix = async () => {
     });
 
     matrix.value = res.data;
+    loadOnDutyNurses();
     await loadStationAssignments();
   } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */ {
 
@@ -664,27 +679,19 @@ const dayHead = (d) => {
 };
 
 // ---------------- 顶部统计卡片 ----------------
+/** 本周有班的格子（上班态，休息不算） */
+const weekOnDutyCells = computed(() => (matrix.value?.cells || []).filter((c) => Number(c.scheduleStatus) === 1));
 /** 应排护士数 = 病区在册护士总数 */
 const statExpected = computed(() => matrix.value?.nurses?.length || 0);
 /** 实排护士数 = 本周至少有一个班次的护士数 */
-const statServed = computed(() => {
-  const nurses = matrix.value?.nurses || [];
-  return nurses.filter(n => (n.days || []).some(d => d && d.status === 1)).length;
-});
+const statServed = computed(() => new Set(weekOnDutyCells.value.map((c) => String(c.employeeId))).size);
 /** 覆盖率 */
 const statCoveragePct = computed(() => {
   if (!statExpected.value) return 0;
   return Math.round(statServed.value / statExpected.value * 100);
 });
-/** 已排班天数（护士×日期去重） */
-const statPlannedDays = computed(() => {
-  let count = 0;
-  const nurses = matrix.value?.nurses || [];
-  nurses.forEach(n => (n.days || []).forEach(d => {
-    if (d && d.status === 1) count++;
-  }));
-  return count;
-});
+/** 已排班天数（护士×日期去重，就是上班格子的数量） */
+const statPlannedDays = computed(() => weekOnDutyCells.value.length);
 /** 总排班人次 */
 const statTotalShifts = computed(() => statPlannedDays.value);
 

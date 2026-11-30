@@ -356,4 +356,29 @@ public class SignatureController {
         signCertFacadeService.revokeCert(dto);
         return Result.success(signCertFacadeService.getCertDetail(dto.getCertId()));
     }
+
+    /**
+     * 校验证书链：叶子证书能否由链里的签发者证接上（逐级签名 + 有效期）。
+     *
+     * <p>只读；历史证书没存链时返回 chainPresent=false，不算失败。
+     * 不做根信任锚校验——CA 只下发 SubCA 时链顶就是签发 CA，根信任由 CA 侧负责。
+     */
+    @PreAuthorize("hasAuthority('sign:cert:edit')")
+    @Operation(summary = "校验证书链")
+    @GetMapping("/emr/signCert/verifyChain")
+    public Result<SignCertChainCheckVO> signCertVerifyChain(@RequestParam Long certId) {
+        return Result.success(signCertFacadeService.verifyCertChain(certId));
+    }
+
+    /**
+     * 补存证书链：CA 先只给了叶子、后来才拿到签发者证书时，把链补进证书行。
+     *
+     * <p>补之前先跑一遍链校验，接不上的直接拒掉——存一条不成立的链比不存更危险。
+     */
+    @PreAuthorize("hasAuthority('sign:cert:edit')")
+    @Operation(summary = "补存证书链")
+    @PostMapping("/emr/signCert/chain")
+    public Result<SignCertVO> signCertUpdateChain(@Valid @RequestBody SignCertChainDTO dto) {
+        return Result.success(signCertFacadeService.updateCertChain(dto));
+    }
 }

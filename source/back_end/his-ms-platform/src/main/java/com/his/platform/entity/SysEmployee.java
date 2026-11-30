@@ -147,9 +147,26 @@ public class SysEmployee extends BaseEntity {
     private BigDecimal expertPrice;
 
     /**
-     * 状态（0-停用 1-启用）
+     * 账号状态（0-停用 1-启用）
      */
     private Integer status;
+
+    /**
+     * 任职状态（1-在职 2-离职 3-退休）。
+     *
+     * <p>与账号状态分开：停用只关账号，任职关系不变；离职/退休才终止人事关系。
+     */
+    private Integer employmentStatus;
+
+    /**
+     * 离职（退休）日期
+     */
+    private LocalDate leaveDate;
+
+    /**
+     * 离职（退休）原因
+     */
+    private String leaveReason;
 
     /**
      * 逻辑删除标志（0 未删除 1 已删除）

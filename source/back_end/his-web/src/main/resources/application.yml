@@ -48,6 +48,10 @@ spring:
       port: 6379
       database: 0
       timeout: 5000
+      # 项目只用 RedisTemplate，没有 Spring Data Redis Repository 接口。
+      # 开着会让启动多做一次全 classpath 的 repository 扫描（约 0.6s），扫完发现 0 个。
+      repositories:
+        enabled: false
 
 server:
   port: 8080
