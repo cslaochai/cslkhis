@@ -427,7 +427,9 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
         bill.setPoolAmount(NumUtil.scale(pool, AMOUNT_SCALE));
         bill.setAccountAmount(NumUtil.scale(account, AMOUNT_SCALE));
         bill.setSelfAmount(NumUtil.scale(self, AMOUNT_SCALE));
-        bill.setPayableAmount(NumUtil.scale(total.subtract(discount).subtract(pool).subtract(account), AMOUNT_SCALE));
+        // 应缴 = 患者负担合计（个账 + 现金），个账部分早已作为收款流水记账（paid_amount 含它），
+        // 这里再减 account 会让「欠费 = payable - paid」把个账扣两次（门诊 9 元单实测只剩 1.8 可收）
+        bill.setPayableAmount(NumUtil.scale(total.subtract(discount).subtract(pool), AMOUNT_SCALE));
         this.updateById(bill);
         log.info("[退费重算] 账单 {} 剩余应收 ¥{}（统筹 ¥{} 个账 ¥{} 个付 ¥{} 应缴 ¥{}，行 {} 条）",
                 bill.getBillNo(), bill.getTotalAmount(), bill.getPoolAmount(), bill.getAccountAmount(),

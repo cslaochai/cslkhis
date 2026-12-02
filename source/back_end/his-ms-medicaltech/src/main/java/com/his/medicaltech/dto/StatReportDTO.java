@@ -16,7 +16,7 @@ import java.time.LocalDateTime;
 public class StatReportDTO {
 
     /**
-     * 生成上报报文（打印预留：聚合落库留痕，不对外发送）
+     * 生成上报报文（按期间聚合并落库留痕）
      */
     @Data
     public static class Generate {

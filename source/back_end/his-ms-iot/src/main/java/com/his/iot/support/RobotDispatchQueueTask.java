@@ -31,11 +31,22 @@ public class RobotDispatchQueueTask {
     private static final long OPERATOR_ID = 0L;
     /** 一轮最多补派多少单：车队 10 台，排到 10 单还没车说明队伍已堵，再多扫也只是空转。 */
     private static final int MAX_PER_ROUND = 10;
+    /**
+     * 孤儿单判定窗口(分钟)：已派单/配送中超过这么久没进展、车却已回空闲，就认定单丢了。
+     * 取 2 分钟：一趟最短的配送也要 3 分钟以上，2 分钟内车就空闲只可能是指令没到或仿真重启。
+     */
+    private static final int ORPHAN_STALE_MINUTES = 2;
 
     private final RobotDispatchService dispatchService;
 
     @Scheduled(initialDelay = 20_000, fixedDelay = 10_000)
     public void dispatchPending() {
+        // 先对账再补派：重启/断点留下的孤儿单会一直占着车号，不清掉后面一张也派不出去
+        try {
+            dispatchService.reconcileOrphanOrders(ORPHAN_STALE_MINUTES);
+        } catch (Exception e) {
+            log.warn("孤儿单回收失败，下一轮重试：{}", e.getMessage());
+        }
         List<Long> ids;
         try {
             ids = dispatchService.pendingOrderIds(MAX_PER_ROUND);

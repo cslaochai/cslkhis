@@ -19,7 +19,8 @@ const API_BASE = import.meta.env?.VITE_API_BASE || '/api'
  * 打开科室告警流。
  * @param {Object} handlers
  * @param {(data: {type:string,eventId:string|number,deviceNo:string,deviceType:string,eventCode:string,
- *   eventCodeText:string,level:number,levelText:string,detail:string,wardId:number,bedNo:string,ts:string}) => void} handlers.onAlarm
+ *   eventCodeText:string,level:number,levelText:string,detail:string,deptId:number,deptName:string,
+ *   wardId:number,wardName:string,bedNo:string,ts:string}) => void} handlers.onAlarm
  * @param {(reason: string) => void} [handlers.onFallback] 断线回调（含 reason），调用后流作废
  * @param {number|string} [handlers.deptId] 订阅科室；不传由后端取当前岗位科室
  * @returns {() => void} close 函数（页面卸载/切换科室时调用；已断线时为 no-op）

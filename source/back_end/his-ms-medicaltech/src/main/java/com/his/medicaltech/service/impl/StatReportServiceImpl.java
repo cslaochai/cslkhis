@@ -22,6 +22,7 @@ import com.his.spi.service.DictCacheService;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,7 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 病案统计上报服务（打印预留）。
+ * 病案统计上报服务。
  */
 @Service
 @RequiredArgsConstructor
@@ -50,6 +51,12 @@ public class StatReportServiceImpl extends ServiceImpl<BizStatReportMapper, BizS
     private final DictCacheService dictCacheService;
 
     private final DeptScopeService deptScopeService;
+
+    /**
+     * 机构名（his.organization），报文机构信息段的唯一来源
+     */
+    @Value("${his.organization:}")
+    private String organization;
 
     /**
      * selectPage 排除列后聚合结果可能为 null
@@ -159,11 +166,9 @@ public class StatReportServiceImpl extends ServiceImpl<BizStatReportMapper, BizS
         String operator = operatorUser.getRealName();
         LocalDateTime now = LocalDateTime.now();
 
-        // 报文结构见 StatReportPayloadVO：字段名是前端预览/打印与未来对接平台的契约
+        // 报文结构见 StatReportPayloadVO：字段名是前端预览/打印与对接平台的契约
         StatReportPayloadVO.Org org = new StatReportPayloadVO.Org();
-        org.setOrgName("（预留：机构全称，真实对接时填写）");
-        org.setOrgCode("（预留：卫生统计机构代码）");
-        org.setRegionCode("（预留：行政区划代码）");
+        org.setOrgName(organization);
 
         StatReportPayloadVO.Period periodInfo = new StatReportPayloadVO.Period();
         periodInfo.setType(dto.getPeriodType());
@@ -216,12 +221,6 @@ public class StatReportServiceImpl extends ServiceImpl<BizStatReportMapper, BizS
             dxs.add(item);
         }
 
-        StatReportPayloadVO.Reserved reserved = new StatReportPayloadVO.Reserved();
-        reserved.setSendChannel("打印预留：未对接外部平台。报出（submit）仅冻结留痕，"
-                + "真实对接时把报出动作换成 http 上报即可，埋点就在 submit。");
-        reserved.setReceipt("回执落库与月度对账口径：预留（本台账 payload 冻结即对外承诺内容，可回看）");
-        reserved.setPrintTip("本报文可打印成纸质报表，加盖机构公章后作为上报留档。");
-
         StatReportPayloadVO payload = new StatReportPayloadVO();
         payload.setReportKind("WS4-STAT-" + dto.getReportType() + "-" + period);
         payload.setReportName(title);
@@ -233,7 +232,6 @@ public class StatReportServiceImpl extends ServiceImpl<BizStatReportMapper, BizS
         payload.setInsuranceTypes(ins);
         payload.setTopDiagnoses(dxs);
         payload.setCases(cases);
-        payload.setReserved(reserved);
         payload.setOperator(operator);
         payload.setGeneratedAt(now.format(DateFormats.DATETIME));
 

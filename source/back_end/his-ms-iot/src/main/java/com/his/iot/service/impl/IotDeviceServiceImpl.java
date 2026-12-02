@@ -60,6 +60,15 @@ public class IotDeviceServiceImpl extends ServiceImpl<IotDeviceMapper, IotDevice
                 .stream().map(this::toVO).toList();
     }
 
+    @Override
+    public List<IotDeviceVO> listEnabledAll(String deviceType) {
+        return list(Wrappers.<IotDevice>lambdaQuery()
+                .eq(IotDevice::getEnabled, 1)
+                .eq(deviceType != null && !deviceType.isBlank(), IotDevice::getDeviceType, deviceType)
+                .orderByAsc(IotDevice::getDeviceNo))
+                .stream().map(this::toVO).toList();
+    }
+
     /**
      * 共享车队清单：车队全程无固定使用科室，科室/楼层只是收发站点，
      * 因此不拼 dept_id 条件（也不能用 null 当"全院"隐式表达）。

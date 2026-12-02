@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 病案统计上报台账实体（报文落库留痕，打印预留不对外发送）。
+ * 病案统计上报台账实体（报文落库留痕）。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -90,7 +90,7 @@ public class BizStatReport extends BaseEntity {
     private String payload;
 
     /**
-     * 0-草稿 1-已报出(打印预留) 2-已作废
+     * 0-草稿 1-已报出 2-已作废
      */
     private Integer status;
 

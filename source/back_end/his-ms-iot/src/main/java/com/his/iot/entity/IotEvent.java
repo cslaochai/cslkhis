@@ -40,6 +40,26 @@ public class IotEvent implements Serializable {
     private Long deptId;
 
     /**
+     * 告警发生时病区ID快照（取自在用绑定）
+     */
+    private Long wardId;
+
+    /**
+     * 告警发生时床号快照（取自在用绑定）
+     */
+    private String bedNo;
+
+    /**
+     * 归属科室名称快照
+     */
+    private String deptName;
+
+    /**
+     * 病区名称快照
+     */
+    private String wardName;
+
+    /**
      * 事件码，见 IotEventCodeEnum
      */
     private String eventCode;

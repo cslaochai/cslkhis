@@ -38,6 +38,14 @@ public interface IotTelemetryService {
     List<IotLatestVO> latestShared(String deviceType);
 
     /**
+     * 全院设备最新一行遥测，<b>不做任何科室收口</b>。
+     * <p>
+     * 只给无登录态的后台巡检用（离线/弱信号判定必须看到全院设备，被 fail-closed 的科室校验打回就无法提示）。
+     * 页面一律走 {@link #latestList}。
+     */
+    List<IotLatestVO> latestAll(String deviceType);
+
+    /**
      * 单台设备的历史遥测点，按时间升序，最多 {@code limit} 行。
      */
     List<IotHistoryPointVO> historyList(IotHistoryQueryDTO query);

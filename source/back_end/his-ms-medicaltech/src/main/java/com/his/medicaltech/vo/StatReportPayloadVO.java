@@ -25,7 +25,7 @@ public class StatReportPayloadVO implements Serializable {
     private String reportName;
 
     /**
-     * 机构信息（打印预留，对接真实平台时替换）
+     * 机构信息
      */
     private Org org;
 
@@ -65,11 +65,6 @@ public class StatReportPayloadVO implements Serializable {
     private List<StatCohortCaseRowVO> cases;
 
     /**
-     * 预留说明（打印与对接口径说明）
-     */
-    private Reserved reserved;
-
-    /**
      * 生成人
      */
     private String operator;
@@ -86,17 +81,17 @@ public class StatReportPayloadVO implements Serializable {
     public static class Org implements Serializable {
 
         /**
-         * 机构全称（预留：真实对接时填写）
+         * 机构全称
          */
         private String orgName;
 
         /**
-         * 卫生统计机构代码（预留）
+         * 卫生统计机构代码
          */
         private String orgCode;
 
         /**
-         * 行政区划代码（预留）
+         * 行政区划代码
          */
         private String regionCode;
     }
@@ -272,27 +267,5 @@ public class StatReportPayloadVO implements Serializable {
          * 例数
          */
         private Long count;
-    }
-
-    /**
-     * 预留说明段。
-     */
-    @Data
-    public static class Reserved implements Serializable {
-
-        /**
-         * 报送渠道说明（打印预留，未对接外部平台）
-         */
-        private String sendChannel;
-
-        /**
-         * 回执与对账口径说明
-         */
-        private String receipt;
-
-        /**
-         * 打印说明
-         */
-        private String printTip;
     }
 }

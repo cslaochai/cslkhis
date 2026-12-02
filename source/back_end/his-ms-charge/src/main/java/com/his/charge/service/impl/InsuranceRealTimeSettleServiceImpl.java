@@ -9,6 +9,7 @@ import com.his.charge.mapper.BizSettlementBillItemMapper;
 import com.his.charge.mapper.BizSettlementBillMapper;
 import com.his.charge.service.InsuranceChannelService;
 import com.his.charge.service.InsuranceRealTimeSettleService;
+import com.his.charge.service.InsuranceSettlementService;
 import com.his.charge.service.PaymentService;
 import com.his.charge.service.SettlementBillService;
 import com.his.common.enums.BillStatusEnum;
@@ -55,6 +56,7 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
     private final PaymentService paymentService;
     private final PatientFacadeService patientFacadeService;
     private final RedisSequenceService redisSequenceService;
+    private final InsuranceSettlementService insuranceSettlementService;
 
     @Override
     public InsuranceChannelService.SettleSplit preSettle(Long billId) {
@@ -109,6 +111,9 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         }
         // 回写账单头 + 行级 splits
         writeBackBill(bill, items, split);
+        // 住院是「先出账、后医保结算」：出账时 pool 未定，清单没生成；回执把 pool 定下来后补一张，
+        // 否则 2304 报盘没有对象可上传。门诊出账时已有清单，这里直接跳过。
+        insuranceSettlementService.ensureSettlementAfterFormalSettle(bill, items);
         // 刷新账单 paid_amount / 状态 / pay_time（跟现金/扫码收款走同一套逻辑）
         settlementBillService.refreshFromTxns(billId);
         log.info("[医保正式结算] 账单 {} 完成：统筹 ¥{} 个账 ¥{} 现金 ¥{} 医保单号 {}",
@@ -249,11 +254,15 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
             row.setSelfAmount(rowSelf);
             billItemMapper.updateById(row);
         }
-        // 账单头回写：pool/account/self(现金) + payable = total - discount - pool - account
+        // 账单头回写：pool/account/self(现金)。
+        // payable = net - pool，**不再减 account**：个账已经以一条成功收款流水落库（insertAccountTxn），
+        // paid_amount 由流水现算必然会把它算进去；payable 再减一次个账，就等于在
+        // 「尚需缴纳 = payable - paid」里把个账扣两遍——实测 9 元挂号单个账扣 3.6 后仅剩 1.8 可收，
+        // 患者实欠 5.4 现金，收费台直接拒收（「收款合计 5.40 超过尚需缴纳的 1.80」）。
         bill.setPoolAmount(pool);
         bill.setAccountAmount(account);
         bill.setSelfAmount(cash);
-        bill.setPayableAmount(NumUtil.scale(billNet.subtract(pool).subtract(account), AMOUNT_SCALE));
+        bill.setPayableAmount(NumUtil.scale(billNet.subtract(pool), AMOUNT_SCALE));
         billMapper.updateById(bill);
     }
 

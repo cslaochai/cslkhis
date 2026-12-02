@@ -44,6 +44,12 @@
           <template #default="{ row }">{{ fmtTs(row.ts) }}</template>
         </el-table-column>
         <el-table-column label="设备编号" width="130" prop="deviceNo"/>
+        <el-table-column label="位置" min-width="180">
+          <template #default="{ row }">
+            <div class="text-[12px] text-gray-700">{{ row.deptName || '未归属科室' }}</div>
+            <div class="text-[12px] text-gray-400">{{ locationSub(row) }}</div>
+          </template>
+        </el-table-column>
         <el-table-column label="类型" width="110">
           <template #default="{ row }">{{ typeLabel(row.deviceType) }}</template>
         </el-table-column>
@@ -131,6 +137,10 @@ const query = reactive({
 });
 
 const typeLabel = (type) => deviceTypes.value.find(t => t.type === type)?.label || type || '';
+// 位置下行：病区 / 床号；两者都缺时兜底「—」（老事件无定位快照属正常）
+const locationSub = (row) => [row.wardName, row.bedNo ? `${row.bedNo} 床` : '']
+  .filter(Boolean)
+  .join(' / ') || '—';
 const levelTagType = (level) => level === 3 ? 'danger' : level === 2 ? 'warning' : 'info';
 const statusTagType = (flag) => flag === 1 ? 'success' : flag === 2 ? 'info' : 'warning';
 const fmtTs = (ts) => (ts ? String(ts).replace('T', ' ').slice(0, 19) : '');

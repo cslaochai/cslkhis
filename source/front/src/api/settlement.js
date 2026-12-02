@@ -15,7 +15,7 @@ export function settle(id) {
     return request.post('/charge/settlement/settle', null, {params: {id}})
 }
 
-// G7 报盘上传：后端组 2304 报文 → InsuranceGateway（当前 Mock，正式走医保前置机）→ 回执成功后清单转「已上传」
+// G7 报盘上传：后端组 2304 报文 → InsuranceChannelService 发送 → 回执成功后清单转「已上传」
 export function uploadSettlement(id) {
     return request.post('/charge/settlement/upload', null, {params: {id}})
 }

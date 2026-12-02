@@ -2,6 +2,7 @@
   <el-dialog v-model="visible" :title="title" destroy-on-close width="520px">
     <div v-if="event" class="text-sm text-gray-600 mb-3">
       <div class="mb-1"><span class="text-gray-400">设备编号：</span>{{ event.deviceNo }}</div>
+      <div v-if="locationText" class="mb-1"><span class="text-gray-400">位置：</span>{{ locationText }}</div>
       <div class="mb-1"><span class="text-gray-400">告警事件：</span>{{ event.eventCodeText || event.eventCode }}</div>
       <div v-if="event.detail" class="text-gray-500">{{ event.detail }}</div>
     </div>
@@ -45,6 +46,12 @@ const remark = ref('');
 const submitting = ref(false);
 
 const title = computed(() => props.actionType === 2 ? '忽略告警' : '确认处理告警');
+
+const locationText = computed(() => {
+  const e = props.event;
+  if (!e) return '';
+  return [e.deptName, e.wardName, e.bedNo ? `${e.bedNo} 床` : ''].filter(Boolean).join(' / ');
+});
 
 watch(visible, (v) => {
   if (v) remark.value = '';

@@ -1,5 +1,6 @@
 <template>
   <el-dialog v-model="visible" :title="title" destroy-on-close width="920px" @closed="onClosed" @opened="renderChart">
+    <div v-if="locationText" class="text-[12px] text-gray-500 mb-2">{{ locationText }}</div>
     <div class="flex flex-wrap items-center gap-3 mb-3">
       <el-radio-group v-model="rangeMinutes" size="small" @change="load">
         <el-radio-button :value="15">15 分钟</el-radio-button>
@@ -78,6 +79,14 @@ const visible = computed({
 const title = computed(() => {
   if (!props.device) return '设备趋势';
   return `${props.device.deviceTypeLabel || props.device.deviceType} ${props.device.deviceNo} · 趋势`;
+});
+
+// 定位行：科室 + 安装位置（档案位置已落到病区床号）；位置缺时退回绑定床号
+const locationText = computed(() => {
+  const d = props.device;
+  if (!d) return '';
+  const place = d.location || d.bindText || '';
+  return [d.deptName, place].filter(Boolean).join(' / ');
 });
 
 const rangeMinutes = ref(30);

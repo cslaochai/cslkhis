@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -289,6 +290,28 @@ public class InsuranceSettlementServiceImpl
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void ensureSettlementAfterFormalSettle(BizSettlementBill bill, List<BizSettlementBillItem> items) {
+        if (bill == null || bill.getId() == null) {
+            return;
+        }
+        // 门诊出账时 pool 已知、清单已经生成；住院是出账后才拿到 2301 回执，才需要补
+        if (findByBill(bill.getId()) != null) {
+            return;
+        }
+        BigDecimal pool = NumUtil.scale(NumUtil.orZero(bill.getPoolAmount()), AMOUNT_SCALE);
+        if (pool.signum() <= 0) {
+            return;
+        }
+        BigDecimal net = NumUtil.scale(NumUtil.orZero(bill.getTotalAmount())
+                .subtract(NumUtil.orZero(bill.getDiscountAmount())), AMOUNT_SCALE);
+        BigDecimal ratio = net.signum() > 0
+                ? pool.multiply(BigDecimal.valueOf(100)).divide(net, AMOUNT_SCALE, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        generateFromBill(bill, items, ratio);
+    }
+
+    @Override
     public BizInsuranceSettlement findReportedOfBill(Long billId) {
         if (billId == null) {
             return null;
@@ -515,7 +538,6 @@ public class InsuranceSettlementServiceImpl
         payload.setPatientName(settlement.getPatientName());
         payload.setCancelReason(cutReason);
         payload.setSendTime(LocalDateTime.now().format(DateFormats.DATETIME));
-        payload.setNote("撤销报文：正式环境按医保前置机 2305 规范做字段映射");
 
         BizInsuranceReport cancel = newReport(settlement, InsuranceReportTypeEnum.CANCEL.getCode(), "2305", tradeNo);
         cancel.setOrigTradeNo(original.getTradeNo());
@@ -824,7 +846,6 @@ public class InsuranceSettlementServiceImpl
         payload.setFees(fees);
         payload.setFund(fund);
         payload.setItems(lines);
-        payload.setNote("G7 报盘样例报文：真实对接时按医保前置机规范做字段映射，替换 InsuranceChannelService 即可");
         return toPrettyJson(payload);
     }
 

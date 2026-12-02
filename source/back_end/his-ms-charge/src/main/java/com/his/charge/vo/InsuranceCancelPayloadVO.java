@@ -49,9 +49,4 @@ public class InsuranceCancelPayloadVO implements Serializable {
      * 发送时间（{@code yyyy-MM-dd HH:mm:ss}）
      */
     private String sendTime;
-
-    /**
-     * 备注（G7 样例报文说明）
-     */
-    private String note;
 }

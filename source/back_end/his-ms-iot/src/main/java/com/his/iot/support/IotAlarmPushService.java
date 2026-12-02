@@ -100,6 +100,16 @@ public class IotAlarmPushService {
     }
 
     /**
+     * 设备科总台广播：与患者绑定的设备告警按使用科室推送，但这只是「谁在用」；
+     * 设备本身离线、资产信标出区、定位信号弱这些是设备科的责任范围，必须再送一份给设备科。
+     * <p>
+     * 总台 key = {@link IotAlarmConst#DEVICE_DEPT_BROADCAST_KEY}，订阅方是当前岗位为设备科角色的账号。
+     */
+    public void pushDeviceDept(Object data) {
+        pushAlarm(IotAlarmConst.DEVICE_DEPT_BROADCAST_KEY, data);
+    }
+
+    /**
      * 心跳：30 秒一次注释帧，防代理/浏览器静默掐掉空闲连接。
      */
     @Scheduled(fixedDelay = 30_000)

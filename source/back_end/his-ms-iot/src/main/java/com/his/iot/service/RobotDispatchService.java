@@ -41,6 +41,15 @@ public interface RobotDispatchService {
      */
     void assignAs(Long orderId, String robotNo, String operatorName, Long operatorId);
 
+    /**
+     * 孤儿单回收：已派单/配送中超过 {@code staleMinutes} 分钟没有进展、而机器人遥测已经回到空闲（或在桩）的单据，
+     * 认定指令丢失，转异常并释放车号。
+     * <p>
+     * 仿真进程重启、调试断点、机器休眠都会留下这种单：车已经是 IDLE，HIS 却一直当它忙碌，
+     * 调度队列一张也派不出去。30 分钟的超时兜底太慢，这里用「遥测实测状态」提前对账。
+     */
+    void reconcileOrphanOrders(int staleMinutes);
+
     /** 取消任务单（待调度/已派单可取消）。 */
     void cancel(RobotDispatchCancelDTO dto);
 

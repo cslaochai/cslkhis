@@ -16,7 +16,7 @@
           <el-option label="全部区域" value="ALL"/>
           <el-option v-for="a in areaOptions" :key="a" :label="a" :value="a"/>
         </el-select>
-        <el-checkbox v-model="outOnly">只看离位</el-checkbox>
+        <el-checkbox v-model="abnormalOnly">只看异常</el-checkbox>
       </div>
 
       <div class="ml-auto flex items-center gap-5 text-center">
@@ -29,8 +29,16 @@
           <div class="text-[12px] text-gray-500">在线</div>
         </div>
         <div>
+          <div class="text-[22px] font-bold leading-6" :class="stats.offline ? 'text-red-600' : 'text-gray-800'">{{ stats.offline }}</div>
+          <div class="text-[12px] text-gray-500">离线</div>
+        </div>
+        <div>
           <div class="text-[22px] font-bold leading-6" :class="stats.out ? 'text-red-600' : 'text-gray-800'">{{ stats.out }}</div>
           <div class="text-[12px] text-gray-500">离位</div>
+        </div>
+        <div>
+          <div class="text-[22px] font-bold leading-6" :class="stats.weakSignal ? 'text-orange-600' : 'text-gray-800'">{{ stats.weakSignal }}</div>
+          <div class="text-[12px] text-gray-500">信号弱</div>
         </div>
         <div>
           <div class="text-[22px] font-bold leading-6" :class="stats.lowBattery ? 'text-orange-600' : 'text-gray-800'">{{ stats.lowBattery }}</div>
@@ -52,6 +60,7 @@
     </div>
 
     <el-alert v-if="loadError" :title="loadError" type="error" show-icon :closable="false"/>
+    <el-alert v-if="abnormalSummary" :title="abnormalSummary" type="warning" show-icon :closable="false"/>
 
     <div v-loading="loading" class="space-y-4">
       <div v-for="zone in groups" :key="zone.area" class="bg-white rounded-lg shadow-sm p-4">
@@ -59,16 +68,18 @@
           <span class="text-[15px] font-semibold text-gray-800">{{ zone.area }}</span>
           <span class="text-[12px] text-gray-500">{{ zone.items.length }} 台设备</span>
           <span v-if="zone.outCount" class="text-[12px] text-red-600">{{ zone.outCount }} 台离位</span>
-          <span class="ml-auto text-[12px]" :class="zone.alarmCount ? 'text-red-600' : 'text-green-600'">
-            {{ zone.alarmCount ? `${zone.alarmCount} 台不在授权区` : '位置正常' }}
+          <span v-if="zone.offlineCount" class="text-[12px] text-red-600">{{ zone.offlineCount }} 台离线</span>
+          <span v-if="zone.weakCount" class="text-[12px] text-orange-600">{{ zone.weakCount }} 台信号弱</span>
+          <span class="ml-auto text-[12px]" :class="zone.abnormalCount ? 'text-red-600' : 'text-green-600'">
+            {{ zone.abnormalCount ? `${zone.abnormalCount} 台需处理` : '全部正常' }}
           </span>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3">
           <div v-for="box in zone.items" :key="box.deviceNo"
                class="rounded-lg border overflow-hidden transition hover:shadow-md"
-               :class="box.out ? 'border-red-200' : 'border-gray-100'">
-            <div class="px-3 py-2 flex items-center gap-2" :class="box.out ? 'bg-red-50' : 'bg-[#F2F7FC]'">
+               :class="box.abnormal ? 'border-red-200' : 'border-gray-100'">
+            <div class="px-3 py-2 flex items-center gap-2" :class="box.abnormal ? 'bg-red-50' : 'bg-[#F2F7FC]'">
               <span class="text-[14px] font-semibold text-gray-800 truncate">{{ box.equipmentName }}</span>
               <el-tag class="ml-auto shrink-0" size="small" :type="box.badgeType" effect="dark">{{ box.statusText }}</el-tag>
             </div>
@@ -110,6 +121,10 @@
                 当前位于 {{ box.area }}，已离开授权区
               </div>
               <div v-else-if="!box.online" class="mt-1 text-[13px] text-red-500">超过 2 分钟未上报，先查网关/信标电量</div>
+              <div v-else-if="!box.areaKnown" class="mt-1 text-[13px] text-orange-600">在线但未上报位置，定位网关可能异常</div>
+              <div v-else-if="box.weak" class="mt-1 text-[13px] text-orange-600">
+                定位信号 {{ box.rssi == null ? '' : box.rssi + ' dBm' }}，位置可信度低
+              </div>
 
               <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-gray-500">
                 <span>上次保养 {{ box.lastMaintainDate || '' }}</span>
@@ -132,8 +147,8 @@
 
     <div class="bg-white rounded-lg shadow-sm p-4">
       <div class="flex items-center gap-3 mb-2">
-        <span class="text-[15px] font-semibold text-gray-800">离位告警</span>
-        <span class="text-[12px] text-gray-500">设备离开授权区域会推送 2 级告警；归还后自动记"已归还"</span>
+        <span class="text-[15px] font-semibold text-gray-800">设备异常告警</span>
+        <span class="text-[12px] text-gray-500">离位、离线、定位信号弱、位置未知都会推送 2 级告警；恢复后自动记"已恢复"</span>
         <div class="ml-auto flex items-center gap-3">
           <el-checkbox v-model="pendingOnly" @change="reloadEvents">只看未处理</el-checkbox>
           <el-button size="small" @click="loadEvents()">刷新</el-button>
@@ -212,6 +227,7 @@ import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
 const STALE_MS = 120_000;
 const MIN_ALARM_LEVEL = 2;
 const LOW_BATTERY = 20;
+const SIGNAL_WEAK = -85;
 const MAINTAIN_WARN_DAYS = 30;
 
 const loading = ref(false);
@@ -223,7 +239,7 @@ const equipment = ref([]);
 
 const keyword = ref('');
 const areaFilter = ref('ALL');
-const outOnly = ref(false);
+const abnormalOnly = ref(false);
 
 const events = ref([]);
 const eventLoading = ref(false);
@@ -259,6 +275,10 @@ const boxes = computed(() => devices.value.map(dev => {
   const homeArea = dev.location || '';
   const out = online && !!area && !!homeArea && area !== homeArea;
   const areaKnown = !!area;
+  // 设备科的「现场异常」四种：离线、位置缺失、离位、定位信号弱。离位只是其中一种，
+  // 只盯离位会让「设备断网了」在页面上看起来和「位置正常」一样
+  const weak = online && rssi != null && rssi < SIGNAL_WEAK;
+  const abnormal = !online || !areaKnown || out || weak;
   const maintain = maintainState(eq);
   return {
     ...dev,
@@ -277,9 +297,11 @@ const boxes = computed(() => devices.value.map(dev => {
     rssi,
     online,
     out,
+    weak,
     areaKnown,
-    statusText: !t ? '未上报' : !online ? '离线' : !areaKnown ? '位置未知' : out ? '离位' : '在区',
-    badgeType: !online ? 'info' : !areaKnown ? 'warning' : out ? 'danger' : battery != null && battery < LOW_BATTERY ? 'warning' : 'success',
+    abnormal,
+    statusText: !t ? '未上报' : !online ? '离线' : !areaKnown ? '位置未知' : out ? '离位' : weak ? '信号弱' : '在区',
+    badgeType: !online ? 'info' : !areaKnown ? 'warning' : out ? 'danger' : weak || (battery != null && battery < LOW_BATTERY) ? 'warning' : 'success',
     signalText: rssi == null ? '' : (rssi > -60 ? '强' : rssi > -75 ? '中' : '弱'),
     maintain,
     lastSeen: t?.ts ? String(t.ts).replace('T', ' ').slice(11, 19) : '',
@@ -291,7 +313,7 @@ const matches = (box) => {
   if (k && ![box.equipmentName, box.equipmentCode, box.deviceNo, box.deviceName].filter(Boolean)
       .some(v => String(v).toLowerCase().includes(k))) return false;
   if (areaFilter.value !== 'ALL' && box.area !== areaFilter.value) return false;
-  if (outOnly.value && !box.out) return false;
+  if (abnormalOnly.value && !box.abnormal) return false;
   return true;
 };
 
@@ -307,10 +329,13 @@ const groups = computed(() => {
   }
   return [...map.entries()].map(([area, items]) => ({
     area,
-    items: items.sort((a, b) => (b.out - a.out) || a.equipmentName.localeCompare(b.equipmentName)),
+    items: items.sort((a, b) => (Number(b.abnormal) - Number(a.abnormal)) || (Number(b.out) - Number(a.out))
+        || a.equipmentName.localeCompare(b.equipmentName)),
     outCount: items.filter(b => b.out).length,
-    alarmCount: items.filter(b => b.out).length,
-  })).sort((a, b) => (b.alarmCount - a.alarmCount) || a.area.localeCompare(b.area));
+    offlineCount: items.filter(b => !b.online).length,
+    weakCount: items.filter(b => b.weak).length,
+    abnormalCount: items.filter(b => b.abnormal).length,
+  })).sort((a, b) => (b.abnormalCount - a.abnormalCount) || a.area.localeCompare(b.area));
 });
 
 const stats = computed(() => {
@@ -318,11 +343,23 @@ const stats = computed(() => {
   return {
     total: list.length,
     online: list.filter(b => b.online).length,
+    offline: list.filter(b => !b.online).length,
     out: list.filter(b => b.out).length,
+    weakSignal: list.filter(b => b.weak).length,
     lowBattery: list.filter(b => b.online && b.battery != null && b.battery < LOW_BATTERY).length,
     maintainDue: list.filter(b => b.maintain.due).length,
     pending: pendingTotal.value,
   };
+});
+
+/** 页头异常摘要：设备科进门第一眼就知道「有多少台需要现在去现场」 */
+const abnormalSummary = computed(() => {
+  const parts = [];
+  if (stats.value.offline) parts.push(`${stats.value.offline} 台离线`);
+  if (stats.value.out) parts.push(`${stats.value.out} 台离位`);
+  if (stats.value.weakSignal) parts.push(`${stats.value.weakSignal} 台定位信号弱`);
+  if (!parts.length) return '';
+  return `现场异常：${parts.join(' · ')}（勾选「只看异常」可直接筛出这些设备；离线/离位/信号弱已同步推送设备科告警）`;
 });
 
 const equipmentOf = (deviceNo) => boxes.value.find(b => b.deviceNo === deviceNo) || {};
@@ -330,11 +367,21 @@ const equipmentOf = (deviceNo) => boxes.value.find(b => b.deviceNo === deviceNo)
 const siteState = (row) => {
   const box = equipmentOf(row.deviceNo);
   if (!box?.online) return {text: '离线，无法判断', cls: 'text-red-500'};
-  if (row.eventCode === 'OUT_OF_AREA') {
-    return box.out ? {text: `仍在区外：${box.area}`, cls: 'text-red-600 font-semibold'}
-        : {text: `已归还 ${box.area}`, cls: 'text-green-600'};
+  switch (row.eventCode) {
+    case 'OUT_OF_AREA':
+      return box.out ? {text: `仍在区外：${box.area}`, cls: 'text-red-600 font-semibold'}
+          : {text: `已归还 ${box.area}`, cls: 'text-green-600'};
+    case 'DEVICE_OFFLINE':
+      return {text: '设备已恢复上报', cls: 'text-green-600'};
+    case 'SIGNAL_WEAK':
+      return box.weak ? {text: `信号仍弱${box.rssi == null ? '' : '（' + box.rssi + ' dBm）'}`, cls: 'text-orange-600'}
+          : {text: '信号已恢复', cls: 'text-green-600'};
+    case 'POSITION_UNKNOWN':
+      return box.areaKnown ? {text: `位置已上报：${box.area}`, cls: 'text-green-600'}
+          : {text: '仍无位置，查定位网关', cls: 'text-orange-600'};
+    default:
+      return {text: '', cls: 'text-gray-400'};
   }
-  return {text: '', cls: 'text-gray-400'};
 };
 
 /** 到期日优先用台账算出的 nextMaintainDate；没有下次日期时按最近一次+周期兜底 */
@@ -456,9 +503,9 @@ const handleEvent = async (row, flag) => {
   let remark;
   try {
     const r = await ElMessageBox.prompt(
-        `处理离位告警「${equipmentOf(row.deviceNo).equipmentName || row.deviceNo}」，填写处理说明：`,
-        flag === 1 ? '处理离位告警' : '忽略离位告警',
-        {inputValue: flag === 1 ? '已到现场确认设备位置并推回授权区' : '借出会诊/检查，已知去向，无需处理',
+        `处理设备异常「${equipmentOf(row.deviceNo).equipmentName || row.deviceNo}」：${row.eventCodeText || row.eventCode}，填写处理说明：`,
+        flag === 1 ? '处理设备异常' : '忽略设备异常',
+        {inputValue: flag === 1 ? '已到现场确认设备状态并恢复' : '已知去向/正在检修，无需处理',
           confirmButtonText: '确认', cancelButtonText: '取消'},
     );
     remark = r.value;

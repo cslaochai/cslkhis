@@ -598,6 +598,33 @@ let closeIotAlarmStream = null
 /** 已弹过的告警事件ID：SSE 重连补发/QoS1 重复帧不重复弹 */
 const notifiedAlarmIds = new Set()
 
+/**
+ * 同类告警聚合：设备科一次可能同时收到几十台设备离线（仿真停机/网关断电），
+ * 逐条弹窗会把屏幕刷满、声音也连成一片。按「设备类型 + 事件码」合并成一条通知，
+ * 10 秒内同类再来的只更新计数，点开去对应页面看明细。
+ */
+const alarmBurst = new Map()
+const ALARM_BURST_WINDOW_MS = 10_000
+
+/** 设备告警按类型落到最该看的那一页：资产找设备、气体看压力、机器人看调度，其余进设备监控 */
+const iotAlarmPath = (deviceType) => {
+  switch (deviceType) {
+    case 'asset':
+      return '/iot-assets'
+    case 'gas':
+      return '/iot-gas'
+    case 'robot':
+      return '/iot-robot-dispatch'
+    case 'bed':
+      // 床位安全页已并入病区患者监护（sql/449）：床垫离线/离床/体征异常在同一张床位卡上
+      return '/iot-ward'
+    case 'coldchain':
+      return '/pharmacy-coldchain'
+    default:
+      return '/iot-devices'
+  }
+}
+
 // 患者搜索（PatientSelect 负责选人，选中后按「当前页面 + 当前角色」分流）
 const showPatientDetail = ref(false)
 const selectedPatient = ref(null)
@@ -871,7 +898,8 @@ const connectMessageStream = () => {
  * 卡片变色/趋势由各页面自己拉数据。
  * <p>
  * 只在病区监护大屏页不发声：那页有自己的告警音（含 15/60 秒重响），两边都响会叠成双音。
- * 归属在设备科（无科室绑定）的信标/机器人告警不会进这条科室流，按现有口径只进设备库告警列表。
+ * 设备科岗位额外订阅全院设备总台（后端按角色判断）：设备出区、离线、定位信号弱都不带患者绑定，
+ * 只走使用科室永远到不了设备科，这条流必须一起收。
  */
 const connectIotAlarmStream = () => {
   closeIotAlarmStream = openIotAlarmStream({
@@ -892,16 +920,39 @@ const connectIotAlarmStream = () => {
         audioHintShown = true
         ElMessage.warning('浏览器要求先点击页面才能播放提示音，点击页面任意位置即可开启')
       }
-      const bedText = data.bedNo ? ` · ${data.bedNo} 床` : ''
+      // 同类告警合并：一台网关掉线会同时带出几十台设备离线，逐条弹会把屏幕和声音都刷爆
+      const key = `${data.deviceType || ''}|${data.eventCode || ''}`
+      let burst = alarmBurst.get(key)
+      if (!burst) {
+        burst = {count: 0, timer: null}
+        alarmBurst.set(key, burst)
+      }
+      burst.count += 1
+      burst.last = data
+      if (burst.timer) clearTimeout(burst.timer)
+      burst.timer = setTimeout(() => alarmBurst.delete(key), ALARM_BURST_WINDOW_MS)
+
+      // 定位按「科室 / 病区 / 床号」拼：同科室多病区床号会重复，只给床号护士找不到人。
+      // 主视觉是"哪一床出事"，设备号退到括号里；位置全缺时才退回设备号兜底。
+      const locationText = [data.deptName, data.wardName, data.bedNo ? `${data.bedNo} 床` : '']
+        .filter(Boolean)
+        .join(' / ')
+      const deviceTag = data.deviceNo ? `（${data.deviceNo}）` : ''
+      const head = locationText ? `${locationText}${deviceTag}` : (data.deviceNo || '未知设备')
+      const typeText = data.deviceTypeLabel || data.deviceType || '设备'
       ElNotification({
-        title: data.eventCodeText || '设备告警',
-        message: `${data.deviceNo || '未知设备'}${bedText}　${data.detail || ''}`,
+        // 同 key 复用同一条通知，ElNotification 原地更新而不是叠一张新卡
+        id: `iot-alarm-${key}`,
+        title: `${data.eventCodeText || '设备告警'}${burst.count > 1 ? ` ×${burst.count}` : ''}`,
+        message: burst.count > 1
+            ? `${typeText}：${burst.count} 条同类告警，最近 ${head}`
+            : `${head}　${data.detail || ''}`,
         type: level >= 3 ? 'error' : 'warning',
         position: 'top-right',
         duration: level >= 3 ? 0 : 10_000,
         showClose: true,
         onClick: () => {
-          router.push({path: '/iot-devices', query: {deviceNo: data.deviceNo, trend: '1'}})
+          router.push({path: iotAlarmPath(data.deviceType), query: {deviceNo: data.deviceNo}})
         },
       })
     },

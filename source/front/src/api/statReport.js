@@ -1,6 +1,6 @@
 import request from './request'
 
-// ========== L9 病案统计上报（打印预留） ==========
+// ========== L9 病案统计上报 ==========
 
 // 台账分页（keyword/reportType/status/periodValue/pageNum/pageSize）
 export function getStatReportList(params) {
@@ -12,7 +12,7 @@ export function generateStatReport(data) {
   return request.post('/report/statReport/generate', data)
 }
 
-// 报出（打印预留：冻结留痕，不对外发送）
+// 报出（冻结留痕）
 export function submitStatReport(id) {
   return request.post('/report/statReport/submit', { id })
 }

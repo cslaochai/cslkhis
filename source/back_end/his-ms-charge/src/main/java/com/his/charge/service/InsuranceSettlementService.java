@@ -142,6 +142,16 @@ public interface InsuranceSettlementService extends IService<BizInsuranceSettlem
                                             BigDecimal coverageRatio);
 
     /**
+     * 正式结算回执后补出医保清单（住院出院专用）。
+     *
+     * <p>住院出院走「先出账、后医保结算」：出账时统筹还没定，{@code generateFromBill} 因 pool=0 直接返回 null；
+     * 2301 回执把 pool 定下来后必须补一张清单，否则 2304 报盘没有对象可上传。
+     *
+     * <p>账单已有清单时（门诊出账即生成）直接跳过：已经结算/已上报的金额不能被结算回执再刷一遍。
+     */
+    void ensureSettlementAfterFormalSettle(BizSettlementBill bill, List<BizSettlementBillItem> items);
+
+    /**
      * 医保工作台统计：今日结算金额/医保支付/单数 + 待结算与已结算数量。
      *
      * <p>放在服务而不是控制器：控制器不许直连 Mapper，且这组数是医保页首屏唯一数据源。

@@ -14,15 +14,22 @@ import com.his.common.exception.BusinessException;
 import com.his.common.utils.UserUtils;
 import com.his.iot.dto.IotEventHandleDTO;
 import com.his.iot.dto.IotEventPageQueryDTO;
+import com.his.iot.entity.IotDevice;
 import com.his.iot.entity.IotDeviceBind;
 import com.his.iot.entity.IotEvent;
+import com.his.iot.mapper.IotDeviceMapper;
 import com.his.iot.mapper.IotEventMapper;
 import com.his.iot.service.IotDeviceBindService;
 import com.his.iot.service.IotEventService;
 import com.his.iot.service.RobotDispatchService;
+import com.his.iot.support.DeviceTypeSchema;
+import com.his.iot.support.IotAlarmConst;
+import com.his.iot.support.IotAlarmScope;
 import com.his.iot.support.IotAlarmPushService;
 import com.his.iot.vo.IotEventVO;
 import com.his.spi.service.DeptScopeService;
+import com.his.spi.service.InpatientFacadeService;
+import com.his.spi.vo.WardVO;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,8 +64,10 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
 
     private final IotAlarmPushService alarmPushService;
     private final IotDeviceBindService deviceBindService;
+    private final IotDeviceMapper deviceMapper;
     private final DeptScopeService deptScopeService;
     private final RobotDispatchService robotDispatchService;
+    private final InpatientFacadeService inpatientFacadeService;
     private final ObjectMapper json = new ObjectMapper();
 
     @Override
@@ -67,12 +76,20 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
         if (deviceNo == null || eventCode == null || eventCode.isBlank()) {
             return;
         }
-        // 设备挂在患者身上的才有归属科室：告警推送按科室广播，靠这条在用绑定把 device_no 折成 dept_id
+        // 设备挂在患者身上的才有使用科室（按此科室推给护士站）；没绑患者时回落到设备档案归属科室，
+        // 否则资产信标、离院设备的事件 dept_id 恒为 null，按科室过滤的告警列表整类丢失
         IotDeviceBind bind = deviceBindService.findActiveBind(deviceNo);
+        Long deptId = bind == null ? null : bind.getDeptId();
+        IotDevice archive = null;
+        if (deptId == null) {
+            archive = archiveDevice(deviceNo);
+            deptId = archive == null ? null : archive.getDeptId();
+        }
         IotEvent event = new IotEvent();
         event.setDeviceNo(deviceNo);
         event.setDeviceType(deviceType == null ? "" : deviceType);
-        event.setDeptId(bind == null ? null : bind.getDeptId());
+        event.setDeptId(deptId);
+        fillLocationSnapshot(event, bind, archive);
         event.setEventCode(eventCode);
         event.setLevel(level == null ? IotEventLevelEnum.INFO.getCode() : level);
         event.setDetail(truncate(detail == null ? IotEventCodeEnum.getLabel(eventCode, eventCode) : detail, DETAIL_MAX));
@@ -88,7 +105,7 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
             log.debug("设备事件重复报文已忽略：{} {} {}", deviceNo, eventCode, event.getTs());
             return;
         }
-        pushAlarm(event, bind);
+        pushAlarm(event);
         syncDispatchOrder(event, dataJson);
     }
 
@@ -112,29 +129,86 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
     }
 
     /**
-     * 告警推送到所属科室的监护大屏。
+     * 设备档案：事件没有在用绑定时用它兜底科室。
+     * 档案查不到（设备已停用/报废）返回 null，事件照样落库，只是不按科室推送。
+     */
+    private IotDevice archiveDevice(String deviceNo) {
+        try {
+            return deviceMapper.selectOne(Wrappers.<IotDevice>lambdaQuery()
+                    .eq(IotDevice::getDeviceNo, deviceNo)
+                    .eq(IotDevice::getEnabled, 1)
+                    .last("LIMIT 1"));
+        } catch (Exception e) {
+            log.warn("设备档案科室回填失败 deviceNo={}：{}", deviceNo, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 告警定位快照（科室 / 病区 / 床号）：绑定挂在患者身上时，病区与床号取在用绑定，
+     * 科室名/病区名经住院域病区端口现取；未绑患者的设备回落档案归属科室名，病区与床号留空。
+     * 取名失败不影响事件落库（MQTT 订阅线程），定位列留空由前端兜底「—」。
+     */
+    private void fillLocationSnapshot(IotEvent event, IotDeviceBind bind, IotDevice archive) {
+        if (bind != null) {
+            event.setWardId(bind.getWardId());
+            event.setBedNo(bind.getBedNo());
+            if (bind.getWardId() != null) {
+                try {
+                    WardVO ward = inpatientFacadeService.getWard(bind.getWardId());
+                    if (ward != null) {
+                        event.setWardName(ward.getWardName());
+                        event.setDeptName(ward.getDeptName());
+                    }
+                } catch (Exception e) {
+                    log.warn("病区定位名称回填失败 deviceNo={} wardId={}：{}",
+                            event.getDeviceNo(), bind.getWardId(), e.getMessage());
+                }
+            }
+        }
+        if (event.getDeptName() == null && archive != null) {
+            event.setDeptName(archive.getDeptName());
+        }
+    }
+
+    /**
+     * 告警推送：分两条链路，各推各的。
+     * <ul>
+     *   <li>使用科室（绑定科室优先，其次档案归属）：护士站要知道「我这台泵出事了」；</li>
+     *   <li>设备科总台（级别≥警告）：设备资产是设备科的责任范围，无论有没有绑患者都要收到。</li>
+     * </ul>
+     * 早期实现只在有患者绑定时才推，结果设备科登录后只能收到输液泵告警，资产出区/离线/弱信号全静默。
      * <p>推送失败不能影响落库（MQTT 订阅线程还在跑），只记日志。
      */
-    private void pushAlarm(IotEvent event, IotDeviceBind bind) {
-        if (bind == null || bind.getDeptId() == null) {
-            // 未绑定设备的告警没有归属科室：宁可页面看不到，也不能猜一个病区推过去（那会把别人的告警推到护士站）
-            return;
-        }
+    private void pushAlarm(IotEvent event) {
         try {
             Map<String, Object> payload = new HashMap<>();
             payload.put("type", "iot-alarm");
             payload.put("eventId", event.getId());
             payload.put("deviceNo", event.getDeviceNo());
             payload.put("deviceType", event.getDeviceType());
+            DeviceTypeSchema.Schema schema = DeviceTypeSchema.of(event.getDeviceType());
+            payload.put("deviceTypeLabel", schema == null ? event.getDeviceType() : schema.label());
             payload.put("eventCode", event.getEventCode());
             payload.put("eventCodeText", IotEventCodeEnum.getLabel(event.getEventCode(), event.getEventCode()));
             payload.put("level", event.getLevel());
             payload.put("levelText", IotEventLevelEnum.getLabel(event.getLevel()));
             payload.put("detail", event.getDetail());
-            payload.put("wardId", bind.getWardId());
-            payload.put("bedNo", bind.getBedNo());
+            payload.put("wardId", event.getWardId());
+            payload.put("bedNo", event.getBedNo());
+            payload.put("deptName", event.getDeptName());
+            payload.put("wardName", event.getWardName());
+            payload.put("deptId", event.getDeptId());
             payload.put("ts", event.getTs() == null ? null : TS_FORMAT.format(event.getTs()));
-            alarmPushService.pushAlarm(bind.getDeptId(), payload);
+            if (event.getDeptId() != null) {
+                alarmPushService.pushAlarm(event.getDeptId(), payload);
+            }
+            // 级别≥警告、且属设备/资产故障才进设备科总台：
+            // 提示级的「已换瓶 / 已回区」属作业流水，患者离床/体征恢复属护理事件，都不该占设备科的通知位
+            if (event.getLevel() != null && event.getLevel() >= IotEventLevelEnum.WARNING.getCode()
+                    && IotAlarmScope.isDeviceFault(event.getEventCode())) {
+                alarmPushService.pushDeviceDept(payload);
+            }
         } catch (Exception e) {
             log.warn("设备告警推送失败 deviceNo={} eventCode={}", event.getDeviceNo(), event.getEventCode(), e);
         }
@@ -161,6 +235,14 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
             if (allowed != null) {
                 scope.retainAll(allowed);
             }
+        }
+        // 设备科岗位额外挂「设备总台」：全院设备的出区、离线、弱信号都要进设备科的通知位，
+        // 这些设备大多没有患者绑定，按使用科室推送永远到不了设备科
+        boolean deviceDept = IotAlarmConst.DEVICE_DEPT_ROLE_CODE.equals(user.getCurrentRole())
+                || (user.getCurrentRole() == null && user.getRoles() != null
+                && user.getRoles().contains(IotAlarmConst.DEVICE_DEPT_ROLE_CODE));
+        if (deviceDept) {
+            scope.add(IotAlarmConst.DEVICE_DEPT_BROADCAST_KEY);
         }
         if (scope.isEmpty()) {
             throw new BusinessException(400, "当前科室子树内无可订阅的科室");
@@ -244,6 +326,9 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
         vo.setId(e.getId());
         vo.setDeviceNo(e.getDeviceNo());
         vo.setDeviceType(e.getDeviceType());
+        vo.setDeptName(e.getDeptName());
+        vo.setWardName(e.getWardName());
+        vo.setBedNo(e.getBedNo());
         vo.setEventCode(e.getEventCode());
         vo.setEventCodeText(IotEventCodeEnum.getLabel(e.getEventCode(), e.getEventCode()));
         vo.setLevel(e.getLevel());

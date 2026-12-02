@@ -26,6 +26,15 @@ public class IotEventVO implements Serializable {
     @Schema(description = "设备类型", example = "coldchain")
     private String deviceType;
 
+    @Schema(description = "归属科室名称快照")
+    private String deptName;
+
+    @Schema(description = "病区名称快照")
+    private String wardName;
+
+    @Schema(description = "告警发生时床号快照")
+    private String bedNo;
+
     @Schema(description = "事件码", example = "OUT_OF_AREA")
     private String eventCode;
 

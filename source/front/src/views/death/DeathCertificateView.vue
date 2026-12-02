@@ -1123,7 +1123,7 @@ const onReissue = async (row) => {
 }
 const onReport = async (row) => {
   const ok = await ElMessageBox.confirm(
-      `上报 ${row.certNo}：系统组装死因监测标准报文并留痕（当前不对接区域平台，真实对接时这一步换成外发）。继续？`,
+      `上报 ${row.certNo}：系统组装死因监测标准报文并留痕。继续？`,
       '上报确认', {confirmButtonText: '上报', cancelButtonText: '取消'}).catch(() => null)
   if (!ok) return
   if (await gate(certReport(row.id), '上报失败')) {

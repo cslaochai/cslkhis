@@ -171,9 +171,6 @@
         <pre v-else class="max-h-[55vh] overflow-auto rounded bg-slate-900 p-3 text-xs leading-5 text-slate-100">{{
             rawPayload
           }}</pre>
-        <div class="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-700">
-          {{ previewPayload.reserved?.sendChannel }}
-        </div>
       </div>
       <template #footer>
         <el-button @click="closePreview">关闭</el-button>
@@ -287,7 +284,7 @@ const resetFilters = () => {
 // ========== 报出 / 作废 ==========
 const handleSubmit = async (row) => {
   try {
-    await ElMessageBox.confirm(`确认报出「${row.title}」？报出后报文冻结留痕（打印预留：当前不对接外部平台，真实对接时此处即 http 上报埋点）。`, '报出确认', {
+    await ElMessageBox.confirm(`确认报出「${row.title}」？报出后报文冻结留痕。`, '报出确认', {
       confirmButtonText: '确认报出',
       cancelButtonText: '取消',
       type: 'warning'
@@ -366,9 +363,9 @@ const handlePrint = () => {
     </style></head><body>
     <h1>${esc(row.title)}</h1>
     <div class="meta">上报单号：${esc(row.reportNo)}　|　报文码：${esc(p.reportKind)}　|　生成时间：${esc(p.generatedAt)}</div>
-    <h2>机构信息（打印预留）</h2>
-    <table><tr><th>机构名称</th><td>${esc(p.org?.orgName)}</td><th>机构代码</th><td>${esc(p.org?.orgCode)}</td></tr>
-    <tr><th>统计范围</th><td>${esc(p.scope?.deptName)}</td><th>期间</th><td>${esc(p.period?.value)}（${esc(p.period?.start)} ~ ${esc(p.period?.end)}）</td></tr></table>
+    <h2>机构信息</h2>
+    <table><tr><th>机构名称</th><td>${esc(p.org?.orgName)}</td><th>统计范围</th><td>${esc(p.scope?.deptName)}</td></tr>
+    <tr><th>期间</th><td colspan="3">${esc(p.period?.value)}（${esc(p.period?.start)} ~ ${esc(p.period?.end)}）</td></tr></table>
     <h2>主要指标</h2>
     <table><tr><th>出院例数</th><td>${esc(ind.dischargeCount)}</td><th>死亡例数</th><td>${esc(ind.deathCount)}</td><th>平均住院日</th><td>${esc(ind.avgLosDays)} 天</td></tr>
     <tr><th>手术台次</th><td>${esc(ind.operationCount)}</td><th>三级及以上</th><td>${esc(ind.level3upCount)}</td><th>结算总额</th><td>${esc(ind.totalAmount)} 元</td></tr>

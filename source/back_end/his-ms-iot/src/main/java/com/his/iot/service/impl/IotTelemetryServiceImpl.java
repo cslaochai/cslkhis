@@ -90,20 +90,28 @@ public class IotTelemetryServiceImpl implements IotTelemetryService {
 
     @Override
     public List<IotLatestVO> latestList(IotLatestQueryDTO query) {
-        return latest(query, true);
+        return latest(query, true, false);
     }
 
     @Override
     public List<IotLatestVO> latestShared(String deviceType) {
         IotLatestQueryDTO query = new IotLatestQueryDTO();
         query.setDeviceType(deviceType);
-        return latest(query, false);
+        return latest(query, false, false);
+    }
+
+    @Override
+    public List<IotLatestVO> latestAll(String deviceType) {
+        IotLatestQueryDTO query = new IotLatestQueryDTO();
+        query.setDeviceType(deviceType);
+        return latest(query, false, true);
     }
 
     /**
-     * @param scoped true=按当前用户科室收口（页面用）；false=只按共享车队清单放行（后台任务用）
+     * @param scoped true=按当前用户科室收口（页面用）；false=后台任务用
+     * @param all    scoped=false 时是否按全院启用档案取白名单（true=全院巡检，false=只放行共享车队）
      */
-    private List<IotLatestVO> latest(IotLatestQueryDTO query, boolean scoped) {
+    private List<IotLatestVO> latest(IotLatestQueryDTO query, boolean scoped, boolean all) {
         List<DeviceTypeSchema.Schema> schemas = resolveSchemas(query.getDeviceType());
         // 一张超级表一条 SQL 取全部设备最新值（PARTITION BY 标签 device_no，一台设备一行）；
         // 多条 SQL 共用一次连接，避免 11 类设备 11 次 TCP 握手
@@ -112,13 +120,16 @@ public class IotTelemetryServiceImpl implements IotTelemetryService {
         // 告警状态以事件中心为准：存在未处理且级别≥2 的事件才算告警，前端不拿遥测快照二次推断
         Map<String, Integer> alarmLevels = alarmLevelReader.activeAlarmDeviceLevels();
         // 数据权限收口：时序库不带科室列，先按档案表授权科室取出可见设备号白名单，遥测只回白名单内设备；
-        // 后台任务无登录态，改用共享车队清单，避免被 fail-closed 的科室校验整条打回
+        // 后台任务无登录态，改用共享车队清单（巡检则用全院启用档案），避免被 fail-closed 的科室校验整条打回
         Set<String> allowedNos;
         if (scoped) {
             IotDeviceQueryDTO deviceQuery = new IotDeviceQueryDTO();
             deviceQuery.setDeviceType(query.getDeviceType());
             deviceQuery.setDeptId(query.getDeptId());
             allowedNos = deviceService.selectList(deviceQuery).stream()
+                    .map(IotDeviceVO::getDeviceNo).collect(Collectors.toCollection(HashSet::new));
+        } else if (all) {
+            allowedNos = deviceService.listEnabledAll(query.getDeviceType()).stream()
                     .map(IotDeviceVO::getDeviceNo).collect(Collectors.toCollection(HashSet::new));
         } else {
             allowedNos = deviceService.listSharedFleet(query.getDeviceType()).stream()

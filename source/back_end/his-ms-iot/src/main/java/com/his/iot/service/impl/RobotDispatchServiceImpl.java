@@ -71,6 +71,8 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
 
     private static final Logger log = LoggerFactory.getLogger(RobotDispatchServiceImpl.class);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
+    /** 孤儿单回收操作人：与补派的 system:robotDispatch 分开落值，回查能区分「派车」和「回收」。 */
+    private static final String ORPHAN_OPERATOR = "system:robotReconcile";
 
     /** 可接新单的遥测状态：原地空闲直接可派；充电中的车按电量单独判定（见 pickFreeRobot）。 */
     private static final Set<String> DISPATCHABLE_STATES = Set.of("IDLE");
@@ -225,6 +227,9 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
         order.setDispatchBy(operatorName);
         order.setDispatchById(operatorId);
         order.setDispatchTime(LocalDateTime.now());
+        // 必须显式设：strictUpdateFill 只在字段为空时才填，实体从库里带出来的还是落单时间，
+        // 不写这一行，队列刚派出去的老单会被 RobotOrderTimeoutTask 当「30 分钟无进展」秒杀
+        order.setUpdateTime(LocalDateTime.now());
         baseMapper.updateById(order);
     }
 
@@ -285,7 +290,47 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
         }
         order.setStatus(RobotDispatchStatusEnum.CANCELLED.getCode());
         order.setCancelReason(TextUtil.cut(dto.getCancelReason(), 500));
+        order.setUpdateTime(LocalDateTime.now());
         baseMapper.updateById(order);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void reconcileOrphanOrders(int staleMinutes) {
+        LocalDateTime deadline = LocalDateTime.now().minusMinutes(Math.max(1, staleMinutes));
+        List<IotRobotDispatchOrder> active = baseMapper.selectList(new LambdaQueryWrapper<IotRobotDispatchOrder>()
+                .in(IotRobotDispatchOrder::getStatus,
+                        List.of(RobotDispatchStatusEnum.DISPATCHED.getCode(),
+                                RobotDispatchStatusEnum.DELIVERING.getCode()))
+                .isNotNull(IotRobotDispatchOrder::getRobotNo)
+                .lt(IotRobotDispatchOrder::getUpdateTime, deadline));
+        if (active.isEmpty()) {
+            return;
+        }
+        // 遥测是实测事实：车已经回空闲/在桩，就不可能还在跑这张单
+        Map<String, IotLatestVO> latestByNo = iotTelemetryService.latestShared("robot").stream()
+                .collect(Collectors.toMap(IotLatestVO::getDeviceNo, v -> v, (a, b) -> a));
+        int released = 0;
+        LocalDateTime now = LocalDateTime.now();
+        for (IotRobotDispatchOrder order : active) {
+            IotLatestVO latest = latestByNo.get(order.getRobotNo());
+            String state = latest == null ? null : metricText(latest, "state");
+            if (!"IDLE".equals(state) && !"CHARGING".equals(state)) {
+                continue;
+            }
+            order.setStatus(RobotDispatchStatusEnum.ABNORMAL.getCode());
+            order.setRobotNo(null);
+            order.setCancelReason("机器人已恢复" + ("CHARGING".equals(state) ? "充电" : "空闲")
+                    + "，在途单认定丢失，系统回收车号");
+            order.setCompleteTime(now);
+            order.setUpdateBy(ORPHAN_OPERATOR);
+            order.setUpdateTime(now);
+            baseMapper.updateById(order);
+            released++;
+        }
+        if (released > 0) {
+            log.warn("孤儿单回收：{} 张在途单的机器人已空闲/在桩，转异常并释放车号", released);
+        }
     }
 
     @Override
@@ -363,6 +408,7 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
                     if (!TextUtil.hasText(order.getRobotNo()) && TextUtil.hasText(deviceNo)) {
                         order.setRobotNo(deviceNo);
                     }
+                    order.setUpdateTime(LocalDateTime.now());
                     baseMapper.updateById(order);
                 }
             }
@@ -378,6 +424,7 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
                     Double meters = doubleOf(data, "odometerM");
                     order.setOdometerM(meters);
                 }
+                order.setUpdateTime(LocalDateTime.now());
                 baseMapper.updateById(order);
             }
             default -> {

@@ -13,9 +13,9 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 /**
- * 病案统计上报控制器：上报台账生成、报出、作废与查询的接口入口；当前为打印预留形态，报文只留痕不外发。
+ * 病案统计上报控制器：上报台账生成、报出、作废与查询的接口入口。
  */
-@Tag(name = "病案统计上报（打印预留）")
+@Tag(name = "病案统计上报")
 @RestController
 @RequestMapping("/report/statReport")
 @RequiredArgsConstructor
@@ -32,18 +32,18 @@ public class StatReportController {
     @PreAuthorize("hasAuthority('report:statReport:add')")
     @PostMapping("/generate")
     public Result<StatReportVO.Detail> generate(@Valid @RequestBody StatReportDTO.Generate dto) {
-        return Result.success("上报报文已生成（打印预留，尚未报出）", statReportService.generate(dto));
+        return Result.success("上报报文已生成", statReportService.generate(dto));
     }
 
     /**
      * 将生成的报文冻结留痕完成报出登记；对接外部平台时此环节改为真实上报。
      * 用于病案统计上报页对已生成待报的台账执行报出。
      */
-    @Operation(summary = "报出（打印预留：冻结报文留痕，真实对接时此处换为 http 上报）")
+    @Operation(summary = "报出（冻结报文留痕）")
     @PreAuthorize("hasAuthority('report:statReport:submit')")
     @PostMapping("/submit")
     public Result<StatReportVO.Row> submit(@Valid @RequestBody StatReportDTO.Submit dto) {
-        return Result.success("已报出（打印预留：报文冻结留痕，未对接外部平台）",
+        return Result.success("已报出（报文冻结留痕）",
                 statReportService.submit(dto.getId()));
     }
 

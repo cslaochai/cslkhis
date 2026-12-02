@@ -7,6 +7,14 @@ const routes = [
         component: () => import('@/views/login/LoginView.vue'),
     },
     {
+        // 病区护理大屏：墙面大屏是独立设备页，不套 DashboardLayout（侧栏在走廊电视上纯属噪声）。
+        // standalone 只跳过「菜单归属判定」，仍要登录（token 与普通页面同一份）。
+        path: '/board/ward',
+        name: 'WardBoard',
+        component: () => import('@/views/board/WardBoardView.vue'),
+        meta: {title: '病区护理大屏', standalone: true},
+    },
+    {
         path: '/',
         component: () => import('@/components/his/DashboardLayout.vue'),
         children: [
@@ -14,6 +22,13 @@ const routes = [
             // 老链接兜底：102 侧栏已隐藏（sql/333），消息列表并入统一待办（sql/334 全角色可见）。
             // 这里只做重定向，页面不再单独维护，避免两套消息列表实现漂移。
             {path: 'messages', name: 'Messages', redirect: {path: '/todos', query: {scope: 'ALL'}}},
+            {
+                // 大屏导航：所有"挂墙上给人看"的屏在这里登记并开新窗口，不再一屏一个菜单
+                path: 'board',
+                name: 'BoardIndex',
+                component: () => import('@/views/board/BoardIndexView.vue'),
+                meta: {title: '大屏导航'}
+            },
             {
                 // 统一待办：消息待办 + 流程待办聚合成一张列表（菜单 sys_menu 29654，门户目录 100）
                 path: 'todos',
@@ -133,12 +148,6 @@ const routes = [
                 name: 'IotGas',
                 component: () => import('@/views/iot/GasMonitorView.vue'),
                 meta: {title: '医用气体监测'}
-            },
-            {
-                path: 'iot-bed',
-                name: 'IotBed',
-                component: () => import('@/views/iot/BedSafetyView.vue'),
-                meta: {title: '病区床位安全'}
             },
             {
                 path: 'iot-assets',

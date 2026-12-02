@@ -23,12 +23,12 @@ public class InsuranceUploadPayloadVO implements Serializable {
     private String tradeNo;
 
     /**
-     * 定点医疗机构编码（G7 样例值）
+     * 定点医疗机构编码
      */
     private String fixMedinsCode;
 
     /**
-     * 定点医疗机构名称（G7 样例值）
+     * 定点医疗机构名称
      */
     private String fixMedinsName;
 
@@ -66,11 +66,6 @@ public class InsuranceUploadPayloadVO implements Serializable {
      * 费用明细行（医保按行核费用，整单一个数报不出去）
      */
     private List<Item> items;
-
-    /**
-     * 备注（G7 样例报文说明）
-     */
-    private String note;
 
     /**
      * 患者身份段

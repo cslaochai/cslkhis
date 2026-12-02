@@ -22,4 +22,12 @@ public interface IotDeviceService {
      * 也必须看到整队，否则调度页看不到车、派单也选不到车。
      */
     List<IotDeviceVO> listSharedFleet(String deviceType);
+
+    /**
+     * 全院启用设备清单，<b>不做科室收口</b>。
+     * <p>
+     * 只给无登录态的后台任务用（离线巡检要知道全院哪些设备该有心跳）。页面一律走 {@link #selectList}，
+     * 走后这条等于绕过数据权限，别在 Controller 暴露。
+     */
+    List<IotDeviceVO> listEnabledAll(String deviceType);
 }

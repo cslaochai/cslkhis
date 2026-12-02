@@ -172,6 +172,11 @@
                   </div>
                 </div>
               </div>
+              <!-- 体动与累计翻身：原「病区床位安全」页只多这两列，合并后在这里看，不再单开一页 -->
+              <div class="mt-1.5 flex items-center justify-between border-t border-gray-200/70 pt-1.5 text-[11px] text-gray-500">
+                <span>体动 <b class="text-gray-800">{{ bedSensorOf(bed).online && bedSensorOf(bed).movement != null ? bedSensorOf(bed).movement : '—' }}</b> 次</span>
+                <span>累计翻身 <b class="text-gray-800">{{ bedSensorOf(bed).online && bedSensorOf(bed).turns != null ? bedSensorOf(bed).turns : '—' }}</b> 次</span>
+              </div>
             </div>
             <!-- 床旁监护仪：生命体征数值 + ECG 波形，固定床旁按床号对齐 -->
             <div v-if="monitorOf(bed)" class="mt-2 rounded-md border border-gray-100 bg-gray-50 px-3 py-2">
@@ -283,6 +288,7 @@ import MonitorEcgCanvas from './MonitorEcgCanvas.vue';
 import {ALARM_REPEAT_MS, alertAudioReady, alertMuted, lastAlertAt, playAlert} from '@/lib/alertSound';
 import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';
 import {deviceMatchesBed} from '@/lib/iotBedMatch';
+import {genderText, isStale, metricValue, numberValue, shortTime, truthy} from '@/lib/iotTelemetry';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
 
@@ -412,6 +418,9 @@ const bedSensorOf = (bed) => {
     const rr = numberValue(metricValue(telemetry, 'respRate'));
     const hrBad = online && inBed && hr != null && (hr > 110 || hr < 50);
     const rrBad = online && inBed && rr != null && (rr > 26 || rr < 8);
+    // 体动次数与累计翻身次数：原「病区床位安全」页的独有指标，合并口径后与心率/呼吸同源同设备
+    const movement = numberValue(metricValue(telemetry, 'bodyMovement'));
+    const turns = numberValue(metricValue(telemetry, 'turns'));
     return {
         deviceNo: dev.deviceNo,
         telemetry,
@@ -421,6 +430,8 @@ const bedSensorOf = (bed) => {
         rr,
         hrBad,
         rrBad,
+        movement,
+        turns,
         vitalBad: hrBad || rrBad,
         lastSeen: telemetry?.ts ? shortTime(telemetry.ts) : '',
     };
@@ -522,15 +533,6 @@ const lastDeviceTime = (bed) => {
     return [pump, sensor, mon].filter(Boolean).sort().at(-1) || '';
 };
 
-const metricValue = (device, key) => {
-    const m = (device?.metrics || []).find(x => x.key === key);
-    return m ? m.value : null;
-};
-const numberValue = (v) => {
-    const n = Number(v);
-    return v == null || v === '' || !Number.isFinite(n) ? null : n;
-};
-const truthy = (v) => v === true || v === 'true' || v === '是' || v === 1 || v === '1';
 const metric = (device, key) => {
     const v = metricValue(device, key);
     return v == null || v === '' ? '' : v;
@@ -539,16 +541,6 @@ const lowBattery = (d) => {
     const v = Number(metricValue(d, 'battery'));
     return Number.isFinite(v) && v <= 20;
 };
-
-/** 超过 60 秒没有新采样视为离线（模拟器 1 秒一条，真机也远快于这个阈值） */
-const isStale = (d) => {
-    if (!d?.ts) return true;
-    const t = new Date(String(d.ts).replace(' ', 'T')).getTime();
-    return !Number.isFinite(t) || Date.now() - t > 60000;
-};
-
-const shortTime = (ts) => (ts ? String(ts).slice(11, 19) : '');
-const genderText = (g) => (g === 1 ? '男' : g === 2 ? '女' : '');
 
 const cardHeaderClass = (bed) => {
     if (pumpsOf(bed).some(p => p.alarm) || bedSensorOf(bed)?.vitalBad || monitorOf(bed)?.vitalBad) return 'bg-red-50 border-red-100';
@@ -723,7 +715,10 @@ const recentAlarmText = computed(() => {
     const a = recentAlarm.value;
     if (!a) return '';
     const time = String(a.ts || '').slice(11, 16);
-    return `${time} ${a.deviceNo || ''} ${a.eventCodeText || a.detail || ''}`.trim();
+    // 大屏上下文已是当前选中科室，补「病区 / 床号」即可区分同科室多病区的重号床；设备号退括号
+    const location = [a.wardName, a.bedNo ? `${a.bedNo} 床` : ''].filter(Boolean).join(' / ');
+    const head = location ? `${location}${a.deviceNo ? `（${a.deviceNo}）` : ''}` : (a.deviceNo || '');
+    return `${time} ${head} ${a.eventCodeText || a.detail || ''}`.trim();
 });
 
 const loadDepts = async () => {
