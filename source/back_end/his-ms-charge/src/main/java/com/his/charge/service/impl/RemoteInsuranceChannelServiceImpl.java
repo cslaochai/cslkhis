@@ -2,16 +2,20 @@ package com.his.charge.service.impl;
 
 import com.his.charge.config.InsuranceProperties;
 import com.his.charge.service.InsuranceChannelService;
+import com.his.charge.service.InsuranceChannelService.FeeItem;
 import com.his.charge.support.InsuranceGatewayClient;
 import com.his.charge.support.InsuranceGatewayClient.CancelInput;
 import com.his.charge.support.InsuranceGatewayClient.DayBillItem;
 import com.his.charge.support.InsuranceGatewayClient.InsReply;
-import com.his.charge.support.InsuranceGatewayClient.PersonData;
-import com.his.charge.support.InsuranceGatewayClient.PersonQueryInput;
+import com.his.charge.support.InsuranceGatewayClient.PersonInfoData;
+import com.his.charge.support.InsuranceGatewayClient.PersonInfoInput;
 import com.his.charge.support.InsuranceGatewayClient.ReceiptData;
 import com.his.charge.support.InsuranceGatewayClient.ReplyException;
 import com.his.charge.support.InsuranceGatewayClient.SettleData;
 import com.his.charge.support.InsuranceGatewayClient.TransportException;
+import com.his.charge.support.InsuranceGatewayClient.TreatyData;
+import com.his.charge.support.InsuranceGatewayClient.TreatyInput;
+import com.his.charge.support.InsuranceGatewayClient.TreatyItem;
 import com.his.common.enums.InsuredPersonStatusEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.DateFormats;
@@ -22,8 +26,12 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * 医保前置系统出口（HTTP 实现）：HIS → csmig前置(8091/mig) → csmis医保局端(8090/mss)。
@@ -115,11 +123,11 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         // 实名核验口径：主档有身份证 → 身份证是金标准，按身份证查参保（查无即未参保）；
         // 主档无身份证 → 退按医保卡号查参保，命中后比姓名防冒用他人卡号
         boolean byIdCard = TextUtil.hasText(idCard);
-        InsReply<PersonData> reply;
+        InsReply<PersonInfoData> reply;
         try {
-            reply = insuranceGatewayClient.post(paths.getPersonQuery(),
-                    new PersonQueryInput(byIdCard ? idCard : null, byIdCard ? null : insuranceNo),
-                    PersonData.class);
+            reply = insuranceGatewayClient.post(paths.getPersonInfo(),
+                    new PersonInfoInput(byIdCard ? idCard : null, byIdCard ? null : insuranceNo, null),
+                    PersonInfoData.class);
         } catch (TransportException e) {
             // 参保状态不可知，按「不可用」返回，结算侧据此拒医保
             return new InsuredStatus(false, false, null, null, "医保平台连接失败：" + e.getMessage());
@@ -131,8 +139,12 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         if (!reply.accepted()) {
             return new InsuredStatus(false, false, null, null, failReason(reply, "医保平台参保查询失败"));
         }
-        PersonData data = reply.data();
-        if (data == null) {
+        PersonInfoData data = reply.data();
+        if (data == null || !data.accepted()) {
+            String err = data == null ? null : data.errMsg();
+            if (TextUtil.hasText(err)) {
+                return new InsuredStatus(false, false, null, null, err);
+            }
             return byIdCard
                     ? new InsuredStatus(false, false, null, null,
                     "按身份证未查询到参保记录（未参保登记），请核对身份证/医保卡号或改按自费结算")
@@ -140,30 +152,179 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
                     "参保库查无此卡号（" + insuranceNo + "），未参保登记");
         }
         // 按卡号查询时做姓名比对，防止冒用他人医保卡号
-        if (!byIdCard && TextUtil.hasText(name) && !name.equals(data.name())) {
+        if (!byIdCard && TextUtil.hasText(name) && !name.equals(data.psnName())) {
             return new InsuredStatus(false, false, null, null,
                     "参保人身份与患者档案不符（姓名不一致），请核对医保卡号或改按自费结算");
         }
         // 按身份证查到参保人后，再比对其参保卡号与患者主档卡号：不一致 = 卡号填错/冒用他人卡号
-        String insuredNo = data.insuranceNo();
+        String insuredNo = data.psnNo();
         if (byIdCard && TextUtil.hasText(insuredNo) && !insuredNo.equals(insuranceNo)) {
             return new InsuredStatus(false, false, null, null,
                     "医保卡号与参保人身份不符（按身份证查到的参保卡号为 " + insuredNo + "），"
                             + "可能填错或冒用他人卡号，请核对后改按自费结算");
         }
-        boolean active = InsuredPersonStatusEnum.isNormal(data.personStatus());
-        return new InsuredStatus(true, active, data.insuranceType(), data.name(),
+        boolean active = InsuredPersonStatusEnum.isNormal(data.psnStatus());
+        InsuredStatus st = new InsuredStatus(true, active, data.insutype(), data.psnName(),
                 active ? null : "参保状态为停保（" + (TextUtil.hasText(insuredNo) ? insuredNo : insuranceNo) + "）");
+        st.setInsuredArea(data.insuplcName());
+        st.setInsuredAdmdvs(data.insuplcAdmdvs());
+        st.setOutArea(data.outAreaFlag() != null && data.outAreaFlag() == 1);
+        return st;
+    }
+
+    @Override
+    public TreatyStatus checkTreaty(String insuranceNo, String idCard, String medType, String diseCode) {
+        boolean byIdCard = TextUtil.hasText(idCard);
+        TreatyStatus st = new TreatyStatus();
+        st.setMedType(medType);
+        InsReply<TreatyData> reply;
+        try {
+            reply = insuranceGatewayClient.post(paths.getTreaty(),
+                    new TreatyInput(byIdCard ? idCard : null, byIdCard ? null : insuranceNo, null, medType, diseCode),
+                    TreatyData.class);
+        } catch (TransportException e) {
+            st.setPlatformUnavailable(true);
+            st.setReason("医保平台连接失败：" + e.getMessage());
+            return st;
+        } catch (ReplyException e) {
+            st.setPlatformUnavailable(true);
+            st.setReason("医保平台待遇检查结果解析失败：" + e.getMessage());
+            return st;
+        } catch (IllegalArgumentException e) {
+            st.setPlatformUnavailable(true);
+            st.setReason("医保平台待遇检查请求构造失败：" + e.getMessage());
+            return st;
+        }
+        if (!reply.accepted()) {
+            st.setPlatformUnavailable(true);
+            st.setReason(failReason(reply, "医保平台待遇检查失败"));
+            return st;
+        }
+        TreatyData d = reply.data();
+        if (d == null || !d.accepted()) {
+            st.setPlatformUnavailable(true);
+            st.setReason(d == null || !TextUtil.hasText(d.errMsg())
+                    ? "医保平台未返回待遇检查结果" : d.errMsg());
+            return st;
+        }
+        st.setOutArea(d.outAreaFlag() != null && d.outAreaFlag() == 1);
+        st.setEntitled(d.entitled());
+        st.setReason(d.entitled() ? null
+                : (TextUtil.hasText(d.trtChkRslt()) ? d.trtChkRslt() : "医保侧返回不享受待遇（未给出原因）"));
+        List<TreatyItem> items = d.trtinfo();
+        if (items != null && !items.isEmpty()) {
+            TreatyItem item = items.get(0);
+            st.setFilingType(item.filingType());
+            st.setFilingArea(item.filingArea());
+            st.setFilingBegin(item.filingBegndate());
+            st.setFilingEnd(item.filingEnddate());
+            st.setChronicCode(item.chronicCode());
+            st.setChronicName(item.chronicName());
+            st.setChronicEnd(item.chronicEnddate());
+        }
+        return st;
     }
 
     @Override
     public SettleSplit preSettle(SettleRequest request) {
-        return callSettle(paths.getPreSettle(), request);
+        // 门诊走 2206，住院走 2303；同一套 splits 语义，分开是为了让医保端台账按医疗类别归集
+        return callSettle(isInpatient(request) ? paths.getInpatientPreSettle() : paths.getPreSettle(), request);
     }
 
     @Override
     public SettleSplit formalSettle(SettleRequest request) {
-        return callSettle(paths.getFormalSettle(), request);
+        return callSettle(isInpatient(request) ? paths.getInpatientFormalSettle() : paths.getFormalSettle(), request);
+    }
+
+    @Override
+    public AdmissionResult admInpatient(String insuranceNo, String idCard, String psnName,
+                                        LocalDateTime admTime, String deptName, String bedNo,
+                                        String drName, String diagCode) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tradeNo", "ADM-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
+        payload.put("certno", idCard);
+        payload.put("psn_no", insuranceNo);
+        payload.put("psn_name", psnName);
+        payload.put("adm_time", admTime == null ? null : admTime.format(DateFormats.DATETIME));
+        payload.put("dept_name", deptName);
+        payload.put("bed_no", bedNo);
+        payload.put("dr_name", drName);
+        payload.put("diag_code", diagCode);
+        payload.put("med_type", "21");
+        return postAdmission(paths.getAdmInpatient(), payload, "入院办理");
+    }
+
+    @Override
+    public AdmissionResult dchgInpatient(String mdtrtId, String idCard, LocalDateTime dchgTime) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tradeNo", "DCHG-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
+        payload.put("mdtrt_id", mdtrtId);
+        payload.put("certno", idCard);
+        payload.put("dchg_time", dchgTime == null ? null : dchgTime.format(DateFormats.DATETIME));
+        return postAdmission(paths.getDchgInpatient(), payload, "出院办理");
+    }
+
+    @Override
+    public boolean uploadDetail(String medType, String mdtrtId, String idCard, List<FeeItem> items) {
+        String path = "21".equals(medType) ? paths.getInpatientDetail() : paths.getDetail();
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tradeNo", "DTL-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
+        payload.put("mdtrt_id", mdtrtId);
+        payload.put("certno", idCard);
+        payload.put("med_type", medType);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if (items != null) {
+            for (FeeItem it : items) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("ybCode", it.getYbCode());
+                m.put("name", it.getName());
+                m.put("payClass", it.getPayClass());
+                m.put("selfRatio", it.getSelfRatio());
+                m.put("price", it.getPrice());
+                m.put("qty", it.getQty());
+                rows.add(m);
+            }
+        }
+        payload.put("items", rows);
+        try {
+            InsReply<Map> reply = insuranceGatewayClient.post(path, payload, Map.class);
+            return reply.accepted() && reply.data() != null
+                    && Objects.equals(0, num(reply.data().get("infcode")));
+        } catch (Exception e) {
+            log.warn("[明细上传] {} 失败（不阻断结算）：{}", path, e.getMessage());
+            return false;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private AdmissionResult postAdmission(String path, Map<String, Object> payload, String action) {
+        try {
+            InsReply<Map> reply = insuranceGatewayClient.post(path, payload, Map.class);
+            Map data = reply.data();
+            if (!reply.accepted() || data == null || !Objects.equals(0, num(data.get("infcode")))) {
+                String err = data == null ? failReason(reply, action + "失败") : String.valueOf(data.get("errMsg"));
+                return new AdmissionResult(false, null, err);
+            }
+            Object mdtrtId = data.get("mdtrt_id");
+            return new AdmissionResult(true, mdtrtId == null ? null : mdtrtId.toString(), null);
+        } catch (Exception e) {
+            return new AdmissionResult(false, null, action + "失败：" + e.getMessage());
+        }
+    }
+
+    private Integer num(Object v) {
+        if (v instanceof Number n) {
+            return n.intValue();
+        }
+        try {
+            return v == null ? null : Integer.valueOf(v.toString());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private boolean isInpatient(SettleRequest request) {
+        return request != null && "2".equals(request.getEncounterType());
     }
 
     /**

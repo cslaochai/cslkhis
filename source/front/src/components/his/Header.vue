@@ -933,8 +933,18 @@ const connectIotAlarmStream = () => {
       burst.timer = setTimeout(() => alarmBurst.delete(key), ALARM_BURST_WINDOW_MS)
 
       // 定位按「科室 / 病区 / 床号」拼：同科室多病区床号会重复，只给床号护士找不到人。
-      // 主视觉是"哪一床出事"，设备号退到括号里；位置全缺时才退回设备号兜底。
-      const locationText = [data.deptName, data.wardName, data.bedNo ? `${data.bedNo} 床` : '']
+      // 没绑患者的设备（备用泵、资产标签）只有档案位置，档案里常带科室前缀，去掉再拼避免「心血管内科 / 心血管内科护士站」。
+      const rawLoc = (data.locationText || '').trim()
+      const locTail = rawLoc && data.deptName && rawLoc.startsWith(data.deptName)
+        ? rawLoc.slice(data.deptName.length).trim()
+        : rawLoc
+      const locationText = [
+        data.deptName,
+        data.wardName,
+        data.bedNo ? `${data.bedNo} 床` : '',
+        // 有结构化床号时档案位置一般是重复的，只在没有床号时兜底
+        data.bedNo ? '' : locTail,
+      ]
         .filter(Boolean)
         .join(' / ')
       const deviceTag = data.deviceNo ? `（${data.deviceNo}）` : ''

@@ -60,6 +60,12 @@ public class IotEvent implements Serializable {
     private String wardName;
 
     /**
+     * 设备档案位置快照（「消化内科 04床」「心血管内科护士站」一类）：
+     * 没绑患者的设备只有这个定位线索，落库供历史告警回溯。
+     */
+    private String location;
+
+    /**
      * 事件码，见 IotEventCodeEnum
      */
     private String eventCode;

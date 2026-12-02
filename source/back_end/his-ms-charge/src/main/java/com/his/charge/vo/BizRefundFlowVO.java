@@ -93,7 +93,7 @@ public class BizRefundFlowVO {
     private String applyNo;
 
     /**
-     * 医保报盘是否已随本次退费撤销（0-不涉及 1-已发 2305）
+     * 医保报盘是否已随本次退费撤销（0-不涉及 1-已发 4103）
      */
     private Integer insuranceCancelled;
 

@@ -37,7 +37,7 @@ public enum InsuranceSettlementStatusEnum {
     }
 
     /**
-     * 报盘在医保侧还挂着账：这类清单要退钱，必须先用 2305 把它撤回来，不能直接作废
+     * 报盘在医保侧还挂着账：这类清单要退钱，必须先用 4103 把它撤回来，不能直接作废
      */
     public boolean uploaded() {
         return this == UPLOADED || this == AUDITED;

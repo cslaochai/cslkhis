@@ -204,7 +204,7 @@ public class InsuranceSettlementServiceImpl
             vo.setItems(items);
         }
         // 5. 脱敏：清单详情只用于看，没有编辑回显，所以明文一律不出响应体
-        //    （2304 报文另有取材路径：buildUploadPayload 直接读实体，不受这里影响）
+        //    （4101 报文另有取材路径：buildUploadPayload 直接读实体，不受这里影响）
         vo.setIdCardMasked(SensitiveMaskUtil.maskIdCard(vo.getIdCard()));
         vo.setIdCard(null);
         vo.setMedicalInsuranceNoMasked(SensitiveMaskUtil.maskCardNo(vo.getMedicalInsuranceNo()));
@@ -295,7 +295,7 @@ public class InsuranceSettlementServiceImpl
         if (bill == null || bill.getId() == null) {
             return;
         }
-        // 门诊出账时 pool 已知、清单已经生成；住院是出账后才拿到 2301 回执，才需要补
+        // 门诊出账时 pool 已知、清单已经生成；住院是出账后才拿到 2207 回执，才需要补
         if (findByBill(bill.getId()) != null) {
             return;
         }
@@ -332,7 +332,7 @@ public class InsuranceSettlementServiceImpl
         BizInsuranceSettlement reported = findReportedOfBill(billId);
         if (reported != null) {
             throw new BusinessException("该账单的医保结算清单「" + reported.getSettlementNo()
-                    + "」已报盘上传，医保侧只有整单冲正（2305）、不能部分退费；"
+                    + "」已报盘上传，医保侧只有整单冲正（4103）、不能部分退费；"
                     + "请整单退费，或先在「医保结算」页撤销报盘后重新发起");
         }
     }
@@ -393,7 +393,7 @@ public class InsuranceSettlementServiceImpl
         result.setSettlementId(settlementId);
         result.setTotalAmount(fund.total());
         result.setInsurancePay(fund.pool());
-        // 预结算口径的「自付」= 个人应缴合计（个账 + 现金类），与医保局 2304 试算的字段含义一致
+        // 预结算口径的「自付」= 个人应缴合计（个账 + 现金类），与医保局 4101 试算的字段含义一致
         result.setSelfPay(NumUtil.scale(fund.account().add(fund.cash()), AMOUNT_SCALE));
         result.setCoverageRatio(settlement.getCoverageRatio());
         return result;
@@ -440,7 +440,7 @@ public class InsuranceSettlementServiceImpl
     }
 
     /**
-     * G7 报盘上传：清单 2-已结算 → 组 2304 报文 → 台账落一条待发记录 →
+     * G7 报盘上传：清单 2-已结算 → 组 4101 报文 → 台账落一条待发记录 →
      * {@link InsuranceChannelService#send} → 回执写回台账 → 回执成功才推到 3-已上传。
      *
      * <p>刻意不加 {@code @Transactional}：失败的报文记录必须留痕（对账与追溯依据），
@@ -460,7 +460,7 @@ public class InsuranceSettlementServiceImpl
         List<BizSettlementBillItem> items = bizSettlementBillItemMapper.selectByBill(bill.getId());
 
         String tradeNo = nextTradeNo();
-        BizInsuranceReport report = newReport(settlement, InsuranceReportTypeEnum.UPLOAD.getCode(), "2304", tradeNo);
+        BizInsuranceReport report = newReport(settlement, InsuranceReportTypeEnum.UPLOAD.getCode(), "4101", tradeNo);
         report.setPayload(buildUploadPayload(settlement, bill, items, tradeNo));
         report.setTotalAmount(settlement.getTotalAmount());
         report.setInsurancePay(settlement.getInsurancePay());
@@ -469,7 +469,7 @@ public class InsuranceSettlementServiceImpl
         bizInsuranceReportMapper.insert(report);
 
         InsuranceChannelService.Receipt receipt = insuranceChannelService.send(
-                new InsuranceChannelService.OutboundMessage("2304", tradeNo, report.getPayload()));
+                new InsuranceChannelService.OutboundMessage("4101", tradeNo, report.getPayload()));
         applyReceipt(report, receipt);
         if (!receipt.isSuccess()) {
             throw new BusinessException("医保报盘被拒：" + TextUtil.cut(receipt.getErrMsg(), 200));
@@ -512,7 +512,7 @@ public class InsuranceSettlementServiceImpl
     }
 
     /**
-     * 发 2305 撤销：找本次清单最近一张回执成功的上传报文，撤销它、并把它标成「已被撤销」。
+     * 发 4103 撤销：找本次清单最近一张回执成功的上传报文，撤销它、并把它标成「已被撤销」。
      *
      * <p>供收费员点「撤销报盘」与账单作废联动两处共用 —— 后者没有第二个入口可点。
      */
@@ -530,7 +530,7 @@ public class InsuranceSettlementServiceImpl
 
         String tradeNo = nextTradeNo();
         InsuranceCancelPayloadVO payload = new InsuranceCancelPayloadVO();
-        payload.setMsgType("2305");
+        payload.setMsgType("4103");
         payload.setTradeNo(tradeNo);
         payload.setOrigTradeNo(original.getTradeNo());
         payload.setSettlementNo(settlement.getSettlementNo());
@@ -539,7 +539,7 @@ public class InsuranceSettlementServiceImpl
         payload.setCancelReason(cutReason);
         payload.setSendTime(LocalDateTime.now().format(DateFormats.DATETIME));
 
-        BizInsuranceReport cancel = newReport(settlement, InsuranceReportTypeEnum.CANCEL.getCode(), "2305", tradeNo);
+        BizInsuranceReport cancel = newReport(settlement, InsuranceReportTypeEnum.CANCEL.getCode(), "4103", tradeNo);
         cancel.setOrigTradeNo(original.getTradeNo());
         cancel.setPayload(toPrettyJson(payload));
         cancel.setRemark(TextUtil.cut(cutReason, 490));
@@ -550,7 +550,7 @@ public class InsuranceSettlementServiceImpl
         bizInsuranceReportMapper.insert(cancel);
 
         InsuranceChannelService.Receipt receipt = insuranceChannelService.send(
-                new InsuranceChannelService.OutboundMessage("2305", tradeNo, cancel.getPayload()));
+                new InsuranceChannelService.OutboundMessage("4103", tradeNo, cancel.getPayload()));
         applyReceipt(cancel, receipt);
         if (!receipt.isSuccess()) {
             throw new BusinessException("医保撤销被拒：" + TextUtil.cut(receipt.getErrMsg(), 200));
@@ -710,7 +710,7 @@ public class InsuranceSettlementServiceImpl
      * 按账单行汇总费用分类。
      *
      * <p>取「行金额 - 行优惠」而不是行金额：分类合计必须等于清单总费用，
-     * 否则医保前置机的 2304 校验第一步就过不去（总费用与明细对不上）。
+     * 否则医保前置机的 4101 校验第一步就过不去（总费用与明细对不上）。
      */
     private void fillCategoryAmounts(BizInsuranceSettlement settlement, List<BizSettlementBillItem> items) {
         Map<PaymentItemTypeEnum, BigDecimal> buckets = new EnumMap<>(PaymentItemTypeEnum.class);
@@ -742,7 +742,7 @@ public class InsuranceSettlementServiceImpl
     /**
      * 参保人身份在出账时快照进清单。
      *
-     * <p>2304 报文直接读实体（{@code buildUploadPayload}），医保局靠身份证号匹配参保人 ——
+     * <p>4101 报文直接读实体（{@code buildUploadPayload}），医保局靠身份证号匹配参保人 ——
      * 只在详情接口里从档案回补，报出去的报文就是一张没有人的清单。
      */
     private void fillPatientIdentity(BizInsuranceSettlement settlement, PatientBriefVO patient) {
@@ -778,7 +778,7 @@ public class InsuranceSettlementServiceImpl
     }
 
     /**
-     * 组装 2304 上传报文：账单头 + 逐行 split（医保要按项目核费用，整单一个数报不出去）
+     * 组装 4101 上传报文：账单头 + 逐行 split（医保要按项目核费用，整单一个数报不出去）
      */
     private String buildUploadPayload(BizInsuranceSettlement s, BizSettlementBill bill,
                                       List<BizSettlementBillItem> items, String tradeNo) {
@@ -835,7 +835,7 @@ public class InsuranceSettlementServiceImpl
         }
 
         InsuranceUploadPayloadVO payload = new InsuranceUploadPayloadVO();
-        payload.setMsgType("2304");
+        payload.setMsgType("4101");
         payload.setTradeNo(tradeNo);
         payload.setFixMedinsCode("H4301000001");
         payload.setFixMedinsName("长沙市麓康医院");

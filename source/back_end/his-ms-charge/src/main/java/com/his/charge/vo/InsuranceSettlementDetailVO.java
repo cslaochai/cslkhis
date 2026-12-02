@@ -332,7 +332,7 @@ public class InsuranceSettlementDetailVO implements Serializable {
     // 账单行（逐项目 split）
 
     /**
-     * 账单行列表：2304 报文与合规审核共用的同一份明细口径
+     * 账单行列表：4101 报文与合规审核共用的同一份明细口径
      */
     private List<BizSettlementBillItem> items;
 }

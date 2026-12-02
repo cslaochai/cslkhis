@@ -285,7 +285,7 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         if (BillTypeEnum.DISCHARGE.getCode().equals(bill.getBillType()) && !wholeBill) {
             throw new BusinessException("出院结算单不支持按行部分退费，请整单撤销结算，调整计费后重新结算");
         }
-        // 医保门禁必须放在动钱之前：清单已报盘时医保侧只有整单冲正（2305），部分退要当场拒绝
+        // 医保门禁必须放在动钱之前：清单已报盘时医保侧只有整单冲正（4103），部分退要当场拒绝
         insuranceSettlementService.assertBillRefundable(bill.getId(), wholeBill);
         // 药品闸门同样在动钱之前：药已发到患者手里、钱先退了，退费流程不会替药师把药收回架
         if (!refundLines.isEmpty()) {
@@ -335,7 +335,7 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         invoiceService.voidByBill(bill.getId(), "账单退费，票据同步作废：" + dto.getReason());
         // 钱退回去了，来源单据必须跟着退回未缴费：处方挂着「已缴费」，药房就会把退掉的药发出去
         sourceAdvanceService.revertByBill(bill.getId(), dto.getReason());
-        // 账单的钱变了，医保清单必须跟着动：整单退 → 作废（已报盘的连带发 2305 撤回）；
+        // 账单的钱变了，医保清单必须跟着动：整单退 → 作废（已报盘的连带发 4103 撤回）；
         // 部分退 → 三个数不再成立，退回待结算等钱收齐后重新结算
         if (wholeBill) {
             insuranceSettlementService.voidByBill(bill.getId(), dto.getReason());
@@ -957,7 +957,7 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
     /**
      * 记账行金额里属于「患者自己掏的那部分」：行金额 − 行优惠 − 行统筹。
      *
-     * <p>统筹不进柜面的钱箱，退款也不能从柜面退 —— 它由医保局后付，冲正在 2305 报盘侧。
+     * <p>统筹不进柜面的钱箱，退款也不能从柜面退 —— 它由医保局后付，冲正在 4103 报盘侧。
      * 部分红冲（一行退过再退）时按本次冲减额占行原金额的比例摊，保证 Σ摊值 = 行患者实付。
      */
     private BigDecimal patientShare(BizSettlementBillItem item, BigDecimal reversed) {

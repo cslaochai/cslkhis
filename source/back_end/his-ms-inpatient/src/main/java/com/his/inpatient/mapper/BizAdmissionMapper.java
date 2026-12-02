@@ -160,6 +160,8 @@ public interface BizAdmissionMapper extends BaseMapper<BizAdmission> {
                    a.regist_no        AS registNo,
                    a.admission_order_id AS admissionOrderId,
                    o.order_no         AS admissionOrderNo,
+                   a.mdtrt_id         AS mdtrtId,
+                   a.insurance_check_msg AS insuranceCheckMsg,
                    a.remark           AS remark
             FROM biz_admission a
                      LEFT JOIN biz_patient p ON p.id = a.patient_id AND p.del_flag = 0

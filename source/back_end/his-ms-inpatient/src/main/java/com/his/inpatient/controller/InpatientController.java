@@ -151,7 +151,7 @@ public class InpatientController {
     @Operation(summary = "入院登记（分床并占用床位）")
     @PostMapping("/admit")
     public Result<String> admit(@Valid @RequestBody InpatientAdmitDTO dto) {
-        // 雪花ID 超过 JS 的 2^53，直接返回 Long 会在浏览器端被静默截断（2100945558440022018 → ...0022000），
+        // 雪花ID 超过 JS 的 2^53，直接返回 Long 会在浏览器端被静默截断（2100945558440022068 → ...0022000），
         // 前端拿这个 ID 回头查详情/换床/出院必然「入院记录不存在」。统一以字符串出参。
         return Result.success("入院登记成功", String.valueOf(inpatientService.admit(dto)));
     }

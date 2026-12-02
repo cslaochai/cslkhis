@@ -50,7 +50,12 @@ const title = computed(() => props.actionType === 2 ? '忽略告警' : '确认�
 const locationText = computed(() => {
   const e = props.event;
   if (!e) return '';
-  return [e.deptName, e.wardName, e.bedNo ? `${e.bedNo} 床` : ''].filter(Boolean).join(' / ');
+  // 没绑患者的设备没有病区/床号，用档案位置兜底（护士站、04床）
+  const parts = [e.deptName, e.wardName, e.bedNo ? `${e.bedNo} 床` : ''];
+  if (!e.wardName && !e.bedNo) {
+    parts.push(e.location || '');
+  }
+  return parts.filter(Boolean).join(' / ');
 });
 
 watch(visible, (v) => {

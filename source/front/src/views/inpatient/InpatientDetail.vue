@@ -25,6 +25,11 @@
             <div><span class="text-slate-400">住院天数</span>：{{ detail.admission?.inpatientDays ?? 0 }} 天</div>
             <div><span class="text-slate-400">主管医生</span>：{{ detail.admission?.doctorName || '' }}</div>
             <div><span class="text-slate-400">医保卡号</span>：{{ detail.admission?.medicalInsuranceNo || '' }}</div>
+            <div><span class="text-slate-400">医保登记号</span>：{{ detail.admission?.mdtrtId || '未登记' }}</div>
+            <div class="col-span-2"><span class="text-slate-400">医保核验</span>：{{
+                detail.admission?.insuranceCheckMsg || '未核验'
+              }}
+            </div>
             <div class="col-span-3"><span class="text-slate-400">入院诊断</span>：{{
                 detail.admission?.diagnosis || ''
               }}

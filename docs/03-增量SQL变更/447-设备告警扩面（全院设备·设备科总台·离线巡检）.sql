@@ -14,6 +14,9 @@
 --    资产标签 120 秒、其余设备 180 秒无新采样判离线；资产 rssi < -85 判弱信号；在线但无 area 判位置未知。
 --    同设备同码 30 分钟内只落一条事件；最后上报超过 24 小时的按「未接入」豁免，不刷屏。
 -- 4) 开关：his.iot.watch-enabled（默认 true）。联调期只接了一两类设备时可关。
+-- 5) 告警定位兜底：绑患者取绑定病区/床号；没绑患者的设备（备用泵、资产标签）取档案
+--    biz_iot_device.location（如「消化内科 04床」「心血管内科护士站」）随告警推送，
+--    前端在无结构化床号时显示。locationText 不落库（@TableField(exist=false)），无 DDL。
 
 -- 核对 1：近一日事件码分布（应能看到 DEVICE_OFFLINE / OUT_OF_AREA 等，而不是只有输液泵码）
 SELECT `event_code`, COUNT(*) AS cnt

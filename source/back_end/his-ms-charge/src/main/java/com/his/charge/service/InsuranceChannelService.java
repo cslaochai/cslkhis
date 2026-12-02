@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 public interface InsuranceChannelService {
@@ -16,7 +17,7 @@ public interface InsuranceChannelService {
     List<RemoteSettlement> queryDayBill(LocalDate billDate);
 
     /**
-     * 参保核验：向医保局端查参保状态（对齐真实 HIS 的联网参保查询）。
+     * 参保核验：向医保局端查参保状态（对齐真实 HIS 的联网参保查询，走国标 1101 人员基本信息获取）。
      *
      * <p>只在<b>结算那一刻</b>调用一次 —— 挂号不查、登记不查，避免患者还没走到付费环节
      * 就被参保状态挡住。新增挂号只登记，缴不缴得起、报不报得了，付款时才见分晓。
@@ -32,6 +33,46 @@ public interface InsuranceChannelService {
      * 结算侧据此<b>静默按自费原价收</b>，不拦单（见 SettlementBillServiceImpl#resolveInsurance）。
      */
     InsuredStatus checkInsured(String insuranceNo, String idCard, String name);
+
+    /**
+     * 待遇检查（国标 2001 人员待遇享受检查）：核验「这次能不能报」。
+     *
+     * <p>与 {@link #checkInsured} 的分工：1101 只回答「人在不在保、参保地是哪」，
+     * 2001 回答「按这个医疗类别，待遇是否成立」——异地人员有没有生效备案、慢特病有没有认定，
+     * 都由它给出结论和原因。入院登记与出院结算各调一次，用于落待遇快照与放行判定。
+     *
+     * <p>平台不可用与「明确不享受」必须分开：前者是链路故障（{@code platformUnavailable=true}），
+     * 后者是医保侧的确定结论（带 reason）。调用方对两者都按自费处理，但台账要能区分。
+     *
+     * @param insuranceNo 医保号/参保卡号（可为空）
+     * @param idCard      身份证号（实名金标准，可为空）
+     * @param medType     医疗类别：11-普通门诊 14-门诊慢特病 21-普通住院
+     * @param diseCode    病种编码（仅慢特病需要，可为空）
+     */
+    TreatyStatus checkTreaty(String insuranceNo, String idCard, String medType, String diseCode);
+
+    /**
+     * 入院办理（国标 2401）：向医保局端登记本次住院，取回就医登记号 mdtrt_id。
+     *
+     * <p>mdtrt_id 是后续 2301 明细上传、2303 预结算、2304 结算的关联键，真实 HIS 必须落库。
+     * 这里失败不阻断入院（患者已在住院处），由调用方降级为「医保登记待补」。
+     */
+    AdmissionResult admInpatient(String insuranceNo, String idCard, String psnName,
+                                 LocalDateTime admTime, String deptName, String bedNo,
+                                 String drName, String diagCode);
+
+    /**
+     * 出院办理（国标 2402）：把 mdtrt_id 对应登记翻成已出院。
+     */
+    AdmissionResult dchgInpatient(String mdtrtId, String idCard, LocalDateTime dchgTime);
+
+    /**
+     * 费用明细上传：门诊走 2204、住院走 2301。上送即记账，失败不阻断结算
+     * （真实链路允许先结算后补明细，但明细缺失会在医保端稽核出来，故仍要留痕）。
+     *
+     * @param medType 11-门诊 21-住院
+     */
+    boolean uploadDetail(String medType, String mdtrtId, String idCard, List<FeeItem> items);
 
     /**
      * 2206 门诊预结算（HIS 收费窗口实时调，医保平台算 splits，不落库）。
@@ -67,7 +108,6 @@ public interface InsuranceChannelService {
 
     @Data
     @NoArgsConstructor
-    @AllArgsConstructor
     public static class InsuredStatus implements Serializable {
         /**
          * 参保库是否查到此卡号
@@ -89,6 +129,86 @@ public interface InsuranceChannelService {
          * 异常说明（未参保/停保/医保平台不可用时的原因）
          */
         private String errMsg;
+        /**
+         * 参保地（中文名，如 长沙市/株洲市）
+         */
+        private String insuredArea;
+        /**
+         * 参保地行政区划（6 位，如 430100）
+         */
+        private String insuredAdmdvs;
+        /**
+         * 是否异地参保（参保地不是本市）
+         */
+        private boolean outArea;
+
+        /**
+         * 保留 5 参构造：参保核验的既有调用点只关心「人在不在」，不因新增参保地字段返工。
+         */
+        public InsuredStatus(boolean found, boolean active, String insuranceType, String name, String errMsg) {
+            this.found = found;
+            this.active = active;
+            this.insuranceType = insuranceType;
+            this.name = name;
+            this.errMsg = errMsg;
+        }
+    }
+
+    /**
+     * 待遇检查结果（2001）：入院/出院判定用，不直接展示给患者。
+     */
+    @Data
+    @NoArgsConstructor
+    public static class TreatyStatus implements Serializable {
+        /**
+         * 医保侧是否明确给出「享受待遇」结论
+         */
+        private boolean entitled;
+        /**
+         * 医疗类别（11/14/21）
+         */
+        private String medType;
+        /**
+         * 不享受原因（entitled=false 且非平台故障时有值）
+         */
+        private String reason;
+        /**
+         * 平台是否不可用（true 时结论未知，不能据此记「不享受」）
+         */
+        private boolean platformUnavailable;
+        /**
+         * 是否异地参保
+         */
+        private boolean outArea;
+        /**
+         * 参保地
+         */
+        private String insuredArea;
+        /**
+         * 备案类型（异地长期居住/异地转诊等）
+         */
+        private String filingType;
+        /**
+         * 就医地
+         */
+        private String filingArea;
+        private String filingBegin;
+        private String filingEnd;
+        private String chronicCode;
+        private String chronicName;
+        private String chronicEnd;
+    }
+
+    /**
+     * 住院登记办理结果（2401/2402）：mdtrt_id 是医保端就医登记号，为空表示登记失败。
+     */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class AdmissionResult implements Serializable {
+        private boolean ok;
+        private String mdtrtId;
+        private String errMsg;
     }
 
     @Data
@@ -96,7 +216,7 @@ public interface InsuranceChannelService {
     @AllArgsConstructor
     public static class OutboundMessage implements Serializable {
         /**
-         * 医保接口编号：2304-结算信息上传 2305-结算信息撤销
+         * 医保接口编号：4101-结算信息上传 4103-结算信息撤销
          */
         private String msgType;
         /**

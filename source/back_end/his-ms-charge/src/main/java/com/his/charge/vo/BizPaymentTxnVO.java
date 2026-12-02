@@ -135,7 +135,7 @@ public class BizPaymentTxnVO {
     private Long cashierSettlementId;
 
     /**
-     * 本次退费是否已撤销医保报盘（0-不涉及 1-已发 2305）
+     * 本次退费是否已撤销医保报盘（0-不涉及 1-已发 4103）
      */
     private Integer insuranceCancelled;
 

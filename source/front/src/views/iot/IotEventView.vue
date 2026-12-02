@@ -137,10 +137,14 @@ const query = reactive({
 });
 
 const typeLabel = (type) => deviceTypes.value.find(t => t.type === type)?.label || type || '';
-// 位置下行：病区 / 床号；两者都缺时兜底「—」（老事件无定位快照属正常）
-const locationSub = (row) => [row.wardName, row.bedNo ? `${row.bedNo} 床` : '']
-  .filter(Boolean)
-  .join(' / ') || '—';
+// 位置下行：病区 / 床号；没绑患者的设备用档案位置兜底（护士站、04床），全缺时「—」
+const locationSub = (row) => {
+  const parts = [row.wardName, row.bedNo ? `${row.bedNo} 床` : '']
+  if (!row.wardName && !row.bedNo) {
+    parts.push(row.location || '')
+  }
+  return parts.filter(Boolean).join(' / ') || '—'
+}
 const levelTagType = (level) => level === 3 ? 'danger' : level === 2 ? 'warning' : 'info';
 const statusTagType = (flag) => flag === 1 ? 'success' : flag === 2 ? 'info' : 'warning';
 const fmtTs = (ts) => (ts ? String(ts).replace('T', ' ').slice(0, 19) : '');

@@ -15,6 +15,27 @@ const routes = [
         meta: {title: '病区护理大屏', standalone: true},
     },
     {
+        // 门诊候诊屏：诊区走廊挂屏，只读候诊队列与叫号
+        path: '/board/opd',
+        name: 'OpdBoard',
+        component: () => import('@/views/board/OpdBoardView.vue'),
+        meta: {title: '门诊候诊屏', standalone: true},
+    },
+    {
+        // 急诊大屏：抢救区/分诊台上方，只读候诊、抢救、留观态势
+        path: '/board/emergency',
+        name: 'EmergencyBoard',
+        component: () => import('@/views/board/EmergencyBoardView.vue'),
+        meta: {title: '急诊大屏', standalone: true},
+    },
+    {
+        // 手术室公告屏：手术室门口与家属等候区，只读排台进度
+        path: '/board/or',
+        name: 'OrBoard',
+        component: () => import('@/views/board/OrBoardView.vue'),
+        meta: {title: '手术室公告屏', standalone: true},
+    },
+    {
         path: '/',
         component: () => import('@/components/his/DashboardLayout.vue'),
         children: [
@@ -22,13 +43,6 @@ const routes = [
             // 老链接兜底：102 侧栏已隐藏（sql/333），消息列表并入统一待办（sql/334 全角色可见）。
             // 这里只做重定向，页面不再单独维护，避免两套消息列表实现漂移。
             {path: 'messages', name: 'Messages', redirect: {path: '/todos', query: {scope: 'ALL'}}},
-            {
-                // 大屏导航：所有"挂墙上给人看"的屏在这里登记并开新窗口，不再一屏一个菜单
-                path: 'board',
-                name: 'BoardIndex',
-                component: () => import('@/views/board/BoardIndexView.vue'),
-                meta: {title: '大屏导航'}
-            },
             {
                 // 统一待办：消息待办 + 流程待办聚合成一张列表（菜单 sys_menu 29654，门户目录 100）
                 path: 'todos',
@@ -915,6 +929,11 @@ const routes = [
             },
             {path: 'system/user', name: 'SystemUser', component: () => import('@/views/system/user/UserView.vue')},
             {path: 'system/role', name: 'SystemRole', component: () => import('@/views/system/role/RoleView.vue')},
+            {
+                path: 'system/board-auth',
+                name: 'SystemBoardAuth',
+                component: () => import('@/views/system/boardAuth/BoardAuthView.vue')
+            },
             {path: 'system/menu', name: 'SystemMenu', component: () => import('@/views/system/menu/MenuView.vue')},
             {
                 path: 'system/dept',

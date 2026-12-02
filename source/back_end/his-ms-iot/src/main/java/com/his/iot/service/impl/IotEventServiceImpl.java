@@ -81,9 +81,13 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
         IotDeviceBind bind = deviceBindService.findActiveBind(deviceNo);
         Long deptId = bind == null ? null : bind.getDeptId();
         IotDevice archive = null;
-        if (deptId == null) {
+        // 绑定缺床位时也要读档案：输液泵常按「固定安装位置」登记（消化内科 04床 / 护士站），
+        // 没绑患者就没有床号，档案位置是唯一的定位线索
+        if (deptId == null || (bind != null && bind.getBedNo() == null)) {
             archive = archiveDevice(deviceNo);
-            deptId = archive == null ? null : archive.getDeptId();
+            if (deptId == null) {
+                deptId = archive == null ? null : archive.getDeptId();
+            }
         }
         IotEvent event = new IotEvent();
         event.setDeviceNo(deviceNo);
@@ -166,8 +170,13 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
                 }
             }
         }
-        if (event.getDeptName() == null && archive != null) {
-            event.setDeptName(archive.getDeptName());
+        if (archive != null) {
+            // 档案位置（「消化内科 04床」/「心血管内科护士站」）：没绑患者的泵靠它定位，
+            // 有床号时前端优先床位、不再重复显示，无床号时用它兜底
+            event.setLocation(archive.getLocation());
+            if (event.getDeptName() == null) {
+                event.setDeptName(archive.getDeptName());
+            }
         }
     }
 
@@ -198,6 +207,7 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
             payload.put("bedNo", event.getBedNo());
             payload.put("deptName", event.getDeptName());
             payload.put("wardName", event.getWardName());
+            payload.put("locationText", event.getLocation());
             payload.put("deptId", event.getDeptId());
             payload.put("ts", event.getTs() == null ? null : TS_FORMAT.format(event.getTs()));
             if (event.getDeptId() != null) {
@@ -329,6 +339,7 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
         vo.setDeptName(e.getDeptName());
         vo.setWardName(e.getWardName());
         vo.setBedNo(e.getBedNo());
+        vo.setLocation(e.getLocation());
         vo.setEventCode(e.getEventCode());
         vo.setEventCodeText(IotEventCodeEnum.getLabel(e.getEventCode(), e.getEventCode()));
         vo.setLevel(e.getLevel());

@@ -53,6 +53,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.*;
 
 /**
@@ -111,7 +112,86 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
         vo.setInsuranceType(st.getInsuranceType());
         vo.setName(st.getName());
         vo.setErrMsg(st.getErrMsg());
+        vo.setInsuredArea(st.getInsuredArea());
+        vo.setOutArea(st.isOutArea());
         return vo;
+    }
+
+    @Override
+    public InsuredVerifyVO checkTreaty(String insuranceNo, String idCard, String medType) {
+        InsuranceChannelService.TreatyStatus st = insuranceChannelService.checkTreaty(insuranceNo, idCard, medType, null);
+        InsuredVerifyVO vo = new InsuredVerifyVO();
+        if (st == null) {
+            vo.setErrMsg("医保平台未返回待遇检查结果");
+            vo.setTreatyMsg("待遇检查未完成：医保平台未返回结果");
+            return vo;
+        }
+        vo.setOutArea(st.isOutArea());
+        // 平台不可用时结论未知（entitled 保持 null），调用方按自费处理但不得记成「不享受」
+        vo.setEntitled(st.isPlatformUnavailable() ? null : st.isEntitled());
+        vo.setErrMsg(st.getReason());
+        vo.setTreatyMsg(treatyMessage(st));
+        return vo;
+    }
+
+    /** 待遇快照：一句话说清「待遇成不成立、异地备案生不生效」，直接写进入院记录/结算留痕 */
+    private String treatyMessage(InsuranceChannelService.TreatyStatus st) {
+        String label = medTypeLabel(st.getMedType());
+        if (st.isPlatformUnavailable()) {
+            return "待遇检查未完成（" + label + "）：" + st.getReason();
+        }
+        if (!st.isEntitled()) {
+            return "待遇不享受（" + label + "）：" + st.getReason();
+        }
+        if (st.isOutArea()) {
+            return "异地就医待遇正常（" + label + "）：备案类型 " + dash(st.getFilingType())
+                    + "，就医地 " + dash(st.getFilingArea())
+                    + "，有效期 " + dash(st.getFilingBegin()) + " 至 " + dash(st.getFilingEnd());
+        }
+        if (TextUtil.hasText(st.getChronicName())) {
+            return "门诊慢特病待遇正常：病种 " + st.getChronicName()
+                    + (TextUtil.hasText(st.getChronicEnd()) ? "，有效期至 " + st.getChronicEnd() : "");
+        }
+        return label + "待遇正常（本地参保）";
+    }
+
+    private String medTypeLabel(String medType) {
+        if (medType == null) {
+            return "本次就医";
+        }
+        return switch (medType) {
+            case "11" -> "普通门诊";
+            case "14" -> "门诊慢特病";
+            case "21" -> "普通住院";
+            default -> "医疗类别" + medType;
+        };
+    }
+
+    private String dash(String s) {
+        return TextUtil.hasText(s) ? s : "-";
+    }
+
+    @Override
+    public String admInpatient(String insuranceNo, String idCard, String psnName,
+                               LocalDateTime admTime, String deptName, String bedNo,
+                               String drName, String diagCode) {
+        InsuranceChannelService.AdmissionResult r = insuranceChannelService.admInpatient(
+                insuranceNo, idCard, psnName, admTime, deptName, bedNo, drName, diagCode);
+        if (r == null || !r.isOk()) {
+            log.warn("[2401] 入院办理未成功（患者已在院，按待补放行）：{}", r == null ? "无返回" : r.getErrMsg());
+            return null;
+        }
+        return r.getMdtrtId();
+    }
+
+    @Override
+    public boolean dchgInpatient(String mdtrtId, String idCard, LocalDateTime dchgTime) {
+        InsuranceChannelService.AdmissionResult r = insuranceChannelService.dchgInpatient(mdtrtId, idCard, dchgTime);
+        if (r == null || !r.isOk()) {
+            log.warn("[2402] 出院办理未成功（不阻断出院）：{}", r == null ? "无返回" : r.getErrMsg());
+            return false;
+        }
+        return true;
     }
 
     // ---------- L1 记账 ----------

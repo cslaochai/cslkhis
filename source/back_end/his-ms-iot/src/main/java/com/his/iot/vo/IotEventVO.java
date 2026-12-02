@@ -35,6 +35,9 @@ public class IotEventVO implements Serializable {
     @Schema(description = "告警发生时床号快照")
     private String bedNo;
 
+    @Schema(description = "设备档案位置快照（「消化内科 04床」「心血管内科护士站」）")
+    private String location;
+
     @Schema(description = "事件码", example = "OUT_OF_AREA")
     private String eventCode;
 

@@ -150,6 +150,16 @@ public class InpatientDetailVO {
         private String remark;
 
         /**
+         * 医保就医登记号（2401 下发）；空表示入院时医保登记未成功
+         */
+        private String mdtrtId;
+
+        /**
+         * 入院时的医保核验结论（1101 参保 + 2001 待遇 + 2401 登记），供住院处复核
+         */
+        private String insuranceCheckMsg;
+
+        /**
          * 住院天数（在院时为已住院天数）
          */
         private Integer inpatientDays;

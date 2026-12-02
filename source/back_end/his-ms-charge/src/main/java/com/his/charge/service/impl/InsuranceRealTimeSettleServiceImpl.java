@@ -63,7 +63,7 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         BizSettlementBill bill = requireBill(billId);
         List<BizSettlementBillItem> items = billItemMapper.selectByBill(billId);
         PatientBriefVO patient = patientFacadeService.findPatient(bill.getPatientId());
-        InsuranceChannelService.SettleRequest req = buildRequest(bill, items, patient, bill.getBillNo() + "-2206");
+        InsuranceChannelService.SettleRequest req = buildRequest(bill, items, patient, bill.getBillNo() + tradeSuffix(bill, "2303", "2206"));
         InsuranceChannelService.SettleSplit split = insuranceChannelService.preSettle(req);
         if (split == null || split.getInfcode() == null || split.getInfcode() != 0) {
             throw new BusinessException("医保预结算失败：" + TextUtil.cut(split == null ? "无响应" : split.getErrMsg(), 200));
@@ -91,11 +91,11 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
 
         List<BizSettlementBillItem> items = billItemMapper.selectByBill(billId);
         PatientBriefVO patient = patientFacadeService.findPatient(bill.getPatientId());
-        // 2207 用 billNo-2207 作 tradeNo，医保侧按 tradeNo 幂等
-        InsuranceChannelService.SettleRequest req = buildRequest(bill, items, patient, bill.getBillNo() + "-2207");
+        // tradeNo 后缀带交易码：门诊 2207、住院 2304，医保侧按 tradeNo 幂等，也便于对账反查
+        InsuranceChannelService.SettleRequest req = buildRequest(bill, items, patient, bill.getBillNo() + tradeSuffix(bill, "2304", "2207"));
         InsuranceChannelService.SettleSplit split = insuranceChannelService.formalSettle(req);
         if (split == null || split.getInfcode() == null || split.getInfcode() != 0) {
-            // 防双收：超时等不确定失败时请求可能已到医保侧扣了个账，必须先 2305 冲正确认，
+            // 防双收：超时等不确定失败时请求可能已到医保侧扣了个账，必须先 4103 冲正确认，
             // 确认「无单/已冲正」才允许调用方降自费；冲正通道也不通则抛「状态未知」禁止降级
             if (split != null && Boolean.TRUE.equals(split.getUncertain())) {
                 confirmNotSettledOrThrow(bill.getBillNo(), req.getTradeNo());
@@ -112,7 +112,7 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         // 回写账单头 + 行级 splits
         writeBackBill(bill, items, split);
         // 住院是「先出账、后医保结算」：出账时 pool 未定，清单没生成；回执把 pool 定下来后补一张，
-        // 否则 2304 报盘没有对象可上传。门诊出账时已有清单，这里直接跳过。
+        // 否则 4101 报盘没有对象可上传。门诊出账时已有清单，这里直接跳过。
         insuranceSettlementService.ensureSettlementAfterFormalSettle(bill, items);
         // 刷新账单 paid_amount / 状态 / pay_time（跟现金/扫码收款走同一套逻辑）
         settlementBillService.refreshFromTxns(billId);
@@ -121,6 +121,14 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
                 NumUtil.plain(split.getPersonalAccount()), NumUtil.plain(split.getCashPay()),
                 split.getReceiptNo());
         return split;
+    }
+
+    /**
+     * 账单所属就诊类型的交易码后缀：住院 bill encounterType=2 走 2303/2304，其余按门诊 2206/2207。
+     * 后面挂着 "S"（补结算）时保留在交易码之后，避免两条链路 tradeNo 撞车。
+     */
+    private String tradeSuffix(BizSettlementBill bill, String inpatientCode, String outpatientCode) {
+        return "-" + (bill.getEncounterType() != null && bill.getEncounterType() == 2 ? inpatientCode : outpatientCode);
     }
 
     /**
@@ -303,8 +311,19 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
             err.setErrMsg("参保核验未通过：" + TextUtil.cut(insured.getErrMsg(), 200));
             return err;
         }
+        // 补结算和正式结算同一口径：1101 过了还要过 2001，停保/待遇终止/异地未备案的不给补
+        InsuranceChannelService.TreatyStatus treaty = insuranceChannelService.checkTreaty(
+                patient == null ? null : patient.getMedicalInsuranceNo(),
+                patient == null ? null : patient.getIdCard(),
+                bill.getEncounterType() != null && bill.getEncounterType() == 2 ? "21" : "11", null);
+        if (treaty != null && !treaty.isEntitled()) {
+            InsuranceChannelService.SettleSplit err = new InsuranceChannelService.SettleSplit();
+            err.setInfcode(-1);
+            err.setErrMsg("待遇检查未通过：" + TextUtil.cut(treaty.getReason(), 200));
+            return err;
+        }
         InsuranceChannelService.SettleSplit split = insuranceChannelService.preSettle(
-                buildRequest(bill, items, patient, bill.getBillNo() + "-2206S"));
+                buildRequest(bill, items, patient, bill.getBillNo() + tradeSuffix(bill, "2303", "2206") + "S"));
         if (split == null || split.getInfcode() == null || split.getInfcode() != 0) {
             InsuranceChannelService.SettleSplit err = split == null ? new InsuranceChannelService.SettleSplit() : split;
             err.setInfcode(-1);
@@ -322,7 +341,7 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         BizSettlementBill bill = requireSupplementBill(billId);
         List<BizSettlementBillItem> items = billItemMapper.selectByBill(billId);
         PatientBriefVO patient = patientFacadeService.findPatient(bill.getPatientId());
-        InsuranceChannelService.SettleRequest req = buildRequest(bill, items, patient, bill.getBillNo() + "-2207S");
+        InsuranceChannelService.SettleRequest req = buildRequest(bill, items, patient, bill.getBillNo() + tradeSuffix(bill, "2304", "2207") + "S");
         InsuranceChannelService.SettleSplit split = insuranceChannelService.formalSettle(req);
         if (split == null || split.getInfcode() == null || split.getInfcode() != 0) {
             if (split != null && Boolean.TRUE.equals(split.getUncertain())) {

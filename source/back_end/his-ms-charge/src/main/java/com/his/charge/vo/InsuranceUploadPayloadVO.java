@@ -7,13 +7,13 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * 医保 2304 上传报文（InsuranceSettlementServiceImpl#buildUploadPayload）。
+ * 医保 4101 上传报文（InsuranceSettlementServiceImpl#buildUploadPayload）。
  */
 @Data
 public class InsuranceUploadPayloadVO implements Serializable {
 
     /**
-     * 报文类型，固定 2304（上传）
+     * 报文类型，固定 4101（上传）
      */
     private String msgType;
 

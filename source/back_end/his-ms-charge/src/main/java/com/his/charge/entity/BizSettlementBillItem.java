@@ -111,7 +111,7 @@ public class BizSettlementBillItem extends BaseEntity {
     private BigDecimal discountAmount;
 
     /**
-     * 行级医保统筹：2304 报盘要逐项目费率，split 必须落到行
+     * 行级医保统筹：4101 报盘要逐项目费率，split 必须落到行
      */
     private BigDecimal poolAmount;
 

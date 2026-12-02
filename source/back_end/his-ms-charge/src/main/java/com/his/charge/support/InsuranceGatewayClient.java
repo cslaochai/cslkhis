@@ -2,6 +2,7 @@ package com.his.charge.support;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.his.charge.config.InsuranceProperties;
@@ -62,7 +63,7 @@ public class InsuranceGatewayClient {
      * 上送业务报文并取回类型化回执。
      *
      * @param path            相对前置机根地址的接口路径（交易码已由调用方拼好）
-     * @param businessPayload 业务报文对象；已是 JSON 字符串（2304 报盘原文）时原样送出
+     * @param businessPayload 业务报文对象；已是 JSON 字符串（4101 报盘原文）时原样送出
      * @param dataType        回执 {@code data} 段的类型，与本交易码一一对应
      * @throws TransportException 传输层失败（请求是否已达前置机由 uncertain 区分）
      * @throws ReplyException     回执不是合法 JSON 或与 dataType 绑不上
@@ -230,7 +231,83 @@ public class InsuranceGatewayClient {
     public record PersonQueryInput(String idCard, String insuranceNo) {
     }
 
-    /** 2305 撤销入参：按原上传流水号冲正医保侧实时结算 */
+    /** 1101 人员基本信息获取入参：按国标字段名上送，certno 为实名金标准 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PersonInfoInput(@JsonProperty("certno") String certno,
+                                  @JsonProperty("psn_no") String psnNo,
+                                  @JsonProperty("psn_name") String psnName) {
+    }
+
+    /** 1101 回执：参保身份 + 参保地行政区划 + 异地标志 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PersonInfoData(@JsonProperty("infcode") Integer infcode,
+                                 @JsonProperty("errMsg") String errMsg,
+                                 @JsonProperty("psn_no") String psnNo,
+                                 @JsonProperty("psn_name") String psnName,
+                                 @JsonProperty("gend") String gend,
+                                 @JsonProperty("brdy") String brdy,
+                                 @JsonProperty("insutype") String insutype,
+                                 @JsonProperty("insutype_name") String insutypeName,
+                                 @JsonProperty("insuplc_admdvs") String insuplcAdmdvs,
+                                 @JsonProperty("insuplc_name") String insuplcName,
+                                 @JsonProperty("out_area_flag") Integer outAreaFlag,
+                                 @JsonProperty("psn_status") Integer psnStatus,
+                                 @JsonProperty("psn_status_name") String psnStatusName) {
+
+        /** 医保侧是否受理（infcode=0 且有人员编号才算查到人） */
+        public boolean accepted() {
+            return infcode != null && infcode == 0 && psnNo != null;
+        }
+    }
+
+    /** 2001 人员待遇享受检查入参：med_type 决定查哪类待遇（11 门诊 / 14 慢特病 / 21 住院） */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record TreatyInput(@JsonProperty("certno") String certno,
+                              @JsonProperty("psn_no") String psnNo,
+                              @JsonProperty("psn_name") String psnName,
+                              @JsonProperty("med_type") String medType,
+                              @JsonProperty("dise_codg") String diseCodg) {
+    }
+
+    /** 2001 回执：待遇是否成立 + 不享受原因 + 异地备案信息 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record TreatyData(@JsonProperty("infcode") Integer infcode,
+                             @JsonProperty("errMsg") String errMsg,
+                             @JsonProperty("psn_no") String psnNo,
+                             @JsonProperty("psn_name") String psnName,
+                             @JsonProperty("insutype") String insutype,
+                             @JsonProperty("insuplc_admdvs") String insuplcAdmdvs,
+                             @JsonProperty("out_area_flag") Integer outAreaFlag,
+                             @JsonProperty("trt_enjymnt_flag") String trtEnjymntFlag,
+                             @JsonProperty("trt_chk_rslt") String trtChkRslt,
+                             @JsonProperty("trtinfo") List<TreatyItem> trtinfo) {
+
+        public boolean accepted() {
+            return infcode != null && infcode == 0;
+        }
+
+        public boolean entitled() {
+            return "1".equals(trtEnjymntFlag);
+        }
+    }
+
+    /** 2001 待遇明细行：异地备案与慢特病认定都从这一行带出 */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record TreatyItem(@JsonProperty("trt_chk_type") String trtChkType,
+                             @JsonProperty("med_type_name") String medTypeName,
+                             @JsonProperty("trt_enjymnt_flag") String trtEnjymntFlag,
+                             @JsonProperty("trt_chk_rslt") String trtChkRslt,
+                             @JsonProperty("out_area_flag") Integer outAreaFlag,
+                             @JsonProperty("filing_type") String filingType,
+                             @JsonProperty("filing_area") String filingArea,
+                             @JsonProperty("filing_begndate") String filingBegndate,
+                             @JsonProperty("filing_enddate") String filingEnddate,
+                             @JsonProperty("chronic_code") String chronicCode,
+                             @JsonProperty("chronic_name") String chronicName,
+                             @JsonProperty("chronic_enddate") String chronicEnddate) {
+    }
+
+    /** 4103 撤销入参：按原上传流水号冲正医保侧实时结算 */
     public record CancelInput(String msgType, String tradeNo, String origTradeNo, String cancelReason, String sendTime) {
     }
 
@@ -242,7 +319,7 @@ public class InsuranceGatewayClient {
                              BigDecimal accountBalanceAfter, String warnMsg, String errMsg) {
     }
 
-    /** 2304/2305 报盘与撤销回执 */
+    /** 4101/4103 报盘与撤销回执 */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ReceiptData(Integer infcode, String msgType, String tradeNo, String receiptNo,
                               String warnMsg, String errMsg) {

@@ -99,7 +99,7 @@ public class InsuranceSettlementController {
      * 用于结算完成后向医保局报送费用的环节。
      */
     @PreAuthorize("hasAuthority('finance:insurance:edit')")
-    @Operation(summary = "报盘上传（G7：组 2304 报文→InsuranceChannelService 发送→回执成功后清单转已上传）")
+    @Operation(summary = "报盘上传（G7：组 4101 报文→InsuranceChannelService 发送→回执成功后清单转已上传）")
     @PostMapping("/upload")
     public Result<Void> upload(@RequestParam Long id) {
         boolean success = insuranceSettlementService.uploadSettlement(id);
@@ -111,7 +111,7 @@ public class InsuranceSettlementController {
      * 用于报盘上传有误需要撤回重报的环节。
      */
     @PreAuthorize("hasAuthority('finance:insurance:delete')")
-    @Operation(summary = "报盘撤销（2305 报文，回执成功后清单回到已结算）")
+    @Operation(summary = "报盘撤销（4103 报文，回执成功后清单回到已结算）")
     @PostMapping("/cancelUpload")
     public Result<Void> cancelUpload(@Valid @RequestBody CancelUploadDTO actionDTO) {
         boolean success = insuranceSettlementService.cancelUpload(actionDTO.getId(), actionDTO.getReason());

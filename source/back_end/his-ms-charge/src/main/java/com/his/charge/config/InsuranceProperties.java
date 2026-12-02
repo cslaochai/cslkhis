@@ -74,7 +74,17 @@ public class InsuranceProperties {
         private String dayBill = "/gateway/dayBill";
 
         /**
-         * 参保人信息查询路径
+         * 人员基本信息获取（国标 1101）路径：参保身份/参保地/异地标志，参保核验唯一权威来源
+         */
+        private String personInfo = "/gateway/1101";
+
+        /**
+         * 人员待遇享受检查（国标 2001）路径：按医疗类别查待遇与异地备案
+         */
+        private String treaty = "/gateway/2001";
+
+        /**
+         * 参保人信息查询路径（旧口径 /insure/person/query，仅排障留用）
          */
         private String personQuery = "/insure/person/query";
 
@@ -92,8 +102,48 @@ public class InsuranceProperties {
          * 门诊结算撤销（国标 2208：门急诊结算-门诊结算撤销）路径。
          *
          * <p>仅用于实时结算不确定态冲正。注意与报盘撤销区分：报盘的「结算信息上传/撤销」
-         * 走 {@link #send} 的 2304/2305 报文类型，不经过本路径。
+         * 走 {@link #send} 的 4101/4103 报文类型，不经过本路径。
          */
         private String cancel = "/gateway/2208";
+
+        /**
+         * 入院办理（国标 2401）：建医保就医登记号 mdtrt_id
+         */
+        private String admInpatient = "/gateway/2401";
+
+        /**
+         * 出院办理（国标 2402）
+         */
+        private String dchgInpatient = "/gateway/2402";
+
+        /**
+         * 住院预结算（国标 2303）
+         */
+        private String inpatientPreSettle = "/gateway/2303";
+
+        /**
+         * 住院结算（国标 2304）
+         */
+        private String inpatientFormalSettle = "/gateway/2304";
+
+        /**
+         * 门诊就诊信息上传（国标 2203）
+         */
+        private String visit = "/gateway/2203";
+
+        /**
+         * 门诊费用明细上传（国标 2204）
+         */
+        private String detail = "/gateway/2204";
+
+        /**
+         * 住院费用明细上传（国标 2301）
+         */
+        private String inpatientDetail = "/gateway/2301";
+
+        /**
+         * 门诊慢特病备案查询（国标 5301）
+         */
+        private String chronicQuery = "/gateway/5301";
     }
 }

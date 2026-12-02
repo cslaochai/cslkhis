@@ -14,14 +14,29 @@ his:
         send: /gateway/{msgType}
         # 日对账账单拉取
         day-bill: /gateway/dayBill
-        # 参保人信息查询
+        # 人员基本信息获取（国标 1101）：参保身份/参保地/异地标志
+        person-info: /gateway/1101
+        # 人员待遇享受检查（国标 2001）：这次能不能报、异地备案是否生效
+        treaty: /gateway/2001
+        # 参保人信息查询（旧接口，仅排障时留用；业务链路统一走 1101）
         person-query: /insure/person/query
-        # 预结算
-        pre-settle: /gateway/2201
-        # 正式结算
-        formal-settle: /gateway/2301
-        # 实时结算冲正
-        cancel: /gateway/2305
+        # 门诊预结算（国标 2206）
+        pre-settle: /gateway/2206
+        # 门诊正式结算（国标 2207）
+        formal-settle: /gateway/2207
+        # 门诊结算撤销（国标 2208，实时冲正专用；报盘撤销走 4103）
+        cancel: /gateway/2208
+        # 住院链：2401 入院办理 / 2402 出院办理 / 2303 住院预结算 / 2304 住院结算
+        adm-inpatient: /gateway/2401
+        dchg-inpatient: /gateway/2402
+        inpatient-pre-settle: /gateway/2303
+        inpatient-formal-settle: /gateway/2304
+        # 明细上传：2203 门诊就诊 / 2204 门诊明细 / 2301 住院明细
+        visit: /gateway/2203
+        detail: /gateway/2204
+        inpatient-detail: /gateway/2301
+        # 门诊慢特病备案查询（国标 5301）
+        chronic-query: /gateway/5301
     # HIS↔前置同属院内可信域，报文明文 JSON 上送；国密加签加密由前置机在局端段（前置↔医保局）完成，HIS 侧不持医保证书。
     compliance:
       # 总开关。false 时审核接口直接报错拒绝，不会给出误导性的「全部通过」

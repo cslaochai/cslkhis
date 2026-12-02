@@ -26,7 +26,7 @@ public interface InsuranceRealTimeSettleService {
      * <ol>
      *   <li>落 biz_payment_txn（pay_method=4 医保个账，direction=1）</li>
      *   <li>回写账单头 pool_amount / account_amount / self_amount / payable_amount</li>
-     *   <li>按行金额占比把 splits 摊到账单行（2304 报盘要逐行费率）</li>
+     *   <li>按行金额占比把 splits 摊到账单行（4101 报盘要逐行费率）</li>
      *   <li>调 {@code SettlementBillService.refreshFromTxns} 刷新账单 paid_amount / 状态</li>
      * </ol>
      *

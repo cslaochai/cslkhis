@@ -73,6 +73,37 @@ public interface ChargeFacadeService {
      */
     InsuredVerifyVO checkInsured(String insuranceNo, String idCard, String name);
 
+    /**
+     * 待遇检查（国标 2001）：核验「这次能不能报」，入院登记与出院结算各调一次。
+     *
+     * <p>与 {@link #checkInsured} 的分工：1101 只查人在不在保、参保地是哪；
+     * 2001 按医疗类别判待遇是否成立（异地人员有无生效备案、慢特病有无认定），并给出原因。
+     * 平台不可用时 {@code entitled} 为 null（结论未知），调用方按自费处理但不得记成「不享受」。
+     *
+     * @param insuranceNo 医保号/参保卡号（可为空）
+     * @param idCard      身份证号（实名金标准，可为空）
+     * @param medType     医疗类别：11-普通门诊 14-门诊慢特病 21-普通住院
+     */
+    InsuredVerifyVO checkTreaty(String insuranceNo, String idCard, String medType);
+
+    /**
+     * 入院办理（国标 2401）：向医保端建就医登记号 mdtrt_id。
+     * 返回 null 表示登记失败（未参保/停保/平台不可用），调用方按「医保登记待补」放行。
+     *
+     * @param admTime  入院时间
+     * @param deptName 入院科室名称
+     * @param bedNo    床位号
+     * @param drName   主管医师姓名
+     * @param diagCode 入院主诊断编码
+     */
+    String admInpatient(String insuranceNo, String idCard, String psnName, java.time.LocalDateTime admTime,
+                        String deptName, String bedNo, String drName, String diagCode);
+
+    /**
+     * 出院办理（国标 2402）：把就医登记翻成已出院。返回 false 表示未办成（不影响 HIS 出院流程）。
+     */
+    boolean dchgInpatient(String mdtrtId, String idCard, java.time.LocalDateTime dchgTime);
+
     // ---------- L1 记账（应收唯一来源） ----------
 
     /**

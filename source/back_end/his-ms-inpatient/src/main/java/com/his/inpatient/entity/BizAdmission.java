@@ -165,6 +165,12 @@ public class BizAdmission implements Serializable {
      * 创建人
      */
     @TableField(fill = FieldFill.INSERT)
+    /**
+     * 医保就医登记号（国标 2401 下发）：2301 明细上传、2303/2304 住院结算的关联键；
+     * 为空表示入院时医保登记未成功，出院前需在医保窗口补办。
+     */
+    private String mdtrtId;
+
     private String createBy;
 
     /**

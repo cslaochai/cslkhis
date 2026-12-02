@@ -252,7 +252,8 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
         }
 
         BizFeeRecord first = rows.get(0);
-        PatientInsurance insurance = resolveInsurance(first.getPatientId(), upsertDTO.getSettlementMode());
+        PatientInsurance insurance = resolveInsurance(first.getPatientId(), upsertDTO.getSettlementMode(),
+                first.getEncounterType());
         List<BizSettlementBillItem> items = buildItems(first, rows, discount, insurance);
 
         BigDecimal pool = sum(items, BizSettlementBillItem::getPoolAmount);
@@ -297,8 +298,8 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
         if (!feeIds.isEmpty()) {
             feeRecordService.releaseFromBill(feeIds);
         }
-        // 账单作废必须给医保清单一个出口：已报盘的发 2305 撤回，没报盘的直接置已作废，
-        // 否则清单会留在「待结算」列表里，等着被人报一张账单已经不存在的 2304
+        // 账单作废必须给医保清单一个出口：已报盘的发 4103 撤回，没报盘的直接置已作废，
+        // 否则清单会留在「待结算」列表里，等着被人报一张账单已经不存在的 4101
         insuranceSettlementService.voidByBill(bill.getId(), dto.getReason());
         log.info("[取消结算] 账单 {} 作废，解锁记账行 {} 条，原因：{}", bill.getBillNo(), feeIds.size(), dto.getReason());
     }
@@ -823,7 +824,12 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
      * 本来就只有付款时才知道该问谁。真正需要卡住的是「平台说查无此人却仍按医保报」，
      * 那是数据问题，不是流程问题。
      */
-    private PatientInsurance resolveInsurance(Long patientId, Integer settlementMode) {
+    /** 就诊类型 → 国标医疗类别：1-门诊 11；2-住院 21 */
+    private String treatyMedType(Integer encounterType) {
+        return encounterType != null && encounterType == 2 ? "21" : "11";
+    }
+
+    private PatientInsurance resolveInsurance(Long patientId, Integer settlementMode, Integer encounterType) {
         SettlementModeEnum mode = SettlementModeEnum.fromCode(settlementMode);
         if (mode == null) {
             throw new BusinessException("缺少结算方式");
@@ -855,6 +861,22 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
             log.info("[结算] 参保状态为停保（{}），本单按自费原价：patientId={}",
                     insured.getErrMsg(), patientId);
             return new PatientInsurance(SettlementModeEnum.SELF_PAY, null, BigDecimal.ZERO, BigDecimal.ZERO,  "参保状态停保：" + insured.getErrMsg());
+        }
+        // 2001 待遇检查：结算这一刻再判一次「这次能不能报」。住院期间停保、异地备案失效、
+        // 慢特病认定过期都会在这里露出，比 1101 只看「人在不在保」更贴近真实医保口径。
+        InsuranceChannelService.TreatyStatus treaty = insuranceChannelService.checkTreaty(
+                patient.getMedicalInsuranceNo(), patient.getIdCard(), treatyMedType(encounterType), null);
+        if (!treaty.isPlatformUnavailable() && !treaty.isEntitled()) {
+            log.info("[结算] 待遇检查不享受（{}），本单按自费原价：patientId={} medType={}",
+                    treaty.getReason(), patientId, treaty.getMedType());
+            return new PatientInsurance(SettlementModeEnum.SELF_PAY, null, BigDecimal.ZERO, BigDecimal.ZERO,
+                    "待遇检查不通过：" + treaty.getReason());
+        }
+        if (treaty.isPlatformUnavailable()) {
+            // 待遇结论未知不能当成「能报」，按自费收但把原因带上，便于事后追平台故障
+            log.warn("[结算] 待遇检查未完成（{}），本单按自费原价：patientId={}", treaty.getReason(), patientId);
+            return new PatientInsurance(SettlementModeEnum.SELF_PAY, null, BigDecimal.ZERO, BigDecimal.ZERO,
+                    "待遇检查未完成：" + treaty.getReason());
         }
         String insuranceType = patient.getMedicalInsuranceType();
         MedicalInsuranceTypeEnum typeEnum = MedicalInsuranceTypeEnum.fromCode(insuranceType);

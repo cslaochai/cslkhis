@@ -30,7 +30,7 @@ public class BizInsuranceSettlement extends BaseEntity {
     private Long billId;
 
     /**
-     * 关联结算账单号（冗余快照，2304 报文的 visit.billNo）
+     * 关联结算账单号（冗余快照，4101 报文的 visit.billNo）
      */
     private String billNo;
 

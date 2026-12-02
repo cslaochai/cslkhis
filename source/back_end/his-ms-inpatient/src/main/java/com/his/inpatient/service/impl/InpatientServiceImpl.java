@@ -379,6 +379,18 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
                 } else {
                     insuredStatus = 1;
                     insuredType = insured.getInsuranceType();
+                    // 1101 只说「人在保」，入院还要再查 2001：住院待遇是否成立、异地备案是否生效，
+                    // 结果落在快照文案里，出院结算和病案统计都据此判断。
+                    try {
+                        InsuredVerifyVO treaty = chargeFacadeService.checkTreaty(
+                                patient.getMedicalInsuranceNo(), patient.getIdCard(), "21");
+                        if (treaty != null) {
+                            insuredMsg = treaty.getTreatyMsg();
+                        }
+                    } catch (Exception e) {
+                        insuredMsg = "待遇检查失败：" + e.getMessage();
+                        log.warn("[入院登记] 待遇检查失败，按自费放行 patientId={}：{}", dto.getPatientId(), e.getMessage());
+                    }
                 }
             } catch (Exception e) {
                 insuredStatus = 4;
@@ -423,6 +435,24 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
 
         LocalDateTime admitTime = TimeUtil.toSeconds(dto.getAdmitTime() != null ? dto.getAdmitTime() : LocalDateTime.now());
 
+        // 2401 入院办理：核验通过才向医保端建就医登记号；失败不阻断（患者已在住院处），记「待补」
+        String mdtrtId = null;
+        if (Integer.valueOf(1).equals(insuredStatus)) {
+            try {
+                mdtrtId = chargeFacadeService.admInpatient(patient.getMedicalInsuranceNo(), patient.getIdCard(),
+                        patient.getPatientName(), admitTime, ward.getWardName(), bed.getBedNo(),
+                        null, dto.getAdmitDiagnosisCode());
+                String tail = mdtrtId != null ? "；医保已登记（mdtrt_id=" + mdtrtId + "）" : "；医保入院登记未成功（待补）";
+                insuredMsg = (insuredMsg == null ? "参保正常" : insuredMsg) + tail;
+                if (insuredMsg.length() > 200) {
+                    insuredMsg = insuredMsg.substring(0, 200);
+                }
+            } catch (Exception e) {
+                insuredMsg = TextUtil.cut((insuredMsg == null ? "" : insuredMsg + "；") + "2401 入院办理异常：" + e.getMessage(), 200);
+                log.warn("[入院登记] 2401 入院办理异常，按待补放行 patientId={}：{}", dto.getPatientId(), e.getMessage());
+            }
+        }
+
         // 门诊线索：有证以证为准（证是那次门诊留下的凭据）
         Long registId = order != null ? order.getRegistId() : dto.getRegistId();
         String registNo = order != null ? order.getRegistNo() : dto.getRegistNo();
@@ -449,6 +479,7 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         admission.setInsuranceType(insuredType);
         admission.setInsuranceCheckedAt(insuredAt);
         admission.setInsuranceCheckMsg(insuredMsg);
+        admission.setMdtrtId(mdtrtId);
         admission.setRemark(dto.getRemark());
         bizAdmissionMapper.insert(admission);
 
@@ -633,6 +664,19 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         admission.setAdmitStatus(AdmitStatusEnum.DISCHARGED.getCode());
         admission.setDischargeTime(dischargeTime);
         bizAdmissionMapper.updateById(admission);
+
+        // 2402 出院办理：把医保就医登记翻成已出院。失败不回滚出院（临床已办结），
+        // 但 mdtrt_id 仍留着，窗口可在医保端补办后再结算。
+        if (TextUtil.hasText(admission.getMdtrtId())) {
+            try {
+                boolean done = chargeFacadeService.dchgInpatient(admission.getMdtrtId(), null, dischargeTime);
+                if (!done) {
+                    log.warn("[出院办理] 2402 未办成 admissionId={} mdtrt_id={}", admission.getAdmissionId(), admission.getMdtrtId());
+                }
+            } catch (Exception e) {
+                log.warn("[出院办理] 2402 异常（不阻断出院）admissionId={}：{}", admission.getAdmissionId(), e.getMessage());
+            }
+        }
 
         releaseBed(admission.getBedId());
 

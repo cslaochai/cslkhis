@@ -336,6 +336,18 @@ export function saveRoleMenu(data) {
     return request.post('/system/role/saveRoleMenu', data)
 }
 
+// ========== 大屏授权（岗位 × 屏 矩阵） ==========
+
+// 矩阵：屏清单 + 每个岗位当前勾选（管理员返回 fixedAll=true 且全选）
+export function getBoardAuthMatrix() {
+    return request.get('/system/board-auth/matrix')
+}
+
+// 保存单个岗位的屏勾选：{roleId, menuIds}
+export function saveBoardAuth(data) {
+    return request.post('/system/board-auth/save', data)
+}
+
 // 一键刷新全部角色的权限缓存：清掉全部角色权限缓存与全部账号身份缓存（覆盖直接改库 / TTL 未到期场景）
 // 后端按操作人做 30 秒防重，连点只生效一次
 export function refreshAllRolePermissionCache() {
