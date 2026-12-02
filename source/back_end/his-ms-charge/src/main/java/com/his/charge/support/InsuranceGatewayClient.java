@@ -307,7 +307,7 @@ public class InsuranceGatewayClient {
                              @JsonProperty("chronic_enddate") String chronicEnddate) {
     }
 
-    /** 4103 撤销入参：按原上传流水号冲正医保侧实时结算 */
+    /** 4102 撤销入参：按原上传流水号冲正医保侧实时结算 */
     public record CancelInput(String msgType, String tradeNo, String origTradeNo, String cancelReason, String sendTime) {
     }
 
@@ -319,7 +319,7 @@ public class InsuranceGatewayClient {
                              BigDecimal accountBalanceAfter, String warnMsg, String errMsg) {
     }
 
-    /** 4101/4103 报盘与撤销回执 */
+    /** 4101/4102 报盘与撤销回执 */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record ReceiptData(Integer infcode, String msgType, String tradeNo, String receiptNo,
                               String warnMsg, String errMsg) {

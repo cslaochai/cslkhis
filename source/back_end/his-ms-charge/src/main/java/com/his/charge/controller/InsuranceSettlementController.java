@@ -111,7 +111,7 @@ public class InsuranceSettlementController {
      * 用于报盘上传有误需要撤回重报的环节。
      */
     @PreAuthorize("hasAuthority('finance:insurance:delete')")
-    @Operation(summary = "报盘撤销（4103 报文，回执成功后清单回到已结算）")
+    @Operation(summary = "报盘撤销（4102 报文，回执成功后清单回到已结算）")
     @PostMapping("/cancelUpload")
     public Result<Void> cancelUpload(@Valid @RequestBody CancelUploadDTO actionDTO) {
         boolean success = insuranceSettlementService.cancelUpload(actionDTO.getId(), actionDTO.getReason());

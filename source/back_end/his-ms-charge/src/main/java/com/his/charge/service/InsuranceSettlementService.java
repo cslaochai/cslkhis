@@ -64,14 +64,14 @@ public interface InsuranceSettlementService extends IService<BizInsuranceSettlem
     boolean uploadSettlement(Long settlementId);
 
     /**
-     * 撤销已上传的结算清单（4103 报文）：回执成功后上传记录标「已被撤销」、清单回到 2-已结算
+     * 撤销已上传的结算清单（4102 报文）：回执成功后上传记录标「已被撤销」、清单回到 2-已结算
      */
     boolean cancelUpload(Long settlementId, String reason);
 
     /**
-     * 报盘在医保侧还挂着账的清单（3-已上传 / 4-已审核）：这类账单要动钱，必须先用 4103 把报盘撤回来。
+     * 报盘在医保侧还挂着账的清单（3-已上传 / 4-已审核）：这类账单要动钱，必须先用 4102 把报盘撤回来。
      *
-     * <p>医保侧不存在「这张清单退了一半」的报文形态 —— 4103 是整单级冲正，
+     * <p>医保侧不存在「这张清单退了一半」的报文形态 —— 4102 是整单级冲正，
      * 硬发一次撤销等于把整单作废、把患者当年额度冲光，所以部分退只能拒绝。
      *
      * @return 没有已报盘的清单时返回 null（自费账单的正常路径）
@@ -81,12 +81,12 @@ public interface InsuranceSettlementService extends IService<BizInsuranceSettlem
     /**
      * 退费前的门禁：清单已报盘时只允许整单退。
      *
-     * <p>判断放在动钱之前 —— 退到一半才发现报盘撤不掉，钱已经出去了，只能再手工补一张 4103。
+     * <p>判断放在动钱之前 —— 退到一半才发现报盘撤不掉，钱已经出去了，只能再手工补一张 4102。
      */
     void assertBillRefundable(Long billId, boolean wholeBill);
 
     /**
-     * 账单作废 / 整单退清时的清单出口：已报盘的自动发 4103 撤回，然后一律置 5-已作废。
+     * 账单作废 / 整单退清时的清单出口：已报盘的自动发 4102 撤回，然后一律置 5-已作废。
      *
      * <p>清单不跟着作废的话，它会永远停在「待结算」列表里，等着有人点一次结算、
      * 再往医保报一张账单已经作废的 4101。撤销是外发，失败即抛错让调用方整笔回滚：

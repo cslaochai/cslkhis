@@ -332,7 +332,7 @@ public class InsuranceSettlementServiceImpl
         BizInsuranceSettlement reported = findReportedOfBill(billId);
         if (reported != null) {
             throw new BusinessException("该账单的医保结算清单「" + reported.getSettlementNo()
-                    + "」已报盘上传，医保侧只有整单冲正（4103）、不能部分退费；"
+                    + "」已报盘上传，医保侧只有整单冲正（4102）、不能部分退费；"
                     + "请整单退费，或先在「医保结算」页撤销报盘后重新发起");
         }
     }
@@ -512,7 +512,7 @@ public class InsuranceSettlementServiceImpl
     }
 
     /**
-     * 发 4103 撤销：找本次清单最近一张回执成功的上传报文，撤销它、并把它标成「已被撤销」。
+     * 发 4102 撤销：找本次清单最近一张回执成功的上传报文，撤销它、并把它标成「已被撤销」。
      *
      * <p>供收费员点「撤销报盘」与账单作废联动两处共用 —— 后者没有第二个入口可点。
      */
@@ -530,7 +530,7 @@ public class InsuranceSettlementServiceImpl
 
         String tradeNo = nextTradeNo();
         InsuranceCancelPayloadVO payload = new InsuranceCancelPayloadVO();
-        payload.setMsgType("4103");
+        payload.setMsgType("4102");
         payload.setTradeNo(tradeNo);
         payload.setOrigTradeNo(original.getTradeNo());
         payload.setSettlementNo(settlement.getSettlementNo());
@@ -539,7 +539,7 @@ public class InsuranceSettlementServiceImpl
         payload.setCancelReason(cutReason);
         payload.setSendTime(LocalDateTime.now().format(DateFormats.DATETIME));
 
-        BizInsuranceReport cancel = newReport(settlement, InsuranceReportTypeEnum.CANCEL.getCode(), "4103", tradeNo);
+        BizInsuranceReport cancel = newReport(settlement, InsuranceReportTypeEnum.CANCEL.getCode(), "4102", tradeNo);
         cancel.setOrigTradeNo(original.getTradeNo());
         cancel.setPayload(toPrettyJson(payload));
         cancel.setRemark(TextUtil.cut(cutReason, 490));
@@ -550,7 +550,7 @@ public class InsuranceSettlementServiceImpl
         bizInsuranceReportMapper.insert(cancel);
 
         InsuranceChannelService.Receipt receipt = insuranceChannelService.send(
-                new InsuranceChannelService.OutboundMessage("4103", tradeNo, cancel.getPayload()));
+                new InsuranceChannelService.OutboundMessage("4102", tradeNo, cancel.getPayload()));
         applyReceipt(cancel, receipt);
         if (!receipt.isSuccess()) {
             throw new BusinessException("医保撤销被拒：" + TextUtil.cut(receipt.getErrMsg(), 200));

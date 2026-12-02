@@ -193,6 +193,18 @@ const PRIMARY_METRIC = {
   dialysis: {key: 'tmpMmHg'},
   cabinet: {key: 'stockPct'},
   uv: {key: 'running'},
+  // 影像设备：主看扫描进度，比管电压/层数更能反映"这台机器现在在不在干活"
+  ct: {key: 'progressPct'},
+  mri: {key: 'progressPct'},
+  dr: {key: 'progressPct'},
+  ultrasound: {key: 'progressPct'},
+  // 生命支持与后勤：取最能判断可用性的那个读数
+  respirator: {key: 'peakPressureCmh2o'},
+  defibrillator: {key: 'padExpiryDays'},
+  incubator: {key: 'skinTempC'},
+  sterilizer: {key: 'tempC'},
+  water: {key: 'conductivityUsCm'},
+  power: {key: 'loadPct'},
 };
 const primaryMetric = (row) => {
   const cfg = PRIMARY_METRIC[row.deviceType];

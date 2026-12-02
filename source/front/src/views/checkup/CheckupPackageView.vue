@@ -26,7 +26,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe @row-click="openDetail">
         <el-table-column label="套餐名称" min-width="170" prop="packageName" show-overflow-tooltip/>
         <el-table-column align="center" label="适用性别" width="90">
           <template #default="{ row }">{{ genderText(row.genderLimit) }}</template>
@@ -54,12 +54,13 @@
         <el-table-column label="备注" min-width="140" prop="remark" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || '' }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="130">
+        <el-table-column fixed="right" label="操作" width="180">
           <template #default="{ row }">
-            <el-button v-perm="'checkup:package:add'" link size="small" type="primary" @click="openEdit(row)">编辑
+            <el-button link size="small" @click.stop="openDetail(row)">详情</el-button>
+            <el-button v-perm="'checkup:package:add'" link size="small" type="primary" @click.stop="openEdit(row)">编辑
             </el-button>
             <el-button v-if="Number(row.status) === 1" v-perm="'checkup:package:edit'" link size="small" type="warning"
-                       @click="disable(row)">停用
+                       @click.stop="disable(row)">停用
             </el-button>
           </template>
         </el-table-column>
@@ -77,6 +78,8 @@
 
     <!-- 套餐新增/编辑（明细整单替换，表单逻辑在子组件内） -->
     <CheckupPackageEdit v-model="editVisible" :row="editRow" @saved="loadList"/>
+    <!-- 套餐详情（只读，按 id 自取数；行点击与「详情」按钮同一入口） -->
+    <CheckupPackageDetail v-model="detailVisible" :id="detailId" :row="detailRow" @edit="openEditFromDetail"/>
   </div>
 </template>
 
@@ -104,6 +107,7 @@ import {checkupPackageDisable, checkupPackageListPage} from '@/api/checkup';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import CheckupPackageEdit from './CheckupPackageEdit.vue';
+import CheckupPackageDetail from './CheckupPackageDetail.vue';
 
 const genderText = (v) => ({0: '不限', 1: '男', 2: '女'}[Number(v)] || '不限');
 // 金额/折扣率展示：空值一律留空（不显示占位短横线）；折扣率 100% 不打折时不显示
@@ -148,6 +152,20 @@ const resetQuery = () => {
 // ---------------- 新增 / 编辑（子组件 CheckupPackageEdit，row 为空走新增） ----------------
 const editVisible = ref(false);
 const editRow = ref(null);
+// ---------------- 详情（子组件 CheckupPackageDetail，只读） ----------------
+const detailVisible = ref(false);
+const detailId = ref(null);
+const detailRow = ref(null);
+const openDetail = (row) => {
+  detailId.value = row.id;
+  detailRow.value = row;
+  detailVisible.value = true;
+};
+// 详情里的「编辑」：详情弹框先关，再用同一个 id 打开编辑弹框（编辑组件自己回填明细）
+const openEditFromDetail = (detail) => {
+  detailRow.value = detail;
+  openEdit(detail);
+};
 const openCreate = () => {
   editRow.value = null;
   editVisible.value = true;

@@ -19,7 +19,17 @@ public enum EquipmentCategoryEnum {
     MONITOR_EMERGENCY(5, "监护急救设备"),
     REHAB(6, "康复理疗设备"),
     OTHER(7, "其他设备"),
-    LOGISTICS(8, "物流设备");
+    LOGISTICS(8, "物流设备"),
+    /**
+     * 消毒供应中心的灭菌器、内镜洗消机、干燥柜。
+     * 与器械包流转分开记：器械包是耗材流转对象，这里是固定资产，维修/保养按设备管。
+     */
+    CSSD(9, "消毒供应设备"),
+    /**
+     * 医用纯水、UPS/配电、汇流排、洁净空调等后勤保障设施。
+     * 归设备科管但不在临床科室手里，单独一类便于按「不直接影响诊疗」的口径统计。
+     */
+    FACILITY(10, "后勤保障设备");
 
     private final int code;
     private final String label;

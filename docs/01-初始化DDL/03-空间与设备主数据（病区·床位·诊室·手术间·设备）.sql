@@ -131,7 +131,7 @@ CREATE TABLE `sys_equipment` (
   `id` bigint NOT NULL COMMENT '主键',
   `equipment_code` varchar(32) NOT NULL COMMENT '设备编码',
   `equipment_name` varchar(200) NOT NULL COMMENT '设备名称',
-  `category` tinyint NOT NULL DEFAULT '0' COMMENT '设备类别',
+  `category` tinyint NOT NULL DEFAULT '0' COMMENT '设备类别（1-大型影像设备 2-检验分析设备 3-生命支持设备 4-手术室设备 5-监护急救设备 6-康复理疗设备 7-其他设备 8-物流设备 9-消毒供应设备 10-后勤保障设备）',
   `dept_id` bigint COMMENT '使用科室ID',
   `dept_name` varchar(100) COMMENT '使用科室名称',
   `brand` varchar(100) COMMENT '品牌',

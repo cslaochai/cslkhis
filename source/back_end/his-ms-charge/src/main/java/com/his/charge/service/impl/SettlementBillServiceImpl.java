@@ -298,7 +298,7 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
         if (!feeIds.isEmpty()) {
             feeRecordService.releaseFromBill(feeIds);
         }
-        // 账单作废必须给医保清单一个出口：已报盘的发 4103 撤回，没报盘的直接置已作废，
+        // 账单作废必须给医保清单一个出口：已报盘的发 4102 撤回，没报盘的直接置已作废，
         // 否则清单会留在「待结算」列表里，等着被人报一张账单已经不存在的 4101
         insuranceSettlementService.voidByBill(bill.getId(), dto.getReason());
         log.info("[取消结算] 账单 {} 作废，解锁记账行 {} 条，原因：{}", bill.getBillNo(), feeIds.size(), dto.getReason());

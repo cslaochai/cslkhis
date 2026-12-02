@@ -5,13 +5,13 @@ import lombok.Data;
 import java.io.Serializable;
 
 /**
- * 医保 4103 撤销报文（InsuranceSettlementServiceImpl#sendCancel）。
+ * 医保 4102 撤销报文（InsuranceSettlementServiceImpl#sendCancel）。
  */
 @Data
 public class InsuranceCancelPayloadVO implements Serializable {
 
     /**
-     * 报文类型，固定 4103（撤销）
+     * 报文类型，固定 4102（撤销）
      */
     private String msgType;
 

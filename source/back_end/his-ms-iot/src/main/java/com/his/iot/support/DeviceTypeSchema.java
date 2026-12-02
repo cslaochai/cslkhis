@@ -134,6 +134,56 @@ public final class DeviceTypeSchema {
                 i("progress_pct", "progressPct", "检查进度", "%"),
                 i("studies_done", "studiesDone", "已完成检查", "例"),
                 s("exam_ref", "examRef", "检查号", ""), s("room", "room", "机房", ""));
+
+        // 生命支持与急救：呼吸机/麻醉机看通气参数与气源，除颤仪/AED 看自检、电池、电极片有效期。
+        reg("respirator", "呼吸机/麻醉机", "st_respirator",
+                s("mode", "mode", "通气模式", ""),
+                i("tidal_volume_ml", "tidalVolumeMl", "潮气量", "ml"),
+                i("resp_rate", "respRate", "呼吸频率", "次/分"),
+                i("peep_cmh2o", "peepCmh2o", "PEEP", "cmH2O"),
+                i("fio2", "fio2", "氧浓度", "%"),
+                i("peak_pressure_cmh2o", "peakPressureCmh2o", "气道峰压", "cmH2O"),
+                d("o2_supply_kpa", "o2SupplyKpa", "气源压力", "kPa"),
+                d("minute_volume_l", "minuteVolumeL", "分钟通气量", "L/min"));
+        reg("defibrillator", "除颤仪/AED", "st_defibrillator",
+                b("self_test_ok", "selfTestOk", "自检通过", ""),
+                i("battery", "battery", "电量", "%"),
+                i("pad_expiry_days", "padExpiryDays", "电极片剩余", "天"),
+                i("shock_count", "shockCount", "累计放电", "次"),
+                b("standby", "standby", "待机", ""));
+
+        // 新生儿暖箱/辐射保暖台：设定箱温与肤温的偏差是核心指标，开门和加热失控会直接超温。
+        reg("incubator", "暖箱/辐射保暖台", "st_incubator",
+                d("set_temp_c", "setTempC", "设定箱温", "℃"),
+                d("skin_temp_c", "skinTempC", "肤温", "℃"),
+                i("humidity", "humidity", "湿度", "%"),
+                i("o2_conc", "o2Conc", "氧浓度", "%"),
+                b("door", "door", "箱门", ""),
+                b("running", "running", "运行中", ""));
+
+        // 消毒供应：灭菌器与内镜洗消机共用"程序阶段 + 温压 + 生物监测"三元组，
+        // 生物监测结果是放行依据，比温度曲线更有追溯价值。
+        reg("sterilizer", "灭菌器/洗消机", "st_sterilizer",
+                s("phase", "phase", "程序阶段", ""),
+                d("temp_c", "tempC", "温度", "℃"),
+                d("pressure_kpa", "pressureKpa", "压力", "kPa"),
+                i("cycle_count", "cycleCount", "当日循环", "次"),
+                s("bi_result", "biResult", "生物监测", ""),
+                b("running", "running", "运行中", ""));
+
+        // 后勤保障：纯水看电导率/余氯/产水量，配电看市电、负载、后备电池与续航。
+        reg("water", "医用纯水系统", "st_water",
+                d("conductivity_us_cm", "conductivityUsCm", "电导率", "μS/cm"),
+                d("flow_lpm", "flowLpm", "产水量", "L/min"),
+                d("chlorine_mgl", "chlorineMgl", "余氯", "mg/L"),
+                i("tank_pct", "tankPct", "水箱液位", "%"),
+                b("pump_on", "pumpOn", "水泵运行", ""));
+        reg("power", "UPS/配电", "st_power",
+                b("mains_ok", "mainsOk", "市电正常", ""),
+                i("load_pct", "loadPct", "负载率", "%"),
+                i("battery", "battery", "后备电量", "%"),
+                d("cabinet_temp_c", "cabinetTempC", "机柜温度", "℃"),
+                i("runtime_min", "runtimeMin", "后备续航", "min"));
     }
 
     private DeviceTypeSchema() {

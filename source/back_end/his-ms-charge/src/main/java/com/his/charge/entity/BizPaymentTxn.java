@@ -139,7 +139,7 @@ public class BizPaymentTxn extends BaseEntity {
     private Long cashierSettlementId;
 
     /**
-     * 本次退费是否已撤销医保报盘（0-不涉及 1-已发 4103）
+     * 本次退费是否已撤销医保报盘（0-不涉及 1-已发 4102）
      */
     private Integer insuranceCancelled;
 

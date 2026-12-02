@@ -58,7 +58,27 @@ public enum IotEventCodeEnum {
     CABINET_OPEN("CABINET_OPEN", "药柜开柜"),
     DRUG_PICKED("DRUG_PICKED", "取用药"),
     STOCK_LOW("STOCK_LOW", "库存不足"),
-    STOCK_REFILLED("STOCK_REFILLED", "库存已补充");
+    STOCK_REFILLED("STOCK_REFILLED", "库存已补充"),
+    // 生命支持：呼吸机/麻醉机
+    AIRWAY_PRESSURE_HIGH("AIRWAY_PRESSURE_HIGH", "气道压过高"),
+    O2_SUPPLY_LOW("O2_SUPPLY_LOW", "气源压力低"),
+    VENT_DISCONNECT("VENT_DISCONNECT", "呼吸管路脱开"),
+    // 急救：除颤仪/AED
+    SELFTEST_FAILED("SELFTEST_FAILED", "设备自检未通过"),
+    PAD_EXPIRED("PAD_EXPIRED", "除颤电极片过期"),
+    SHOCK_DELIVERED("SHOCK_DELIVERED", "已放电除颤"),
+    // 新生儿：暖箱/辐射保暖台
+    INCUBATOR_OVER_TEMP("INCUBATOR_OVER_TEMP", "箱温超限"),
+    O2_CONC_LOW("O2_CONC_LOW", "氧浓度偏低"),
+    // 消毒供应：灭菌器/洗消机
+    STERILIZE_FAILED("STERILIZE_FAILED", "灭菌程序失败"),
+    BI_POSITIVE("BI_POSITIVE", "生物监测阳性"),
+    // 后勤保障：纯水/配电
+    CONDUCTIVITY_HIGH("CONDUCTIVITY_HIGH", "电导率超标"),
+    CHLORINE_HIGH("CHLORINE_HIGH", "余氯超标"),
+    WATER_FLOW_LOW("WATER_FLOW_LOW", "产水量不足"),
+    UPS_BATTERY_LOW("UPS_BATTERY_LOW", "后备电池电量低"),
+    LOAD_HIGH("LOAD_HIGH", "配电负载率过高");
 
     private final String code;
     private final String label;

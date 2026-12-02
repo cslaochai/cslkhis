@@ -216,7 +216,7 @@ public interface InsuranceChannelService {
     @AllArgsConstructor
     public static class OutboundMessage implements Serializable {
         /**
-         * 医保接口编号：4101-结算信息上传 4103-结算信息撤销
+         * 医保接口编号：4101-结算信息上传 4102-结算信息撤销
          */
         private String msgType;
         /**

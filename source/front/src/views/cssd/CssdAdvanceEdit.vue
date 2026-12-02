@@ -10,7 +10,23 @@
       </el-form-item>
       <template v-if="form.nextNodeName.startsWith('灭菌')">
         <el-form-item label="灭菌锅次" required>
-          <el-input v-model="form.sterilizerNo" placeholder="如 1号锅 B03" style="width: 220px"/>
+          <el-select
+            v-model="form.sterilizerNo"
+            allow-create
+            clearable
+            default-first-option
+            filterable
+            placeholder="选灭菌器设备，也可手填锅次"
+            style="width: 220px">
+            <el-option
+              v-for="d in sterilizers"
+              :key="d.deviceNo"
+              :label="`${d.deviceName}（${d.deviceNo}）`"
+              :value="d.deviceNo"/>
+          </el-select>
+          <div class="text-xs text-gray-400 leading-5">
+            选设备时存设备编号（如 STER-01），设备报生物监测阳性会按该锅次自动锁定本批器械包
+          </div>
         </el-form-item>
         <el-form-item label="批次号" required>
           <el-input v-model="form.batchNo" style="width: 220px"/>
@@ -36,9 +52,10 @@
 </template>
 
 <script setup>
-import {computed, reactive, watch} from 'vue';
+import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {cssdAdvance} from '@/api/cssd';
+import {iotDeviceSelectList} from '@/api/iot';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -59,6 +76,19 @@ const form = reactive({
 // 状态 → 下一节点名
 const NEXT_NODE = {1: '清洗', 2: '打包', 3: '灭菌', 4: '储存（灭菌完成入储存）', 5: '发放'};
 
+// 灭菌器设备清单：锅次填设备编号才能和设备遥测对账（BI 阳性时按锅次锁批次）
+const sterilizers = ref([]);
+const loadSterilizers = async () => {
+  if (sterilizers.value.length) return;
+  try {
+    const res = await iotDeviceSelectList({deviceType: 'sterilizer'});
+    if (res.code === 200) sterilizers.value = res.data || [];
+  } catch (e) {
+    // 设备台账拉不到不阻断流转，锅次仍可手填
+    console.error(e);
+  }
+};
+
 watch(visible, (open) => {
   if (!open) return;
   const row = props.row || {};
@@ -66,6 +96,7 @@ watch(visible, (open) => {
     packId: Number(row.id), packNo: row.packNo, nextNodeName: NEXT_NODE[row.status] || '',
     operatorName: '', sterilizerNo: '', batchNo: '', result: 1, remark: '',
   });
+  if (form.nextNodeName.startsWith('灭菌')) loadSterilizers();
 });
 
 const submitAdvance = async () => {
@@ -86,10 +117,9 @@ const submitAdvance = async () => {
       ElMessage.success('流转成功');
       visible.value = false;
       emit('saved');
-    } 
+    }
   } catch (e) {
     console.error(e);
-    
   }
 };
 </script>

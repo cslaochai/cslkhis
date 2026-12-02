@@ -102,7 +102,7 @@ public class InsuranceProperties {
          * 门诊结算撤销（国标 2208：门急诊结算-门诊结算撤销）路径。
          *
          * <p>仅用于实时结算不确定态冲正。注意与报盘撤销区分：报盘的「结算信息上传/撤销」
-         * 走 {@link #send} 的 4101/4103 报文类型，不经过本路径。
+         * 走 {@link #send} 的 4101/4102 报文类型，不经过本路径。
          */
         private String cancel = "/gateway/2208";
 

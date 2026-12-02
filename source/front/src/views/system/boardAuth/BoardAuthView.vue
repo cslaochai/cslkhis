@@ -29,7 +29,7 @@
           border
           stripe
       >
-        <el-table-column fixed label="岗位" min-width="210">
+        <el-table-column fixed label="岗位" min-width="200">
           <template #default="{ row }">
             <div class="font-medium text-gray-800">{{ row.roleName }}</div>
             <div class="text-xs text-gray-400">{{ row.roleCode }}</div>
@@ -40,7 +40,7 @@
             :key="screen.id"
             :label="screen.menuName"
             align="center"
-            width="128"
+            width="112"
         >
           <template #default="{ row }">
             <el-tag v-if="row.fixedAll" effect="plain" type="success">全部</el-tag>
@@ -60,7 +60,7 @@
 
       <div ref="footerRef" class="list-footer flex items-center justify-between">
         <span class="text-xs text-gray-400">
-          {{ rows.length }} 个岗位 · {{ screens.length }} 块屏（屏清单取自「监控大屏」目录，新增屏会自动出现在这里）
+          {{ rows.length }} 个岗位 · {{ screens.length }} 块屏（屏清单取自「监控大屏」目录，新增屏会自动出现在这里；表宽超出屏幕时可横向滚动）
         </span>
       </div>
     </el-card>
@@ -155,3 +155,4 @@ async function handleSave() {
 
 onMounted(load)
 </script>
+

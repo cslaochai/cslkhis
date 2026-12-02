@@ -27,6 +27,7 @@ import com.his.iot.support.IotAlarmConst;
 import com.his.iot.support.IotAlarmScope;
 import com.his.iot.support.IotAlarmPushService;
 import com.his.iot.vo.IotEventVO;
+import com.his.spi.service.CssdBatchLockService;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.InpatientFacadeService;
 import com.his.spi.vo.WardVO;
@@ -68,6 +69,7 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
     private final DeptScopeService deptScopeService;
     private final RobotDispatchService robotDispatchService;
     private final InpatientFacadeService inpatientFacadeService;
+    private final CssdBatchLockService cssdBatchLockService;
     private final ObjectMapper json = new ObjectMapper();
 
     @Override
@@ -111,6 +113,33 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
         }
         pushAlarm(event);
         syncDispatchOrder(event, dataJson);
+        lockCssdBatch(event);
+    }
+
+    /**
+     * 灭菌器报生物监测阳性 / 程序失败 → 整锅器械包退回清洗。
+     * <p>
+     * 设备本身不知道这一锅装的是哪些包（真实灭菌器靠扫码录入锅次），所以按「设备编号 = 灭菌锅次」对账：
+     * 器械灭菌节点填的 sterilizerNo 就是设备号（STER-01），时间窗 48h。
+     * 锁定失败不影响事件落库与告警推送，只记日志——不能让器械侧异常把物联网事件线程拖死。
+     */
+    private void lockCssdBatch(IotEvent event) {
+        if (!"sterilizer".equals(event.getDeviceType())) {
+            return;
+        }
+        String code = event.getEventCode();
+        if (!IotEventCodeEnum.BI_POSITIVE.getCode().equals(code)
+                && !IotEventCodeEnum.STERILIZE_FAILED.getCode().equals(code)) {
+            return;
+        }
+        try {
+            int locked = cssdBatchLockService.lockBySterilizer(event.getDeviceNo(), code, event.getDetail());
+            if (locked > 0) {
+                log.warn("灭菌器 {} 报 {}，已退回清洗 {} 个器械包", event.getDeviceNo(), code, locked);
+            }
+        } catch (Exception e) {
+            log.warn("器械批次锁定失败 deviceNo={} eventCode={}：{}", event.getDeviceNo(), code, e.getMessage());
+        }
     }
 
     /**

@@ -39,7 +39,7 @@ public class BizInsuranceReport extends BaseEntity {
     private Integer reportType;
 
     /**
-     * 医保接口编号（4101-结算上传 4103-撤销；占位，以前置机规范为准）
+     * 医保接口编号（4101-结算上传 4102-撤销；占位，以前置机规范为准）
      */
     private String msgType;
 

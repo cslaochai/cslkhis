@@ -95,7 +95,7 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         InsuranceChannelService.SettleRequest req = buildRequest(bill, items, patient, bill.getBillNo() + tradeSuffix(bill, "2304", "2207"));
         InsuranceChannelService.SettleSplit split = insuranceChannelService.formalSettle(req);
         if (split == null || split.getInfcode() == null || split.getInfcode() != 0) {
-            // 防双收：超时等不确定失败时请求可能已到医保侧扣了个账，必须先 4103 冲正确认，
+            // 防双收：超时等不确定失败时请求可能已到医保侧扣了个账，必须先 2208（住院为 2305）冲正确认，
             // 确认「无单/已冲正」才允许调用方降自费；冲正通道也不通则抛「状态未知」禁止降级
             if (split != null && Boolean.TRUE.equals(split.getUncertain())) {
                 confirmNotSettledOrThrow(bill.getBillNo(), req.getTradeNo());

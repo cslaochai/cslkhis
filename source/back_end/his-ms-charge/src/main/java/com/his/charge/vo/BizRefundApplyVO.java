@@ -169,7 +169,7 @@ public class BizRefundApplyVO {
     private String flowChannelRefundNo;
 
     /**
-     * 医保报盘是否随本次退费撤销（1-已发 4103）
+     * 医保报盘是否随本次退费撤销（1-已发 4102）
      */
     private Integer flowInsuranceCancelled;
 
