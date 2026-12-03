@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.his.common.base.PageResult;
 import com.his.common.entity.CurrentUser;
+import com.his.common.enums.ClinicNoticeTypeEnum;
+import com.his.common.enums.ClinicSourceChangeTypeEnum;
 import com.his.common.enums.EnableStatusEnum;
 import com.his.common.enums.FrontDeskItemTypeEnum;
 import com.his.common.enums.FrontDeskLoanStatusEnum;
@@ -25,9 +27,11 @@ import com.his.outpatient.dto.FrontDeskServiceCloseDTO;
 import com.his.outpatient.dto.FrontDeskServicePageQueryDTO;
 import com.his.outpatient.dto.FrontDeskServiceUpsertDTO;
 import com.his.outpatient.entity.BizClinicSource;
+import com.his.outpatient.entity.BizClinicSourceLog;
 import com.his.outpatient.entity.FrontDeskLoan;
 import com.his.outpatient.entity.FrontDeskLocation;
 import com.his.outpatient.entity.FrontDeskServiceRecord;
+import com.his.outpatient.mapper.BizClinicSourceLogMapper;
 import com.his.outpatient.mapper.BizClinicSourceMapper;
 import com.his.outpatient.mapper.FrontDeskLoanMapper;
 import com.his.outpatient.mapper.FrontDeskLocationMapper;
@@ -45,7 +49,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 导诊服务台实现。
@@ -64,6 +71,7 @@ public class FrontDeskServiceImpl implements FrontDeskService {
     private final FrontDeskServiceRecordMapper recordMapper;
     private final FrontDeskLocationMapper locationMapper;
     private final BizClinicSourceMapper clinicSourceMapper;
+    private final BizClinicSourceLogMapper clinicSourceLogMapper;
 
     @Override
     public FrontDeskOverviewVO overview() {
@@ -275,11 +283,27 @@ public class FrontDeskServiceImpl implements FrontDeskService {
         List<BizClinicSource> rows = clinicSourceMapper.selectList(
                 new LambdaQueryWrapper<BizClinicSource>()
                         .eq(BizClinicSource::getScheduleDate, LocalDate.now())
-                        .eq(BizClinicSource::getStatus, ScheduleStatusEnum.STOPPED.getCode())
                         .in(BizClinicSource::getPublishStatus,
                                 PublishStatusEnum.PUBLISHED.getCode(), PublishStatusEnum.CHANGED.getCode())
                         .orderByAsc(BizClinicSource::getStartTime));
-        List<ClinicStopNoticeVO> vos = new ArrayList<>(rows.size());
+
+        // 换诊只认「修改留痕里落了原值/新值」的班次：改号源/改费用没有 from/to，进公告只会误导患者
+        List<Long> changedIds = rows.stream()
+                .filter(r -> !ScheduleStatusEnum.stopped(r.getStatus()))
+                .filter(r -> PublishStatusEnum.CHANGED.getCode().equals(r.getPublishStatus()))
+                .map(BizClinicSource::getId)
+                .toList();
+        Map<Long, BizClinicSourceLog> changeLogs = new HashMap<>();
+        if (!changedIds.isEmpty()) {
+            clinicSourceLogMapper.selectList(new LambdaQueryWrapper<BizClinicSourceLog>()
+                            .eq(BizClinicSourceLog::getActionType, ClinicSourceChangeTypeEnum.UPDATE.getCode())
+                            .in(BizClinicSourceLog::getScheduleId, changedIds)
+                            .orderByDesc(BizClinicSourceLog::getOccurTime)
+                            .orderByDesc(BizClinicSourceLog::getId))
+                    .forEach(log -> changeLogs.putIfAbsent(log.getScheduleId(), log));
+        }
+
+        List<ClinicStopNoticeVO> vos = new ArrayList<>();
         for (BizClinicSource row : rows) {
             ClinicStopNoticeVO vo = new ClinicStopNoticeVO();
             vo.setDeptName(row.getDeptName());
@@ -289,9 +313,40 @@ public class FrontDeskServiceImpl implements FrontDeskService {
             vo.setEndTime(row.getEndTime());
             vo.setStatusText(ScheduleStatusEnum.getLabel(row.getStatus()));
             vo.setRemark(row.getRemark());
+
+            if (ScheduleStatusEnum.stopped(row.getStatus())) {
+                vo.setNoticeType(ClinicNoticeTypeEnum.STOP.getCode());
+            } else if (PublishStatusEnum.CHANGED.getCode().equals(row.getPublishStatus())) {
+                BizClinicSourceLog log = changeLogs.get(row.getId());
+                if (log == null || !hasChangeSnapshot(log)) {
+                    continue;
+                }
+                vo.setNoticeType(ClinicNoticeTypeEnum.REPLACE.getCode());
+                vo.setFromDoctorName(log.getFromDoctorName());
+                vo.setToDoctorName(log.getToDoctorName());
+                vo.setFromRoomName(log.getFromRoomName());
+                vo.setToRoomName(log.getToRoomName());
+                vo.setFromStartTime(log.getFromStartTime());
+                vo.setFromEndTime(log.getFromEndTime());
+                vo.setToStartTime(log.getToStartTime());
+                vo.setToEndTime(log.getToEndTime());
+            } else {
+                continue;
+            }
+            vo.setNoticeTypeText(ClinicNoticeTypeEnum.getLabel(vo.getNoticeType()));
             vos.add(vo);
         }
+        vos.sort(Comparator.comparing(v -> v.getStartTime() == null ? "" : v.getStartTime()));
         return vos;
+    }
+
+    /**
+     * 留痕里是否真有「原值/新值」：历史行（471 之前）只有新值，不能拿来对外公告
+     */
+    private boolean hasChangeSnapshot(BizClinicSourceLog log) {
+        return log.getFromDoctorName() != null || log.getToDoctorName() != null
+                || log.getFromRoomName() != null || log.getToRoomName() != null
+                || log.getFromStartTime() != null || log.getToStartTime() != null;
     }
 
     @Override

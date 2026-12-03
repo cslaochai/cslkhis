@@ -182,8 +182,8 @@ onUnmounted(() => {
   flex-direction: column;
   min-height: 100vh;
   padding: 18px 22px 22px;
-  color: #E2E8F0;
-  background: linear-gradient(180deg, #14486F 0%, #0F3355 55%, #0B253D 100%);
+  color: #1F2937;
+  background: #F1F5F9;
 }
 
 .board-head {
@@ -193,26 +193,26 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 14px;
-  border-bottom: 1px solid rgba(148, 163, 184, .22);
+  border-bottom: 1px solid #E5E7EB;
 }
 
 .board-title h1 {
   font-size: 26px;
   font-weight: 700;
   letter-spacing: 2px;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .board-sub {
   margin-top: 4px;
   font-size: 13px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .board-clock {
   font-size: 20px;
   font-variant-numeric: tabular-nums;
-  color: #7DD3FC;
+  color: #1269B5;
 }
 
 .board-main {
@@ -240,42 +240,42 @@ onUnmounted(() => {
 .stat {
   padding: 10px 12px;
   text-align: center;
-  background: #17405F;
-  border: 1px solid rgba(148, 163, 184, .18);
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
   border-radius: 10px;
 }
 
 .stat span {
   display: block;
   font-size: 12px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .stat b {
   font-size: 26px;
   font-variant-numeric: tabular-nums;
-  color: #E2E8F0;
+  color: #1F2937;
 }
 
 .stat.warn b {
-  color: #FBBF24;
+  color: #D97706;
 }
 
 .stat.danger b {
-  color: #F87171;
+  color: #DC2626;
 }
 
 .stat em {
   display: block;
   font-size: 11px;
   font-style: normal;
-  color: #64748B;
+  color: #94A3B8;
 }
 
 .panel {
   padding: 14px 16px;
-  background: #17405F;
-  border: 1px solid rgba(148, 163, 184, .18);
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
   border-radius: 10px;
 }
 
@@ -286,13 +286,13 @@ onUnmounted(() => {
   margin-bottom: 10px;
   font-size: 14px;
   font-weight: 600;
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .panel h3 em {
   font-size: 18px;
   font-style: normal;
-  color: #7DD3FC;
+  color: #1269B5;
 }
 
 .er-list {
@@ -310,49 +310,56 @@ onUnmounted(() => {
   gap: 10px;
   padding: 8px 10px;
   font-size: 13px;
-  background: rgba(148, 163, 184, .08);
-  border-left: 3px solid rgba(148, 163, 184, .35);
+  background: #F8FAFC;
+  border-left: 3px solid #D1D5DB;
   border-radius: 6px;
 }
 
 .er-list li.lv-1 {
-  background: rgba(185, 28, 28, .28);
-  border-left-color: #F87171;
+  background: #FEE2E2;
+  border-left-color: #DC2626;
 }
 
 .er-list li.lv-2 {
-  background: rgba(194, 65, 12, .22);
-  border-left-color: #FB923C;
+  background: #FFEDD5;
+  border-left-color: #EA580C;
 }
 
 .er-level {
   font-weight: 600;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .er-name {
   font-size: 16px;
   font-weight: 600;
-  color: #F1F5F9;
+  color: #111827;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .er-sub,
 .er-zone,
 .er-doctor {
-  color: #94A3B8;
+  color: #64748B;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .er-wait {
   font-variant-numeric: tabular-nums;
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .er-wait.bad {
-  color: #F87171;
+  color: #DC2626;
 }
 
 .compact li {
-  grid-template-columns: 90px minmax(0, 1fr) 60px 90px;
+  grid-template-columns: 84px minmax(0, 1fr) 48px 76px;
+  gap: 6px;
 }
 
 .attention-list {
@@ -366,15 +373,15 @@ onUnmounted(() => {
 .attention-list li {
   padding: 6px 8px;
   font-size: 12px;
-  color: #E2E8F0;
-  border-left: 3px solid #FBBF24;
-  background: rgba(251, 191, 36, .12);
+  color: #1F2937;
+  border-left: 3px solid #D97706;
+  background: #FEF3C7;
   border-radius: 4px;
 }
 
 .attention-list li b {
   margin-right: 6px;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .signal-list {
@@ -389,7 +396,7 @@ onUnmounted(() => {
   justify-content: space-between;
   padding: 6px 8px;
   font-size: 12px;
-  color: #CBD5E1;
+  color: #475569;
   background: rgba(148, 163, 184, .1);
   border-radius: 4px;
 }
@@ -397,11 +404,11 @@ onUnmounted(() => {
 .signal-list li b {
   font-size: 18px;
   font-variant-numeric: tabular-nums;
-  color: #E2E8F0;
+  color: #1F2937;
 }
 
 .signal-list li.bad b {
-  color: #F87171;
+  color: #DC2626;
 }
 
 .board-side {
@@ -414,7 +421,7 @@ onUnmounted(() => {
 
 .panel-empty {
   font-size: 13px;
-  color: #64748B;
+  color: #94A3B8;
 }
 
 @media (max-width: 1279px) {

@@ -257,8 +257,8 @@ onUnmounted(() => {
   flex-direction: column;
   min-height: 100vh;
   padding: 18px 22px 22px;
-  color: #E2E8F0;
-  background: linear-gradient(180deg, #14486F 0%, #0F3355 55%, #0B253D 100%);
+  color: #1F2937;
+  background: #F1F5F9;
 }
 
 .board-head {
@@ -268,20 +268,20 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 14px;
-  border-bottom: 1px solid rgba(148, 163, 184, .22);
+  border-bottom: 1px solid #E5E7EB;
 }
 
 .board-title h1 {
   font-size: 26px;
   font-weight: 700;
   letter-spacing: 2px;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .board-sub {
   margin-top: 4px;
   font-size: 13px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .board-tools {
@@ -295,19 +295,19 @@ onUnmounted(() => {
 }
 
 .board-select :deep(.el-select__wrapper) {
-  background: #17405F;
-  box-shadow: 0 0 0 1px rgba(148, 163, 184, .35) inset;
+  background: #FFFFFF;
+  box-shadow: 0 0 0 1px #D1D5DB inset;
 }
 
 .board-select :deep(.el-select__selected-item),
 .board-select :deep(.el-select__placeholder) {
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .board-clock {
   font-size: 20px;
   font-variant-numeric: tabular-nums;
-  color: #7DD3FC;
+  color: #1269B5;
 }
 
 .board-main {
@@ -328,8 +328,8 @@ onUnmounted(() => {
 
 .call-zone {
   padding: 18px 20px;
-  background: linear-gradient(160deg, rgba(14, 116, 144, .35), #17405F);
-  border: 1px solid rgba(56, 189, 248, .35);
+  background: linear-gradient(160deg, #E0F2FE, #FFFFFF);
+  border: 1px solid #BAE6FD;
   border-radius: 12px;
 }
 
@@ -337,7 +337,7 @@ onUnmounted(() => {
   margin-bottom: 12px;
   font-size: 14px;
   letter-spacing: 1px;
-  color: #7DD3FC;
+  color: #1269B5;
 }
 
 .call-grid {
@@ -353,7 +353,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 2px 12px;
   padding: 12px 14px;
-  background: rgba(8, 17, 28, .65);
+  background: #F8FAFC;
   border-radius: 8px;
 }
 
@@ -362,23 +362,23 @@ onUnmounted(() => {
   font-size: 30px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #FACC15;
+  color: #D97706;
 }
 
 .call-name {
   font-size: 20px;
   font-weight: 600;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .call-meta {
   font-size: 12px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .call-empty {
   font-size: 14px;
-  color: #64748B;
+  color: #94A3B8;
 }
 
 .queue-list {
@@ -396,42 +396,42 @@ onUnmounted(() => {
   gap: 10px;
   padding: 8px 10px;
   font-size: 13px;
-  background: rgba(148, 163, 184, .08);
-  border-left: 3px solid rgba(148, 163, 184, .35);
+  background: #F8FAFC;
+  border-left: 3px solid #D1D5DB;
   border-radius: 6px;
 }
 
 .queue-list li.critical {
-  border-left-color: #F87171;
-  background: rgba(185, 28, 28, .22);
+  border-left-color: #DC2626;
+  background: #FEE2E2;
 }
 
 .queue-list li.bad {
-  border-left-color: #FBBF24;
-  background: rgba(66, 52, 20, .7);
+  border-left-color: #D97706;
+  background: #FFFBEB;
 }
 
 .q-no {
   font-size: 17px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: #E2E8F0;
+  color: #1F2937;
 }
 
 .q-name {
   font-size: 16px;
   font-weight: 600;
-  color: #F1F5F9;
+  color: #111827;
 }
 
 .q-sub,
 .q-doctor {
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .q-wait {
   font-variant-numeric: tabular-nums;
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .board-side {
@@ -444,8 +444,8 @@ onUnmounted(() => {
 
 .panel {
   padding: 14px 16px;
-  background: #17405F;
-  border: 1px solid rgba(148, 163, 184, .18);
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
   border-radius: 10px;
 }
 
@@ -456,13 +456,13 @@ onUnmounted(() => {
   margin-bottom: 10px;
   font-size: 14px;
   font-weight: 600;
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .panel h3 em {
   font-size: 18px;
   font-style: normal;
-  color: #7DD3FC;
+  color: #1269B5;
 }
 
 .kpi-grid {
@@ -474,24 +474,24 @@ onUnmounted(() => {
 .kpi {
   padding: 8px 10px;
   text-align: center;
-  background: rgba(148, 163, 184, .12);
+  background: #F8FAFC;
   border-radius: 6px;
 }
 
 .kpi span {
   display: block;
   font-size: 11px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .kpi b {
   font-size: 20px;
   font-variant-numeric: tabular-nums;
-  color: #E2E8F0;
+  color: #1F2937;
 }
 
 .kpi b.danger {
-  color: #F87171;
+  color: #DC2626;
 }
 
 .signal-list {
@@ -506,7 +506,7 @@ onUnmounted(() => {
   justify-content: space-between;
   padding: 6px 8px;
   font-size: 12px;
-  color: #CBD5E1;
+  color: #475569;
   background: rgba(148, 163, 184, .1);
   border-radius: 4px;
 }
@@ -514,11 +514,11 @@ onUnmounted(() => {
 .signal-list li b {
   font-size: 18px;
   font-variant-numeric: tabular-nums;
-  color: #E2E8F0;
+  color: #1F2937;
 }
 
 .signal-list li.bad b {
-  color: #F87171;
+  color: #DC2626;
 }
 
 .doctor-list {
@@ -533,19 +533,19 @@ onUnmounted(() => {
   justify-content: space-between;
   padding: 6px 8px;
   font-size: 12px;
-  color: #E2E8F0;
+  color: #1F2937;
   background: rgba(148, 163, 184, .1);
   border-radius: 4px;
 }
 
 .doctor-list em {
   font-style: normal;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .panel-empty {
   font-size: 13px;
-  color: #64748B;
+  color: #94A3B8;
 }
 
 @media (max-width: 1279px) {

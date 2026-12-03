@@ -69,4 +69,44 @@ public class BizClinicSourceLog extends BaseEntity {
      * 排班人员姓名快照
      */
     private String doctorName;
+
+    /**
+     * 原出诊医生（修改类留痕，导诊台据此回答「原来谁看、现在换谁」）
+     */
+    private String fromDoctorName;
+
+    /**
+     * 现出诊医生
+     */
+    private String toDoctorName;
+
+    /**
+     * 原诊室
+     */
+    private String fromRoomName;
+
+    /**
+     * 现诊室
+     */
+    private String toRoomName;
+
+    /**
+     * 原开始时间
+     */
+    private String fromStartTime;
+
+    /**
+     * 原结束时间
+     */
+    private String fromEndTime;
+
+    /**
+     * 现开始时间
+     */
+    private String toStartTime;
+
+    /**
+     * 现结束时间
+     */
+    private String toEndTime;
 }

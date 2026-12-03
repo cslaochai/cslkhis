@@ -27,6 +27,17 @@ public interface ClinicSourceLogService {
     Long record(Long scheduleId, ClinicSourceChangeTypeEnum type, Integer amount, String reason, BizClinicSource schedule);
 
     /**
+     * 记录一条「修改排班」留痕，并把原值/新值快照落库。
+     *
+     * <p>导诊台对外公告只认这里落的原值-新值：改诊室、换医生、调时段都能回答「原来在哪、现在去哪」；
+     * 只改号源/费用的变更不落 from/to，公告侧自然过滤掉。</p>
+     *
+     * @param before 修改前（必填，调用方须在 update 之前取）
+     * @param after  修改后
+     */
+    Long recordUpdate(BizClinicSource before, BizClinicSource after);
+
+    /**
      * 分页查询（按发生时间倒序）。
      */
     IPage<ClinicSourceLogVO> pageByQuery(ClinicSourceLogQueryDTO queryDTO);

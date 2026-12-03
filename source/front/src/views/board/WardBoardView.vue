@@ -431,15 +431,15 @@ onUnmounted(() => {
 <style scoped>
 /* 深色大屏皮肤：墙上那台离人 3~5 米，白底在走廊灯下会糊成一片。
    底色只用一层极缓的上下渐变（顶部 #0E2337 → 底部 #091623），
-   面板统一 #0F2539 —— 靠「同一蓝族里的亮度差」分层，不再用径向光晕，
+   面板统一 #FFFFFF —— 靠「同一蓝族里的亮度差」分层，不再用径向光晕，
    否则嵌进弹框后会出现头亮、中亮、底黑的拼接感。 */
 .board {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   padding: 18px 22px 22px;
-  color: #E2E8F0;
-  background: linear-gradient(180deg, #14486F 0%, #0F3355 55%, #0B253D 100%);
+  color: #1F2937;
+  background: #F1F5F9;
 }
 
 .board-head {
@@ -449,20 +449,20 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 14px;
-  border-bottom: 1px solid rgba(148, 163, 184, .22);
+  border-bottom: 1px solid #E5E7EB;
 }
 
 .board-title h1 {
   font-size: 26px;
   font-weight: 700;
   letter-spacing: 2px;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .board-sub {
   margin-top: 4px;
   font-size: 13px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .board-tools {
@@ -476,19 +476,19 @@ onUnmounted(() => {
 }
 
 .board-select :deep(.el-select__wrapper) {
-  background: #17405F;
-  box-shadow: 0 0 0 1px rgba(148, 163, 184, .35) inset;
+  background: #FFFFFF;
+  box-shadow: 0 0 0 1px #D1D5DB inset;
 }
 
 .board-select :deep(.el-select__selected-item),
 .board-select :deep(.el-select__placeholder) {
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .board-clock {
   font-size: 20px;
   font-variant-numeric: tabular-nums;
-  color: #7DD3FC;
+  color: #1269B5;
 }
 
 .board-main {
@@ -519,12 +519,12 @@ onUnmounted(() => {
 .ward-head h2 {
   font-size: 16px;
   font-weight: 600;
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .ward-meta {
   font-size: 12px;
-  color: #64748B;
+  color: #94A3B8;
 }
 
 /* 床位卡墙：一行 4 张，1080p 下 6 张会挤掉体征数字 */
@@ -536,20 +536,20 @@ onUnmounted(() => {
 
 .bed-card {
   padding: 12px 14px;
-  background: #17405F;
-  border: 1px solid rgba(148, 163, 184, .22);
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
   border-radius: 10px;
 }
 
 .bed-card.is-danger {
-  border-color: #F87171;
-  box-shadow: 0 0 0 1px rgba(248, 113, 113, .35) inset;
-  background: rgba(69, 26, 33, .75);
+  border-color: #DC2626;
+  box-shadow: 0 0 0 1px #FCA5A5 inset;
+  background: #FEF2F2;
 }
 
 .bed-card.is-warning {
-  border-color: #FBBF24;
-  background: rgba(66, 52, 20, .7);
+  border-color: #D97706;
+  background: #FFFBEB;
 }
 
 .bed-top {
@@ -562,7 +562,7 @@ onUnmounted(() => {
 .bed-no {
   font-size: 18px;
   font-weight: 700;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .bed-tags {
@@ -575,19 +575,19 @@ onUnmounted(() => {
   padding: 1px 6px;
   font-size: 11px;
   font-style: normal;
-  color: #CBD5E1;
-  background: rgba(148, 163, 184, .2);
+  color: #475569;
+  background: #E2E8F0;
   border-radius: 4px;
 }
 
 .tag-danger {
-  color: #FEE2E2;
-  background: rgba(220, 38, 38, .7);
+  color: #B91C1C;
+  background: #FEE2E2;
 }
 
 .tag-pump {
-  color: #CCFBF1;
-  background: rgba(13, 148, 136, .55);
+  color: #0F766E;
+  background: #0F766E;
 }
 
 .bed-patient {
@@ -599,13 +599,13 @@ onUnmounted(() => {
 
 .bed-patient b {
   font-size: 17px;
-  color: #F1F5F9;
+  color: #111827;
 }
 
 .bed-patient span,
 .bed-sub {
   font-size: 12px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .bed-sub {
@@ -615,7 +615,7 @@ onUnmounted(() => {
 .bed-allergy {
   margin-top: 4px;
   font-size: 12px;
-  color: #FCA5A5;
+  color: #B91C1C;
 }
 
 .vitals {
@@ -624,30 +624,30 @@ onUnmounted(() => {
   gap: 8px;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px dashed rgba(148, 163, 184, .22);
+  border-top: 1px dashed #E5E7EB;
   text-align: center;
 }
 
 .vital span {
   display: block;
   font-size: 11px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .vital b {
   font-size: 19px;
   font-variant-numeric: tabular-nums;
-  color: #E2E8F0;
+  color: #1F2937;
 }
 
 .vital.bad b {
-  color: #F87171;
+  color: #DC2626;
 }
 
 .bed-device {
   margin-top: 8px;
   font-size: 11px;
-  color: #64748B;
+  color: #94A3B8;
 }
 
 .board-side {
@@ -660,8 +660,8 @@ onUnmounted(() => {
 
 .panel {
   padding: 14px 16px;
-  background: #17405F;
-  border: 1px solid rgba(148, 163, 184, .22);
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
   border-radius: 10px;
 }
 
@@ -672,13 +672,13 @@ onUnmounted(() => {
   margin-bottom: 10px;
   font-size: 14px;
   font-weight: 600;
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .panel h3 em {
   font-size: 18px;
   font-style: normal;
-  color: #7DD3FC;
+  color: #1269B5;
 }
 
 .attention-list,
@@ -698,32 +698,32 @@ onUnmounted(() => {
   padding: 6px 8px;
   font-size: 12px;
   line-height: 1.5;
-  color: #E2E8F0;
-  border-left: 3px solid #FBBF24;
-  background: rgba(251, 191, 36, .12);
+  color: #1F2937;
+  border-left: 3px solid #D97706;
+  background: #FEF3C7;
   border-radius: 4px;
 }
 
 .attention-list li.lv-danger {
-  border-left-color: #F87171;
-  background: rgba(248, 113, 113, .16);
+  border-left-color: #DC2626;
+  background: #FEF2F2;
 }
 
 .attention-list li b {
   margin-right: 6px;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .event-list li {
   display: flex;
   gap: 8px;
   font-size: 12px;
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .ev-time {
   flex-shrink: 0;
-  color: #64748B;
+  color: #94A3B8;
   font-variant-numeric: tabular-nums;
 }
 
@@ -736,7 +736,7 @@ onUnmounted(() => {
 .panel-empty,
 .board-empty {
   font-size: 13px;
-  color: #64748B;
+  color: #94A3B8;
 }
 
 .board-empty {
@@ -753,24 +753,24 @@ onUnmounted(() => {
 .kpi {
   padding: 8px 10px;
   text-align: center;
-  background: rgba(148, 163, 184, .12);
+  background: #F8FAFC;
   border-radius: 6px;
 }
 
 .kpi span {
   display: block;
   font-size: 11px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .kpi b {
   font-size: 20px;
   font-variant-numeric: tabular-nums;
-  color: #E2E8F0;
+  color: #1F2937;
 }
 
 .kpi b.danger {
-  color: #F87171;
+  color: #DC2626;
 }
 
 /* 左栏概览：竖排一行一项，标签在左、数字在右，护士站墙上远处也能先抓住总数 */
@@ -790,7 +790,7 @@ onUnmounted(() => {
   padding: 7px 2px;
   text-align: left;
   background: none;
-  border-bottom: 1px dashed rgba(148, 163, 184, .16);
+  border-bottom: 1px dashed #EEF2F7;
   border-radius: 0;
 }
 
@@ -800,17 +800,17 @@ onUnmounted(() => {
 
 .board-side-left .kpi span {
   font-size: 13px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .board-side-left .kpi b {
   font-size: 24px;
   font-weight: 700;
-  color: #7DD3FC;
+  color: #1269B5;
 }
 
 .board-side-left .kpi b.danger {
-  color: #F87171;
+  color: #DC2626;
 }
 
 @media (max-width: 1279px) {
@@ -827,14 +827,14 @@ onUnmounted(() => {
     display: block;
     padding: 8px 10px;
     text-align: center;
-    background: rgba(148, 163, 184, .12);
+    background: #F8FAFC;
     border-bottom: 0;
     border-radius: 6px;
   }
 
   .board-side-left .kpi b {
     font-size: 20px;
-    color: #E2E8F0;
+    color: #1F2937;
   }
 }
 </style>

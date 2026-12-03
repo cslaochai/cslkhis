@@ -530,6 +530,8 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
     @Transactional(rollbackFor = Exception.class)
     public void scheduleUpsert(ScheduleUpsertDTO upsertDTO) {
         BizClinicSource schedule = convertToScheduleEntity(upsertDTO);
+        // 修改前先取原值：留痕要落「原医生/原诊室/原时段」，改完再查就只剩新值
+        BizClinicSource before = upsertDTO.getId() == null ? null : clinicSourceMapper.selectById(upsertDTO.getId());
         try {
             boolean success = upsertDTO.getId() == null
                     ? addSchedule(schedule)
@@ -538,10 +540,13 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
                 throw new BusinessException(upsertDTO.getId() == null ? "新增失败" : "修改失败");
             }
             // 留痕：单条新增/修改在此落账；批量与复刻在各自循环里逐条落账（快照随行，删除/改期后仍可读）
-            clinicSourceLogService.record(schedule.getId(),
-                    upsertDTO.getId() == null ? ClinicSourceChangeTypeEnum.CREATE : ClinicSourceChangeTypeEnum.UPDATE,
-                    null, schedule.getDoctorName() + " " + schedule.getScheduleDate() + " "
-                            + schedule.getStartTime() + "-" + schedule.getEndTime(), schedule);
+            if (upsertDTO.getId() == null || before == null) {
+                clinicSourceLogService.record(schedule.getId(), ClinicSourceChangeTypeEnum.CREATE, null,
+                        schedule.getDoctorName() + " " + schedule.getScheduleDate() + " "
+                                + schedule.getStartTime() + "-" + schedule.getEndTime(), schedule);
+            } else {
+                clinicSourceLogService.recordUpdate(before, schedule);
+            }
         } catch (DuplicateKeyException e) {
             throw new BusinessException(conflictDetail(schedule));
         }

@@ -20,6 +20,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -53,6 +54,42 @@ public class ClinicSourceLogServiceImpl extends ServiceImpl<BizClinicSourceLogMa
             log.setDeptName(schedule.getDeptName());
             log.setDoctorName(schedule.getDoctorName());
         }
+        save(log);
+        return log.getId();
+    }
+
+    @Override
+    public Long recordUpdate(BizClinicSource before, BizClinicSource after) {
+        BizClinicSourceLog log = new BizClinicSourceLog();
+        log.setScheduleId(after.getId());
+        log.setActionType(ClinicSourceChangeTypeEnum.UPDATE.getCode());
+        log.setOccurTime(LocalDateTime.now());
+        log.setScheduleDate(after.getScheduleDate());
+        log.setDeptName(after.getDeptName());
+        log.setDoctorName(after.getDoctorName());
+
+        boolean doctorChanged = !Objects.equals(before.getDoctorName(), after.getDoctorName());
+        boolean roomChanged = !Objects.equals(before.getRoomName(), after.getRoomName());
+        boolean timeChanged = !Objects.equals(before.getStartTime(), after.getStartTime())
+                || !Objects.equals(before.getEndTime(), after.getEndTime());
+        if (doctorChanged) {
+            log.setFromDoctorName(before.getDoctorName());
+            log.setToDoctorName(after.getDoctorName());
+        }
+        if (roomChanged) {
+            log.setFromRoomName(before.getRoomName());
+            log.setToRoomName(after.getRoomName());
+        }
+        if (timeChanged) {
+            log.setFromStartTime(before.getStartTime());
+            log.setFromEndTime(before.getEndTime());
+            log.setToStartTime(after.getStartTime());
+            log.setToEndTime(after.getEndTime());
+        }
+        // 原因列沿用「新值摘要」口径，原值在结构化列里，不重复塞进 200 字符文本
+        String reason = after.getDoctorName() + " " + after.getScheduleDate() + " "
+                + after.getStartTime() + "-" + after.getEndTime();
+        log.setReason(reason.length() > W_REASON ? reason.substring(0, W_REASON) : reason);
         save(log);
         return log.getId();
     }

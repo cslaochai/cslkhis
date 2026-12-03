@@ -235,8 +235,8 @@ onUnmounted(() => {
   flex-direction: column;
   min-height: 100vh;
   padding: 18px 22px 22px;
-  color: #E2E8F0;
-  background: linear-gradient(180deg, #14486F 0%, #0F3355 55%, #0B253D 100%);
+  color: #1F2937;
+  background: #F1F5F9;
 }
 
 .board-head {
@@ -246,26 +246,26 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 14px;
-  border-bottom: 1px solid rgba(148, 163, 184, .22);
+  border-bottom: 1px solid #E5E7EB;
 }
 
 .board-title h1 {
   font-size: 26px;
   font-weight: 700;
   letter-spacing: 2px;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .board-sub {
   margin-top: 4px;
   font-size: 13px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .board-clock {
   font-size: 20px;
   font-variant-numeric: tabular-nums;
-  color: #7DD3FC;
+  color: #1269B5;
 }
 
 .board-main {
@@ -294,25 +294,25 @@ onUnmounted(() => {
 .stat {
   padding: 10px 12px;
   text-align: center;
-  background: #17405F;
-  border: 1px solid rgba(148, 163, 184, .18);
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
   border-radius: 10px;
 }
 
 .stat span {
   display: block;
   font-size: 12px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .stat b {
   font-size: 26px;
   font-variant-numeric: tabular-nums;
-  color: #E2E8F0;
+  color: #1F2937;
 }
 
 .stat.warn b {
-  color: #FBBF24;
+  color: #D97706;
 }
 
 .room-wall {
@@ -335,12 +335,12 @@ onUnmounted(() => {
 .room-head h2 {
   font-size: 17px;
   font-weight: 600;
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .room-meta {
   font-size: 12px;
-  color: #64748B;
+  color: #94A3B8;
 }
 
 .case-list {
@@ -351,15 +351,15 @@ onUnmounted(() => {
 
 .case-card {
   padding: 12px 14px;
-  background: #17405F;
-  border: 1px solid rgba(148, 163, 184, .18);
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
   border-radius: 10px;
 }
 
 .case-card.is-running {
-  border-color: #38BDF8;
-  background: rgba(8, 47, 73, .75);
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, .3) inset;
+  border-color: #0E9488;
+  background: #E0F2FE;
+  box-shadow: 0 0 0 1px #E0F2FE inset;
 }
 
 .case-card.is-done {
@@ -377,21 +377,21 @@ onUnmounted(() => {
   font-size: 17px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .case-status {
   padding: 1px 6px;
   font-size: 11px;
   font-style: normal;
-  color: #CBD5E1;
-  background: rgba(148, 163, 184, .2);
+  color: #475569;
+  background: #E2E8F0;
   border-radius: 4px;
 }
 
 .case-card.is-running .case-status {
   color: #E0F2FE;
-  background: rgba(2, 132, 199, .6);
+  background: #E0F2FE;
 }
 
 .case-name {
@@ -401,25 +401,25 @@ onUnmounted(() => {
   margin-top: 8px;
   font-size: 17px;
   font-weight: 600;
-  color: #F1F5F9;
+  color: #111827;
 }
 
 .case-name span {
   font-size: 12px;
   font-weight: 400;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .case-op {
   margin-top: 2px;
   font-size: 13px;
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .case-sub {
   margin-top: 6px;
   font-size: 12px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .board-side {
@@ -432,8 +432,8 @@ onUnmounted(() => {
 
 .panel {
   padding: 14px 16px;
-  background: #17405F;
-  border: 1px solid rgba(148, 163, 184, .18);
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
   border-radius: 10px;
 }
 
@@ -444,38 +444,38 @@ onUnmounted(() => {
   margin-bottom: 10px;
   font-size: 14px;
   font-weight: 600;
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .panel h3 em {
   font-size: 18px;
   font-style: normal;
-  color: #7DD3FC;
+  color: #1269B5;
 }
 
 .next-room {
   font-size: 12px;
-  color: #7DD3FC;
+  color: #1269B5;
 }
 
 .next-name {
   margin-top: 2px;
   font-size: 22px;
   font-weight: 600;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .next-op {
   margin-top: 2px;
   font-size: 14px;
-  color: #CBD5E1;
+  color: #475569;
 }
 
 .next-time {
   margin-top: 6px;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
-  color: #FACC15;
+  color: #D97706;
 }
 
 .attention-list {
@@ -489,27 +489,27 @@ onUnmounted(() => {
 .attention-list li {
   padding: 6px 8px;
   font-size: 12px;
-  color: #E2E8F0;
-  border-left: 3px solid #FBBF24;
-  background: rgba(251, 191, 36, .12);
+  color: #1F2937;
+  border-left: 3px solid #D97706;
+  background: #FEF3C7;
   border-radius: 4px;
 }
 
 .attention-list li b {
   margin-right: 6px;
-  color: #F8FAFC;
+  color: #0F172A;
 }
 
 .tip-text {
   font-size: 12px;
   line-height: 20px;
-  color: #94A3B8;
+  color: #64748B;
 }
 
 .panel-empty,
 .board-empty {
   font-size: 13px;
-  color: #64748B;
+  color: #94A3B8;
 }
 
 .board-empty {

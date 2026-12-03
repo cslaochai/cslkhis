@@ -2,7 +2,7 @@
   <el-dialog
       v-model="screenDialog.visible"
       :title="screenDialog.title"
-      :class="['screen-dialog', isDark ? 'is-dark' : 'is-light']"
+      :class="'screen-dialog'"
       width="min(1720px, 96vw)"
       top="2vh"
       append-to-body
@@ -38,9 +38,6 @@ const screenComponent = computed(() => {
   }
   return defineAsyncComponent(loader);
 });
-
-/** 墙屏（board/ 下）本身是深色皮肤，弹框边框跟着深色走；IoT 类页面是浅色，边框用浅色 */
-const isDark = computed(() => String(screenDialog.component || '').startsWith('board/'));
 </script>
 
 <style>
@@ -82,45 +79,17 @@ const isDark = computed(() => String(screenDialog.component || '').startsWith('b
   padding: 0;
   height: calc(96vh - 52px);
   overflow: auto;
-  background: #fff;
+  background: #F8FAFC;
 }
 
 .screen-dialog-body {
   min-height: 100%;
 }
 
-/* 深色屏（病区护理、门诊候诊、急诊、手术室公告）：白壳里嵌一块深色画布。
-   画布用一层极缓的上下渐变（顶 #0E2337 → 底 #091623），面板统一 #0F2539，
-   靠同一蓝族的亮度差分层次，不用径向光晕，避免「头亮、中亮、底黑」的拼接感。 */
-.screen-dialog.is-dark .el-dialog__body {
-  background: #0B253D;
-}
-
-.screen-dialog.is-dark .board {
-  min-height: 100%;
-  background: linear-gradient(180deg, #14486F 0%, #0F3355 55%, #0B253D 100%);
-}
-
-/* 深色底的滚动条也得是深色，默认白色轨道在暗屏上像一道裂缝 */
-.screen-dialog.is-dark .el-dialog__body::-webkit-scrollbar {
-  width: 8px;
-}
-
-.screen-dialog.is-dark .el-dialog__body::-webkit-scrollbar-track {
-  background: #0A1726;
-}
-
-.screen-dialog.is-dark .el-dialog__body::-webkit-scrollbar-thumb {
-  background: #24405C;
-  border-radius: 4px;
-}
-
-/* 浅色页（IoT 监护/冷链/设备/资产/告警、取药叫号）：内容本身白底，直接铺满白壳 */
-.screen-dialog.is-light .el-dialog__body {
-  background: #F8FAFC;
-}
-
-.screen-dialog.is-light .min-h-screen {
+/* 所有大屏（墙屏与 IoT 页）统一浅色：白/浅灰底 + 深色字，
+   和系统页面一个调性；墙屏不再自带深色画布。 */
+.screen-dialog .board,
+.screen-dialog .min-h-screen {
   min-height: 100%;
 }
 
