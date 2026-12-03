@@ -13,6 +13,11 @@
               <el-option :value="0" label="停用"/>
             </el-select>
           </el-form-item>
+          <el-form-item label="审核状态">
+            <el-select v-model="query.reviewStatus" clearable placeholder="审核状态" style="width: 130px">
+              <el-option v-for="o in REVIEW_STATUS_OPTIONS" :key="o.value" :label="o.label" :value="o.value"/>
+            </el-select>
+          </el-form-item>
           <el-form-item>
             <el-button :icon="Search" type="primary" @click="loadList">查询</el-button>
             <el-button :icon="Refresh" @click="resetQuery">重置</el-button>
@@ -44,22 +49,47 @@
         <el-table-column align="center" label="项目数" width="80">
           <template #default="{ row }">{{ (row.items || []).length }}</template>
         </el-table-column>
-        <el-table-column align="center" label="状态" width="80">
+        <el-table-column align="center" label="审核状态" width="100">
+          <template #default="{ row }">
+            <el-tooltip v-if="row.approveOpinion" :content="`审批意见：${row.approveOpinion}`" placement="top">
+              <el-tag :type="reviewTagType(row.reviewStatus)" size="small">{{ reviewText(row) }}</el-tag>
+            </el-tooltip>
+            <el-tag v-else :type="reviewTagType(row.reviewStatus)" size="small">{{ reviewText(row) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column align="center" label="启用状态" width="80">
           <template #default="{ row }">
             <el-tag :type="Number(row.status) === 1 ? 'success' : 'info'" size="small">
               {{ Number(row.status) === 1 ? '启用' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="备注" min-width="140" prop="remark" show-overflow-tooltip>
+        <el-table-column label="备注" min-width="120" prop="remark" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || '' }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="180">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <el-button link size="small" @click.stop="openDetail(row)">详情</el-button>
-            <el-button v-perm="'checkup:package:add'" link size="small" type="primary" @click.stop="openEdit(row)">编辑
+            <!-- 待审核期间价格与明细锁定，不摆编辑入口（后端同口径拦截） -->
+            <el-button v-if="Number(row.reviewStatus) !== 1" v-perm="'checkup:package:add'" link size="small"
+                       type="primary" @click.stop="openEdit(row)">编辑
             </el-button>
-            <el-button v-if="Number(row.status) === 1" v-perm="'checkup:package:edit'" link size="small" type="warning"
+            <!-- 草稿 / 已驳回 → 提交审核：提交人（物价口） -->
+            <el-button v-if="Number(row.reviewStatus) === 0 || Number(row.reviewStatus) === 3"
+                       v-perm="'checkup:package:submit'" link size="small" type="primary"
+                       @click.stop="submitReview(row)">提交审核
+            </el-button>
+            <!-- 待审核 → 提交人可撤回；审批人可放行/驳回 -->
+            <el-button v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:submit'" link size="small"
+                       @click.stop="withdrawReview(row)">撤回
+            </el-button>
+            <el-button v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:approve'" link size="small"
+                       type="success" @click.stop="approve(row)">通过
+            </el-button>
+            <el-button v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:approve'" link size="small"
+                       type="danger" @click.stop="reject(row)">驳回
+            </el-button>
+            <el-button v-if="row.effective === true" v-perm="'checkup:package:edit'" link size="small" type="warning"
                        @click.stop="disable(row)">停用
             </el-button>
           </template>
@@ -99,17 +129,32 @@
  * 3. 停用走 checkupPackageDisable（后端只此一个状态接口）；重新启用走编辑把状态改回启用
  *    （套餐已停用不影响历史登记单，只是不再出现在登记下拉）。
  * 4. 所有 ID 都是字符串（雪花ID），不要 Number() 转换。
+ * 5. 定价走审核状态机（sql/458）：草稿(0) →提交→ 待审核(1) →通过→ 已生效(2) / 驳回(3)。
+ *    只有「已生效 + 启用」的套餐进体检登记下拉；待审核期间价格与明细锁定，改价保存后回草稿需重新审批。
+ *    提交/撤回用 checkup:package:submit（物价口），通过/驳回用 checkup:package:approve（审批岗）。
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Plus, Refresh, Search} from '@element-plus/icons-vue';
-import {checkupPackageDisable, checkupPackageListPage} from '@/api/checkup';
+import {checkupPackageDisable, checkupPackageListPage, approveCheckupPackage, rejectCheckupPackage,
+  submitCheckupPackageReview, withdrawCheckupPackageReview} from '@/api/checkup';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import CheckupPackageEdit from './CheckupPackageEdit.vue';
 import CheckupPackageDetail from './CheckupPackageDetail.vue';
 
 const genderText = (v) => ({0: '不限', 1: '男', 2: '女'}[Number(v)] || '不限');
+// 定价审核状态：与后端 CheckupPackageReviewStatusEnum 码值一一对应
+const REVIEW_STATUS_OPTIONS = [
+  {value: 0, label: '草稿'},
+  {value: 1, label: '待审核'},
+  {value: 2, label: '已生效'},
+  {value: 3, label: '已驳回'},
+];
+const reviewTagType = (v) => ({0: 'info', 1: 'warning', 2: 'success', 3: 'danger'}[Number(v)] || 'info');
+const reviewText = (row) => row.reviewStatusText
+  || (REVIEW_STATUS_OPTIONS.find((o) => o.value === Number(row.reviewStatus)) || {}).label
+  || '';
 // 金额/折扣率展示：空值一律留空（不显示占位短横线）；折扣率 100% 不打折时不显示
 const money = (v) => (v == null || v === '' ? '' : Number(v).toFixed(2));
 const discountText = (v) => {
@@ -121,7 +166,7 @@ const discountText = (v) => {
 const loading = ref(false);
 const rows = ref([]);
 const total = ref(0);
-const query = reactive({keyword: '', status: null, pageNum: 1, pageSize: DEFAULT_PAGE_SIZE});
+const query = reactive({keyword: '', status: null, reviewStatus: null, pageNum: 1, pageSize: DEFAULT_PAGE_SIZE});
 // 两卡式列表页：表格只设最大高度，超高内部滚动（口径参照 views/system/user/UserView.vue）
 const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight();
 const loadList = async () => {
@@ -130,6 +175,7 @@ const loadList = async () => {
     const res = await checkupPackageListPage({
       keyword: query.keyword.trim() || undefined,
       status: query.status ?? undefined,
+      reviewStatus: query.reviewStatus ?? undefined,
       pageNum: query.pageNum, pageSize: query.pageSize,
     });
     if (res.code === 200) {
@@ -146,6 +192,7 @@ const loadList = async () => {
 const resetQuery = () => {
   query.keyword = '';
   query.status = null;
+  query.reviewStatus = null;
   query.pageNum = 1;
   loadList();
 };
@@ -190,6 +237,85 @@ const disable = async (row) => {
   } catch (e) {
     console.error(e);
     
+  }
+};
+// ---------------- 定价审核流转（草稿→待审核→已生效/已驳回） ----------------
+const submitReview = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+      `提交后「${row.packageName}」的价格与明细会锁定，审批通过前不能用于体检登记。确认提交审核？`,
+      '提交审核', {type: 'info'});
+  } catch {
+    return;
+  }
+  try {
+    const res = await submitCheckupPackageReview(row.id);
+    if (res.code === 200) {
+      ElMessage.success('已提交审核');
+      loadList();
+    }
+  } catch (e) {
+    console.error(e);
+  }
+};
+const withdrawReview = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+      '撤回后套餐回到草稿，可继续修改；撤回只有提交人本人可以操作。确认撤回？',
+      '撤回审核', {type: 'warning'});
+  } catch {
+    return;
+  }
+  try {
+    const res = await withdrawCheckupPackageReview(row.id);
+    if (res.code === 200) {
+      ElMessage.success('已撤回，回到草稿');
+      loadList();
+    }
+  } catch (e) {
+    console.error(e);
+  }
+};
+const approve = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+      `通过后「${row.packageName}」立即生效，并进入体检登记套餐下拉。确认审批通过？`,
+      '审批通过', {type: 'success'});
+  } catch {
+    return;
+  }
+  try {
+    const res = await approveCheckupPackage({id: row.id});
+    if (res.code === 200) {
+      ElMessage.success('已审批通过，套餐生效');
+      loadList();
+    }
+  } catch (e) {
+    console.error(e);
+  }
+};
+const reject = async (row) => {
+  let input;
+  try {
+    input = await ElMessageBox.prompt(
+      `驳回「${row.packageName}」的定价申请，请填写驳回意见（必填，会留痕在套餐上）`,
+      '审批驳回',
+      {
+        inputType: 'textarea',
+        inputPlaceholder: '例如：折扣率低于院内底价，请补充成本测算后重报',
+        inputValidator: (v) => (v && v.trim() ? true : '驳回意见不能为空'),
+      });
+  } catch {
+    return;
+  }
+  try {
+    const res = await rejectCheckupPackage({id: row.id, opinion: input.value.trim()});
+    if (res.code === 200) {
+      ElMessage.success('已驳回，退回建价人修改');
+      loadList();
+    }
+  } catch (e) {
+    console.error(e);
   }
 };
 onMounted(() => {

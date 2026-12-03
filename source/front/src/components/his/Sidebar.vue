@@ -63,7 +63,7 @@
                 }"
                 :title="sidebarCollapsed ? item.label : undefined"
                 class="sidebar-item relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg py-2 text-[13px] font-normal"
-                @click="navigate(item.href)"
+                @click="navigate(item)"
             >
               <component :is="item.icon" class="h-[18px] w-[18px] shrink-0"/>
               <!-- 文字淡出而不是 v-if 摘除：摘了会在动画起点就空出一截，看着像闪一下 -->
@@ -103,7 +103,7 @@
                       :style="{paddingLeft: sidebarCollapsed ? '15px' : '52px', paddingRight: sidebarCollapsed ? '6px' : '12px'}"
                       :title="sidebarCollapsed ? item.label : undefined"
                       class="sidebar-item relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg py-2 text-[13px] font-normal"
-                      @click="navigate(item.href)"
+                      @click="navigate(item)"
                   >
                     <component :is="item.icon" class="h-[18px] w-[18px] shrink-0"/>
                     <span :class="sidebarCollapsed ? 'opacity-0' : 'opacity-100'" class="shrink-0 whitespace-nowrap transition-opacity duration-200">{{ item.label }}</span>
@@ -135,6 +135,7 @@ import {useRoute, useRouter} from 'vue-router';
 import * as ElIcons from '@element-plus/icons-vue';
 import {loadMenuTree, menuCacheEpoch} from '@/lib/menu-cache';
 import {sidebarCollapsed, toggleSidebar} from '@/lib/sidebarState';
+import {openScreenDialog} from '@/lib/screenDialog';
 
 /** 侧边栏自身的 UI 图标（折叠箭头、图标兜底），与菜单数据无关 */
 const ArrowDown = ElIcons.ArrowDown;
@@ -177,7 +178,7 @@ function toNavGroups(nodes) {
         // 直接页面
         const pages = kids
             .filter(c => c.menuType === 2)
-            .map(c => ({href: c.path, label: c.menuName, icon: resolveIcon(c.icon)}));
+            .map(c => ({href: c.path, label: c.menuName, icon: resolveIcon(c.icon), component: c.component, openType: c.openType}));
         // 子分组（嵌套目录）：只保留「下有可见页面」的子分组，避免空标题
         const subgroups = kids
             .filter(c => c.menuType === 1)
@@ -187,7 +188,7 @@ function toNavGroups(nodes) {
               items: (sub.children || [])
                   .filter(c => c.menuType === 2 && c.isVisible === 1 && c.status === 1)
                   .sort(bySortOrder)
-                  .map(c => ({href: c.path, label: c.menuName, icon: resolveIcon(c.icon)})),
+                  .map(c => ({href: c.path, label: c.menuName, icon: resolveIcon(c.icon), component: c.component, openType: c.openType})),
             }))
             .filter(sg => sg.items.length > 0);
         return {title: directory.menuName, icon: resolveIcon(directory.icon), items: pages, subgroups};
@@ -274,8 +275,14 @@ function isActive(href) {
   return isPathMatch(route.path, href);
 }
 
-function navigate(href) {
-  router.push(href);
+function navigate(item) {
+  // openType=2：大屏类只读页面在工作区上盖一层全屏弹框，路由不动。
+  // 这样护士在护士站顺手看墙屏，关掉弹框还在原来那条医嘱/床位页上。
+  if (Number(item.openType) === 2 && item.component) {
+    openScreenDialog({title: item.label, component: item.component, href: item.href});
+    return;
+  }
+  router.push(item.href);
 }
 
 loadMenus();

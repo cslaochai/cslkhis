@@ -109,31 +109,29 @@ public final class DeviceTypeSchema {
 
         // 影像设备：大型固定装备，市电驱动，没有电池；共性指标是扫描进度与已完成例数，
         // 专属指标按类型分开（CT 管电压/层数、MR 序列/通道、DR 摄片数、超声探头/帧率）。
+        // 检查号不在这里：那是业务数据，走 his/sim/exam/* 与 MPPS 事件，由检查记录展示；
+        // 设备遥测只报设备自身，不承担"这台机器在扫谁"的查询职责。
         reg("ct", "CT", "st_ct",
                 i("kvp", "kvp", "管电压", "kV"), i("ma", "ma", "管电流", "mA"),
                 d("dose_mas", "doseMas", "管电流时间积", "mAs"), i("slice_count", "sliceCount", "层数", "层"),
                 i("progress_pct", "progressPct", "扫描进度", "%"),
-                i("studies_done", "studiesDone", "已完成检查", "例"),
-                s("exam_ref", "examRef", "检查号", ""), s("room", "room", "机房", ""));
+                i("studies_done", "studiesDone", "已完成检查", "例"), s("room", "room", "机房", ""));
         reg("mri", "磁共振", "st_mri",
                 s("sequence", "sequence", "扫描序列", ""), i("channels", "channels", "通道数", "通道"),
                 i("slice_count", "sliceCount", "层数", "层"),
                 d("gradient_temp_c", "gradientTempC", "梯度温度", "℃"),
                 i("progress_pct", "progressPct", "扫描进度", "%"),
-                i("studies_done", "studiesDone", "已完成检查", "例"),
-                s("exam_ref", "examRef", "检查号", ""), s("room", "room", "机房", ""));
+                i("studies_done", "studiesDone", "已完成检查", "例"), s("room", "room", "机房", ""));
         reg("dr", "DR", "st_dr",
                 i("kvp", "kvp", "管电压", "kV"), d("exposure_mas", "mas", "曝光量", "mAs"),
                 i("shot_count", "views", "摄片数", "张"), i("exposure_ms", "exposureMs", "曝光时间", "ms"),
                 i("progress_pct", "progressPct", "检查进度", "%"),
-                i("studies_done", "studiesDone", "已完成检查", "例"),
-                s("exam_ref", "examRef", "检查号", ""), s("room", "room", "机房", ""));
+                i("studies_done", "studiesDone", "已完成检查", "例"), s("room", "room", "机房", ""));
         reg("ultrasound", "彩色多普勒超声", "st_ultrasound",
                 s("probe", "probe", "探头", ""), i("depth_mm", "depthMm", "探查深度", "mm"),
                 d("frame_rate", "frameRate", "帧率", "fps"),
                 i("progress_pct", "progressPct", "检查进度", "%"),
-                i("studies_done", "studiesDone", "已完成检查", "例"),
-                s("exam_ref", "examRef", "检查号", ""), s("room", "room", "机房", ""));
+                i("studies_done", "studiesDone", "已完成检查", "例"), s("room", "room", "机房", ""));
 
         // 生命支持与急救：呼吸机/麻醉机看通气参数与气源，除颤仪/AED 看自检、电池、电极片有效期。
         reg("respirator", "呼吸机/麻醉机", "st_respirator",

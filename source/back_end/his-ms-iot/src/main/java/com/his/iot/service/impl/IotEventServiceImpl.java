@@ -114,6 +114,38 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
         pushAlarm(event);
         syncDispatchOrder(event, dataJson);
         lockCssdBatch(event);
+        closeBagTasksOnBagReplaced(event);
+    }
+
+    /**
+     * 设备回执「已换瓶」→ 自动销掉这台泵还挂着的换瓶告警。
+     * <p>
+     * 床旁真实发生的动作只有两种：护士换了瓶按了泵面板，或者 HIS 下发指令后泵自己恢复。
+     * 两种都会发 BAG_REPLACED，说明药已经续上，待办再挂着就是在催一件已经做完的事。
+     * 销警失败不影响事件落库（MQTT 订阅线程），只记日志。
+     */
+    private void closeBagTasksOnBagReplaced(IotEvent event) {
+        if (!"infusion".equals(event.getDeviceType())
+                || !IotEventCodeEnum.BAG_REPLACED.getCode().equals(event.getEventCode())) {
+            return;
+        }
+        try {
+            int closed = baseMapper.update(null, Wrappers.<IotEvent>lambdaUpdate()
+                    .eq(IotEvent::getDeviceNo, event.getDeviceNo())
+                    .in(IotEvent::getEventCode,
+                            IotEventCodeEnum.NEAR_EMPTY.getCode(),
+                            IotEventCodeEnum.INFUSION_DONE.getCode())
+                    .eq(IotEvent::getHandledFlag, IotEventHandleStatusEnum.PENDING.getCode())
+                    .set(IotEvent::getHandledFlag, IotEventHandleStatusEnum.HANDLED.getCode())
+                    .set(IotEvent::getHandleBy, "系统（设备回执）")
+                    .set(IotEvent::getHandleTime, LocalDateTime.now())
+                    .set(IotEvent::getHandleRemark, "输液泵回执已换瓶，自动销警"));
+            if (closed > 0) {
+                log.info("输液泵 {} 回执已换瓶，自动销警 {} 条", event.getDeviceNo(), closed);
+            }
+        } catch (Exception e) {
+            log.warn("换瓶回执自动销警失败 deviceNo={}：{}", event.getDeviceNo(), e.getMessage());
+        }
     }
 
     /**

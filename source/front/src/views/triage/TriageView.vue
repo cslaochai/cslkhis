@@ -26,6 +26,10 @@
       </el-input>
       <el-button :icon="Search" type="primary" @click="pagination.pageNum = 1; loadList()">查询</el-button>
       <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+      <!-- 加号：医生同意后给当日班次追加号源并建挂号单，费用到收费窗口缴 -->
+      <el-button v-perm="'opd:triage:addNumber'" :icon="Plus" type="warning" @click="addNumberVisible = true">
+        加号
+      </el-button>
 
       <div class="ml-auto flex flex-wrap items-center gap-1.5">
         <el-button :type="statusFilter.length === 0 ? 'primary' : 'default'" size="small" @click="toggleAll">
@@ -499,6 +503,9 @@
         <el-button :loading="reassigning" type="primary" @click="doReassign">确认改派</el-button>
       </template>
     </el-dialog>
+
+    <!-- ============ 分诊加号 ============ -->
+    <TriageAddNumberEdit v-model="addNumberVisible" :seed-dept-id="deptId" @saved="onAddNumberSaved"/>
   </div>
 </template>
 
@@ -522,7 +529,7 @@
  * - 数据源是 **biz_queue**（/queue/listPage），不是挂号列表。
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
-import {Clock, Refresh, Search, UserFilled, WarningFilled} from '@element-plus/icons-vue';
+import {Clock, Plus, Refresh, Search, UserFilled, WarningFilled} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   checkInByRegist,
@@ -541,6 +548,7 @@ import {
 import {getClinicRoomListAll, getEmployeeList, getUserInfo} from '@/api/system';
 import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
+import TriageAddNumberEdit from './TriageAddNumberEdit.vue';
 import {QUEUE_STATUS, REGIST_TYPE, statusOf} from '@/lib/statusColor';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {shortQueueNo} from '@/lib/utils';
@@ -669,6 +677,11 @@ const loadRevisitTimeout = async () => {
 };
 const reload = async () => {
   await Promise.all([loadList(), loadStats(), loadConsulting(), loadRevisitTimeout()]);
+};
+// 分诊加号：成功后刷新队列与统计（新挂号单要等患者缴费签到才进队列，这里只保证统计是最新的）
+const addNumberVisible = ref(false);
+const onAddNumberSaved = async () => {
+  await reload();
 };
 const onDeptChange = async () => {
   pagination.value.pageNum = 1;

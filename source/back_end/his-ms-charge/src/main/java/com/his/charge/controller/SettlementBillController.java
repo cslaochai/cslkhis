@@ -126,7 +126,9 @@ public class SettlementBillController {
      * 用于账单详情弹框与收款弹框打开时回显尚欠金额，付清与否读后端现算值。
      */
     @Operation(summary = "账单详情（账单行快照 + 全部收/退流水）")
-    @PreAuthorize("hasAuthority('finance:bill:list')")
+    // 收款窗口（finance:cashier:list）必须能读账单明细：挂号窗口/收费台收款弹框靠它取尚欠金额，
+    // 不放开就只能把 2363「结算账单查询」整页台账也授给挂号窗口（越权，见 344/107）。
+    @PreAuthorize("hasAnyAuthority('finance:bill:list', 'finance:cashier:list')")
     @GetMapping("/getDetailById")
     public Result<BizSettlementBillDetailVO> getDetailById(@RequestParam Long id) {
         return Result.success(settlementBillService.getDetailById(id));

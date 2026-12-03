@@ -1,6 +1,7 @@
 package com.his.patient.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -16,6 +17,7 @@ import com.his.common.util.TimeUtil;
 import com.his.patient.dto.CheckupDTO;
 import com.his.patient.entity.*;
 import com.his.common.enums.CheckupStatusEnum;
+import com.his.common.enums.CheckupPackageReviewStatusEnum;
 import com.his.patient.mapper.*;
 import com.his.patient.service.CheckupService;
 import com.his.patient.vo.CheckupVO;
@@ -91,6 +93,10 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
             if (p == null || p.getDelFlag() != null && p.getDelFlag() == 1) {
                 throw new BusinessException("套餐不存在或已删除");
             }
+            // 状态机：待审核期间价格与明细锁定，要改先撤回（撤回是 package:add 持有人的动作）
+            if (isPending(p)) {
+                throw new BusinessException("套餐正在审核中，请先撤回审核再修改");
+            }
         } else {
             p = new SysCheckupPackage();
             p.setStatus(dto.getStatus() == null ? 1 : dto.getStatus());
@@ -105,6 +111,8 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         p.setDescription(dto.getDescription());
         p.setStatus(dto.getStatus() == null ? p.getStatus() : dto.getStatus());
         p.setRemark(dto.getRemark());
+        // 状态机：任何价格/明细改动都回到草稿，重新走提交 → 审批；已生效套餐在改价审批期间不参与新登记
+        p.setReviewStatus(CheckupPackageReviewStatusEnum.DRAFT.getCode());
         p.setUpdateBy(operatorUser.getRealName());
         if (update) {
             sysCheckupPackageMapper.updateById(p);
@@ -199,6 +207,7 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         LambdaQueryWrapper<SysCheckupPackage> qw = new LambdaQueryWrapper<SysCheckupPackage>()
                 .like(TextUtil.hasText(dto.getKeyword()), SysCheckupPackage::getPackageName, TextUtil.trimToEmpty(dto.getKeyword()))
                 .eq(dto.getStatus() != null, SysCheckupPackage::getStatus, dto.getStatus())
+                .eq(dto.getReviewStatus() != null, SysCheckupPackage::getReviewStatus, dto.getReviewStatus())
                 .orderByDesc(SysCheckupPackage::getId);
         IPage<SysCheckupPackage> page = sysCheckupPackageMapper.selectPage(Page.of(dto.getPageNum(), dto.getPageSize()), qw);
         return page.convert(this::toPackageVo);
@@ -210,6 +219,153 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
             throw new BusinessException("套餐不存在或已删除");
         }
         return toPackageVo(p);
+    }
+
+    // 套餐定价审核状态机
+
+    /**
+     * 提交审核：草稿/已驳回 → 待审核。提交即锁定价格与明细，登记侧仍不可选（要等审批生效）。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CheckupVO.PackageVO submitReview(Long id) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        SysCheckupPackage p = requirePackage(id);
+        Integer reviewStatus = p.getReviewStatus();
+        if (reviewStatus != null && reviewStatus == CheckupPackageReviewStatusEnum.PENDING.getCode()) {
+            throw new BusinessException("套餐已在审核中，请勿重复提交");
+        }
+        if (reviewStatus != null && reviewStatus == CheckupPackageReviewStatusEnum.EFFECTIVE.getCode()) {
+            throw new BusinessException("套餐已生效，如需改价请先编辑保存（会自动回到草稿）");
+        }
+        if (p.getStatus() == null || p.getStatus() != 1) {
+            throw new BusinessException("请先启用套餐再提交审核");
+        }
+        p.setReviewStatus(CheckupPackageReviewStatusEnum.PENDING.getCode());
+        p.setSubmitBy(operatorUser.getRealName());
+        p.setSubmitTime(TimeUtil.nowSeconds());
+        p.setApproveBy(null);
+        p.setApproveTime(null);
+        p.setApproveOpinion(null);
+        p.setUpdateBy(operatorUser.getRealName());
+        // 显式置空上一轮审批三列（updateById 默认跳过 null，旧意见会赖在待审单上）
+        sysCheckupPackageMapper.update(null, new LambdaUpdateWrapper<SysCheckupPackage>()
+                .eq(SysCheckupPackage::getId, p.getId())
+                .set(SysCheckupPackage::getReviewStatus, p.getReviewStatus())
+                .set(SysCheckupPackage::getSubmitBy, p.getSubmitBy())
+                .set(SysCheckupPackage::getSubmitTime, p.getSubmitTime())
+                .set(SysCheckupPackage::getApproveBy, null)
+                .set(SysCheckupPackage::getApproveTime, null)
+                .set(SysCheckupPackage::getApproveOpinion, null)
+                .set(SysCheckupPackage::getUpdateBy, p.getUpdateBy()));
+        return toPackageVo(p);
+    }
+
+    /**
+     * 审批通过：待审核 → 已生效，套餐从这一刻起出现在体检登记下拉。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CheckupVO.PackageVO approve(CheckupDTO.PackageReview dto) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        SysCheckupPackage p = requirePendingPackage(dto.getId());
+        p.setReviewStatus(CheckupPackageReviewStatusEnum.EFFECTIVE.getCode());
+        p.setApproveBy(operatorUser.getRealName());
+        p.setApproveTime(TimeUtil.nowSeconds());
+        p.setApproveOpinion(TextUtil.hasText(dto.getOpinion()) ? clipOpinion(dto.getOpinion()) : null);
+        p.setUpdateBy(operatorUser.getRealName());
+        sysCheckupPackageMapper.updateById(p);
+        return toPackageVo(p);
+    }
+
+    /**
+     * 审批驳回：待审核 → 已驳回，退回建价人修改后重新提交。驳回意见必填（谁驳的、为什么）。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CheckupVO.PackageVO reject(CheckupDTO.PackageReview dto) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        if (!TextUtil.hasText(dto.getOpinion())) {
+            throw new BusinessException("驳回必须填写意见");
+        }
+        SysCheckupPackage p = requirePendingPackage(dto.getId());
+        p.setReviewStatus(CheckupPackageReviewStatusEnum.REJECTED.getCode());
+        p.setApproveBy(operatorUser.getRealName());
+        p.setApproveTime(TimeUtil.nowSeconds());
+        p.setApproveOpinion(clipOpinion(dto.getOpinion()));
+        p.setUpdateBy(operatorUser.getRealName());
+        sysCheckupPackageMapper.updateById(p);
+        return toPackageVo(p);
+    }
+
+    /**
+     * 撤回审核：待审核 → 草稿。仅提交人本人可撤回（防审批人以外的人反复撤回搅单）。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public CheckupVO.PackageVO withdrawReview(Long id) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        SysCheckupPackage p = requirePackage(id);
+        if (p.getReviewStatus() == null
+                || p.getReviewStatus() != CheckupPackageReviewStatusEnum.PENDING.getCode()) {
+            throw new BusinessException("套餐不在待审核状态，无法撤回");
+        }
+        if (p.getSubmitBy() != null && !p.getSubmitBy().equals(operatorUser.getRealName())) {
+            throw new BusinessException("只有提交人本人可以撤回审核");
+        }
+        p.setReviewStatus(CheckupPackageReviewStatusEnum.DRAFT.getCode());
+        p.setSubmitBy(null);
+        p.setSubmitTime(null);
+        p.setUpdateBy(operatorUser.getRealName());
+        sysCheckupPackageMapper.update(null, new LambdaUpdateWrapper<SysCheckupPackage>()
+                .eq(SysCheckupPackage::getId, p.getId())
+                .set(SysCheckupPackage::getReviewStatus, p.getReviewStatus())
+                .set(SysCheckupPackage::getSubmitBy, null)
+                .set(SysCheckupPackage::getSubmitTime, null)
+                .set(SysCheckupPackage::getUpdateBy, p.getUpdateBy()));
+        return toPackageVo(p);
+    }
+
+    private SysCheckupPackage requirePackage(Long id) {
+        SysCheckupPackage p = sysCheckupPackageMapper.selectById(id);
+        if (p == null || p.getDelFlag() != null && p.getDelFlag() == 1) {
+            throw new BusinessException("套餐不存在或已删除");
+        }
+        return p;
+    }
+
+    private SysCheckupPackage requirePendingPackage(Long id) {
+        SysCheckupPackage p = requirePackage(id);
+        if (p.getReviewStatus() == null
+                || p.getReviewStatus() != CheckupPackageReviewStatusEnum.PENDING.getCode()) {
+            throw new BusinessException("套餐不在待审核状态，无法审批");
+        }
+        return p;
+    }
+
+    private boolean isPending(SysCheckupPackage p) {
+        return p.getReviewStatus() != null && p.getReviewStatus() == CheckupPackageReviewStatusEnum.PENDING.getCode();
+    }
+
+    /**
+     * 审批意见按列宽截断（approve_opinion varchar(500)）：不靠 DTO 长度校验，
+     * 否则粘贴长文会 400，把「意见写太长」变成请求失败。
+     */
+    private String clipOpinion(String opinion) {
+        String text = opinion == null ? "" : opinion.trim();
+        return text.length() <= 500 ? text : text.substring(0, 500);
     }
 
     // 登记 / 结果 / 总检
@@ -226,6 +382,11 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         SysCheckupPackage p = sysCheckupPackageMapper.selectById(id);
         if (p == null || p.getDelFlag() != null && p.getDelFlag() == 1) {
             throw new BusinessException("套餐不存在或已删除");
+        }
+        // 状态机：只有已生效套餐谈得上停用；草稿/待审/驳回本就不可用于登记
+        if (p.getReviewStatus() == null
+                || p.getReviewStatus() != CheckupPackageReviewStatusEnum.EFFECTIVE.getCode()) {
+            throw new BusinessException("套餐未生效，无需停用");
         }
         p.setStatus(0);
         p.setUpdateBy(operatorUser.getRealName());
@@ -244,6 +405,11 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         }
         if (p.getStatus() == null || p.getStatus() != 1) {
             throw new BusinessException("套餐已停用，不能用于新登记");
+        }
+        // 状态机：未审批生效的套餐不参与登记（草稿/待审/驳回一律拦截）
+        if (p.getReviewStatus() == null
+                || p.getReviewStatus() != CheckupPackageReviewStatusEnum.EFFECTIVE.getCode()) {
+            throw new BusinessException("套餐未通过定价审核，不能用于体检登记");
         }
         BizPatient patient = bizPatientMapper.selectById(dto.getPatientId());
         if (patient == null) {
@@ -462,6 +628,16 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         }
         vo.setDescription(p.getDescription());
         vo.setStatus(p.getStatus());
+        vo.setReviewStatus(p.getReviewStatus() == null
+                ? CheckupPackageReviewStatusEnum.DRAFT.getCode() : p.getReviewStatus());
+        vo.setReviewStatusText(CheckupPackageReviewStatusEnum.getLabel(vo.getReviewStatus()));
+        vo.setSubmitBy(p.getSubmitBy());
+        vo.setSubmitTime(p.getSubmitTime());
+        vo.setApproveBy(p.getApproveBy());
+        vo.setApproveTime(p.getApproveTime());
+        vo.setApproveOpinion(p.getApproveOpinion());
+        vo.setEffective(vo.getReviewStatus() == CheckupPackageReviewStatusEnum.EFFECTIVE.getCode()
+                && p.getStatus() != null && p.getStatus() == 1);
         vo.setRemark(p.getRemark());
         vo.setItems(sysCheckupPackageItemMapper.selectList(new LambdaQueryWrapper<SysCheckupPackageItem>()
                         .eq(SysCheckupPackageItem::getPackageId, p.getId())

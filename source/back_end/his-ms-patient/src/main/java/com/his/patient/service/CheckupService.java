@@ -44,6 +44,26 @@ public interface CheckupService {
     void disablePackage(Long id);
 
     /**
+     * 提交定价审核：草稿/已驳回 → 待审核，提交后价格与明细锁定。
+     */
+    CheckupVO.PackageVO submitReview(Long id);
+
+    /**
+     * 审批通过：待审核 → 已生效，通过后套餐才可用于体检登记。
+     */
+    CheckupVO.PackageVO approve(CheckupDTO.PackageReview dto);
+
+    /**
+     * 审批驳回：待审核 → 已驳回，意见必填，退回建价人修改后重新提交。
+     */
+    CheckupVO.PackageVO reject(CheckupDTO.PackageReview dto);
+
+    /**
+     * 撤回审核：待审核 → 草稿，仅提交人本人可撤回。
+     */
+    CheckupVO.PackageVO withdrawReview(Long id);
+
+    /**
      * 体检登记：按所选套餐预生成待录入的结果空行。
      * 用于「体检管理」页新增登记弹框提交。
      */

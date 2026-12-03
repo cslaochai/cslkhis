@@ -99,6 +99,7 @@
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {getOperationApplyListPage} from '@/api/inpatientOperation';
+import {dateOnlyStr, localDateStr, localDateTimeStr, localTimeStr} from '@/lib/utils';
 
 const REFRESH_MS = 60000;
 
@@ -114,7 +115,9 @@ let clockTimer = null;
 
 const genderText = (g) => (g === 1 ? '男' : g === 2 ? '女' : '');
 
-const today = () => new Date().toLocaleDateString('sv-SE');
+// 墙屏时钟/日期一律手写格式化：Intl 的 toLocaleString('zh-CN', …) 在院内旧浏览器上会忽略
+// month/day 选项，直接回落成「2026/12/3」，屏幕上就出现了斜杠、不补零的日期。
+const today = () => localDateStr();
 const hhmm = (text) => (text ? String(text).slice(11, 16) : '');
 
 const formatRange = (row) => {
@@ -191,16 +194,16 @@ async function load({silent = false} = {}) {
     if (!rows.length) {
       const recent = await getOperationApplyListPage({pageNum: 1, pageSize: 100});
       const dated = (recent.data?.records || []).filter(row => row.plannedStartTime);
-      const dates = [...new Set(dated.map(row => String(row.plannedStartTime).slice(0, 10)))].sort();
+      const dates = [...new Set(dated.map(row => dateOnlyStr(row.plannedStartTime)))].sort();
       const latest = dates[dates.length - 1];
       if (latest) {
-        rows = dated.filter(row => String(row.plannedStartTime).slice(0, 10) === latest);
+        rows = dated.filter(row => dateOnlyStr(row.plannedStartTime) === latest);
         displayDate.value = latest;
       }
     }
     todayRows.value = rows;
     unfinished.value = unfinishedRes.data?.records || [];
-    lastRefresh.value = new Date().toLocaleTimeString('zh-CN', {hour12: false});
+    lastRefresh.value = localTimeStr();
     loadError.value = '';
   } catch (e) {
     console.error('手术室公告屏取数失败', e);
@@ -212,9 +215,7 @@ async function load({silent = false} = {}) {
 
 onMounted(() => {
   const tick = () => {
-    clock.value = new Date().toLocaleString('zh-CN', {
-      hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-    });
+    clock.value = localDateTimeStr();
   };
   tick();
   clockTimer = setInterval(tick, 1000);
@@ -235,7 +236,7 @@ onUnmounted(() => {
   min-height: 100vh;
   padding: 18px 22px 22px;
   color: #E2E8F0;
-  background: radial-gradient(circle at 20% 0%, #14304F 0%, #0B1725 55%, #08111C 100%);
+  background: linear-gradient(180deg, #14486F 0%, #0F3355 55%, #0B253D 100%);
 }
 
 .board-head {
@@ -293,7 +294,7 @@ onUnmounted(() => {
 .stat {
   padding: 10px 12px;
   text-align: center;
-  background: rgba(15, 33, 53, .82);
+  background: #17405F;
   border: 1px solid rgba(148, 163, 184, .18);
   border-radius: 10px;
 }
@@ -350,7 +351,7 @@ onUnmounted(() => {
 
 .case-card {
   padding: 12px 14px;
-  background: rgba(15, 33, 53, .82);
+  background: #17405F;
   border: 1px solid rgba(148, 163, 184, .18);
   border-radius: 10px;
 }
@@ -431,7 +432,7 @@ onUnmounted(() => {
 
 .panel {
   padding: 14px 16px;
-  background: rgba(15, 33, 53, .82);
+  background: #17405F;
   border: 1px solid rgba(148, 163, 184, .18);
   border-radius: 10px;
 }

@@ -44,6 +44,29 @@ public class CheckupVO {
         private String description;
         private Integer status;
         /**
+         * 定价审核状态（0-草稿 1-待审核 2-已生效 3-已驳回）
+         */
+        private Integer reviewStatus;
+        /**
+         * 审核状态文案（后端按枚举出，前端不再硬编码码值）
+         */
+        private String reviewStatusText;
+        /**
+         * 提交审核人 / 时间
+         */
+        private String submitBy;
+        private LocalDateTime submitTime;
+        /**
+         * 审批人 / 时间 / 意见
+         */
+        private String approveBy;
+        private LocalDateTime approveTime;
+        private String approveOpinion;
+        /**
+         * 是否可用于体检登记：审核已生效且套餐启用
+         */
+        private Boolean effective;
+        /**
          * 备注
          */
         private String remark;

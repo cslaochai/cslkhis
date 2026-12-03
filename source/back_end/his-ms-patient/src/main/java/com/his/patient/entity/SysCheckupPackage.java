@@ -6,6 +6,7 @@ import lombok.EqualsAndHashCode;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 /**
  * 体检套餐实体（对齐 87 号建表体检套餐）。
@@ -59,6 +60,37 @@ public class SysCheckupPackage extends BaseEntity {
      * his_enable_status:0-禁用 1-启用
      */
     private Integer status;
+
+    /**
+     * 定价审核状态（CheckupPackageReviewStatusEnum）：0-草稿 1-待审核 2-已生效 3-已驳回。
+     * 只有「已生效 + 启用」的套餐才能用于体检登记
+     */
+    private Integer reviewStatus;
+
+    /**
+     * 提交审核人姓名
+     */
+    private String submitBy;
+
+    /**
+     * 提交审核时间
+     */
+    private LocalDateTime submitTime;
+
+    /**
+     * 审批人姓名
+     */
+    private String approveBy;
+
+    /**
+     * 审批时间
+     */
+    private LocalDateTime approveTime;
+
+    /**
+     * 审批意见（通过/驳回都留痕，驳回必填）
+     */
+    private String approveOpinion;
 
     /**
      * 删除标志（0-正常 1-删除）

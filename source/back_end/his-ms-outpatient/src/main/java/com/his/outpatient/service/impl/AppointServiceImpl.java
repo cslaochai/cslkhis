@@ -480,6 +480,10 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
         }
         appointInfo.setRegistTime(LocalDateTime.now());
         appointInfo.setRegistStatus(AppointStatusEnum.REGISTERED.getCode()); // 待支付
+        // 备注按列宽截断（VARCHAR(500)）：加号原因等长文本从这里进库，超长直接截，不做 400 校验
+        if (TextUtil.hasText(upsertDTO.getRemark())) {
+            appointInfo.setRemark(StringUtils.left(upsertDTO.getRemark().trim(), 500));
+        }
 
         // 保存挂号记录（排队号在签到时生成，以诊室编号为前缀）
         this.save(appointInfo);

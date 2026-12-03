@@ -6,6 +6,8 @@ import com.his.spi.dto.AppointQueryDTO;
 import com.his.spi.dto.AppointUpsertDTO;
 import com.his.spi.dto.RevisitFeePreviewDTO;
 import com.his.outpatient.service.AppointService;
+import com.his.outpatient.service.TriageAddNumberService;
+import com.his.spi.dto.AppointAddNumberDTO;
 import com.his.outpatient.vo.AppointStatusCountVO;
 import com.his.spi.vo.BizAppointInfoListVO;
 import com.his.spi.vo.RevisitFeePreviewVO;
@@ -32,6 +34,7 @@ import java.util.List;
 public class AppointController {
 
     private final AppointService appointService;
+    private final TriageAddNumberService triageAddNumberService;
 
     @Operation(summary = "分页查询挂号记录")
     @GetMapping("/listPage")
@@ -87,6 +90,21 @@ public class AppointController {
     @GetMapping("/revisitRecordSelectList")
     public Result<List<RevisitRecordSelectVO>> revisitRecordSelectList(@RequestParam Long patientId) {
         return Result.success(appointService.revisitRecordSelectListScoped(patientId));
+    }
+
+    /**
+     * 分诊加号：分诊台在医生同意后给当日班次追加 1 个号源并建挂号单。
+     * <p>
+     * 与 /appointUpsert 分开是为了权限与口径隔离：分诊护士不该有挂号写权限
+     * （opd:appointments:add），只给 opd:triage:addNumber；且只允许当日班次，
+     * 避免借加号绕开预约池。费用仍由患者到挂号收费窗口缴，分诊台不收款。
+     */
+    @PreAuthorize("hasAuthority('opd:triage:addNumber')")
+    @Operation(summary = "分诊加号（当日班次 +1 号源并建挂号单，不收款）")
+    @PostMapping("/addNumberUpsert")
+    public Result<BizAppointInfoListVO> addNumberUpsert(@Valid @RequestBody AppointAddNumberDTO addNumberDTO) {
+        return Result.success("加号成功，请患者到收费窗口缴费",
+                triageAddNumberService.addNumber(addNumberDTO));
     }
 
     @PreAuthorize("hasAuthority('opd:appointments:delete')")

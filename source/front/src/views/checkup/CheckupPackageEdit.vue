@@ -3,6 +3,10 @@
   <el-dialog v-model="visible"
              :title="form.id ? `编辑套餐 — ${form.packageName}` : '新增体检套餐'" width="960px">
     <el-form label-width="100px">
+      <div v-if="props.row && Number(props.row.reviewStatus) === 2"
+           class="mb-2 text-xs text-orange-600">
+        当前套餐已生效：保存改动后会回到草稿并需要重新提交审批，审批通过前不参与新的体检登记。
+      </div>
       <div class="flex flex-wrap gap-x-6">
         <el-form-item label="套餐名称" required>
           <el-input v-model="form.packageName" style="width: 220px"/>
@@ -303,7 +307,8 @@ const save = async () => {
       })),
     });
     if (res.code === 200) {
-      ElMessage.success(form.id ? '套餐已保存' : '套餐已创建');
+      // 保存后一律回到草稿：新价必须重新提交、审批通过后才生效
+      ElMessage.success(form.id ? '套餐已保存（草稿），请提交审核后生效' : '套餐已创建（草稿），请提交审核后生效');
       visible.value = false;
       emit('saved');
     }

@@ -38,6 +38,7 @@ import com.his.spi.vo.PatientMasterVO;
 import com.his.spi.vo.InsuredVerifyVO;
 import com.his.inpatient.mapper.*;
 import com.his.inpatient.service.DeathCertificateService;
+import com.his.inpatient.service.DischargeAssessmentService;
 import com.his.inpatient.service.InpatientService;
 import com.his.inpatient.support.SummaryOperationSeq;
 import com.his.inpatient.vo.*;
@@ -53,6 +54,7 @@ import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -100,6 +102,14 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
 
     private final SysMessageService sysMessageService;
     private final DeathCertificateService deathCertificateService;
+
+    private final DischargeAssessmentService dischargeAssessmentService;
+
+    /**
+     * 出院评估门闩：默认开。关掉只给老数据或抢救场景用，且出院备注必须留痕，不能静默放行。
+     */
+    @Value("${his.discharge.require-assessment:true}")
+    private boolean requireAssessment;
 
     private final DictCacheService dictCacheService;
 
@@ -640,6 +650,34 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         }
         settleNote = "出院结算校验：" + state.getText();
 
+        // 出院评估：系统不替医生判，但必须有 HIS 里那张已签的评估单作依据。
+        // 结论「不符合」只能走非医嘱离院；「需上级确认」没复签一律不放行；死亡病例不走出院评估。
+        String assessmentNote;
+        if (deathFlag == 1) {
+            assessmentNote = "死亡病例，不走出院评估";
+        } else if (!requireAssessment) {
+            assessmentNote = "出院评估：本次未走评估（require-assessment=false）";
+        } else {
+            BizDischargeAssessment assessment = dischargeAssessmentService.latestSigned(dto.getAdmissionId());
+            if (assessment == null) {
+                throw new BusinessException("该住院尚未完成出院评估，请先由医师完成评估并签名");
+            }
+            Integer conclusion = assessment.getConclusion();
+            if (!Objects.equals(conclusion, 1) && !Objects.equals(conclusion, 2)
+                    && !Objects.equals(conclusion, 3)) {
+                throw new BusinessException("出院评估结论未填写，不能办理出院");
+            }
+            if (Objects.equals(conclusion, 2)
+                    && !Objects.equals(DischargeWayEnum.UNMEDICAL.getCode(), dto.getDischargeWay())) {
+                throw new BusinessException("出院评估结论为「不符合」，离院方式只能选「非医嘱离院」");
+            }
+            if (Objects.equals(conclusion, 3)) {
+                throw new BusinessException("出院评估结论为「需上级确认」，请上级医师复签后再办理出院");
+            }
+            assessmentNote = "出院评估：" + assessment.getAssessorName() + " 签名，结论 "
+                    + (Objects.equals(conclusion, 1) ? "符合" : "不符合");
+        }
+
         // 再入院判定必须在把本人置为出院之前做（查询里已排除本人，顺序不影响，但先算更直观）
         boolean readmit31d = bizAdmissionMapper.countReadmitWithin31d(
                 admission.getPatientId(), admission.getAdmissionId(), dischargeTime) > 0;
@@ -658,7 +696,7 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         discharge.setDeathFlag(deathFlag);
         discharge.setDischargeSummary(dto.getDischargeSummary());
         discharge.setDischargeStatus(1);
-        discharge.setRemark(mergeRemark(dto.getRemark(), settleNote));
+        discharge.setRemark(mergeRemark(mergeRemark(dto.getRemark(), settleNote), assessmentNote));
         bizDischargeMapper.insert(discharge);
 
         admission.setAdmitStatus(AdmitStatusEnum.DISCHARGED.getCode());

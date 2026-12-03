@@ -114,6 +114,7 @@ import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {getBoardOpdList, getBoardOpdStats} from '@/api/board';
 import {flattenDeptTree, loadDeptTreeOptions} from '@/lib/deptOptions';
+import {dateOnlyStr, localDateStr, localDateTimeStr, localTimeStr} from '@/lib/utils';
 
 const REFRESH_MS = 30000;
 
@@ -168,7 +169,9 @@ const doctors = computed(() => {
       .slice(0, 8);
 });
 
-const today = () => new Date().toLocaleDateString('sv-SE');
+// 墙屏时钟/日期一律手写格式化：Intl 的 toLocaleString('zh-CN', …) 在院内旧浏览器上会忽略
+// month/day 选项，回落成「2026/12/3」；'sv-SE' 同样不可靠。
+const today = () => localDateStr();
 
 async function load({silent = false} = {}) {
   if (!deptId.value) {
@@ -192,10 +195,10 @@ async function load({silent = false} = {}) {
     if (!rows.length && num(stats.value.total) === 0) {
       const recent = await getBoardOpdList({deptId: deptId.value, pageNum: 1, pageSize: 60});
       const recentRows = recent.data?.records || [];
-      const dates = [...new Set(recentRows.map(row => row.visitDate).filter(Boolean))].sort();
+      const dates = [...new Set(recentRows.map(row => dateOnlyStr(row.visitDate)).filter(Boolean))].sort();
       const latest = dates[dates.length - 1];
       if (latest) {
-        rows = recentRows.filter(row => row.visitDate === latest);
+        rows = recentRows.filter(row => dateOnlyStr(row.visitDate) === latest);
         fallbackDate.value = latest;
         const waitingRows = rows.filter(row => row.queueStatus === 2);
         localStats.value = {
@@ -212,7 +215,7 @@ async function load({silent = false} = {}) {
       }
     }
     queues.value = rows;
-    lastRefresh.value = new Date().toLocaleTimeString('zh-CN', {hour12: false});
+    lastRefresh.value = localTimeStr();
     loadError.value = '';
   } catch (e) {
     console.error('门诊候诊屏取数失败', e);
@@ -224,9 +227,7 @@ async function load({silent = false} = {}) {
 
 onMounted(async () => {
   const tick = () => {
-    clock.value = new Date().toLocaleString('zh-CN', {
-      hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-    });
+    clock.value = localDateTimeStr();
   };
   tick();
   clockTimer = setInterval(tick, 1000);
@@ -257,7 +258,7 @@ onUnmounted(() => {
   min-height: 100vh;
   padding: 18px 22px 22px;
   color: #E2E8F0;
-  background: radial-gradient(circle at 20% 0%, #14304F 0%, #0B1725 55%, #08111C 100%);
+  background: linear-gradient(180deg, #14486F 0%, #0F3355 55%, #0B253D 100%);
 }
 
 .board-head {
@@ -294,7 +295,7 @@ onUnmounted(() => {
 }
 
 .board-select :deep(.el-select__wrapper) {
-  background: rgba(15, 33, 53, .85);
+  background: #17405F;
   box-shadow: 0 0 0 1px rgba(148, 163, 184, .35) inset;
 }
 
@@ -327,7 +328,7 @@ onUnmounted(() => {
 
 .call-zone {
   padding: 18px 20px;
-  background: linear-gradient(160deg, rgba(14, 116, 144, .35), rgba(15, 33, 53, .85));
+  background: linear-gradient(160deg, rgba(14, 116, 144, .35), #17405F);
   border: 1px solid rgba(56, 189, 248, .35);
   border-radius: 12px;
 }
@@ -443,7 +444,7 @@ onUnmounted(() => {
 
 .panel {
   padding: 14px 16px;
-  background: rgba(15, 33, 53, .82);
+  background: #17405F;
   border: 1px solid rgba(148, 163, 184, .18);
   border-radius: 10px;
 }

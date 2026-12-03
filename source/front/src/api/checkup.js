@@ -22,6 +22,26 @@ export function checkupPackageDisable(id) {
   return request.post('/patient/checkup/package/disable', null, { params: { id } })
 }
 
+// 套餐提交定价审核（草稿/驳回 → 待审核）
+export function submitCheckupPackageReview(id) {
+  return request.post('/patient/checkup/package/submitReview', null, { params: { id } })
+}
+
+// 套餐撤回审核（待审核 → 草稿，仅提交人本人）
+export function withdrawCheckupPackageReview(id) {
+  return request.post('/patient/checkup/package/withdrawReview', null, { params: { id } })
+}
+
+// 套餐审批通过（待审核 → 已生效）
+export function approveCheckupPackage(data) {
+  return request.post('/patient/checkup/package/approve', data)
+}
+
+// 套餐审批驳回（待审核 → 已驳回，意见必填）
+export function rejectCheckupPackage(data) {
+  return request.post('/patient/checkup/package/reject', data)
+}
+
 // 套餐项目目录（检验/检查/一般三段，套餐明细只能从这里选）
 export function getCheckupItemOptions(params) {
   return request.get('/patient/checkup/package/selectItemList', { params })

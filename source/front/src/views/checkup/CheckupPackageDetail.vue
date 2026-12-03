@@ -10,6 +10,17 @@
             {{ Number(detail.status) === 1 ? '启用' : '停用' }}
           </el-tag>
         </el-descriptions-item>
+        <el-descriptions-item label="审核状态">
+          <el-tag :type="reviewTagType(detail.reviewStatus)" size="small">
+            {{ detail.reviewStatusText || reviewText(detail.reviewStatus) }}
+          </el-tag>
+        </el-descriptions-item>
+        <el-descriptions-item label="提交审核">
+          {{ detail.submitBy ? `${detail.submitBy} ${detail.submitTime || ''}` : '—' }}
+        </el-descriptions-item>
+        <el-descriptions-item label="审批">
+          {{ detail.approveBy ? `${detail.approveBy} ${detail.approveTime || ''}` : '—' }}
+        </el-descriptions-item>
         <el-descriptions-item label="项目原价合计(元)">{{ money(detail.listPrice) }}</el-descriptions-item>
         <el-descriptions-item label="套餐价(元)">{{ money(detail.price) }}</el-descriptions-item>
         <el-descriptions-item label="折扣率">{{ discountText(detail.discountRate) }}</el-descriptions-item>
@@ -17,6 +28,9 @@
         <el-descriptions-item label="价格底线(元)">{{ money(detail.floorPrice) }}</el-descriptions-item>
         <el-descriptions-item label="项目数">{{ (detail.items || []).length }}</el-descriptions-item>
         <el-descriptions-item :span="3" label="说明">{{ detail.description || '' }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.approveOpinion" :span="3" label="审批意见">
+          {{ detail.approveOpinion }}
+        </el-descriptions-item>
         <el-descriptions-item :span="3" label="备注">{{ detail.remark || '' }}</el-descriptions-item>
       </el-descriptions>
 
@@ -36,7 +50,7 @@
     </div>
     <template #footer>
       <!-- 编辑入口：关掉详情弹框、就地打开编辑弹框（不跳页，不新开页签） -->
-      <el-button v-if="detail" v-perm="'checkup:package:add'" type="primary" @click="toEdit">编辑</el-button>
+      <el-button v-if="detail && Number(detail.reviewStatus) !== 1" v-perm="'checkup:package:add'" type="primary" @click="toEdit">编辑</el-button>
       <el-button @click="visible = false">关闭</el-button>
     </template>
   </el-dialog>
@@ -79,6 +93,9 @@ const discountText = (v) => {
   return rate >= 1 ? '' : `${(rate * 100).toFixed(0)}%`;
 };
 const floorText = (v) => (v == null || v === '' ? '' : `${(Number(v) * 100).toFixed(0)}%`);
+// 审核状态：与后端 CheckupPackageReviewStatusEnum 对应（reviewStatusText 优先）
+const reviewTagType = (v) => ({0: 'info', 1: 'warning', 2: 'success', 3: 'danger'}[Number(v)] || 'info');
+const reviewText = (v) => ({0: '草稿', 1: '待审核', 2: '已生效', 3: '已驳回'}[Number(v)] || '');
 
 // 编辑交给父页面：关详情 → 开编辑弹框（CheckupPackageEdit 自己按 id 回填全量明细）
 const toEdit = () => {

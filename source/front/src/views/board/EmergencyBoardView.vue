@@ -87,6 +87,7 @@
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {getBoardEmergencyList, getBoardEmergencyStats} from '@/api/board';
+import {localDateTimeStr, localTimeStr} from '@/lib/utils';
 
 const REFRESH_MS = 30000;
 const TRIAGE_TEXT = {1: 'Ⅰ级 濒危', 2: 'Ⅱ级 危重', 3: 'Ⅲ级 急症', 4: 'Ⅳ级 非急症'};
@@ -149,7 +150,7 @@ async function load({silent = false} = {}) {
         .sort((a, b) => num(a.triageLevel || 9) - num(b.triageLevel || 9)
             || num(b.waitMinutes) - num(a.waitMinutes));
     treating.value = treatRes.data?.records || [];
-    lastRefresh.value = new Date().toLocaleTimeString('zh-CN', {hour12: false});
+    lastRefresh.value = localTimeStr();
     loadError.value = '';
   } catch (e) {
     console.error('急诊大屏取数失败', e);
@@ -161,9 +162,7 @@ async function load({silent = false} = {}) {
 
 onMounted(() => {
   const tick = () => {
-    clock.value = new Date().toLocaleString('zh-CN', {
-      hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-    });
+    clock.value = localDateTimeStr();
   };
   tick();
   clockTimer = setInterval(tick, 1000);
@@ -184,7 +183,7 @@ onUnmounted(() => {
   min-height: 100vh;
   padding: 18px 22px 22px;
   color: #E2E8F0;
-  background: radial-gradient(circle at 20% 0%, #14304F 0%, #0B1725 55%, #08111C 100%);
+  background: linear-gradient(180deg, #14486F 0%, #0F3355 55%, #0B253D 100%);
 }
 
 .board-head {
@@ -241,7 +240,7 @@ onUnmounted(() => {
 .stat {
   padding: 10px 12px;
   text-align: center;
-  background: rgba(15, 33, 53, .82);
+  background: #17405F;
   border: 1px solid rgba(148, 163, 184, .18);
   border-radius: 10px;
 }
@@ -275,7 +274,7 @@ onUnmounted(() => {
 
 .panel {
   padding: 14px 16px;
-  background: rgba(15, 33, 53, .82);
+  background: #17405F;
   border: 1px solid rgba(148, 163, 184, .18);
   border-radius: 10px;
 }

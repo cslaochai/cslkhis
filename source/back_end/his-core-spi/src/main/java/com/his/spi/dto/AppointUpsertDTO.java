@@ -68,4 +68,9 @@ public class AppointUpsertDTO {
      */
     @AllowedValues(values = {"1", "2", "3", "4"}, message = "复诊来源不合法")
     private Integer revisitSource;
+
+    /**
+     * 挂号备注（可选）：分诊加号写「分诊加号：原因」。服务端按列宽截断，不做长度校验。
+     */
+    private String remark;
 }

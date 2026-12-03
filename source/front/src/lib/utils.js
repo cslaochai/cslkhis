@@ -16,6 +16,34 @@ export function localDateStr(date = new Date()) {
 }
 
 /**
+ * 本地时间字符串 HH:mm:ss。
+ * 不用 toLocaleTimeString：部分院内浏览器/旧引擎会忽略 Intl 选项，回落成「下午4:21:23」。
+ */
+export function localTimeStr(date = new Date()) {
+    const h = String(date.getHours()).padStart(2, '0');
+    const mi = String(date.getMinutes()).padStart(2, '0');
+    const s = String(date.getSeconds()).padStart(2, '0');
+    return `${h}:${mi}:${s}`;
+}
+
+/**
+ * 本地日期时间字符串 yyyy-MM-dd HH:mm:ss（墙屏时钟、刷新时间统一口径）。
+ */
+export function localDateTimeStr(date = new Date()) {
+    return `${localDateStr(date)} ${localTimeStr(date)}`;
+}
+
+/**
+ * 把后端日期串归一到 yyyy-MM-dd：兼容 2026-12-03T09:00、2026-12-03 09:00、2026/12/3。
+ * 墙屏「显示 X 排台 / 最近门诊日」拿它兜底，斜杠和不补零的日期一律不上屏。
+ */
+export function dateOnlyStr(text) {
+    const s = String(text ?? '');
+    const m = /^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/.exec(s);
+    return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : s;
+}
+
+/**
  * 金额展示：后端 BigDecimal 可能序列化成 number 也可能成 string，统一两位小数。
  * 空值给「—」，不要给 ¥0.00 —— 那会把"没这行数据"洗成"金额为零"。
  */

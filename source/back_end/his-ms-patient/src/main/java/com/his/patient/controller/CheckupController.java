@@ -88,6 +88,50 @@ public class CheckupController {
     }
 
     /**
+     * 提交定价审核：草稿/已驳回 → 待审核。提交后价格与明细锁定，审批通过前不参与登记。
+     * 用于体检套餐页操作列「提交审核」。
+     */
+    @PreAuthorize("hasAuthority('checkup:package:add')")
+    @Operation(summary = "套餐提交审核（草稿/驳回 → 待审核）")
+    @PostMapping("/package/submitReview")
+    public Result<CheckupVO.PackageVO> submitReview(@RequestParam Long id) {
+        return Result.success("已提交审核", checkupService.submitReview(id));
+    }
+
+    /**
+     * 撤回审核：待审核 → 草稿，仅提交人本人可撤回。
+     * 用于体检套餐页操作列「撤回」。
+     */
+    @PreAuthorize("hasAuthority('checkup:package:add')")
+    @Operation(summary = "套餐撤回审核（待审核 → 草稿）")
+    @PostMapping("/package/withdrawReview")
+    public Result<CheckupVO.PackageVO> withdrawReview(@RequestParam Long id) {
+        return Result.success("已撤回审核", checkupService.withdrawReview(id));
+    }
+
+    /**
+     * 审批通过：待审核 → 已生效，通过后套餐进入体检登记可选清单。
+     * 用于体检套餐页操作列「通过」。
+     */
+    @PreAuthorize("hasAuthority('checkup:package:approve')")
+    @Operation(summary = "套餐审批通过（待审核 → 已生效）")
+    @PostMapping("/package/approve")
+    public Result<CheckupVO.PackageVO> approvePackage(@Valid @RequestBody CheckupDTO.PackageReview dto) {
+        return Result.success("已审批通过，套餐生效", checkupService.approve(dto));
+    }
+
+    /**
+     * 审批驳回：待审核 → 已驳回，意见必填。
+     * 用于体检套餐页操作列「驳回」。
+     */
+    @PreAuthorize("hasAuthority('checkup:package:approve')")
+    @Operation(summary = "套餐审批驳回（待审核 → 已驳回）")
+    @PostMapping("/package/reject")
+    public Result<CheckupVO.PackageVO> rejectPackage(@Valid @RequestBody CheckupDTO.PackageReview dto) {
+        return Result.success("已驳回，退回修改", checkupService.reject(dto));
+    }
+
+    /**
      * 为患者建立一次体检登记，并按所选套餐项目预生成待录入的结果空行。
      * 用于体检管理页「新增登记」弹框保存。
      */

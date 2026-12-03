@@ -277,9 +277,21 @@
         <el-table-column align="right" label="总费用" width="110">
           <template #default="{ row }">{{ money(row.totalAmount) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="270">
+        <el-table-column label="操作" width="320">
           <template #default="{ row }">
             <el-button :icon="View" link size="small" type="primary" @click="openDetail(row)">详情</el-button>
+            <!-- 费用：护士站代收预交金 + 向患者解释日清单。口径见 docs/00-开发文档/109 -->
+            <el-dropdown trigger="click" @command="(cmd) => onFeeCommand(cmd, row)">
+              <el-button :icon="Wallet" link size="small" type="primary">
+                费用<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-if="hasPerm('ipd:inpatient:add')" command="prepay">收/退预交金</el-dropdown-item>
+                  <el-dropdown-item command="daily">费用日清单</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <el-button v-perm="'ipd:inpatient:edit'" :icon="Document" link size="small" type="primary"
                        @click="openSummary(row)">病案首页
             </el-button>
@@ -325,6 +337,12 @@
     <!-- ================= 详情 ================= -->
     <InpatientDetail v-model="detailVisible" :id="detailId"/>
 
+    <!-- ================= 收/退预交金 ================= -->
+    <InpatientPrepayEdit v-model="prepayVisible" :row="feeRow" @saved="loadList"/>
+
+    <!-- ================= 费用日清单 ================= -->
+    <InpatientDailyBill v-model="dailyBillVisible" :row="feeRow"/>
+
     <!-- ================= 入院登记 ================= -->
     <InpatientAdmitEdit v-model="admitVisible" :admit-from-order="admitFromOrder"
                         :wards="wards" :employees="employees" @saved="onAdmitSaved"/>
@@ -348,6 +366,7 @@
 import {onMounted, reactive, ref} from 'vue';
 import {patientGenderText} from '@/lib/patientGender';
 import {
+  ArrowDown,
   Check,
   CircleCheck,
   CircleClose,
@@ -361,6 +380,7 @@ import {
   Tickets,
   User,
   View,
+  Wallet,
   Warning
 } from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
@@ -376,6 +396,9 @@ import InpatientBedTransferEdit from './InpatientBedTransferEdit.vue';
 import InpatientDischargeEdit from './InpatientDischargeEdit.vue';
 import InpatientSummaryEdit from './InpatientSummaryEdit.vue';
 import InpatientWristband from '@/components/his/InpatientWristband.vue';
+import InpatientPrepayEdit from './InpatientPrepayEdit.vue';
+import InpatientDailyBill from './InpatientDailyBill.vue';
+import {hasPerm} from '@/lib/perm';
 import {getEmployeeList} from '@/api/system';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {admitWayMap, money, orderStatusMap, summaryStatusMap, textOf} from '@/lib/inpatient';
@@ -453,6 +476,17 @@ const resetQuery = () => {
 const onStatusChange = () => {
   query.pageNum = 1;
   loadList();
+};
+// ------------------------------------------------------------------
+// 费用（预交金 / 日清单）
+// ------------------------------------------------------------------
+const prepayVisible = ref(false);
+const dailyBillVisible = ref(false);
+const feeRow = ref(null);
+const onFeeCommand = (cmd, row) => {
+  feeRow.value = row;
+  if (cmd === 'prepay') prepayVisible.value = true;
+  if (cmd === 'daily') dailyBillVisible.value = true;
 };
 // ------------------------------------------------------------------
 // 详情

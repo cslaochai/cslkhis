@@ -16,6 +16,7 @@ import com.his.iot.entity.IotDeviceBind;
 import com.his.iot.mapper.IotDeviceBindMapper;
 import com.his.iot.mapper.IotDeviceMapper;
 import com.his.iot.service.IotDeviceBindService;
+import com.his.iot.support.DeviceBindingRule;
 import com.his.iot.vo.IotBindCandidateDeviceVO;
 import com.his.iot.vo.IotDeviceBindVO;
 import com.his.spi.service.AdmissionQueryFacadeService;
@@ -70,6 +71,10 @@ public class IotDeviceBindServiceImpl extends ServiceImpl<IotDeviceBindMapper, I
     @Override
     public List<IotBindCandidateDeviceVO> selectBindableDevices(IotBindQueryDTO query) {
         String deviceType = query.getDeviceType() == null ? DEFAULT_DEVICE_TYPE : query.getDeviceType();
+        // 共享/设施类设备不进候选清单：CT、MR、DR、超声绑的是检查单，不是患者
+        if (!DeviceBindingRule.isPatientBindable(deviceType)) {
+            return List.of();
+        }
         return baseMapper.selectBindableDevices(deviceType);
     }
 
@@ -87,6 +92,13 @@ public class IotDeviceBindServiceImpl extends ServiceImpl<IotDeviceBindMapper, I
         // 设备类型必须与档案一致：手工输入设备号时，不能把气体终端/床垫当成输液泵绑到患者身上
         if (dto.getDeviceType() != null && !dto.getDeviceType().equals(device.getDeviceType())) {
             throw new BusinessException(400, "设备类型不一致：" + dto.getDeviceNo() + " 是 " + device.getDeviceType());
+        }
+        // 绑定关系只对"随人设备"成立：CT/MR/DR/超声是共享资源，绑检查单不绑人；
+        // 冷链/气体/消毒/配电这类设施设备压根没有服务对象，绑定上去只会造出假数据
+        if (!DeviceBindingRule.isPatientBindable(device.getDeviceType())) {
+            throw new BusinessException(400, "该设备不绑定患者：" + dto.getDeviceNo()
+                    + "（类型 " + device.getDeviceType() + "，可绑定类型 "
+                    + DeviceBindingRule.patientBindableTypes() + "）");
         }
         Integer bindSource = dto.getBindSource() == null ? IotBindSourceEnum.SCAN.getCode() : dto.getBindSource();
         if (IotBindSourceEnum.fromCode(bindSource) == null) {

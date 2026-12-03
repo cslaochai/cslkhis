@@ -1,0 +1,434 @@
+<template>
+  <div class="space-y-4 p-4">
+    <!-- 概览 -->
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div class="rounded-lg border border-slate-200 bg-white px-4 py-3">
+        <div class="text-xs text-slate-500">借出中</div>
+        <div class="mt-1 text-2xl font-semibold text-slate-800">{{ overview.outCount || 0 }}</div>
+      </div>
+      <div class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3">
+        <div class="text-xs text-rose-600">超期未还</div>
+        <div class="mt-1 text-2xl font-semibold text-rose-700">{{ overview.overdueCount || 0 }}</div>
+      </div>
+      <div class="rounded-lg border border-slate-200 bg-white px-4 py-3">
+        <div class="text-xs text-slate-500">今日借出</div>
+        <div class="mt-1 text-2xl font-semibold text-slate-800">{{ overview.todayBorrowCount || 0 }}</div>
+      </div>
+      <div class="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
+        <div class="text-xs text-amber-700">待办事项（失物 {{ overview.pendingLostCount || 0 }}）</div>
+        <div class="mt-1 text-2xl font-semibold text-amber-800">{{ overview.pendingServiceCount || 0 }}</div>
+      </div>
+    </div>
+
+    <!-- 今日停诊公告（只读，发布权在门诊办公室） -->
+    <el-card shadow="never">
+      <template #header>
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium text-slate-700">今日停诊公告</span>
+          <span class="text-xs text-slate-400">只读 · 来源门诊排班</span>
+        </div>
+      </template>
+      <div v-if="stopNotices.length" class="space-y-2">
+        <div v-for="(n, i) in stopNotices" :key="i"
+             class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded border border-rose-100 bg-rose-50 px-3 py-2 text-sm">
+          <span class="font-medium text-rose-700">{{ n.deptName }}</span>
+          <span class="text-slate-700">{{ n.doctorName }}</span>
+          <span class="text-slate-500">{{ n.startTime }}-{{ n.endTime }}</span>
+          <span v-if="n.roomName" class="text-slate-500">{{ n.roomName }}</span>
+          <span class="text-rose-600">{{ n.statusText }}</span>
+          <span v-if="n.remark" class="text-slate-500">备注：{{ n.remark }}</span>
+        </div>
+      </div>
+      <div v-else class="text-sm text-slate-400">今日无停诊公告</div>
+    </el-card>
+
+    <el-card shadow="never">
+      <el-tabs v-model="activeTab">
+        <!-- ============ 便民借还 ============ -->
+        <el-tab-pane label="便民借还" name="loan">
+          <div class="mb-3 flex flex-wrap items-center gap-2">
+            <el-select v-model="loanQuery.itemType" clearable class="!w-40" placeholder="物品类别">
+              <el-option v-for="t in ITEM_TYPES" :key="t.value" :label="t.label" :value="t.value"/>
+            </el-select>
+            <el-select v-model="loanQuery.status" clearable class="!w-32" placeholder="状态">
+              <el-option label="借出中" :value="1"/>
+              <el-option label="已归还" :value="2"/>
+            </el-select>
+            <el-input v-model="loanQuery.keyword" clearable class="!w-56" placeholder="借用人/手机号/物品"/>
+            <el-button :icon="Search" type="primary" @click="searchLoan">查询</el-button>
+            <el-button :icon="Refresh" @click="resetLoan">重置</el-button>
+            <el-button v-perm="'frontdesk:loan:add'" :icon="Plus" type="primary" @click="loanVisible = true">
+              借出登记
+            </el-button>
+          </div>
+
+          <el-table v-loading="loanLoading" :data="loans" border size="small" stripe>
+            <el-table-column label="物品" min-width="110">
+              <template #default="{ row }">
+                {{ row.itemTypeText }}<span v-if="row.itemName"> · {{ row.itemName }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="借用人" min-width="100" prop="borrowerName"/>
+            <el-table-column label="手机号" min-width="120" prop="borrowerPhoneMasked"/>
+            <el-table-column label="押金" min-width="80">
+              <template #default="{ row }">{{ row.depositAmount ?? 0 }}</template>
+            </el-table-column>
+            <el-table-column label="借出时间" min-width="150" prop="borrowTime"/>
+            <el-table-column label="应还时间" min-width="150" prop="dueTime"/>
+            <el-table-column label="状态" min-width="100">
+              <template #default="{ row }">
+                <el-tag v-if="row.overdue" type="danger">已超期</el-tag>
+                <el-tag v-else :type="row.status === 1 ? 'warning' : 'success'">{{ row.statusText }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="消毒" min-width="120">
+              <template #default="{ row }">
+                <span v-if="row.disinfectBy">{{ row.disinfectBy }} {{ row.disinfectTime }}</span>
+                <span v-else class="text-slate-400">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column fixed="right" label="操作" width="90">
+              <template #default="{ row }">
+                <el-button v-if="row.status === 1" v-perm="'frontdesk:loan:edit'" link size="small" type="primary"
+                           @click="doReturn(row)">归还</el-button>
+                <span v-else class="text-xs text-slate-400">已归还</span>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div class="mt-3 flex justify-end">
+            <el-pagination
+                v-model:current-page="loanQuery.pageNum"
+                v-model:page-size="loanQuery.pageSize"
+                :page-sizes="PAGE_SIZES"
+                :total="loanTotal"
+                background
+                layout="total, sizes, prev, pager, next"
+                @current-change="loadLoans"
+                @size-change="searchLoan"
+            />
+          </div>
+        </el-tab-pane>
+
+        <!-- ============ 服务登记 ============ -->
+        <el-tab-pane label="服务登记（失物/盖章/报告/陪诊）" name="service">
+          <div class="mb-3 flex flex-wrap items-center gap-2">
+            <el-select v-model="serviceQuery.serviceType" clearable class="!w-44" placeholder="服务类型">
+              <el-option v-for="t in SERVICE_TYPES" :key="t.value" :label="t.label" :value="t.value"/>
+            </el-select>
+            <el-select v-model="serviceQuery.status" clearable class="!w-32" placeholder="状态">
+              <el-option label="待办" :value="1"/>
+              <el-option label="已办结" :value="2"/>
+            </el-select>
+            <el-input v-model="serviceQuery.keyword" clearable class="!w-56" placeholder="事项/联系人/报告号/快递单"/>
+            <el-button :icon="Search" type="primary" @click="searchService">查询</el-button>
+            <el-button :icon="Refresh" @click="resetService">重置</el-button>
+            <el-button v-perm="'frontdesk:service:add'" :icon="Plus" type="primary" @click="serviceVisible = true">
+              新增登记
+            </el-button>
+          </div>
+
+          <el-table v-loading="serviceLoading" :data="services" border size="small" stripe>
+            <el-table-column label="类型" min-width="110" prop="serviceTypeText"/>
+            <el-table-column label="事项" min-width="200" prop="itemDesc" show-overflow-tooltip/>
+            <el-table-column label="证明/报告" min-width="150">
+              <template #default="{ row }">
+                <span v-if="row.certType">{{ row.certType }} {{ row.copies ? `×${row.copies}` : '' }}</span>
+                <span v-else-if="row.reportNo">{{ row.reportNo }}</span>
+                <span v-else class="text-slate-400">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="联系人" min-width="100" prop="contactName"/>
+            <el-table-column label="手机号" min-width="120" prop="contactPhoneMasked"/>
+            <el-table-column label="发生时间" min-width="150" prop="occurTime"/>
+            <el-table-column label="状态" min-width="90">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 1 ? 'warning' : (row.status === 2 ? 'success' : 'info')">
+                  {{ row.statusText }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="办结" min-width="140">
+              <template #default="{ row }">
+                <span v-if="row.closeBy">{{ row.closeBy }} {{ row.closeTime }}</span>
+                <span v-else class="text-slate-400">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column fixed="right" label="操作" width="90">
+              <template #default="{ row }">
+                <el-button v-if="row.status === 1" v-perm="'frontdesk:service:edit'" link size="small" type="primary"
+                           @click="doClose(row)">办结</el-button>
+                <span v-else class="text-xs text-slate-400">已办结</span>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div class="mt-3 flex justify-end">
+            <el-pagination
+                v-model:current-page="serviceQuery.pageNum"
+                v-model:page-size="serviceQuery.pageSize"
+                :page-sizes="PAGE_SIZES"
+                :total="serviceTotal"
+                background
+                layout="total, sizes, prev, pager, next"
+                @current-change="loadServices"
+                @size-change="searchService"
+            />
+          </div>
+        </el-tab-pane>
+        <!-- ============ 院内导航 ============ -->
+        <el-tab-pane label="院内导航（问路速查）" name="location">
+          <div class="mb-3 flex flex-wrap items-center gap-2">
+            <el-select v-model="locationQuery.locationType" clearable class="!w-40" placeholder="位置类别">
+              <el-option v-for="t in LOCATION_TYPES" :key="t.value" :label="t.label" :value="t.value"/>
+            </el-select>
+            <el-input v-model="locationQuery.keyword" clearable class="!w-64"
+                      placeholder="地点/别名/楼栋/房间/路线，如：CT、抽血、药房"/>
+            <el-button :icon="Search" type="primary" @click="searchLocation">查询</el-button>
+            <el-button :icon="Refresh" @click="resetLocation">重置</el-button>
+            <el-button v-perm="'frontdesk:location:edit'" :icon="Plus" type="primary"
+                       @click="openLocation(null)">新增位置</el-button>
+          </div>
+
+          <el-table v-loading="locationLoading" :data="locations" border size="small" stripe>
+            <el-table-column label="地点" min-width="180">
+              <template #default="{ row }">
+                <div class="font-medium text-slate-700">{{ row.locationName }}</div>
+                <div v-if="row.locationAlias" class="text-xs text-slate-400">别名：{{ row.locationAlias }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column label="类别" min-width="110" prop="locationTypeText"/>
+            <el-table-column label="位置" min-width="150">
+              <template #default="{ row }">
+                <span v-if="row.building || row.floor || row.roomNo">
+                  {{ [row.building, row.floor, row.roomNo].filter(Boolean).join(' · ') }}
+                </span>
+                <span v-else class="text-slate-400">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="路线指引" min-width="240" prop="routeTip" show-overflow-tooltip/>
+            <el-table-column label="服务时间" min-width="160" prop="serviceTime"/>
+            <el-table-column label="状态" min-width="80">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.statusText }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column fixed="right" label="操作" width="80">
+              <template #default="{ row }">
+                <el-button v-perm="'frontdesk:location:edit'" link size="small" type="primary"
+                           @click="openLocation(row)">修改</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div class="mt-3 flex justify-end">
+            <el-pagination
+                v-model:current-page="locationQuery.pageNum"
+                v-model:page-size="locationQuery.pageSize"
+                :page-sizes="PAGE_SIZES"
+                :total="locationTotal"
+                background
+                layout="total, sizes, prev, pager, next"
+                @current-change="loadLocations"
+                @size-change="searchLocation"
+            />
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+    </el-card>
+
+    <FrontDeskLoanEdit v-model="loanVisible" @saved="reloadAll"/>
+    <FrontDeskServiceEdit v-model="serviceVisible" @saved="reloadAll"/>
+    <FrontDeskLocationEdit v-model="locationVisible" :row="editingLocation" @saved="reloadAll"/>
+  </div>
+</template>
+
+<script setup>
+import {onMounted, reactive, ref} from 'vue';
+import {ElMessage, ElMessageBox} from 'element-plus';
+import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {closeService, getClinicNotice, getFrontDeskOverview, getLoanPage, getLocationPage, getServicePage, returnLoan} from '@/api/frontdesk';
+import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import FrontDeskLoanEdit from './FrontDeskLoanEdit.vue';
+import FrontDeskServiceEdit from './FrontDeskServiceEdit.vue';
+import FrontDeskLocationEdit from './FrontDeskLocationEdit.vue';
+
+const ITEM_TYPES = [
+  {value: 1, label: '轮椅'},
+  {value: 2, label: '平车'},
+  {value: 3, label: '拐杖'},
+  {value: 4, label: '雨伞'},
+  {value: 5, label: '充电宝'},
+  {value: 6, label: '小件寄存'},
+  {value: 9, label: '其他'},
+];
+const SERVICE_TYPES = [
+  {value: 1, label: '失物招领'},
+  {value: 2, label: '证明盖章'},
+  {value: 3, label: '报告补打/邮寄'},
+  {value: 4, label: '陪诊/志愿者'},
+];
+const LOCATION_TYPES = [
+  {value: 1, label: '临床科室'},
+  {value: 2, label: '检查/检验'},
+  {value: 3, label: '收费/服务窗口'},
+  {value: 4, label: '药房'},
+  {value: 5, label: '病区'},
+  {value: 6, label: '其他'},
+];
+
+const activeTab = ref('loan');
+const overview = ref({});
+const stopNotices = ref([]);
+const loanVisible = ref(false);
+const serviceVisible = ref(false);
+const locationVisible = ref(false);
+const editingLocation = ref(null);
+
+const loans = ref([]);
+const loanLoading = ref(false);
+const loanTotal = ref(0);
+const loanQuery = reactive({
+  pageNum: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+  itemType: null,
+  status: null,
+  keyword: '',
+});
+
+const services = ref([]);
+const serviceLoading = ref(false);
+const serviceTotal = ref(0);
+const serviceQuery = reactive({
+  pageNum: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+  serviceType: null,
+  status: null,
+  keyword: '',
+});
+
+const locations = ref([]);
+const locationLoading = ref(false);
+const locationTotal = ref(0);
+const locationQuery = reactive({
+  pageNum: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+  locationType: null,
+  keyword: '',
+});
+
+const loadOverview = async () => {
+  try {
+    const res = await getFrontDeskOverview();
+    overview.value = res.data || {};
+  } catch { /* 错误已由全局拦截器提示 */ }
+};
+
+const loadStopNotices = async () => {
+  try {
+    const res = await getClinicNotice();
+    stopNotices.value = res.data || [];
+  } catch { /* 错误已由全局拦截器提示 */ }
+};
+
+const loadLoans = async () => {
+  loanLoading.value = true;
+  try {
+    const res = await getLoanPage({...loanQuery});
+    loans.value = res.data?.records || [];
+    loanTotal.value = res.data?.total || 0;
+  } catch { /* 错误已由全局拦截器提示 */ } finally {
+    loanLoading.value = false;
+  }
+};
+
+const loadServices = async () => {
+  serviceLoading.value = true;
+  try {
+    const res = await getServicePage({...serviceQuery});
+    services.value = res.data?.records || [];
+    serviceTotal.value = res.data?.total || 0;
+  } catch { /* 错误已由全局拦截器提示 */ } finally {
+    serviceLoading.value = false;
+  }
+};
+
+const loadLocations = async () => {
+  locationLoading.value = true;
+  try {
+    const res = await getLocationPage({...locationQuery});
+    locations.value = res.data?.records || [];
+    locationTotal.value = res.data?.total || 0;
+  } catch { /* 错误已由全局拦截器提示 */ } finally {
+    locationLoading.value = false;
+  }
+};
+
+const reloadAll = async () => {
+  await Promise.all([loadOverview(), loadStopNotices(), loadLoans(), loadServices(), loadLocations()]);
+};
+
+const searchLoan = () => {
+  loanQuery.pageNum = 1;
+  loadLoans();
+};
+const resetLoan = () => {
+  Object.assign(loanQuery, {pageNum: 1, itemType: null, status: null, keyword: ''});
+  loadLoans();
+};
+const searchService = () => {
+  serviceQuery.pageNum = 1;
+  loadServices();
+};
+const resetService = () => {
+  Object.assign(serviceQuery, {pageNum: 1, serviceType: null, status: null, keyword: ''});
+  loadServices();
+};
+const searchLocation = () => {
+  locationQuery.pageNum = 1;
+  loadLocations();
+};
+const resetLocation = () => {
+  Object.assign(locationQuery, {pageNum: 1, locationType: null, keyword: ''});
+  loadLocations();
+};
+const openLocation = (row) => {
+  editingLocation.value = row;
+  locationVisible.value = true;
+};
+
+const doReturn = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+        `确认归还「${row.itemTypeText}${row.itemName ? ' · ' + row.itemName : ''}」？归还时间与消毒人将记录为当前操作人。`,
+        '归还核销', {type: 'warning'});
+  } catch {
+    return;
+  }
+  try {
+    const res = await returnLoan({id: row.id});
+    ElMessage.success(res.message || '归还成功');
+    await reloadAll();
+  } catch { /* 错误已由全局拦截器提示 */ }
+};
+
+const doClose = async (row) => {
+  let receiverName = '';
+  try {
+    const {value} = await ElMessageBox.prompt(
+        '领用人/认领人（失物认领、证明领用请填写，其他可留空）',
+        '办结登记',
+        {inputPlaceholder: '姓名', inputValidator: () => true, type: 'info'});
+    receiverName = value || '';
+  } catch {
+    return;
+  }
+  try {
+    const res = await closeService({id: row.id, receiverName: receiverName || undefined});
+    ElMessage.success(res.message || '办结成功');
+    await reloadAll();
+  } catch { /* 错误已由全局拦截器提示 */ }
+};
+
+onMounted(reloadAll);
+</script>

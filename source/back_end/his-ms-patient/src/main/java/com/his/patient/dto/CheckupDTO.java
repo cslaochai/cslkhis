@@ -107,6 +107,25 @@ public class CheckupDTO {
          */
         private String keyword;
         private Integer status;
+        /**
+         * 定价审核状态：0-草稿 1-待审核 2-已生效 3-已驳回；
+         * 登记选套餐时传 2（已生效），套餐管理页不传看全量
+         */
+        @AllowedValues(values = {"0", "1", "2", "3"}, message = "审核状态取值不合法")
+        private Integer reviewStatus;
+    }
+
+    /**
+     * 套餐审核动作（通过 / 驳回）
+     */
+    @Data
+    public static class PackageReview {
+        @NotNull(message = "套餐不能为空")
+        private Long id;
+        /**
+         * 审批意见：通过可空，驳回必填（服务端校验）
+         */
+        private String opinion;
     }
 
     /**

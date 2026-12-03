@@ -34,6 +34,15 @@ export function createRegistration(data) {
     return request.post('/appoint/appointUpsert', data)
 }
 
+/**
+ * 分诊加号：当日班次 +1 号源并建挂号单（不收款）。
+ * 与 createRegistration 分开：分诊护士没有 opd:appointments:add，只持 opd:triage:addNumber；
+ * 后端只允许当日班次，费用仍到挂号收费窗口缴。
+ */
+export function createAddNumberRegistration(data) {
+    return request.post('/appoint/addNumberUpsert', data)
+}
+
 // 取消预约/退号
 export function cancelRegistration(id, reason) {
     return request.post('/appoint/cancelRegist', {registId: id, reason})

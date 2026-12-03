@@ -929,11 +929,6 @@ const routes = [
             },
             {path: 'system/user', name: 'SystemUser', component: () => import('@/views/system/user/UserView.vue')},
             {path: 'system/role', name: 'SystemRole', component: () => import('@/views/system/role/RoleView.vue')},
-            {
-                path: 'system/board-auth',
-                name: 'SystemBoardAuth',
-                component: () => import('@/views/system/boardAuth/BoardAuthView.vue')
-            },
             {path: 'system/menu', name: 'SystemMenu', component: () => import('@/views/system/menu/MenuView.vue')},
             {
                 path: 'system/dept',

@@ -87,7 +87,8 @@ const packages = ref([]);
 
 const loadPackages = async () => {
   try {
-    const res = await checkupPackageListPage({status: 1, pageNum: 1, pageSize: 100});
+    // 只列「启用 + 定价已生效」的套餐：未审批/待审/驳回的不能拿来登记
+    const res = await checkupPackageListPage({status: 1, reviewStatus: 2, pageNum: 1, pageSize: 100});
     packages.value = res?.data?.records || [];
   } catch (e) {
     console.error('加载套餐失败', e);
