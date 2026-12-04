@@ -30,7 +30,7 @@ public enum RefundMethodEnum {
             return CASH;
         }
         return switch (payMethod) {
-            case WECHAT, ALIPAY, BANK, TRANSFER, INSURANCE_ACCOUNT -> ORIGINAL;
+            case WECHAT, ALIPAY, BANK, TRANSFER, INSURANCE_ACCOUNT, CHAIPAY -> ORIGINAL;
             case BALANCE -> BALANCE;
             case CASH -> CASH;
         };

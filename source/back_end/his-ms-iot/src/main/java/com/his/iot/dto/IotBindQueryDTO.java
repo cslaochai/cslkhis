@@ -1,6 +1,6 @@
 package com.his.iot.dto;
 
-import com.his.common.validation.AllowedValues;
+import com.his.iot.support.IotDeviceType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -14,7 +14,6 @@ import java.io.Serializable;
 public class IotBindQueryDTO implements Serializable {
 
     @Schema(description = "设备类型，空=全部", example = "infusion")
-    @AllowedValues(values = {"coldchain", "infusion", "asset", "env", "gas", "bed", "monitor",
-            "dialysis", "cabinet", "uv", "robot"}, message = "设备类型取值不合法")
+    @IotDeviceType
     private String deviceType;
 }

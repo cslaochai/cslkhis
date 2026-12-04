@@ -1,7 +1,7 @@
 package com.his.iot.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.his.common.validation.AllowedValues;
+import com.his.iot.support.IotDeviceType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -22,10 +22,9 @@ import java.time.LocalDateTime;
 @Schema(description = "设备历史遥测查询")
 public class IotHistoryQueryDTO implements Serializable {
 
-    @Schema(description = "设备类型", example = "infusion")
+    @Schema(description = "设备类型（取值以 DeviceTypeSchema 注册表为准）", example = "infusion")
     @NotBlank(message = "设备类型不能为空")
-    @AllowedValues(values = {"coldchain", "infusion", "asset", "env", "gas", "bed",
-            "dialysis", "cabinet", "uv", "robot", "monitor"}, message = "设备类型取值不合法")
+    @IotDeviceType
     private String deviceType;
 
     @Schema(description = "设备编号", example = "PUMP-01")

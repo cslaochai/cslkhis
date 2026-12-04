@@ -11,7 +11,8 @@ public enum PayChannelEnum {
 
     WECHAT(1, "微信"),
     ALIPAY(2, "支付宝"),
-    UNIONPAY(3, "云闪付");
+    UNIONPAY(3, "云闪付"),
+    CHAIPAY(4, "chaipay");
 
     private final Integer code;
     private final String label;
@@ -43,6 +44,7 @@ public enum PayChannelEnum {
             case WECHAT -> PaymentMethodEnum.WECHAT;
             case ALIPAY -> PaymentMethodEnum.ALIPAY;
             case UNIONPAY -> PaymentMethodEnum.BANK;
+            case CHAIPAY -> PaymentMethodEnum.CHAIPAY;
         };
     }
 

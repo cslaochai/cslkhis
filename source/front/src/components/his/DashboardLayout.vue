@@ -20,8 +20,6 @@
         </main>
       </div>
     </div>
-    <!-- 大屏类菜单（sys_menu.open_type=2）在这里以全屏弹框打开，不切路由 -->
-    <ScreenDialog/>
   </div>
 </template>
 
@@ -30,6 +28,5 @@ import Sidebar from './Sidebar.vue';
 import Header from './Header.vue';
 import MsgDeeplinkBar from './MsgDeeplinkBar.vue';
 import RobotCallFloat from './RobotCallFloat.vue';
-import ScreenDialog from './ScreenDialog.vue';
 import {sidebarCollapsed} from '@/lib/sidebarState';
 </script>

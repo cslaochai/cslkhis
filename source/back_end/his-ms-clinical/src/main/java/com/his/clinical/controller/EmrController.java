@@ -80,9 +80,12 @@ public class EmrController {
 
     /**
      * 记录一次病历审核结论（通过或驳回）并回写病历状态。
-     * 用于病历审核页面的通过/驳回操作；仅处于待审核状态的病历可提交。
+     *
+     * <p>权限用「病历审核」的 {@code emr:medicalReview:edit}：审核页按钮挂的也是它。
+     * 原先误挂 {@code emr:medicalRecord:edit}（门诊病历-修改），该码全库零授权，
+     * 导致质控员看得见通过/驳回按钮、点下去 403。</p>
      */
-    @PreAuthorize("hasAuthority('emr:medicalRecord:edit')")
+    @PreAuthorize("hasAuthority('emr:medicalReview:edit')")
     @Operation(summary = "审核病历")
     @PostMapping("/recordReview")
     public Result<Void> recordReview(@RequestParam Long recordId,

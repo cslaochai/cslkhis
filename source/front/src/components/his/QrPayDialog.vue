@@ -126,7 +126,7 @@
            class="flex min-h-[236px] flex-col items-center justify-center rounded-lg border border-slate-200 p-3">
         <el-skeleton v-if="creating" :rows="3" animated class="w-full"/>
         <div v-else-if="qrImage && !isPaid" class="relative">
-          <img :class="{ 'opacity-40 blur-[3px]': qrExpired }" :src="qrImage" alt="支付宝收款码"
+          <img :class="{ 'opacity-40 blur-[3px]': qrExpired }" :src="qrImage" :alt="qrChannelLabel + '收款码'"
                class="h-[220px] w-[220px]"/>
           <div v-if="qrExpired" class="absolute inset-0 flex flex-col items-center justify-center gap-2">
             <p class="text-sm font-medium text-slate-600">二维码已过期</p>
@@ -161,7 +161,7 @@
         <template v-if="isPaid">钱已到账并已入账 —— 以本系统显示为准，不要只看患者手机</template>
         <template v-else-if="qrImage && qrExpired">二维码已过期，点击「刷新收款码」重新出码</template>
         <template v-else-if="qrImage">
-          请患者用支付宝扫此码（微信扫不开）· 收款码 {{ countdownText }} 后过期 ·
+          请患者用{{ qrChannelLabel }}扫此码 · 收款码 {{ countdownText }} 后过期 ·
           已自动确认支付结果{{ pollError ? `（最近一次查询失败：${pollError}）` : '' }}
         </template>
       </p>
@@ -259,6 +259,8 @@ const method = ref(SCAN_METHOD);
 const cashSubmitting = ref(false);
 const payNo = ref('');
 const qrImage = ref('');
+/** 出码渠道（1-微信 2-支付宝 3-云闪付 4-chaipay）：提示语跟着渠道走，不能写死支付宝 */
+const qrChannel = ref(null);
 const payStatus = ref(null);
 const creating = ref(false);
 /** 本次收款意图的请求幂等号（防重提交）：同一笔收款双击/网络重试复用同一值，
@@ -272,6 +274,10 @@ const muted = ref(localStorage.getItem(MUTE_KEY) === '1');
 const billDetail = ref(null);
 /** 出码返回的身份事实（服务端按 billId 查到的账单号/患者/金额），是头部显示的核对基准 */
 const billing = ref(null);
+
+/** 与后端 PayChannelEnum 同码值：只用于提示文案，不参与判账 */
+const QR_CHANNEL_LABEL = { 1: '微信', 2: '支付宝', 3: '云闪付', 4: 'chaipay' }
+const qrChannelLabel = computed(() => QR_CHANNEL_LABEL[qrChannel.value] || '支付 App')
 const detailLoading = ref(false);
 /** 医保个账档：2206 预结算返回的 splits（统筹/个账/自付） */
 const insuranceSplit = ref(null);
@@ -420,11 +426,12 @@ async function generate(force = false) {
   error.value = '';
   pollError.value = '';
   qrImage.value = '';
+  qrChannel.value = null;
   payStatus.value = null;
   payNo.value = '';
   countdownDeadline.value = 0;
   try {
-    // 出码不传渠道：渠道由后端形态开关决定（默认支付宝原生码），前端只认账单
+    // 出码不传渠道：渠道由后端形态开关决定（chaipay / 支付宝原生码 / 聚合码），前端只认账单
     const res = await createQrPay({billId: props.billId});
     const data = res.data || {};
     if (!data.qrImage) {
@@ -433,6 +440,7 @@ async function generate(force = false) {
     }
     payNo.value = data.payNo || '';
     qrImage.value = data.qrImage;
+    qrChannel.value = data.channel ?? null;
     payStatus.value = data.payStatus ?? null;
     // 头部改按出码返回值渲染：账单号/患者/金额是服务端事实，不再是列表行快照
     billing.value = {
@@ -492,6 +500,7 @@ async function closeAllQrCodes() {
 function resetQrState() {
   payNo.value = '';
   qrImage.value = '';
+  qrChannel.value = null;
   payStatus.value = null;
   countdownDeadline.value = 0;
   // 出码事实一并清掉：切现金/关弹层后头部回落 props，避免拿已作废的码的事实继续显示

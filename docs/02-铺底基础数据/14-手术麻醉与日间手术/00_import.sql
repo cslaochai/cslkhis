@@ -3,3 +3,4 @@
 SET NAMES utf8mb4;
 
 SOURCE ./biz_day_surgery_item.sql;
+SOURCE ./biz_operation_room_equipment.sql;

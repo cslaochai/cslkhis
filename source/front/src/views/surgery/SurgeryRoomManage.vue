@@ -25,8 +25,11 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column align="center" label="操作" width="200">
+      <el-table-column align="center" label="操作" width="260">
         <template #default="{ row }">
+          <el-button :data-testid="`p134-room-equip-${row.id}`" link size="small" type="primary"
+                     @click="openEquipment(row)">装备清单
+          </el-button>
           <el-button v-perm="'ipd:surgery:add'" :data-testid="`p134-room-edit-${row.id}`" link size="small"
                      type="primary" @click="editRoom(row)">编辑
           </el-button>
@@ -82,6 +85,14 @@
       </div>
     </div>
   </el-dialog>
+
+  <!-- 装备清单是独立弹框（不与本弹框嵌套）：清单按房间整份维护，和手术间主数据是两件事 -->
+  <SurgeryRoomEquipment
+      v-model="equipmentVisible"
+      :editable="true"
+      :room-id="equipmentRoom.id"
+      :room-name="equipmentRoom.roomName"
+  />
 </template>
 
 <script setup>
@@ -89,6 +100,7 @@ import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Plus} from '@element-plus/icons-vue';
 import {deleteOperationRoom, getOperationRoomAll, saveOperationRoom} from '@/api/inpatientOperation';
+import SurgeryRoomEquipment from './SurgeryRoomEquipment.vue';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -102,6 +114,15 @@ const visible = computed({
 });
 
 const text = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
+
+// 装备清单弹框（按 WS/T 835 维护「这间房应配什么」）
+const equipmentVisible = ref(false);
+const equipmentRoom = reactive({id: '', roomName: ''});
+const openEquipment = (row) => {
+  equipmentRoom.id = row.id;
+  equipmentRoom.roomName = row.roomName;
+  equipmentVisible.value = true;
+};
 
 const roomRows = ref([]);
 const roomLoading = ref(false);

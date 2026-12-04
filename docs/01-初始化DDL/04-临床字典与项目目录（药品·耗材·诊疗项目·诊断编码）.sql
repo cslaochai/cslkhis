@@ -1,6 +1,6 @@
 -- 领域：04-临床字典与项目目录（药品·耗材·诊疗项目·诊断编码）
 -- 库：hn_biz_his    表数：27
--- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-11-20 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
+-- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
 -- ----------------------------
@@ -274,6 +274,12 @@ CREATE TABLE `sys_checkup_package` (
   `floor_rate` decimal(5,4) NOT NULL DEFAULT '1.0000' COMMENT '最低折扣率（价格底线，套餐价不得低于原价×本值）',
   `description` varchar(500) COMMENT '套餐说明',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '启用状态',
+  `review_status` tinyint NOT NULL DEFAULT '0' COMMENT '定价审核状态（0-草稿 1-待审核 2-已生效 3-已驳回）',
+  `submit_by` varchar(64) COMMENT '提交审核人姓名',
+  `submit_time` datetime COMMENT '提交审核时间',
+  `approve_by` varchar(64) COMMENT '审批人姓名',
+  `approve_time` datetime COMMENT '审批时间',
+  `approve_opinion` varchar(500) COMMENT '审批意见（通过/驳回均留痕，驳回必填）',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
   `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
   `update_by` varchar(64) NOT NULL COMMENT '更新人',
@@ -698,6 +704,7 @@ CREATE TABLE `sys_supplier` (
   `supplier_id` bigint NOT NULL COMMENT '供应商ID',
   `supplier_code` varchar(32) NOT NULL COMMENT '供应商编码',
   `supplier_name` varchar(128) NOT NULL COMMENT '供应商名称',
+  `supplier_type` tinyint NOT NULL DEFAULT '4' COMMENT '经营范围（1-药品 2-器械设备 3-耗材 4-后勤物资）',
   `contact_person` varchar(32) COMMENT '联系人',
   `phone` varchar(32) COMMENT '联系电话',
   `address` varchar(256) COMMENT '地址',
@@ -714,7 +721,8 @@ CREATE TABLE `sys_supplier` (
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`supplier_id`),
-  UNIQUE KEY `uk_supplier_code` (`supplier_code`)
+  UNIQUE KEY `uk_supplier_code` (`supplier_code`),
+  KEY `idx_supplier_type` (`supplier_type`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='供应商';
 
 -- ----------------------------

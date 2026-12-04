@@ -20,26 +20,36 @@
       </div>
     </div>
 
-    <!-- 今日停诊公告（只读，发布权在门诊办公室） -->
+    <!-- 今日出诊公告（只读，停诊/换诊事实来源门诊排班） -->
     <el-card shadow="never">
       <template #header>
         <div class="flex items-center justify-between">
-          <span class="text-sm font-medium text-slate-700">今日停诊公告</span>
+          <span class="text-sm font-medium text-slate-700">今日出诊公告</span>
           <span class="text-xs text-slate-400">只读 · 来源门诊排班</span>
         </div>
       </template>
       <div v-if="stopNotices.length" class="space-y-2">
         <div v-for="(n, i) in stopNotices" :key="i"
-             class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded border border-rose-100 bg-rose-50 px-3 py-2 text-sm">
-          <span class="font-medium text-rose-700">{{ n.deptName }}</span>
-          <span class="text-slate-700">{{ n.doctorName }}</span>
-          <span class="text-slate-500">{{ n.startTime }}-{{ n.endTime }}</span>
-          <span v-if="n.roomName" class="text-slate-500">{{ n.roomName }}</span>
-          <span class="text-rose-600">{{ n.statusText }}</span>
+             class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded border px-3 py-2 text-sm"
+             :class="n.noticeType === 1 ? 'border-rose-100 bg-rose-50' : 'border-amber-100 bg-amber-50'">
+          <el-tag size="small" effect="plain" :type="n.noticeType === 1 ? 'danger' : 'warning'">
+            {{ n.noticeTypeText }}
+          </el-tag>
+          <span class="font-medium" :class="n.noticeType === 1 ? 'text-rose-700' : 'text-amber-700'">{{ n.deptName }}</span>
+          <template v-if="n.noticeType === 1">
+            <span class="text-slate-700">{{ n.doctorName }}</span>
+            <span class="text-slate-500">{{ n.startTime }}-{{ n.endTime }}</span>
+            <span v-if="n.roomName" class="text-slate-500">{{ n.roomName }}</span>
+          </template>
+          <template v-else>
+            <span class="text-slate-500">原：{{ changeFromText(n) }}</span>
+            <span class="text-slate-400">→</span>
+            <span class="text-slate-800">现：{{ changeToText(n) }}</span>
+          </template>
           <span v-if="n.remark" class="text-slate-500">备注：{{ n.remark }}</span>
         </div>
       </div>
-      <div v-else class="text-sm text-slate-400">今日无停诊公告</div>
+      <div v-else class="text-sm text-slate-400">今日无停诊或换诊公告</div>
     </el-card>
 
     <el-card shadow="never">
@@ -323,6 +333,20 @@ const loadOverview = async () => {
     overview.value = res.data || {};
   } catch { /* 错误已由全局拦截器提示 */ }
 };
+
+/** 换诊的「原」：只展示真正变了的字段，没变的沿用当前值兜底 */
+const changeFromText = (n) => [
+  n.fromDoctorName || n.doctorName,
+  `${n.fromStartTime || n.startTime || ''}-${n.fromEndTime || n.endTime || ''}`,
+  n.fromRoomName || n.roomName,
+].filter(Boolean).join(' · ');
+
+/** 换诊的「现」 */
+const changeToText = (n) => [
+  n.toDoctorName || n.doctorName,
+  `${n.toStartTime || n.startTime || ''}-${n.toEndTime || n.endTime || ''}`,
+  n.toRoomName || n.roomName,
+].filter(Boolean).join(' · ');
 
 const loadStopNotices = async () => {
   try {

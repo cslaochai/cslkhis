@@ -4,6 +4,7 @@ SET NAMES utf8mb4;
 
 SOURCE ./biz_clinic_source_slot_template.sql;
 SOURCE ./biz_clinic_source_template.sql;
+SOURCE ./biz_frontdesk_location.sql;
 SOURCE ./biz_opd_station.sql;
 SOURCE ./biz_revisit_fee_policy.sql;
 SOURCE ./biz_staff_plan_rule.sql;

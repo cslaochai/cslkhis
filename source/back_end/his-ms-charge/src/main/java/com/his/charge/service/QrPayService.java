@@ -58,6 +58,11 @@ public interface QrPayService {
     String confirmByAlipayNotify(Map<String, String> params);
 
     /**
+     * chaipay 异步通知（收费侧）：应答体同样是渠道协议要求的裸文本。
+     */
+    String confirmByChaipayNotify(Map<String, String> params);
+
+    /**
      * 微信异步通知（收费侧）。通道未接通，一律不受理。
      */
     String confirmByWxNotify(String body);

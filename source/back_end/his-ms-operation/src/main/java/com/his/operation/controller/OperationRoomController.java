@@ -48,8 +48,8 @@ public class OperationRoomController {
     @PreAuthorize("hasAuthority('ipd:surgery:delete')")
     @Operation(summary = "删除手术间（物理删；历史申请单是文本快照不受影响）")
     @DeleteMapping("/deleteById")
-    public Result<Void> deleteById(@RequestParam Long id) {
-        operationRoomService.deleteById(id);
+    public Result<Void> deleteById(@RequestParam Long roomId) {
+        operationRoomService.deleteById(roomId);
         return Result.success("手术间已删除", null);
     }
 }

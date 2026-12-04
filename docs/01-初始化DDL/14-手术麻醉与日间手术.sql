@@ -1,6 +1,6 @@
 -- 领域：14-手术麻醉与日间手术
--- 库：hn_biz_his    表数：14
--- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-11-20 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
+-- 库：hn_biz_his    表数：15
+-- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
 -- ----------------------------
@@ -572,6 +572,30 @@ CREATE TABLE `biz_operation_count_item` (
   PRIMARY KEY (`id`),
   KEY `idx_count_item` (`count_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='手术清点明细';
+
+-- ----------------------------
+-- biz_operation_room_equipment  手术间装备清单
+-- ----------------------------
+CREATE TABLE `biz_operation_room_equipment` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花）',
+  `room_id` bigint NOT NULL COMMENT '手术间ID（sys_operation_room.id）',
+  `item_no` int COMMENT '品目编号（WS-T 835 附录A，1~70；自建条目为空）',
+  `item_name` varchar(100) NOT NULL COMMENT '装备品目名称',
+  `item_group` varchar(64) COMMENT '装备品类',
+  `tier` tinyint NOT NULL DEFAULT '1' COMMENT '配置档位（1-A档基础必配 2-B档三级增配 3-C档选配）',
+  `required_qty` int NOT NULL DEFAULT '1' COMMENT '应配数量',
+  `equipment_code` varchar(32) COMMENT '实有设备台账编码（sys_equipment.equipment_code）',
+  `remark` varchar(500) COMMENT '备注',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_room_item` (`room_id`,`item_name`) COMMENT '同一手术间同一品目只留一条',
+  KEY `idx_room_id` (`room_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='手术间装备清单';
 
 -- ----------------------------
 -- biz_operation_safety_check  手术安全核查单

@@ -1,6 +1,6 @@
 -- 领域：21-专项质控与专科管理（路径·抗菌药物·VTE·营养·体检·透析·监护）
 -- 库：hn_biz_his    表数：27
--- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-11-20 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
+-- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
 -- ----------------------------
@@ -169,8 +169,8 @@ CREATE TABLE `biz_checkup_record` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_record_no` (`record_no`),
   KEY `idx_patient` (`patient_id`),
-  KEY `idx_dept` (`dept_id`),
-  KEY `idx_date` (`checkup_date`)
+  KEY `idx_date` (`checkup_date`),
+  KEY `idx_dept` (`dept_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='体检登记';
 
 -- ----------------------------
@@ -723,6 +723,7 @@ CREATE TABLE `biz_pathway_step` (
   `item_type` tinyint NOT NULL DEFAULT '0' COMMENT '项目类型（1-诊疗 2-用药 3-手术操作 4-护理 5-病情评估 6-宣教）',
   `item_name` varchar(128) NOT NULL COMMENT '项目名称',
   `item_code` varchar(64) COMMENT '字典项目编码',
+  `criteria_code` varchar(64) COMMENT '出院标准项编码（item_type=5 时可用）',
   `content` varchar(500) COMMENT '路径要求/具体内容',
   `sort_no` int NOT NULL DEFAULT '1' COMMENT '同日内的顺序',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',

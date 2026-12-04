@@ -1,6 +1,6 @@
 -- 领域：18-耗材与消毒供应（CSSD）
 -- 库：hn_biz_his    表数：8
--- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-11-20 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
+-- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
 -- ----------------------------
@@ -158,12 +158,12 @@ CREATE TABLE `biz_cssd_pack` (
   `pack_name` varchar(128) NOT NULL COMMENT '器械包名称',
   `dept_id` bigint COMMENT '申领/归属科室ID',
   `dept_name` varchar(100) COMMENT '申领/归属科室名称',
-  `apply_by` varchar(64) COMMENT '申请人（临床发起回收申请）',
+  `apply_by` varchar(64) COMMENT '申请人',
   `apply_time` datetime COMMENT '申请时间',
-  `sign_by` varchar(64) COMMENT '签收人（科室签收）',
+  `sign_by` varchar(64) COMMENT '签收人',
   `sign_time` datetime COMMENT '签收时间',
   `sterilize_method` tinyint NOT NULL DEFAULT '1' COMMENT '灭菌方式（1-高压蒸汽 2-环氧乙烷 3-低温等离子）',
-  `status` tinyint NOT NULL DEFAULT '1' COMMENT '包状态（0-待回收 1-已回收 2-清洗中 3-已打包 4-灭菌中 5-待发放 6-已发放 7-已签收）',
+  `status` tinyint NOT NULL COMMENT '包状态（0-待回收 1-已回收 2-清洗中 3-已打包 4-灭菌中 5-待发放 6-已发放 7-已签收）',
   `sterilizer_no` varchar(32) COMMENT '最近灭菌锅次',
   `batch_no` varchar(32) COMMENT '灭菌批次号',
   `last_node_time` datetime COMMENT '最近流转时间',
@@ -246,4 +246,3 @@ CREATE TABLE `biz_cssd_trace` (
   KEY `idx_bct_pack` (`pack_id`),
   KEY `idx_bct_time` (`node_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='CSSD 追溯节点';
-

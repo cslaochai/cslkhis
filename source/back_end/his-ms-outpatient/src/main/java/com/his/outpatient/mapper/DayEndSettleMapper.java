@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 日终结转用的裸 SQL。
@@ -169,4 +170,17 @@ public interface DayEndSettleMapper {
             """)
     int expireQueue(@Param("visitDate") LocalDate visitDate,
                     @Param("operator") String operator);
+
+    /**
+     * 当天已收尾（7-爽约 / 8-未就诊）且名下挂着账单的挂号账单 ID。
+     *
+     * <p>只取 bill_id：账单状态与净已收在收费域 SPI 判，门诊侧不跨表读账单。
+     * 待支付且一分未收的账单由结转联动作废；已有实收的留给收费处退费申请，不动。
+     */
+    @Select("""
+            SELECT r.bill_id FROM biz_appoint_info r
+             WHERE r.del_flag = 0 AND r.visit_date = #{visitDate}
+               AND r.regist_status IN (7, 8) AND r.bill_id IS NOT NULL
+            """)
+    List<Long> listClosedRegistBillIds(@Param("visitDate") LocalDate visitDate);
 }

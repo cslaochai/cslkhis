@@ -1,5 +1,5 @@
 <template>
-  <div class="board">
+  <div class="board" :class="{'board--wall': isWall}">
     <header class="board-head">
       <div class="board-title">
         <h1>手术室公告屏</h1>
@@ -38,7 +38,7 @@
               >
                 <div class="case-top">
                   <span class="case-time">{{ card.timeText }}</span>
-                  <em class="case-status">{{ card.operationStatusText || '—' }}</em>
+                  <em class="case-status">{{ card.operationStatusText || '' }}</em>
                 </div>
                 <p class="case-name">
                   {{ card.patientName }}
@@ -46,7 +46,7 @@
                 </p>
                 <p class="case-op">{{ card.plannedOperationName || '术式未填写' }}</p>
                 <p class="case-sub">
-                  术者 {{ card.surgeonName || '—' }} · {{ card.anesthesiaTypeText || '麻醉未定' }}
+                  术者 {{ card.surgeonName || '' }} · {{ card.anesthesiaTypeText || '麻醉未定' }}
                 </p>
               </article>
             </div>
@@ -71,7 +71,7 @@
           <ul v-if="unfinished.length" class="attention-list">
             <li v-for="row in unfinished.slice(0, 8)" :key="row.id">
               <b>{{ row.operationRoom || '未排间' }}</b>
-              <span>{{ row.patientName }} · {{ row.operationStatusText || '—' }}</span>
+              <span>{{ row.patientName }} · {{ row.operationStatusText || '' }}</span>
             </li>
           </ul>
           <p v-else class="panel-empty">无跨日未完成手术</p>
@@ -98,10 +98,15 @@
  * 推出来的时间一旦和手术室实际进度不一致，家属区就会围着屏幕吵。
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
+import {useRoute} from 'vue-router';
 import {getOperationApplyListPage} from '@/api/inpatientOperation';
 import {dateOnlyStr, localDateStr, localDateTimeStr, localTimeStr} from '@/lib/utils';
 
 const REFRESH_MS = 60000;
+
+const route = useRoute();
+/** 墙屏直开（/board/or）与工作区内页（/screens/or）只差一屏高度 */
+const isWall = !!route.meta?.standalone;
 
 const todayRows = ref([]);
 const displayDate = ref('');
@@ -233,10 +238,15 @@ onUnmounted(() => {
 .board {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  /* 工作区内按页面可视高度铺满；墙屏直开在下面改回整屏 */
+  min-height: calc(100vh - var(--his-header-h) - 24px);
   padding: 18px 22px 22px;
   color: #1F2937;
   background: #F1F5F9;
+}
+
+.board.board--wall {
+  min-height: 100vh;
 }
 
 .board-head {
@@ -246,7 +256,7 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 14px;
-  border-bottom: 1px solid #E5E7EB;
+  border-bottom: 1px solid #D1D5DB;
 }
 
 .board-title h1 {
@@ -295,7 +305,7 @@ onUnmounted(() => {
   padding: 10px 12px;
   text-align: center;
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
+  border: 1px solid #CBD5E1;
   border-radius: 10px;
 }
 
@@ -352,7 +362,7 @@ onUnmounted(() => {
 .case-card {
   padding: 12px 14px;
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
+  border: 1px solid #CBD5E1;
   border-radius: 10px;
 }
 
@@ -433,7 +443,7 @@ onUnmounted(() => {
 .panel {
   padding: 14px 16px;
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
+  border: 1px solid #CBD5E1;
   border-radius: 10px;
 }
 

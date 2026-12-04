@@ -1,7 +1,34 @@
 -- 领域：01-系统基础（组织·用户·岗位·权限·参数·字典）
--- 库：hn_biz_his    表数：20
--- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-11-20 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
+-- 库：hn_biz_his    表数：21
+-- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
+
+-- ----------------------------
+-- biz_sign_qual_review  签名资格复核单（人事异动触发，医务科决定保留或吊销）
+-- ----------------------------
+CREATE TABLE `biz_sign_qual_review` (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `employee_id` bigint NOT NULL COMMENT '员工ID',
+  `emp_name` varchar(64) NOT NULL COMMENT '员工姓名（快照）',
+  `from_posts` varchar(500) NOT NULL DEFAULT '' COMMENT '异动前岗位摘要（角色/科室）',
+  `to_posts` varchar(500) NOT NULL DEFAULT '' COMMENT '异动后岗位摘要（角色/科室）',
+  `new_sign_required` tinyint NOT NULL DEFAULT '0' COMMENT '新岗位是否需要电子签名资格（1-需要 0-不需要）',
+  `cert_id` bigint COMMENT '异动时有效证书ID',
+  `cert_no` varchar(32) COMMENT '证书编号（快照）',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '复核状态（0-待复核 1-保留证书 2-已吊销）',
+  `handle_remark` varchar(200) COMMENT '处理意见（吊销时即吊销原因）',
+  `handle_by_name` varchar(64) COMMENT '处理人姓名',
+  `handle_time` datetime COMMENT '处理时间',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  KEY `idx_qual_review_emp` (`employee_id`),
+  KEY `idx_qual_review_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='签名资格复核单（人事异动触发，医务科决定保留或吊销）';
 
 -- ----------------------------
 -- biz_tech_auth_override  越权授权事后登记
@@ -333,6 +360,7 @@ CREATE TABLE `sys_field_change_log` (
   `new_value` varchar(500) COMMENT '变更后值',
   `change_type` varchar(16) NOT NULL DEFAULT 'UPDATE' COMMENT '变更类型',
   `batch_no` varchar(48) NOT NULL DEFAULT '' COMMENT '批次号',
+  `trace_id` varchar(64) COMMENT '请求追踪号（X-Trace-Id，与 sys_oper_log.trace_id 同值）',
   `operator_id` bigint COMMENT '操作人ID',
   `operator_name` varchar(64) COMMENT '操作人姓名',
   `dept_id` bigint COMMENT '操作人科室ID',
@@ -343,16 +371,53 @@ CREATE TABLE `sys_field_change_log` (
   `create_time` datetime NOT NULL DEFAULT (now()),
   `update_by` varchar(64) NOT NULL COMMENT '更新人',
   `update_time` datetime NOT NULL DEFAULT (now()),
-  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
-  PRIMARY KEY (`id`),
+  PRIMARY KEY (`id`,`change_time`),
   KEY `idx_fc_time` (`change_time`,`biz_type`),
   KEY `idx_fc_biz` (`biz_type`,`biz_id`),
   KEY `idx_fc_batch` (`batch_no`),
-  KEY `idx_fc_operator` (`operator_name`,`change_time`),
-  KEY `idx_fc_field` (`biz_type`,`field_name`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='字段级修改日志';
+  KEY `idx_fc_operator` (`operator_name`,`change_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='字段级修改日志'
+/*!50500 PARTITION BY RANGE  COLUMNS(change_time)
+(PARTITION p_hist VALUES LESS THAN ('2026-01-01') ENGINE = InnoDB,
+ PARTITION p202601 VALUES LESS THAN ('2026-02-01') ENGINE = InnoDB,
+ PARTITION p202602 VALUES LESS THAN ('2026-03-01') ENGINE = InnoDB,
+ PARTITION p202603 VALUES LESS THAN ('2026-04-01') ENGINE = InnoDB,
+ PARTITION p202604 VALUES LESS THAN ('2026-05-01') ENGINE = InnoDB,
+ PARTITION p202605 VALUES LESS THAN ('2026-06-01') ENGINE = InnoDB,
+ PARTITION p202606 VALUES LESS THAN ('2026-07-01') ENGINE = InnoDB,
+ PARTITION p202607 VALUES LESS THAN ('2026-08-01') ENGINE = InnoDB,
+ PARTITION p202608 VALUES LESS THAN ('2026-09-01') ENGINE = InnoDB,
+ PARTITION p202609 VALUES LESS THAN ('2026-10-01') ENGINE = InnoDB,
+ PARTITION p202610 VALUES LESS THAN ('2026-11-01') ENGINE = InnoDB,
+ PARTITION p202611 VALUES LESS THAN ('2026-12-01') ENGINE = InnoDB,
+ PARTITION p202612 VALUES LESS THAN ('2027-01-01') ENGINE = InnoDB,
+ PARTITION p202701 VALUES LESS THAN ('2027-02-01') ENGINE = InnoDB,
+ PARTITION p202702 VALUES LESS THAN ('2027-03-01') ENGINE = InnoDB,
+ PARTITION p202703 VALUES LESS THAN ('2027-04-01') ENGINE = InnoDB,
+ PARTITION p202704 VALUES LESS THAN ('2027-05-01') ENGINE = InnoDB,
+ PARTITION p202705 VALUES LESS THAN ('2027-06-01') ENGINE = InnoDB,
+ PARTITION p202706 VALUES LESS THAN ('2027-07-01') ENGINE = InnoDB,
+ PARTITION p202707 VALUES LESS THAN ('2027-08-01') ENGINE = InnoDB,
+ PARTITION p202708 VALUES LESS THAN ('2027-09-01') ENGINE = InnoDB,
+ PARTITION p202709 VALUES LESS THAN ('2027-10-01') ENGINE = InnoDB,
+ PARTITION p202710 VALUES LESS THAN ('2027-11-01') ENGINE = InnoDB,
+ PARTITION p202711 VALUES LESS THAN ('2027-12-01') ENGINE = InnoDB,
+ PARTITION p202712 VALUES LESS THAN ('2028-01-01') ENGINE = InnoDB,
+ PARTITION p202801 VALUES LESS THAN ('2028-02-01') ENGINE = InnoDB,
+ PARTITION p202802 VALUES LESS THAN ('2028-03-01') ENGINE = InnoDB,
+ PARTITION p202803 VALUES LESS THAN ('2028-04-01') ENGINE = InnoDB,
+ PARTITION p202804 VALUES LESS THAN ('2028-05-01') ENGINE = InnoDB,
+ PARTITION p202805 VALUES LESS THAN ('2028-06-01') ENGINE = InnoDB,
+ PARTITION p202806 VALUES LESS THAN ('2028-07-01') ENGINE = InnoDB,
+ PARTITION p202807 VALUES LESS THAN ('2028-08-01') ENGINE = InnoDB,
+ PARTITION p202808 VALUES LESS THAN ('2028-09-01') ENGINE = InnoDB,
+ PARTITION p202809 VALUES LESS THAN ('2028-10-01') ENGINE = InnoDB,
+ PARTITION p202810 VALUES LESS THAN ('2028-11-01') ENGINE = InnoDB,
+ PARTITION p202811 VALUES LESS THAN ('2028-12-01') ENGINE = InnoDB,
+ PARTITION p202812 VALUES LESS THAN ('2029-01-01') ENGINE = InnoDB,
+ PARTITION pmax VALUES LESS THAN (MAXVALUE) ENGINE = InnoDB) */;
 
 -- ----------------------------
 -- sys_med_group  医疗组/主诊组（科室下的医师分组，三级查房与主诊医师负责制的落点）
@@ -418,6 +483,7 @@ CREATE TABLE `sys_menu` (
   `permission` varchar(200) COMMENT '权限标识',
   `is_frame` tinyint COMMENT '是否外链（0-否 1-是）',
   `is_cache` tinyint COMMENT '是否缓存（0-否 1-是）',
+  `open_type` tinyint NOT NULL DEFAULT '1' COMMENT '打开方式（1-页签 2-弹框）',
   `is_visible` tinyint COMMENT '是否可见（0-隐藏 1-显示）',
   `status` tinyint COMMENT '状态（0-停用 1-启用）',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
@@ -550,7 +616,8 @@ CREATE TABLE `sys_sign_cert` (
   `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
   `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
   `remark` varchar(500) COMMENT '备注',
-  `cert_pem` text COMMENT 'CA签发的证书链PEM（外部CA模式）',
+  `cert_pem` text COMMENT 'CA 签发的叶子证书 PEM（外部 CA 模式；序列号与有效期以它为准）',
+  `chain_pem` text COMMENT 'CA 证书链 PEM（签发者证书，不含叶子）',
   `ca_serial` varchar(64) COMMENT 'CA证书序列号（外部CA模式回执）',
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
@@ -559,33 +626,6 @@ CREATE TABLE `sys_sign_cert` (
   KEY `idx_sigcert_emp` (`emp_id`,`cert_status`),
   KEY `idx_sigcert_status` (`cert_status`,`valid_to`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='电子签名证书';
-
--- ----------------------------
--- biz_sign_qual_review  签名资格复核单
--- ----------------------------
-CREATE TABLE `biz_sign_qual_review` (
-  `id` bigint NOT NULL COMMENT '主键ID',
-  `employee_id` bigint NOT NULL COMMENT '员工ID',
-  `emp_name` varchar(64) NOT NULL DEFAULT '' COMMENT '员工姓名（快照）',
-  `from_posts` varchar(500) NOT NULL DEFAULT '' COMMENT '异动前岗位摘要（角色/科室）',
-  `to_posts` varchar(500) NOT NULL DEFAULT '' COMMENT '异动后岗位摘要（角色/科室）',
-  `new_sign_required` tinyint NOT NULL DEFAULT '0' COMMENT '新岗位是否需要电子签名资格（1-需要 0-不需要）',
-  `cert_id` bigint COMMENT '异动时有效证书ID',
-  `cert_no` varchar(32) COMMENT '证书编号（快照）',
-  `status` tinyint NOT NULL DEFAULT '0' COMMENT '复核状态（0-待复核 1-保留证书 2-已吊销）',
-  `handle_remark` varchar(200) COMMENT '处理意见（吊销时即吊销原因）',
-  `handle_by_name` varchar(64) COMMENT '处理人姓名',
-  `handle_time` datetime COMMENT '处理时间',
-  `create_by` varchar(64) NOT NULL DEFAULT '' COMMENT '创建人',
-  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
-  `update_by` varchar(64) NOT NULL DEFAULT '' COMMENT '更新人',
-  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
-  `create_by_id` bigint NOT NULL DEFAULT '0' COMMENT '创建人ID',
-  `update_by_id` bigint NOT NULL DEFAULT '0' COMMENT '更新人ID',
-  PRIMARY KEY (`id`),
-  KEY `idx_qual_review_emp` (`employee_id`),
-  KEY `idx_qual_review_status` (`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='签名资格复核单（人事异动触发，医务科决定保留或吊销）';
 
 -- ----------------------------
 -- sys_user  用户

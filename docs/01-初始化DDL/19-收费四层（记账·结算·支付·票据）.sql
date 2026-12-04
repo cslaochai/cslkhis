@@ -1,6 +1,6 @@
 -- 领域：19-收费四层（记账·结算·支付·票据）
--- 库：hn_biz_his    表数：22
--- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-11-20 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
+-- 库：hn_biz_his    表数：21
+-- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
 -- ----------------------------
@@ -502,38 +502,6 @@ CREATE TABLE `biz_payment_txn` (
   KEY `idx_txn_apply` (`apply_id`),
   KEY `idx_txn_encounter` (`encounter_type`,`encounter_id`,`direction`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='支付资金流水';
-
--- ----------------------------
--- biz_prepay  住院预交金流水
--- ----------------------------
-CREATE TABLE `biz_prepay` (
-  `id` bigint NOT NULL COMMENT '预交金流水ID',
-  `prepay_no` varchar(32) NOT NULL COMMENT '预交金单号（唯一）',
-  `admission_id` bigint NOT NULL DEFAULT '0' COMMENT '入院ID',
-  `patient_id` bigint NOT NULL DEFAULT '0' COMMENT '患者ID',
-  `patient_no` varchar(32) COMMENT '患者号',
-  `patient_name` varchar(50) COMMENT '患者姓名',
-  `prepay_type` tinyint NOT NULL DEFAULT '0' COMMENT '流水类型（1-充值 2-退款）',
-  `amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '金额',
-  `balance_after` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '本笔之后的余额快照',
-  `pay_method` tinyint NOT NULL DEFAULT '1' COMMENT '支付方式（1-现金 2-微信 3-支付宝 4-银行卡 5-转账）',
-  `receipt_no` varchar(50) COMMENT '票据号',
-  `pay_time` datetime NOT NULL DEFAULT (now()) COMMENT '收/退时间',
-  `operator_id` bigint COMMENT '操作人',
-  `operator_name` varchar(50) COMMENT '操作人姓名',
-  `remark` varchar(500) COMMENT '备注',
-  `create_by` varchar(64) NOT NULL COMMENT '创建人',
-  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
-  `update_by` varchar(64) NOT NULL COMMENT '更新人',
-  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
-  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
-  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
-  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_biz_prepay_no` (`prepay_no`),
-  KEY `idx_biz_prepay_admission` (`admission_id`,`pay_time`),
-  KEY `idx_biz_prepay_patient` (`patient_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='住院预交金流水';
 
 -- ----------------------------
 -- biz_refund_apply  退费申请单

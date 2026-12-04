@@ -73,12 +73,6 @@ public class MenuUpsertDTO {
     private Integer isCache;
 
     /**
-     * 打开方式：1-页签跳转 2-弹框打开
-     */
-    @AllowedValues(values = {"1", "2"}, message = "打开方式取值不合法")
-    private Integer openType;
-
-    /**
      * 是否显示：0-隐藏 1-显示
      */
     @AllowedValues(values = {"0", "1"}, message = "是否显示取值不合法")

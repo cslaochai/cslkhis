@@ -19,6 +19,8 @@ import com.his.spi.dto.BillPayDTO;
 import com.his.spi.dto.ChannelNotifyRecordDTO;
 import com.his.spi.dto.PayOrderCreateDTO;
 import com.his.charge.service.AlipayChannelService;
+import com.his.charge.service.ChaipayChannelService;
+import com.his.charge.config.ChaipayProperties;
 import com.his.charge.service.ChargePayChannelService;
 import com.his.charge.service.PayNotifyLogService;
 import com.his.charge.service.PayOrderService;
@@ -105,6 +107,8 @@ public class QrPayServiceImpl implements QrPayService {
      */
     private final ChargePayChannelService chargePayChannelService;
     private final AlipayChannelService alipayChannelService;
+    private final ChaipayChannelService chaipayChannelService;
+    private final ChaipayProperties chaipayProperties;
     private final WxPayChannelService wxPayChannelService;
     private final PayNotifyLogService payNotifyLogService;
 
@@ -190,8 +194,8 @@ public class QrPayServiceImpl implements QrPayService {
         spec.setPatientName(bill.getPatientName());
         spec.setAmount(unpaid);
         spec.setChannel(channel);
-        spec.setRemark((channel == null ? "收费台扫码收款（聚合码）账单 " : "收费台扫码收款（支付宝码）账单 ")
-                + bill.getBillNo());
+        spec.setRemark("收费台扫码收款（" + (channel == null ? "聚合码" : PayChannelEnum.getLabelOrUnknown(channel) + "码")
+                + "）账单 " + bill.getBillNo());
         return spec;
     }
 
@@ -199,7 +203,14 @@ public class QrPayServiceImpl implements QrPayService {
      * 收费台出码的渠道口径：聚合形态 null（一码多平台，渠道在支付时确定），
      * 支付宝原生码形态为支付宝。建单、复用判据、查单分支三处必须同源。
      */
+    /**
+     * 收费台出码的渠道口径：chaipay 形态优先（配置开关），其次支付宝原生码，最后聚合码。
+     * 建单、复用判据、查单分支三处必须同源。
+     */
     private Integer cashierChannel() {
+        if (chaipayProperties.isCashierEnabled()) {
+            return PayChannelEnum.CHAIPAY.getCode();
+        }
         return aggregatedQrSupport.isAlipayQrEnabled() ? PayChannelEnum.ALIPAY.getCode() : null;
     }
 
@@ -208,6 +219,9 @@ public class QrPayServiceImpl implements QrPayService {
      * 「医院收款页地址 + 支付单号」，不进任何渠道预下单。
      */
     private String issueQrCode(PayOrderVO order) {
+        if (chaipayProperties.isCashierEnabled()) {
+            return chaipayChannelService.precreate(order);
+        }
         if (aggregatedQrSupport.isAlipayQrEnabled()) {
             return alipayChannelService.precreate(order);
         }
@@ -364,6 +378,79 @@ public class QrPayServiceImpl implements QrPayService {
         }
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public String confirmByChaipayNotify(Map<String, String> params) {
+        Map<String, String> rawNotify = params == null ? Map.of() : new LinkedHashMap<>(params);
+        String payNo = params == null ? null : params.get("out_trade_no");
+
+        // 闸1 身份：验签 + app_id 归属。验签前先把原始报文留痕（SDK 类工具会就地摘掉 sign）
+        if (!chaipayChannelService.verifyNotify(params)) {
+            log.warn("[chaipay回调·收费侧] 验签未通过，不入账 payNo={}", payNo);
+            recordChargeNotify(PayNotifyResultEnum.SIGN_INVALID, NOTIFY_RETRY, false,
+                    "验签未通过（签名或 app_id 不符）", rawNotify);
+            return NOTIFY_RETRY;
+        }
+        if (!chaipayChannelService.isPaidStatus(params.get("trade_status"))) {
+            log.info("[chaipay回调·收费侧] 交易未处于已付款状态 payNo={} tradeStatus={}", payNo, params.get("trade_status"));
+            recordChargeNotify(PayNotifyResultEnum.NOT_PAID, NOTIFY_ACK, true,
+                    "交易状态未达实收：" + TextUtil.trimToEmpty(params.get("trade_status")), rawNotify);
+            return NOTIFY_ACK;
+        }
+
+        // 闸2 归属：单必须是我方开的，且登记渠道不能是别家
+        PayOrderVO order = payOrderService.getByPayNo(payNo);
+        if (order == null) {
+            log.error("[chaipay回调·收费侧] 支付单不存在，疑似跨系统串单 payNo={} tradeNo={}", payNo, params.get("trade_no"));
+            recordChargeNotify(PayNotifyResultEnum.ORDER_MISSING, NOTIFY_RETRY, true,
+                    "支付单不存在，疑似跨系统串单", rawNotify);
+            return NOTIFY_RETRY;
+        }
+        if (order.getChannel() != null && !Objects.equals(order.getChannel(), PayChannelEnum.CHAIPAY.getCode())) {
+            log.error("[chaipay回调·收费侧] 支付单渠道不是 chaipay，拒入账 payNo={} orderChannel={}",
+                    payNo, PayChannelEnum.getLabelOrUnknown(order.getChannel()));
+            recordChargeNotify(PayNotifyResultEnum.CHANNEL_MISMATCH, NOTIFY_RETRY, true,
+                    "支付单渠道不是 chaipay：" + PayChannelEnum.getLabelOrUnknown(order.getChannel()), rawNotify);
+            return NOTIFY_RETRY;
+        }
+
+        // 闸3 金额格式
+        BigDecimal notifyAmount;
+        try {
+            notifyAmount = new BigDecimal(TextUtil.trimToEmpty(params.get("total_amount")))
+                    .setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
+        } catch (NumberFormatException e) {
+            log.error("[chaipay回调·收费侧] total_amount 不是合法金额，不入账 payNo={} raw={}",
+                    payNo, params.get("total_amount"));
+            recordChargeNotify(PayNotifyResultEnum.AMOUNT_INVALID, NOTIFY_RETRY, true,
+                    "total_amount 不是合法金额：" + TextUtil.trimToEmpty(params.get("total_amount")), rawNotify);
+            return NOTIFY_RETRY;
+        }
+
+        SystemOperatorContext.bindEmployee(order.getCashierId(), TextUtil.trimToEmpty(order.getCashierName()));
+        try {
+            // 闸4 幂等翻转 + 金额逐分比对，全部复用支付单服务的统一口径
+            PayOrderVO paid = payOrderService.confirmPaid(payNo, PayChannelEnum.CHAIPAY.getCode(),
+                    notifyAmount, params.get("trade_no"));
+            if (paid == null) {
+                log.info("[chaipay回调·收费侧] 支付单已入账，重复通知直接应答 payNo={}", payNo);
+                recordChargeNotify(PayNotifyResultEnum.DUPLICATED, NOTIFY_ACK, true,
+                        "支付单早已入账，本次为重复通知", rawNotify);
+                return NOTIFY_ACK;
+            }
+            bookBill(paid);
+            log.info("[chaipay回调·收费侧] 已入账 payNo={} tradeNo={}", payNo, params.get("trade_no"));
+            recordChargeNotify(PayNotifyResultEnum.BOOKED, NOTIFY_ACK, true, null, rawNotify);
+            return NOTIFY_ACK;
+        } catch (RuntimeException e) {
+            recordChargeNotify(PayNotifyResultEnum.BOOK_FAILED, NOTIFY_RETRY, true,
+                    "入账失败：" + TextUtil.trimToEmpty(e.getMessage()), rawNotify);
+            throw e;
+        } finally {
+            SystemOperatorContext.clear();
+        }
+    }
+
     /**
      * 收费台通知出口的留痕收口：报文里能自取的字段全交给实现方提取，本方只声明「怎么处理到哪一步」。
      */
@@ -406,6 +493,23 @@ public class QrPayServiceImpl implements QrPayService {
                 return;
             }
             confirmAndBook(order, info.channel(), mockTradeNo(order.getPayNo(), info.channel()), info.amount());
+            return;
+        }
+        if (Objects.equals(order.getChannel(), PayChannelEnum.CHAIPAY.getCode())) {
+            // chaipay 形态：码只可能被 chaipay 扫，查单直接问 chaipay；联调期仍允许 mock 顶替
+            if (aggregatedQrSupport.isMockEnabled()) {
+                AggregatedQrSupport.AggPaidInfo mockInfo = aggregatedQrSupport.queryMockPaid(order.getPayNo());
+                if (mockInfo != null) {
+                    confirmAndBook(order, PayChannelEnum.CHAIPAY.getCode(),
+                            mockTradeNo(order.getPayNo(), PayChannelEnum.CHAIPAY.getCode()), mockInfo.amount());
+                    return;
+                }
+            }
+            TradeState state = chaipayChannelService.queryTrade(order.getPayNo());
+            if (state == null || !chaipayChannelService.isPaidStatus(state.tradeStatus())) {
+                return;
+            }
+            confirmAndBook(order, PayChannelEnum.CHAIPAY.getCode(), state.tradeNo(), state.totalAmount());
             return;
         }
         if (Objects.equals(order.getChannel(), PayChannelEnum.ALIPAY.getCode())) {

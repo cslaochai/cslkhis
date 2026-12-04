@@ -102,3 +102,15 @@ export function saveOperationRoom(data) {
 export function deleteOperationRoom(roomId) {
     return request.delete('/patient/inpatient/operationRoom/deleteById', {params: {roomId}})
 }
+
+// ---------------- 手术间装备清单（WS/T 835 配置档位） ----------------
+
+// 按手术间列出装备清单（档位升序、品目编号升序）
+export function getRoomEquipmentList(roomId) {
+    return request.get('/patient/inpatient/operationRoomEquipment/listByRoom', {params: {roomId}})
+}
+
+// 整份替换某间房的装备清单（清单是配置，不做行级增量）
+export function saveRoomEquipmentBatch(data) {
+    return request.post('/patient/inpatient/operationRoomEquipment/saveBatch', data)
+}

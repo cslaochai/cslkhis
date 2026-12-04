@@ -3,6 +3,8 @@
 SET NAMES utf8mb4;
 
 SOURCE ./biz_infusion_seat.sql;
+SOURCE ./biz_iot_device.sql;
+SOURCE ./biz_robot_station.sql;
 SOURCE ./sys_bed.sql;
 SOURCE ./sys_clinic_room.sql;
 SOURCE ./sys_equipment.sql;

@@ -1,6 +1,6 @@
 package com.his.iot.dto;
 
-import com.his.common.validation.AllowedValues;
+import com.his.iot.support.IotDeviceType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -9,16 +9,15 @@ import java.io.Serializable;
 /**
  * 设备最新值查询条件。
  * <p>
- * {@code deviceType} 为空表示 11 类设备全查（运维总览页用）。取值白名单与
- * {@link com.his.iot.support.DeviceTypeSchema} 的注册表逐字对应，新增设备类型时两处一起改。
+ * {@code deviceType} 为空表示注册表内全部设备类型一起查（运维总览页用）。取值白名单不再抄在 DTO 里，
+ * 由 {@link IotDeviceType} 直接查 {@link com.his.iot.support.DeviceTypeSchema}，注册表加类型 DTO 无需同步。
  */
 @Data
 @Schema(description = "设备最新值查询")
 public class IotLatestQueryDTO implements Serializable {
 
     @Schema(description = "设备类型，空=全部", example = "infusion")
-    @AllowedValues(values = {"coldchain", "infusion", "asset", "env", "gas", "bed",
-            "dialysis", "cabinet", "uv", "robot", "monitor"}, message = "设备类型取值不合法")
+    @IotDeviceType
     private String deviceType;
 
     @Schema(description = "归属科室ID，空=按当前岗位授权科室收口；越权科室直接拒绝")

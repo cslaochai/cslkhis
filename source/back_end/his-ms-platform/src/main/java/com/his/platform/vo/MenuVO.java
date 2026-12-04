@@ -109,11 +109,6 @@ public class MenuVO {
     private Integer isCache;
 
     /**
-     * 打开方式：1-页签跳转 2-弹框打开
-     */
-    private Integer openType;
-
-    /**
      * 是否显示：0-隐藏 1-显示
      */
     private Integer isVisible;

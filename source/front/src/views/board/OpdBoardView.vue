@@ -1,5 +1,5 @@
 <template>
-  <div class="board">
+  <div class="board" :class="{'board--wall': isWall}">
     <header class="board-head">
       <div class="board-title">
         <h1>{{ deptLabel }} 候诊屏</h1>
@@ -35,7 +35,7 @@
             <div v-for="row in consulting" :key="row.id" class="call-card">
               <span class="call-no">{{ row.queueNo }}</span>
               <span class="call-name">{{ row.patientName }}</span>
-              <span class="call-meta">{{ row.doctorName || '—' }} · {{ row.roomName || '未分诊室' }}</span>
+              <span class="call-meta">{{ row.doctorName || '' }} · {{ row.roomName || '未分诊室' }}</span>
             </div>
           </div>
           <p v-else class="call-empty">当前无正在就诊患者</p>
@@ -51,7 +51,7 @@
               <span class="q-name">{{ row.patientName }}</span>
               <span class="q-sub">{{ genderText(row.gender) }}{{ row.age ? ' · ' + row.age + '岁' : '' }}</span>
               <span class="q-doctor">{{ row.doctorName || '未指定医生' }}</span>
-              <span class="q-wait">{{ row.isOverdue ? '过号' : '已等 ' + (row.waitDuration ?? '—') + ' 分' }}</span>
+              <span class="q-wait">{{ row.waitDuration != null ? (row.isOverdue ? '过号' : '已等 ' + row.waitDuration + ' 分') : '' }}</span>
             </li>
           </ul>
         </section>
@@ -119,6 +119,8 @@ import {dateOnlyStr, localDateStr, localDateTimeStr, localTimeStr} from '@/lib/u
 const REFRESH_MS = 30000;
 
 const route = useRoute();
+/** 墙屏直开（/board/opd）与工作区内页（/screens/opd）只差一屏高度 */
+const isWall = !!route.meta?.standalone;
 const deptOptions = ref([]);
 const deptId = ref('');
 const stats = ref({});
@@ -255,10 +257,15 @@ onUnmounted(() => {
 .board {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  /* 工作区内按页面可视高度铺满；墙屏直开在下面改回整屏 */
+  min-height: calc(100vh - var(--his-header-h) - 24px);
   padding: 18px 22px 22px;
   color: #1F2937;
   background: #F1F5F9;
+}
+
+.board.board--wall {
+  min-height: 100vh;
 }
 
 .board-head {
@@ -268,7 +275,7 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 14px;
-  border-bottom: 1px solid #E5E7EB;
+  border-bottom: 1px solid #D1D5DB;
 }
 
 .board-title h1 {
@@ -445,7 +452,7 @@ onUnmounted(() => {
 .panel {
   padding: 14px 16px;
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
+  border: 1px solid #CBD5E1;
   border-radius: 10px;
 }
 

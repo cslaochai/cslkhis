@@ -175,6 +175,32 @@ const routes = [
                 component: () => import('@/views/iot/IotEventView.vue'),
                 meta: {title: '告警中心'}
             },
+            // 监控大屏 · 四块屏的工作区内入口：从侧栏点进来是普通页面（带侧栏，能一路点下去看明细）。
+            // 顶层的 /board/* 保留给走廊电视直接访问（独立全屏页，不套 DashboardLayout）。
+            {
+                path: 'screens/ward',
+                name: 'WardBoardScreen',
+                component: () => import('@/views/board/WardBoardView.vue'),
+                meta: {title: '病区护理大屏'}
+            },
+            {
+                path: 'screens/opd',
+                name: 'OpdBoardScreen',
+                component: () => import('@/views/board/OpdBoardView.vue'),
+                meta: {title: '门诊候诊屏'}
+            },
+            {
+                path: 'screens/emergency',
+                name: 'EmergencyBoardScreen',
+                component: () => import('@/views/board/EmergencyBoardView.vue'),
+                meta: {title: '急诊大屏'}
+            },
+            {
+                path: 'screens/or',
+                name: 'OrBoardScreen',
+                component: () => import('@/views/board/OrBoardView.vue'),
+                meta: {title: '手术室公告屏'}
+            },
             {path: 'nurse', name: 'Nurse', component: () => import('@/views/nurse/NurseView.vue')},
             // 护士长手册：病区级管理视角聚合页（sys_menu 8920614350000000001，护理管理 330 下 sort 1）
             {

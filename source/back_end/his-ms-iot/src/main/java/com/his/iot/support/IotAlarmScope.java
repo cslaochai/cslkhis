@@ -23,7 +23,7 @@ public final class IotAlarmScope {
             return true;
         }
         switch (eventCode) {
-            // 患者状态：离床/回床/离床超时、体征异常与恢复、母婴配对状态
+            // 患者状态：离床/回床/离床超时、体征异常与恢复、母婴配对状态、监护仪病理状态
             case "BED_EXIT":
             case "BED_RETURN":
             case "BED_EXIT_LONG":
@@ -31,6 +31,19 @@ public final class IotAlarmScope {
             case "VITAL_RECOVER":
             case "MATCH_LOST":
             case "MATCH_RESTORED":
+            case "HYPERTENSION":
+            case "HYPOTENSION":
+            case "TACHYCARDIA":
+            case "BRADYCARDIA":
+            case "TACHYPNEA":
+            case "LOW_SPO2":
+            case "APNEA":
+            case "CARDIAC_ARREST":
+            case "FEVER":
+            case "AFIB":
+            case "PVC":
+            case "VFIB":
+            case "ROSC":
                 return false;
             default:
                 return true;

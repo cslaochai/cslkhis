@@ -680,7 +680,7 @@ grep -E "(//|\*+ ).*\b(biz|sys)_[a-z_]{3,}" --include=*.java -rn source/back_end
   已不在仓库，且它们的前提（全部 NOT NULL 列禁默认）已作废，别照着重写。
 - **活库现状与旧记录不符（2026-10-23 复查）**：dev 库仍有 3777 个非 `del_flag` 的 `NOT NULL` 列带 `DEFAULT`（旧记录写的
   「活库 1649 条 DROP DEFAULT、回查全 0」没落到这个库上）。其中姓名/操作人那 1507 列是新口径下的真违规，收敛脚本已生成但未执行：
-  `docs/03-增量SQL变更/20261023_姓名与操作人NOT_NULL列剥掉DEFAULT.sql`（⚠ 289 号文件按当时的指令给这些列**补回**了默认，与本口径冲突，执行收敛脚本即撤销那一部分）。
+  `docs/01-初始化DDL/99-活库对齐_姓名与操作人剥DEFAULT.sql`（⚠ 289 号文件按当时的指令给这些列**补回**了默认，与本口径冲突，执行收敛脚本即撤销那一部分）。
 - **执行收敛脚本前先跑判据**：`python workspace/_probe_strip_default_safety.py`。2026-10-23 实测：334 张表全部有实体声明这些列、无裸
   SQL 漏列（`create_by_id`
   一类审计列要么挂 `BaseEntity` 要么带 fill 注解），唯一例外是 `SignConfigMapper.insertValue` 往 `sys_config`

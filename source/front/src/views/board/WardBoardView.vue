@@ -1,5 +1,5 @@
 <template>
-  <div class="board">
+  <div class="board" :class="{'board--wall': isWall}">
     <header class="board-head">
       <div class="board-title">
         <h1>病区护理大屏</h1>
@@ -56,6 +56,20 @@
           </ul>
           <p v-else class="panel-empty">当前无体征/离床/设备异常</p>
         </section>
+
+        <section class="panel">
+          <h3>未处理设备告警 <em>{{ events.length }}</em></h3>
+          <ul v-if="events.length" class="event-list">
+            <li v-for="ev in events" :key="ev.id">
+              <span class="ev-time">{{ shortTime(ev.ts || ev.eventTime || ev.createTime) }}</span>
+              <div class="ev-main">
+                <span class="ev-text">{{ ev.eventCodeText || ev.eventCode }}</span>
+                <span v-if="alarmLocation(ev)" class="ev-loc">{{ alarmLocation(ev) }}</span>
+              </div>
+            </li>
+          </ul>
+          <p v-else class="panel-empty">近两小时无未处理告警</p>
+        </section>
       </aside>
 
       <section class="board-wall">
@@ -73,6 +87,8 @@
                 v-for="card in ward.cards"
                 :key="card.bedId"
                 :class="['bed-card', card.alarmLevel ? 'is-' + card.alarmLevel : '']"
+                :title="`查看 ${card.bedNo} 床 ${card.patientName} 的明细`"
+                @click="openDetail(card)"
             >
               <div class="bed-top">
                 <span class="bed-no">{{ card.bedNo }}</span>
@@ -88,34 +104,14 @@
                 <span>{{ card.genderText }}{{ card.age ? ' · ' + card.age + '岁' : '' }}</span>
               </p>
               <p class="bed-sub">
-                住院 {{ card.admitDays ?? '—' }} 天 · {{ card.doctorName || '未指定医生' }}
+                <template v-if="card.admitDays != null">住院 {{ card.admitDays }} 天 · </template>{{ card.doctorName || '未指定医生' }}
               </p>
               <p v-if="card.allergyHistory" class="bed-allergy">过敏：{{ card.allergyHistory }}</p>
 
-              <div class="vitals">
-                <div class="vital" :class="{bad: card.hrBad}">
-                  <span>心率</span>
-                  <b>{{ card.hr ?? '—' }}</b>
-                </div>
-                <div class="vital" :class="{bad: card.rrBad}">
-                  <span>呼吸</span>
-                  <b>{{ card.rr ?? '—' }}</b>
-                </div>
-                <div class="vital" :class="{bad: card.spo2Bad}">
-                  <span>血氧</span>
-                  <b>{{ card.spo2 ?? '—' }}</b>
-                </div>
-                <div class="vital" :class="{bad: card.out}">
-                  <span>在床</span>
-                  <b>{{ card.bedState }}</b>
-                </div>
-                <div class="vital">
-                  <span>体动</span>
-                  <b>{{ card.movement ?? '—' }}</b>
-                </div>
-                <div class="vital">
-                  <span>翻身</span>
-                  <b>{{ card.turns ?? '—' }}</b>
+              <div v-if="card.vitals.length" class="vitals">
+                <div v-for="v in card.vitals" :key="v.label" class="vital" :class="{bad: v.bad}">
+                  <span>{{ v.label }}</span>
+                  <b>{{ v.value }}</b>
                 </div>
               </div>
 
@@ -125,20 +121,14 @@
           </div>
         </template>
       </section>
-
-      <aside class="board-side">
-        <section class="panel">
-          <h3>未处理设备告警 <em>{{ events.length }}</em></h3>
-          <ul v-if="events.length" class="event-list">
-            <li v-for="ev in events" :key="ev.id">
-              <span class="ev-time">{{ shortTime(ev.eventTime || ev.createTime) }}</span>
-              <span class="ev-text">{{ ev.eventName || ev.eventCode }} · {{ ev.deviceNo || '' }}</span>
-            </li>
-          </ul>
-          <p v-else class="panel-empty">近两小时无未处理告警</p>
-        </section>
-      </aside>
     </main>
+
+    <!-- 下钻：点床位卡进患者明细，弹框只承载「这一床的细节」，不切整页 -->
+    <WardBoardDetail
+        v-model="detailVisible"
+        :card="detailCard"
+        :events="detailEvents"
+    />
   </div>
 </template>
 
@@ -155,6 +145,7 @@
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {useRoute} from 'vue-router';
+import WardBoardDetail from './WardBoardDetail.vue';
 import {getBedMap} from '@/api/inpatient';
 import {iotActiveBinds, iotDeviceSelectList, iotEventListPage, iotLatestList} from '@/api/iot';
 import {deviceMatchesBed} from '@/lib/iotBedMatch';
@@ -171,6 +162,8 @@ const RR_MAX = 26;
 const SPO2_MIN = 93;
 
 const route = useRoute();
+/** 墙屏直开（/board/ward，无 Header）与工作区内页（/screens/ward）只差一屏高度 */
+const isWall = !!route.meta?.standalone;
 const deptOptions = ref([]);
 const deptId = ref('');
 const wardId = ref('ALL');
@@ -182,6 +175,15 @@ const monitorLatest = ref([]);
 const pumps = ref([]);
 const pumpBinds = ref([]);
 const events = ref([]);
+/* 下钻弹框：点床位卡看这一床的患者明细（体征/设备/本床告警） */
+const detailVisible = ref(false);
+const detailCard = ref(null);
+const detailEvents = computed(() => {
+  const bedNo = detailCard.value?.bedNo;
+  if (!bedNo) return [];
+  // 整屏的告警清单在左栏已经有了，弹框只带「这一床」的
+  return events.value.filter(ev => String(ev.bedNo || '') === String(bedNo));
+});
 const loading = ref(true);
 const loadError = ref('');
 const lastRefresh = ref('');
@@ -276,6 +278,15 @@ const cardOf = (bed) => {
   if (pumpAlarm) reasons.push('输液泵阻塞');
   const deviceText = [bedDev ? `床垫 ${bedDev.deviceNo}` : '', monDev ? `监护 ${monDev.deviceNo}` : '']
       .filter(Boolean).join(' · ');
+  const bedState = empty ? '' : !bedOnline ? '离线' : inBed ? '在床' : '离床';
+  // 没读数的体征直接不出格子：一排「—」既占地方又不像「正常」，护士还要二次判断是不是没接设备
+  const vitals = [];
+  if (hr != null) vitals.push({label: '心率', value: hr, bad: hrBad});
+  if (rr != null) vitals.push({label: '呼吸', value: rr, bad: rrBad});
+  if (spo2 != null) vitals.push({label: '血氧', value: spo2, bad: spo2Bad});
+  if (bedState) vitals.push({label: '在床', value: bedState, bad: out});
+  if (movement != null) vitals.push({label: '体动', value: movement, bad: false});
+  if (turns != null) vitals.push({label: '翻身', value: turns, bad: false});
   return {
     bedId: bed.bedId,
     bedNo: bed.bedNo || '—',
@@ -288,7 +299,8 @@ const cardOf = (bed) => {
     allergyHistory: bed.allergyHistory || '',
     nursingLevelText: bed.nursingLevelText || '',
     critical: !!bed.critical,
-    bedState: empty ? '' : !bedOnline ? '离线' : inBed ? '在床' : '离床',
+    bedState,
+    vitals,
     hr, rr, spo2, turns, movement,
     hrBad, rrBad, spo2Bad, out,
     pumpCount: bindList.length,
@@ -338,6 +350,13 @@ const attention = computed(() => {
   return list.sort((a, b) => (a.level === 'danger' ? 0 : 1) - (b.level === 'danger' ? 0 : 1)).slice(0, 8);
 });
 
+/** 告警定位头：病区/床号优先，设备号退括号；没绑床位时回落档案位置，再退设备号 */
+const alarmLocation = (ev) => {
+  const loc = [ev.wardName, ev.bedNo ? `${ev.bedNo} 床` : ''].filter(Boolean).join(' / ');
+  const base = loc || ev.location || '';
+  return base ? `${base}${ev.deviceNo ? `（${ev.deviceNo}）` : ''}` : (ev.deviceNo || '');
+};
+
 const kpis = computed(() => {
   const bedTotal = wardGroups.value.reduce((sum, group) => sum + group.bedCount, 0);
   const all = wardGroups.value.flatMap(group => group.cards);
@@ -348,11 +367,11 @@ const kpis = computed(() => {
   return [
     {label: '在院', value: occupied},
     {label: '空床', value: bedTotal - occupied},
-    {label: '占用率', value: bedTotal ? Math.round((occupied / bedTotal) * 100) + '%' : '—'},
+    {label: '占用率', value: bedTotal ? Math.round((occupied / bedTotal) * 100) + '%' : null},
     {label: '危重', value: severe, danger: true},
     {label: '特级/一级护理', value: highLevel},
     {label: '输液泵在用', value: pumping},
-  ];
+  ].filter(kpi => kpi.value != null);
 });
 
 async function load({silent = false} = {}) {
@@ -399,6 +418,13 @@ function onDeptChange() {
   load();
 }
 
+/** 下钻入口：床位卡 → 该床患者明细弹框（空床不在墙上渲染，这里再兜一层） */
+function openDetail(card) {
+  if (!card || card.empty) return;
+  detailCard.value = card;
+  detailVisible.value = true;
+}
+
 onMounted(async () => {
   const tick = () => {
     clock.value = localDateTimeStr();
@@ -436,10 +462,15 @@ onUnmounted(() => {
 .board {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  /* 工作区内（/screens/ward）按页面可视高度铺满；墙屏直开（/board/ward）在下面再改回整屏 */
+  min-height: calc(100vh - var(--his-header-h) - 24px);
   padding: 18px 22px 22px;
   color: #1F2937;
   background: #F1F5F9;
+}
+
+.board.board--wall {
+  min-height: 100vh;
 }
 
 .board-head {
@@ -449,7 +480,7 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 14px;
-  border-bottom: 1px solid #E5E7EB;
+  border-bottom: 1px solid #D1D5DB;
 }
 
 .board-title h1 {
@@ -494,7 +525,7 @@ onUnmounted(() => {
 .board-main {
   display: grid;
   flex: 1;
-  grid-template-columns: 272px minmax(0, 1fr) 280px;
+  grid-template-columns: 272px minmax(0, 1fr);
   gap: 14px;
   margin-top: 16px;
   min-height: 0;
@@ -537,8 +568,16 @@ onUnmounted(() => {
 .bed-card {
   padding: 12px 14px;
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
+  border: 1px solid #CBD5E1;
   border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .05);
+  cursor: pointer;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.bed-card:hover {
+  border-color: #1269B5;
+  box-shadow: 0 2px 8px rgba(18, 105, 181, .18);
 }
 
 .bed-card.is-danger {
@@ -624,7 +663,7 @@ onUnmounted(() => {
   gap: 8px;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px dashed #E5E7EB;
+  border-top: 1px dashed #CBD5E1;
   text-align: center;
 }
 
@@ -661,7 +700,7 @@ onUnmounted(() => {
 .panel {
   padding: 14px 16px;
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
+  border: 1px solid #CBD5E1;
   border-radius: 10px;
 }
 
@@ -694,6 +733,10 @@ onUnmounted(() => {
   max-height: 300px;
 }
 
+.board-side-left .event-list {
+  max-height: 240px;
+}
+
 .attention-list li {
   padding: 6px 8px;
   font-size: 12px;
@@ -721,6 +764,12 @@ onUnmounted(() => {
   color: #475569;
 }
 
+.ev-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .ev-time {
   flex-shrink: 0;
   color: #94A3B8;
@@ -728,6 +777,15 @@ onUnmounted(() => {
 }
 
 .ev-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ev-loc {
+  margin-top: 1px;
+  font-size: 11px;
+  color: #94A3B8;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -790,7 +848,7 @@ onUnmounted(() => {
   padding: 7px 2px;
   text-align: left;
   background: none;
-  border-bottom: 1px dashed #EEF2F7;
+  border-bottom: 1px dashed #CBD5E1;
   border-radius: 0;
 }
 

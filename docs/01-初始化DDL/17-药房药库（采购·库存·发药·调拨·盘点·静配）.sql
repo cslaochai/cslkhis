@@ -1,7 +1,74 @@
 -- 领域：17-药房药库（采购·库存·发药·调拨·盘点·静配）
--- 库：hn_biz_his    表数：22
--- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-11-20 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
+-- 库：hn_biz_his    表数：24
+-- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
+
+-- ----------------------------
+-- biz_coldchain_temp_log  药品冷链温湿度GSP记录
+-- ----------------------------
+CREATE TABLE `biz_coldchain_temp_log` (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `device_no` varchar(64) NOT NULL COMMENT '设备编号',
+  `dept_name` varchar(64) NOT NULL COMMENT '归属科室名称',
+  `cabinet_name` varchar(128) NOT NULL COMMENT '柜体名称',
+  `temp` decimal(6,2) NOT NULL COMMENT '窗口平均温度（℃）',
+  `temp_min` decimal(6,2) COMMENT '窗口最低温度（℃）',
+  `temp_max` decimal(6,2) COMMENT '窗口最高温度（℃）',
+  `humidity` decimal(5,2) COMMENT '窗口平均湿度（%）',
+  `point_count` int NOT NULL DEFAULT '0' COMMENT '窗口内上报点数',
+  `door` tinyint NOT NULL DEFAULT '0' COMMENT '柜门状态（0-关闭 1-开启）',
+  `power` tinyint NOT NULL DEFAULT '1' COMMENT '供电状态（0-异常 1-正常）',
+  `record_type` tinyint NOT NULL DEFAULT '1' COMMENT '记录类型（1-常规 2-超限加密）',
+  `ts` datetime NOT NULL COMMENT '窗口起始时间',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`,`ts`),
+  UNIQUE KEY `uk_coldchain_dev_ts` (`device_no`,`ts`),
+  KEY `idx_coldchain_dev_ts` (`device_no`,`ts`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='药品冷链温湿度GSP记录'
+/*!50500 PARTITION BY RANGE  COLUMNS(ts)
+(PARTITION p2026 VALUES LESS THAN ('2027-01-01') ENGINE = InnoDB,
+ PARTITION p2027 VALUES LESS THAN ('2028-01-01') ENGINE = InnoDB,
+ PARTITION p2028 VALUES LESS THAN ('2029-01-01') ENGINE = InnoDB,
+ PARTITION pmax VALUES LESS THAN (MAXVALUE) ENGINE = InnoDB) */;
+
+-- ----------------------------
+-- biz_dispense_queue  门诊取药队列
+-- ----------------------------
+CREATE TABLE `biz_dispense_queue` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花）',
+  `queue_date` date NOT NULL COMMENT '取药日期',
+  `queue_no` varchar(16) NOT NULL COMMENT '取药号（当日全药房流水）',
+  `prescription_id` bigint NOT NULL COMMENT '处方ID',
+  `prescription_no` varchar(32) COMMENT '处方号（快照）',
+  `prescription_item_count` int NOT NULL DEFAULT '0' COMMENT '处方明细条数',
+  `dispensed_item_count` int NOT NULL DEFAULT '0' COMMENT '已发药明细条数（配药进度）',
+  `patient_id` bigint NOT NULL COMMENT '患者ID',
+  `patient_no` varchar(32) COMMENT '患者号（快照）',
+  `patient_name` varchar(50) COMMENT '患者姓名（快照）',
+  `window_id` bigint COMMENT '发药窗口ID',
+  `window_name` varchar(64) COMMENT '发药窗口名称（快照）',
+  `queue_status` tinyint NOT NULL DEFAULT '1' COMMENT '队列状态（1-待取药 2-已发药 3-已过号 4-已取消）',
+  `sign_in_time` datetime NOT NULL COMMENT '到面签到时间（刷身份证/就诊卡）',
+  `sign_in_type` tinyint COMMENT '签到方式（1-身份证 2-就诊卡 3-扫码 4-手工）',
+  `call_count` int NOT NULL DEFAULT '0' COMMENT '叫号次数',
+  `call_time` datetime COMMENT '最近叫号时间',
+  `dispense_time` datetime COMMENT '整单发药完成时间',
+  `cancel_reason` varchar(200) COMMENT '过号或取消原因',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_by_id` bigint COMMENT '创建人ID',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_by_id` bigint COMMENT '更新人ID',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(500) COMMENT '备注',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_dpq_date_no` (`queue_date`,`queue_no`),
+  UNIQUE KEY `uk_dpq_prescription_date` (`prescription_id`,`queue_date`),
+  KEY `idx_dpq_status_signin` (`queue_status`,`sign_in_time`),
+  KEY `idx_dpq_window` (`window_id`,`queue_status`),
+  KEY `idx_dpq_patient` (`patient_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门诊取药队列';
 
 -- ----------------------------
 -- biz_drug_dispensing  药品发药记录
@@ -52,6 +119,7 @@ CREATE TABLE `biz_drug_dispensing` (
 CREATE TABLE `biz_drug_inbound` (
   `id` bigint NOT NULL COMMENT '主键ID',
   `inbound_no` varchar(32) NOT NULL COMMENT '入库单号（唯一）',
+  `biz_type` tinyint NOT NULL DEFAULT '1' COMMENT '业务类型 1药品 2耗材 3设备',
   `inbound_type` tinyint NOT NULL DEFAULT '1' COMMENT '入库类型（1-采购入库 2-退货入库 3-盘盈入库 4-其他入库）',
   `purchase_order_id` bigint COMMENT '来源采购订单ID',
   `purchase_order_no` varchar(32) COMMENT '来源采购订单号',
@@ -298,6 +366,7 @@ CREATE TABLE `biz_drug_stock_log` (
 CREATE TABLE `biz_drug_supplier_return` (
   `id` bigint NOT NULL COMMENT '主键（雪花）',
   `return_no` varchar(64) NOT NULL COMMENT '退货单号',
+  `biz_type` tinyint NOT NULL DEFAULT '1' COMMENT '业务类型 1药品 2耗材 3设备',
   `supplier_id` bigint NOT NULL DEFAULT '0' COMMENT '供应商ID',
   `supplier_name` varchar(128) NOT NULL COMMENT '供应商名称',
   `return_reason` varchar(200) NOT NULL DEFAULT '' COMMENT '退货原因（近效期 / 质量问题 / 冷链断链 / 采购让价退货…，必填）',
@@ -597,6 +666,7 @@ CREATE TABLE `biz_pivas_item` (
 CREATE TABLE `biz_purchase_order` (
   `order_id` bigint NOT NULL COMMENT '采购订单ID',
   `order_no` varchar(32) NOT NULL COMMENT '采购订单号',
+  `biz_type` tinyint NOT NULL DEFAULT '1' COMMENT '业务类型 1药品 2耗材 3设备',
   `supplier_id` bigint NOT NULL DEFAULT '0' COMMENT '供应商ID',
   `order_time` datetime NOT NULL DEFAULT (now()) COMMENT '下单时间',
   `total_amount` decimal(12,2) COMMENT '订单总金额',

@@ -1,6 +1,6 @@
 -- 领域：07-预约挂号·排班·分诊·叫号
--- 库：hn_biz_his    表数：24
--- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-11-20 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
+-- 库：hn_biz_his    表数：27
+-- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
 -- ----------------------------
@@ -167,6 +167,14 @@ CREATE TABLE `biz_clinic_source_log` (
   `update_by_id` bigint COMMENT '更新人ID',
   `dept_name` varchar(64) COMMENT '科室名称快照',
   `doctor_name` varchar(64) COMMENT '排班人员姓名快照',
+  `from_doctor_name` varchar(50) COMMENT '原出诊医生',
+  `to_doctor_name` varchar(50) COMMENT '现出诊医生',
+  `from_room_name` varchar(100) COMMENT '原诊室',
+  `to_room_name` varchar(100) COMMENT '现诊室',
+  `from_start_time` varchar(10) COMMENT '原开始时间',
+  `from_end_time` varchar(10) COMMENT '原结束时间',
+  `to_start_time` varchar(10) COMMENT '现开始时间',
+  `to_end_time` varchar(10) COMMENT '现结束时间',
   `schedule_date` date COMMENT '排班日期快照',
   PRIMARY KEY (`id`),
   KEY `idx_schedule_id` (`schedule_id`),
@@ -268,6 +276,98 @@ CREATE TABLE `biz_clinic_source_template` (
   KEY `idx_tpl_week` (`week_day`),
   KEY `idx_template_shift` (`shift_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='排班周模板';
+
+-- ----------------------------
+-- biz_frontdesk_loan  导诊台便民物品借还记录
+-- ----------------------------
+CREATE TABLE `biz_frontdesk_loan` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `item_type` tinyint NOT NULL COMMENT '物品类别（1-轮椅 2-平车 3-拐杖 4-雨伞 5-充电宝 6-小件寄存 9-其他）',
+  `item_name` varchar(100) COMMENT '物品名称/编号',
+  `borrower_name` varchar(50) NOT NULL COMMENT '借用人姓名',
+  `borrower_phone` varchar(20) COMMENT '借用人手机号',
+  `borrower_cert_no` varchar(40) COMMENT '借用人证件号',
+  `deposit_amount` decimal(10,2) DEFAULT '0.00' COMMENT '押金金额（元）',
+  `borrow_time` datetime NOT NULL COMMENT '借出时间',
+  `due_time` datetime COMMENT '应归还时间',
+  `return_time` datetime COMMENT '实际归还时间',
+  `disinfect_by` varchar(50) COMMENT '消毒人',
+  `disinfect_time` datetime COMMENT '消毒时间',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-借出中 2-已归还）',
+  `operator_name` varchar(50) COMMENT '经办人',
+  `remark` varchar(500) COMMENT '备注',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除（0-未删除 1-已删除）',
+  `create_by` varchar(64) COMMENT '创建人',
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_by` varchar(64) COMMENT '更新人',
+  `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `create_by_id` bigint DEFAULT '0' COMMENT '创建人ID',
+  `update_by_id` bigint DEFAULT '0' COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  KEY `idx_loan_status` (`status`,`due_time`),
+  KEY `idx_loan_borrower` (`borrower_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='导诊台便民物品借还记录';
+
+-- ----------------------------
+-- biz_frontdesk_location  院内位置指引（导诊问路速查）
+-- ----------------------------
+CREATE TABLE `biz_frontdesk_location` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `location_name` varchar(100) NOT NULL COMMENT '地点名称',
+  `location_alias` varchar(200) COMMENT '速查别名/关键字（逗号分隔）',
+  `location_type` tinyint NOT NULL COMMENT '位置类别（1-临床科室 2-检查/检验 3-收费/服务窗口 4-药房 5-病区 6-其他）',
+  `building` varchar(50) COMMENT '楼栋',
+  `floor` varchar(20) COMMENT '楼层',
+  `room_no` varchar(50) COMMENT '房间号/窗口号',
+  `route_tip` varchar(500) COMMENT '路线指引',
+  `service_time` varchar(100) COMMENT '服务时间',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-启用 0-停用）',
+  `sort_no` int NOT NULL DEFAULT '0' COMMENT '排序号',
+  `remark` varchar(500) COMMENT '备注',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除（0-未删除 1-已删除）',
+  `create_by` varchar(64) COMMENT '创建人',
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_by` varchar(64) COMMENT '更新人',
+  `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `create_by_id` bigint DEFAULT '0' COMMENT '创建人ID',
+  `update_by_id` bigint DEFAULT '0' COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  KEY `idx_location_type` (`location_type`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='院内位置指引（导诊问路速查）';
+
+-- ----------------------------
+-- biz_frontdesk_service_record  导诊台综合服务登记
+-- ----------------------------
+CREATE TABLE `biz_frontdesk_service_record` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `service_type` tinyint NOT NULL COMMENT '服务类型（1-失物招领 2-证明盖章 3-报告补打/邮寄 4-陪诊/志愿者）',
+  `item_desc` varchar(500) NOT NULL COMMENT '事项内容',
+  `contact_name` varchar(50) COMMENT '联系人姓名',
+  `contact_phone` varchar(20) COMMENT '联系人手机号',
+  `cert_type` varchar(50) COMMENT '证明类型',
+  `copies` int COMMENT '份数',
+  `report_no` varchar(64) COMMENT '报告号/检查号',
+  `express_company` varchar(50) COMMENT '快递公司',
+  `express_no` varchar(64) COMMENT '快递单号',
+  `occur_time` datetime COMMENT '发生时间',
+  `receiver_name` varchar(50) COMMENT '领用人/认领人',
+  `close_time` datetime COMMENT '办结时间',
+  `close_by` varchar(50) COMMENT '办结人',
+  `close_remark` varchar(500) COMMENT '办结说明',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-待办 2-已办结 3-已作废）',
+  `remark` varchar(500) COMMENT '备注',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除（0-未删除 1-已删除）',
+  `create_by` varchar(64) COMMENT '创建人',
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_by` varchar(64) COMMENT '更新人',
+  `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `create_by_id` bigint DEFAULT '0' COMMENT '创建人ID',
+  `update_by_id` bigint DEFAULT '0' COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  KEY `idx_service_status` (`status`,`service_type`),
+  KEY `idx_service_report` (`report_no`),
+  KEY `idx_service_express` (`express_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='导诊台综合服务登记';
 
 -- ----------------------------
 -- biz_nurse_schedule_filing  护理排班周备案

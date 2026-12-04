@@ -1,5 +1,5 @@
 <template>
-  <div class="board">
+  <div class="board" :class="{'board--wall': isWall}">
     <header class="board-head">
       <div class="board-title">
         <h1>急诊大屏</h1>
@@ -29,9 +29,9 @@
               <span class="er-level">{{ levelText(row.triageLevel) }}</span>
               <span class="er-name">{{ row.patientName }}</span>
               <span class="er-sub">{{ genderText(row.gender) }}{{ row.age ? ' · ' + row.age + '岁' : '' }}</span>
-              <span class="er-zone">{{ row.zone || '—' }}</span>
+              <span class="er-zone">{{ row.zone || '' }}</span>
               <span class="er-wait" :class="{bad: row.isOverdue}">
-                {{ row.isOverdue ? '超时 ' : '已等 ' }}{{ row.waitMinutes ?? '—' }} 分
+                {{ row.waitMinutes != null ? (row.isOverdue ? '超时 ' : '已等 ') + row.waitMinutes + ' 分' : '' }}
               </span>
               <span class="er-doctor">{{ row.doctorName || '未派单' }}</span>
             </li>
@@ -46,7 +46,7 @@
             <li v-for="row in treating" :key="row.id" :class="'lv-' + (row.triageLevel || 4)">
               <span class="er-level">{{ levelText(row.triageLevel) }}</span>
               <span class="er-name">{{ row.patientName }}</span>
-              <span class="er-zone">{{ row.zone || '—' }}</span>
+              <span class="er-zone">{{ row.zone || '' }}</span>
               <span class="er-doctor">{{ row.doctorName || '未派单' }}</span>
             </li>
           </ul>
@@ -58,7 +58,7 @@
           <ul v-if="obsRows.length" class="attention-list">
             <li v-for="row in obsRows" :key="row.id">
               <b>{{ row.patientName }}</b>
-              <span>{{ row.observationBed || '未定床' }} · 已留观 {{ row.obsHours ?? '—' }} 小时</span>
+              <span>{{ row.observationBed || '未定床' }}<template v-if="row.obsHours != null"> · 已留观 {{ row.obsHours }} 小时</template></span>
             </li>
           </ul>
           <p v-else class="panel-empty">无超出 {{ statsMap.obsWarnHours || 48 }} 小时的留观患者</p>
@@ -86,11 +86,16 @@
  * 数字全部来自 /emergency/stats 与 /emergency/list，前端不自己算「在院」「占用」这类口径。
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
+import {useRoute} from 'vue-router';
 import {getBoardEmergencyList, getBoardEmergencyStats} from '@/api/board';
 import {localDateTimeStr, localTimeStr} from '@/lib/utils';
 
 const REFRESH_MS = 30000;
 const TRIAGE_TEXT = {1: 'Ⅰ级 濒危', 2: 'Ⅱ级 危重', 3: 'Ⅲ级 急症', 4: 'Ⅳ级 非急症'};
+
+const route = useRoute();
+/** 墙屏直开（/board/emergency）与工作区内页（/screens/emergency）只差一屏高度 */
+const isWall = !!route.meta?.standalone;
 
 const statsMap = ref({});
 const waiting = ref([]);
@@ -180,10 +185,15 @@ onUnmounted(() => {
 .board {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  /* 工作区内按页面可视高度铺满；墙屏直开在下面改回整屏 */
+  min-height: calc(100vh - var(--his-header-h) - 24px);
   padding: 18px 22px 22px;
   color: #1F2937;
   background: #F1F5F9;
+}
+
+.board.board--wall {
+  min-height: 100vh;
 }
 
 .board-head {
@@ -193,7 +203,7 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 14px;
-  border-bottom: 1px solid #E5E7EB;
+  border-bottom: 1px solid #D1D5DB;
 }
 
 .board-title h1 {
@@ -241,7 +251,7 @@ onUnmounted(() => {
   padding: 10px 12px;
   text-align: center;
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
+  border: 1px solid #CBD5E1;
   border-radius: 10px;
 }
 
@@ -275,7 +285,7 @@ onUnmounted(() => {
 .panel {
   padding: 14px 16px;
   background: #FFFFFF;
-  border: 1px solid #E5E7EB;
+  border: 1px solid #CBD5E1;
   border-radius: 10px;
 }
 

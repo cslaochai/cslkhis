@@ -1946,8 +1946,10 @@ const isVisitDatePast = (r) => {
   return !!d && d < fmtDate(new Date());
 };
 const canCancelRegist = (r) => [1, 2].includes(Number(r?.registStatus)) && !isVisitDatePast(r);
-/** 能打开收款码：有账单且还欠钱（1-待支付 2-部分支付）；免收/已收齐/已作废/已退费都没有可收的钱 */
-const canCollectFee = (r) => !!r?.billId && [1, 2].includes(Number(r?.billStatus));
+/** 能打开收款码：号还在诊中（已挂号/已签到）+ 有账单且还欠钱（1-待支付 2-部分支付）；
+ *  已接诊及之后、退号/过号/爽约/未就诊都是收尾态，不再出收款入口（后端收款闸同口径兜底） */
+const canCollectFee = (r) => [1, 2].includes(Number(r?.registStatus))
+    && !!r?.billId && [1, 2].includes(Number(r?.billStatus));
 const canApplyRefund = (r) => !!r?.billId
     && isVisitDatePast(r)
     && isRegistPaid(r)

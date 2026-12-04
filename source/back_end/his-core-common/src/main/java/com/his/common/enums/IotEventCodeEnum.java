@@ -38,7 +38,11 @@ public enum IotEventCodeEnum {
     TASK_START("TASK_START", "配送任务开始"),
     ELEVATOR_WAIT("ELEVATOR_WAIT", "机器人等电梯"),
     TASK_COMPLETE("TASK_COMPLETE", "配送任务完成"),
+    TASK_RESUME("TASK_RESUME", "任务断点续跑"),
+    CARGO_LOADED("CARGO_LOADED", "装车完成"),
+    CARGO_UNLOAD("CARGO_UNLOAD", "货物转交暂存"),
     CHARGE_COMPLETE("CHARGE_COMPLETE", "充电完成"),
+    CHARGE_RELEASE("CHARGE_RELEASE", "离桩发车待命"),
     BATTERY_LOW("BATTERY_LOW", "电量低"),
     BATTERY_EMPTY("BATTERY_EMPTY", "电量耗尽"),
     BATTERY_REPLACED("BATTERY_REPLACED", "已更换电池，电量恢复"),
@@ -63,6 +67,20 @@ public enum IotEventCodeEnum {
     AIRWAY_PRESSURE_HIGH("AIRWAY_PRESSURE_HIGH", "气道压过高"),
     O2_SUPPLY_LOW("O2_SUPPLY_LOW", "气源压力低"),
     VENT_DISCONNECT("VENT_DISCONNECT", "呼吸管路脱开"),
+    // 床旁监护仪：患者病理状态（恢复事件 ROSC 与 VITAL_RECOVER 同类）
+    HYPERTENSION("HYPERTENSION", "血压升高"),
+    HYPOTENSION("HYPOTENSION", "血压偏低"),
+    TACHYCARDIA("TACHYCARDIA", "窦性心动过速"),
+    BRADYCARDIA("BRADYCARDIA", "窦性心动过缓"),
+    TACHYPNEA("TACHYPNEA", "呼吸急促"),
+    LOW_SPO2("LOW_SPO2", "低氧血症"),
+    APNEA("APNEA", "呼吸暂停"),
+    FEVER("FEVER", "体温升高"),
+    AFIB("AFIB", "心房颤动"),
+    PVC("PVC", "室性早搏"),
+    VFIB("VFIB", "心室颤动"),
+    CARDIAC_ARREST("CARDIAC_ARREST", "心脏停搏"),
+    ROSC("ROSC", "自主循环恢复"),
     // 急救：除颤仪/AED
     SELFTEST_FAILED("SELFTEST_FAILED", "设备自检未通过"),
     PAD_EXPIRED("PAD_EXPIRED", "除颤电极片过期"),
@@ -78,7 +96,12 @@ public enum IotEventCodeEnum {
     CHLORINE_HIGH("CHLORINE_HIGH", "余氯超标"),
     WATER_FLOW_LOW("WATER_FLOW_LOW", "产水量不足"),
     UPS_BATTERY_LOW("UPS_BATTERY_LOW", "后备电池电量低"),
-    LOAD_HIGH("LOAD_HIGH", "配电负载率过高");
+    LOAD_HIGH("LOAD_HIGH", "配电负载率过高"),
+    // 影像设备：检查流程与球管温度
+    STUDY_START("STUDY_START", "检查开始"),
+    STUDY_RECON("STUDY_RECON", "图像重建中"),
+    STUDY_COMPLETE("STUDY_COMPLETE", "检查完成"),
+    TUBE_HOT("TUBE_HOT", "球管过热");
 
     private final String code;
     private final String label;

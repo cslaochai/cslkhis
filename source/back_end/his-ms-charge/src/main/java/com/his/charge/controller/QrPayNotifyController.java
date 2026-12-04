@@ -34,6 +34,16 @@ public class QrPayNotifyController {
     }
 
     /**
+     * 受理 chaipay 侧的支付结果通知：验签、归属、金额、幂等四道闸与支付宝回调完全一致，
+     * 差别只在状态原文与渠道码值收口在 ChaipayChannelService。
+     */
+    @Operation(summary = "chaipay回调·收费台出码")
+    @PostMapping("/chaipay")
+    public String chaipayNotify(@RequestParam Map<String, String> params) {
+        return qrPayService.confirmByChaipayNotify(params);
+    }
+
+    /**
      * 受理微信侧的支付结果通知并据此勾账，与支付宝回调和页面轮询共用同一套入账口径。
      * 用于微信渠道回调到账环节，收到的报文按统一响应之外的裸文本应答渠道。
      */

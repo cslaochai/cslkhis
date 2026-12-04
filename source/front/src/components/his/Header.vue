@@ -121,15 +121,15 @@
 
       <!-- 设备告警浮层开关：只管「弹不弹浮层」，不影响告警落库、事件列表与铃铛未读。
            和左边喇叭刻意分开：喇叭管声音，这里管遮挡，安静看数据时不必连提示音一起关 -->
-      <el-badge :hidden="iotAlarmTotal === 0" :max="99" :value="iotAlarmTotal" class="cursor-pointer">
-        <button class="rounded-lg p-2 transition-colors hover:bg-white/10"
-                :class="iotAlarmMuted ? 'text-white/40' : 'text-white/70 hover:text-white'"
-                :title="iotAlarmMuted ? '设备告警浮层已屏蔽，点击恢复' : '设备告警浮层已开启，点击屏蔽'"
-                @click="toggleIotAlarmMuted">
-          <MuteNotification v-if="iotAlarmMuted" class="h-5 w-5"/>
-          <WarningFilled v-else class="h-5 w-5"/>
-        </button>
-      </el-badge>
+      <!-- 设备告警开关：只管「弹不弹提示条」，不影响告警落库、事件列表与铃铛未读。
+           和左边喇叭刻意分开：喇叭管声音，这里管遮挡 -->
+      <button class="rounded-lg p-2 transition-colors hover:bg-white/10"
+              :class="iotAlarmMuted ? 'text-white/40' : 'text-white/70 hover:text-white'"
+              :title="iotAlarmMuted ? '设备告警提示已屏蔽，点击恢复' : '设备告警提示已开启，点击屏蔽'"
+              @click="toggleIotAlarmMuted">
+        <MuteNotification v-if="iotAlarmMuted" class="h-5 w-5"/>
+        <WarningFilled v-else class="h-5 w-5"/>
+      </button>
 
       <!-- 自助打卡胶囊按钮：未签到=绿色，已签到未签退=橙色，已签退=灰色 -->
       <div v-if="attendance.visible"
@@ -186,37 +186,26 @@
   </header>
 
   <!--
-    设备告警浮层：居中单卡聚合，不再往右上角叠一列通知。
-    同一类告警在原地累加计数（一台网关掉线会带出几十台设备离线，逐条弹会糊满整屏），
-    最多列 3 条，其余折叠成总数；「全部清空」一次收走，不逐条点 ×。
+    设备告警提示条：右上角逐条堆叠，每条 5 秒自动消失，不带任何操作按钮。
+    同一类告警（设备类型 + 事件码）在存活期内就地合并计数——一台网关掉线会带出几十台设备离线，
+    逐条弹会把屏幕排满。整条可点：跳对应页面看明细（鼠标移上去是手型）。
   -->
-  <div v-if="!iotAlarmMuted && iotAlarmPanel.length" class="iot-alarm-overlay">
-    <div class="iot-alarm-head">
-      <span class="iot-alarm-title">
-        <WarningFilled class="h-3.5 w-3.5"/>
-        设备告警 <b>{{ iotAlarmTotal }}</b> 条
-      </span>
-      <span class="iot-alarm-ops">
-        <button @click="iotAlarmCollapsed = !iotAlarmCollapsed">
-          {{ iotAlarmCollapsed ? '展开' : '收起' }}
-        </button>
-        <button class="danger" @click="clearIotAlarms">全部清空</button>
-      </span>
-    </div>
-    <div v-if="!iotAlarmCollapsed" class="iot-alarm-list">
-      <div
-          v-for="a in iotAlarmPanel"
-          :key="a.key"
-          :class="a.level >= 3 ? 'crit' : 'warn'"
-          class="iot-alarm-item"
-          @click="openIotAlarm(a)"
-      >
-        <div class="iot-alarm-item-head">
-          <span class="txt">{{ a.title }}<em v-if="a.count > 1">×{{ a.count }}</em></span>
-          <span class="ts">{{ a.timeText }}</span>
-        </div>
-        <div class="iot-alarm-msg">{{ a.message }}</div>
+  <div v-if="!iotAlarmMuted && iotAlarmToasts.length" class="iot-alarm-stack">
+    <div
+        v-for="a in iotAlarmToasts"
+        :key="a.uid"
+        :class="a.level >= 3 ? 'crit' : 'warn'"
+        class="iot-alarm-toast"
+        @click="openIotAlarm(a)"
+    >
+      <div class="iot-alarm-toast-head">
+        <span class="title">
+          <WarningFilled class="h-3.5 w-3.5"/>
+          {{ a.title }}<em v-if="a.count > 1">×{{ a.count }}</em>
+        </span>
+        <span class="ts">{{ a.timeText }}</span>
       </div>
+      <div class="iot-alarm-toast-msg">{{ a.message }}</div>
     </div>
   </div>
 
@@ -656,30 +645,38 @@ const alarmBurst = new Map()
 const ALARM_BURST_WINDOW_MS = 10_000
 
 /**
- * 设备告警浮层（取代右上角逐条 ElNotification）：
- * 居中单卡、最多 3 条、同类就地累加，带「收起 / 全部清空」；
- * 顶栏 Warning 按钮是一键屏蔽，只屏蔽浮层，不影响告警落库、事件列表与提示音。
+ * 设备告警提示条（取代原先常驻的聚合浮层）：
+ * 右上角逐条堆叠、每条 5 秒自动消失、不带「收起 / 清空」这类按钮，整条点击跳明细页；
+ * 顶栏 Warning 按钮是一键屏蔽，只屏蔽提示条，不影响告警落库、事件列表与提示音。
  */
 const IOT_ALARM_MUTED_KEY = 'iotAlarmOverlayMuted'
-const IOT_ALARM_PANEL_MAX = 3
+const IOT_ALARM_TOAST_MAX = 3
+const IOT_ALARM_TOAST_TTL_MS = 5_000
 const iotAlarmMuted = ref(localStorage.getItem(IOT_ALARM_MUTED_KEY) === '1')
-const iotAlarmCollapsed = ref(false)
-const iotAlarmPanel = ref([])
-const iotAlarmTotal = computed(() => iotAlarmPanel.value.reduce((sum, a) => sum + a.count, 0))
+const iotAlarmToasts = ref([])
+let iotAlarmSeq = 0
+/** uid → 自动消失计时器；同类告警再触发时重置，保证「最后一条之后 5 秒」才收 */
+const iotAlarmTimers = new Map()
 
-/** 10 秒内没有新告警就自动收成一条窄栏，只留「N 条 / 全部清空」，不长期挡住页面中间 */
-let iotAlarmCollapseTimer = null
-const armIotAlarmCollapse = () => {
-  if (iotAlarmCollapseTimer) clearTimeout(iotAlarmCollapseTimer)
-  iotAlarmCollapseTimer = setTimeout(() => {
-    iotAlarmCollapsed.value = true
-  }, 10_000)
+const dismissIotAlarm = (uid) => {
+  const timer = iotAlarmTimers.get(uid)
+  if (timer) {
+    clearTimeout(timer)
+    iotAlarmTimers.delete(uid)
+  }
+  iotAlarmToasts.value = iotAlarmToasts.value.filter(a => a.uid !== uid)
 }
 
 const clearIotAlarms = () => {
-  if (iotAlarmCollapseTimer) clearTimeout(iotAlarmCollapseTimer)
-  iotAlarmPanel.value = []
-  iotAlarmCollapsed.value = false
+  iotAlarmTimers.forEach(timer => clearTimeout(timer))
+  iotAlarmTimers.clear()
+  iotAlarmToasts.value = []
+}
+
+const armIotAlarmDismiss = (uid) => {
+  const timer = iotAlarmTimers.get(uid)
+  if (timer) clearTimeout(timer)
+  iotAlarmTimers.set(uid, setTimeout(() => dismissIotAlarm(uid), IOT_ALARM_TOAST_TTL_MS))
 }
 
 const toggleIotAlarmMuted = () => {
@@ -688,24 +685,29 @@ const toggleIotAlarmMuted = () => {
   if (iotAlarmMuted.value) clearIotAlarms()
 }
 
-/** 同一 key 就地更新并置顶，不追加新卡；超出上限的旧告警直接滚掉 */
+/** 同一 key 就地合并计数并置顶（不追加第二条）；超上限先收掉最旧那条，免得屏幕被刷满 */
 const pushIotAlarm = (alarm) => {
   const timeText = new Date().toLocaleTimeString('zh-CN', {hour12: false})
-  const existing = iotAlarmPanel.value.find(a => a.key === alarm.key)
+  const existing = iotAlarmToasts.value.find(a => a.key === alarm.key)
   if (existing) {
     existing.count += 1
-    Object.assign(existing, alarm, {count: existing.count, timeText})
-    iotAlarmPanel.value = [existing, ...iotAlarmPanel.value.filter(a => a.key !== alarm.key)]
-  } else {
-    iotAlarmPanel.value = [{...alarm, timeText, count: 1}, ...iotAlarmPanel.value]
-        .slice(0, IOT_ALARM_PANEL_MAX)
+    Object.assign(existing, alarm, {uid: existing.uid, count: existing.count, timeText})
+    iotAlarmToasts.value = [existing, ...iotAlarmToasts.value.filter(a => a.uid !== existing.uid)]
+    armIotAlarmDismiss(existing.uid)
+    return
   }
-  iotAlarmCollapsed.value = false
-  armIotAlarmCollapse()
+  const uid = `alarm-${++iotAlarmSeq}`
+  iotAlarmToasts.value = [{...alarm, uid, timeText, count: 1}, ...iotAlarmToasts.value]
+  while (iotAlarmToasts.value.length > IOT_ALARM_TOAST_MAX) {
+    dismissIotAlarm(iotAlarmToasts.value[iotAlarmToasts.value.length - 1].uid)
+  }
+  armIotAlarmDismiss(uid)
 }
 
 const openIotAlarm = (alarm) => {
   router.push({path: iotAlarmPath(alarm.deviceType), query: alarm.deviceNo ? {deviceNo: alarm.deviceNo} : {}})
+  // 点进去就是看过了，立刻收掉这条，不等 5 秒
+  if (alarm.uid) dismissIotAlarm(alarm.uid)
 }
 
 /** 设备告警按类型落到最该看的那一页：资产找设备、气体看压力、机器人看调度，其余进设备监控 */
@@ -955,7 +957,7 @@ onMounted(() => {
 onUnmounted(() => {
   if (clockTimer) clearInterval(clockTimer)
   if (messagePollTimer) clearInterval(messagePollTimer)
-  if (iotAlarmCollapseTimer) clearTimeout(iotAlarmCollapseTimer)
+  clearIotAlarms()
   if (closeMessageStream) closeMessageStream()
   if (closeIotAlarmStream) closeIotAlarmStream()
 })
@@ -1597,133 +1599,92 @@ const handleLogout = async () => {
   margin-left: 2px;
 }
 
-/* ---------- 设备告警浮层 ----------
-   固定在顶栏正下方居中，宽度收窄，只占一条带状区域，不再像通知那样从右上角排成一列往下压。
-   三级告警（红）常驻，不自动消失；二级（橙）也保留到清空，由用户自己决定何时收走。 */
-.iot-alarm-overlay {
+/* ---------- 设备告警提示条 ----------
+   右上角逐条堆叠，每条 5 秒自动消失；不是常驻面板，所以不提供任何「收起 / 清空」按钮。
+   整条可点：cursor: pointer + hover 轻微上浮，点进去是对应设备页面。 */
+.iot-alarm-stack {
   position: fixed;
-  top: 72px;
-  left: 50%;
-  width: min(520px, calc(100vw - 32px));
-  transform: translateX(-50%);
+  top: 76px;
+  right: 20px;
   z-index: 40;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(380px, calc(100vw - 40px));
+  /* 空白区不拦点击：提示条只在卡片本身上响应 */
+  pointer-events: none;
+}
+
+.iot-alarm-toast {
+  pointer-events: auto;
+  padding: 8px 12px 9px;
   border: 1px solid #e2e8f0;
+  border-left-width: 3px;
   border-radius: 10px;
   background: #fff;
-  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
   font-size: 12px;
   color: #334155;
-}
-
-.iot-alarm-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 7px 12px;
-  background: #f8fafc;
-  border-bottom: 1px solid #eef2f7;
-}
-
-.iot-alarm-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-weight: 600;
-  color: #b45309;
-}
-
-.iot-alarm-title b {
-  color: #dc2626;
-  font-variant-numeric: tabular-nums;
-}
-
-.iot-alarm-ops {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.iot-alarm-ops button {
-  border: none;
-  background: none;
-  padding: 0;
-  font-size: 12px;
-  color: #64748b;
   cursor: pointer;
-  transition: color 0.15s ease;
+  animation: iot-alarm-in 0.18s ease-out;
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
 }
 
-.iot-alarm-ops button:hover {
-  color: #0f172a;
+.iot-alarm-toast:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
 }
 
-.iot-alarm-ops button.danger {
-  color: #dc2626;
-  font-weight: 600;
-}
-
-.iot-alarm-ops button.danger:hover {
-  color: #b91c1c;
-}
-
-.iot-alarm-list {
-  max-height: 216px;
-  overflow-y: auto;
-}
-
-.iot-alarm-item {
-  padding: 7px 12px 8px;
-  border-left: 3px solid transparent;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.iot-alarm-item + .iot-alarm-item {
-  border-top: 1px solid #f1f5f9;
-}
-
-.iot-alarm-item:hover {
-  background: #f8fafc;
-}
-
-.iot-alarm-item.crit {
+.iot-alarm-toast.crit {
   border-left-color: #ef4444;
   background: #fff5f5;
 }
 
-.iot-alarm-item.warn {
+.iot-alarm-toast.warn {
   border-left-color: #f59e0b;
   background: #fffbeb;
 }
 
-.iot-alarm-item-head {
+@keyframes iot-alarm-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.iot-alarm-toast-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
 }
 
-.iot-alarm-item-head .txt {
+.iot-alarm-toast-head .title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-weight: 600;
   color: #1e293b;
 }
 
-.iot-alarm-item-head .txt em {
-  margin-left: 4px;
+.iot-alarm-toast-head .title em {
+  margin-left: 2px;
   font-style: normal;
   color: #dc2626;
   font-variant-numeric: tabular-nums;
 }
 
-.iot-alarm-item-head .ts {
+.iot-alarm-toast-head .ts {
   flex-shrink: 0;
   color: #94a3b8;
   font-variant-numeric: tabular-nums;
 }
 
-.iot-alarm-msg {
+.iot-alarm-toast-msg {
   margin-top: 2px;
   line-height: 1.5;
   color: #475569;

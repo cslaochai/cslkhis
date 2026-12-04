@@ -1366,9 +1366,17 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
         try {
             LocalDateTime now = LocalDateTime.now();
             String operator = "system:deviceSim";
+            // 执行环节能落到具体机器：设备号进执行人列，报告人仍是仿真通道
+            String executeOperator = TextUtil.hasText(dto.getDeviceId())
+                    ? TextUtil.cutToNull("deviceSim:" + dto.getDeviceId(), 64)
+                    : operator;
             record.setExecuteTime(now);
-            record.setExecuteBy(operator);
+            record.setExecuteBy(executeOperator);
             record.setReportBy(operator);
+            // StudyUID 落 result_image：HIS 单据上能反查到 PACS 里那一组影像
+            if (TextUtil.hasText(dto.getStudyUid())) {
+                record.setResultImage(TextUtil.cutToNull(dto.getStudyUid(), 500));
+            }
             record.setResultDescription(dto.getResultDescription());
             record.setResultConclusion(dto.getResultConclusion());
             record.setRecordStatus(InsRecordStatusEnum.RESULTED.getCode());

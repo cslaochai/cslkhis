@@ -13,7 +13,8 @@ public enum PaymentMethodEnum {
     INSURANCE_ACCOUNT(4, "医保个账"),
     BALANCE(5, "院内余额"),
     BANK(6, "银行卡"),
-    TRANSFER(7, "转账");
+    TRANSFER(7, "转账"),
+    CHAIPAY(8, "chaipay");
 
     private final Integer code;
     private final String desc;
@@ -35,7 +36,7 @@ public enum PaymentMethodEnum {
      * 是否走第三方渠道（原路退回必须找回渠道那笔钱，现金/余额/医保个账各走各的出口）
      */
     public boolean channelBacked() {
-        return this == WECHAT || this == ALIPAY || this == BANK;
+        return this == WECHAT || this == ALIPAY || this == BANK || this == CHAIPAY;
     }
 
     public static PaymentMethodEnum fromCode(Integer code) {

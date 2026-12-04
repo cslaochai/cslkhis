@@ -1,17 +1,17 @@
--- sys_workbench_widget  铺底数据：38 行（按主键序 自 dev 库 2026-11-20 导出）
+-- sys_workbench_widget  铺底数据：39 行（按主键序 自 dev 库 2026-12-04 导出）
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
 INSERT INTO `sys_workbench_widget` (`id`, `widget_code`, `widget_name`, `area`, `api_key`, `permission`, `default_span`, `sort_order`, `status`, `remark`, `create_by`, `create_time`, `update_by`, `update_time`, `del_flag`, `create_by_id`, `update_by_id`)
 VALUES
-(1001, 'myTodo', '我的待办', 'todo', 'system.myTodo', 'portal:messages:view', 24, 10, 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
-(1002, 'myNotice', '最新消息', 'notice', 'system.myNotice', 'portal:messages:view', 24, 20, 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
-(1003, 'quickEntry', '常用入口', 'entry', 'menu.userMenus', NULL, 24, 30, 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
-(1004, 'hospitalToday', '今日全院概况', 'kpi', 'report.hospitalToday', 'report:stats:list', 24, 40, 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
-(1005, 'deptVisitRank', '科室就诊量排行', 'domain', 'report.deptVisitRank', 'report:stats:list', 12, 200, 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
-(1006, 'weekVisitTrend', '七日到诊趋势', 'domain', 'report.weekVisitTrend', 'report:stats:list', 12, 210, 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
-(1007, 'myClinicalToday', '我的今日诊疗', 'kpi', 'report.clinicalToday', 'opd:doctorWorkstation:list', 24, 50, 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
-(1008, 'wardNursingToday', '病区今日概况', 'kpi', 'report.wardNursingToday', 'ipd:nurse:list', 24, 60, 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
+(1001, 'myTodo', '我的待办', 'todo', 'system.myTodo', 'portal:messages:view', 12, 10, 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
+(1002, 'myNotice', '最新消息', 'notice', 'system.myNotice', 'portal:messages:view', 24, 20, 0, '已下线（448）：消息已并入统一待办，工作台不再单开一张只读通知卡', 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
+(1003, 'quickEntry', '常用入口', 'entry', 'menu.userMenus', NULL, 24, 30, 0, '已下线（448）：常用入口就是菜单树平铺，工作台改由 quickAction 提供业务动作', 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
+(1004, 'hospitalToday', '今日全院概况', 'kpi', 'report.hospitalToday', 'report:stats:list', 24, 40, 0, '已下线（448）：全院统计归 BI 驾驶舱，工作台只放与本人相关的数', 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
+(1005, 'deptVisitRank', '科室就诊量排行', 'domain', 'report.deptVisitRank', 'report:stats:list', 12, 200, 0, '已下线（448）：全院统计归 BI 驾驶舱，工作台只放与本人相关的数', 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
+(1006, 'weekVisitTrend', '七日到诊趋势', 'domain', 'report.weekVisitTrend', 'report:stats:list', 12, 210, 0, '已下线（448）：全院统计归 BI 驾驶舱，工作台只放与本人相关的数', 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
+(1007, 'myClinicalToday', '我的诊疗', 'kpi', 'report.clinicalToday', NULL, 12, 20, 1, '医生侧：自己的排班/候诊/住院患者/待校对与待会诊，数字可点进对应工作站', 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
+(1008, 'wardNursingToday', '我的病区', 'kpi', 'report.wardNursingToday', NULL, 12, 30, 1, '护士侧：本病区在院/占用床位/今日入出院/待执行医嘱，数字可点进床位图与护士站', 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
 (1011, 'myScheduleToday', '我的今日排班', 'domain', 'appoint.myScheduleToday', 'opd:doctorWorkstation:list', 6, 50, 0, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
 (1012, 'waitingQueue', '候诊队列', 'domain', 'appoint.waitingQueue', 'opd:doctorWorkstation:list', 6, 60, 0, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
 (1013, 'registToday', '今日挂号量', 'domain', 'appoint.registToday', 'opd:appointments:list', 6, 70, 0, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
@@ -41,5 +41,6 @@ VALUES
 (1037, 'arrearsPatient', '欠费患者', 'domain', 'charge.arrearsPatient', 'charge:arrearsControl:list', 6, 285, 0, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
 (1038, 'invoiceAbnormal', '发票异常', 'domain', 'charge.invoiceAbnormal', 'finance:invoice:list', 6, 288, 0, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
 (1039, 'insuranceSettle', '医保待结算', 'domain', 'charge.insuranceSettle', 'finance:insurance:list', 6, 290, 0, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
-(1040, 'drgAbnormal', 'DRG分组异常', 'domain', 'report.drgAbnormal', 'report:drg:list', 6, 295, 0, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1);
+(1040, 'drgAbnormal', 'DRG分组异常', 'domain', 'report.drgAbnormal', 'report:drg:list', 6, 295, 0, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, 1, 1),
+(1041, 'quickAction', '快捷业务动作', 'entry', '', NULL, 24, 40, 1, '挂号/接诊/分诊/办理入院/护理记录/收费六个动作，按当前岗位权限出前三个', 'admin', '2026-12-02 11:42:58', 'admin', '2026-12-02 11:42:58', 0, 1, 1);
 COMMIT;

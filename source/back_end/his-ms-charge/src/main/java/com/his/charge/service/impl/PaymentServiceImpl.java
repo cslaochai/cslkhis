@@ -27,6 +27,8 @@ import com.his.common.utils.UserUtils;
 import com.his.spi.dto.BillPayDTO;
 import com.his.spi.service.IdempotentGuardService;
 import com.his.spi.service.RedisSequenceService;
+import com.his.spi.service.RegistFacadeService;
+import com.his.spi.vo.RegistBriefVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -98,6 +100,8 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
     private final InvoiceService invoiceService;
 
     private final HisMqPublisher mqPublisher;
+
+    private final RegistFacadeService registFacadeService;
 
     private static List<BizPaymentTxnVO> toVOList(List<BizPaymentTxn> txns) {
         List<BizPaymentTxnVO> records = new ArrayList<>(txns.size());
@@ -1017,7 +1021,27 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         if (status == null || !status.payable()) {
             throw new BusinessException("该账单" + BillStatusEnum.getLabel(bill.getBillStatus()) + "，不能收款");
         }
+        assertRegistStillOpen(bill);
         return bill;
+    }
+
+    /**
+     * 门诊账单回查挂号状态：已就诊/已退号/已过号/爽约/未就诊等终态号不再收款。
+     * 住院账单与查不到挂号记录的历史单降级放行，不拦正常收款。
+     */
+    private void assertRegistStillOpen(BizSettlementBill bill) {
+        if (!EncounterTypeEnum.OUTPATIENT.getCode().equals(bill.getEncounterType())
+                || bill.getEncounterId() == null) {
+            return;
+        }
+        RegistBriefVO regist = registFacadeService.findRegist(bill.getEncounterId());
+        if (regist == null) {
+            return;
+        }
+        if (AppointStatusEnum.isFinal(regist.getRegistStatus())) {
+            throw new BusinessException("该挂号已" + AppointStatusEnum.getLabel(regist.getRegistStatus())
+                    + "，不能收款；如需退费请到收费处办理");
+        }
     }
 
     private Long currentCashier() {

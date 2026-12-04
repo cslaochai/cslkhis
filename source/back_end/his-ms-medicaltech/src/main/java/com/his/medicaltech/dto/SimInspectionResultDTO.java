@@ -32,4 +32,13 @@ public class SimInspectionResultDTO {
 
     /** 来源通道标识，留痕用（如 simlab）。 */
     private String source;
+
+    /** DICOM StudyUID：设备扫完回传，落 result_image，便于从 HIS 反查到 PACS 那一组图。 */
+    private String studyUid;
+
+    /** 执行的影像设备号（如 CT-01），落执行人列，看得出这台机器参与过。 */
+    private String deviceId;
+
+    /** 本次检查的图像张数，仅留痕。 */
+    private Integer imageCount;
 }

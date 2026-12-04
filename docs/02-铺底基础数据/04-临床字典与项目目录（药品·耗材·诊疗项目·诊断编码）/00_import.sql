@@ -4,6 +4,12 @@ SET NAMES utf8mb4;
 
 SOURCE ./biz_dip_aux.sql;
 SOURCE ./biz_dip_disease.sql;
+SOURCE ./biz_drg_adrg.sql;
+SOURCE ./biz_drg_ccmcc.sql;
+SOURCE ./biz_drg_group.sql;
+SOURCE ./biz_drg_mdc.sql;
+SOURCE ./biz_drg_scheme.sql;
+SOURCE ./biz_drg_set.sql;
 SOURCE ./biz_shift.sql;
 SOURCE ./sys_checkup_package.sql;
 SOURCE ./sys_checkup_package_item.sql;

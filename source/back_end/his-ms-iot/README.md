@@ -14,7 +14,7 @@
 | 包 | 职责 |
 |---|---|
 | `config/IotProperties` | 绑定 `his.iot.*`；`ingest-enabled` 只控制「是否由 HIS 订阅并落库」 |
-| `support/DeviceTypeSchema` | 11 类设备 → 超级表 + 列映射 + 中文名/单位，全链路唯一的协议翻译表 |
+| `support/DeviceTypeSchema` | 设备类型 → 超级表 + 列映射 + 中文名/单位，全链路唯一的协议翻译表；查询入参的取值白名单也由 `@IotDeviceType` 直接查本表，DTO 不再抄字面量 |
 | `support/MqttTelemetrySubscriber` | paho 异步订阅 `his/iot/+/+/telemetry`，断线指数退避重连，解析失败只计数 |
 | `support/TsdbTelemetryWriter` | 队列 + 定时批量 `INSERT ... USING ... TAGS`，20 万条上限保护 |
 | `support/TsdbQuerySupport` | TDengine JDBC-RS 查询，一次一条 SQL，无连接池（REST 无状态） |
@@ -37,7 +37,7 @@ his:
 
 ## 接口
 
-最新值（不传 deviceType 返回全部 11 类）：
+最新值（不传 deviceType 返回注册表内全部类型）：
 
 ```json
 POST /api/iot/telemetry/latestList

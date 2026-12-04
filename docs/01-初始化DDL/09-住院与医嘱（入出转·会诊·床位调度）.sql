@@ -1,6 +1,6 @@
 -- 领域：09-住院与医嘱（入出转·会诊·床位调度）
--- 库：hn_biz_his    表数：16
--- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-11-20 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
+-- 库：hn_biz_his    表数：18
+-- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
 -- ----------------------------
@@ -41,6 +41,7 @@ CREATE TABLE `biz_admission` (
   `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  `mdtrt_id` varchar(64) COMMENT '医保就医登记号(2401)',
   PRIMARY KEY (`admission_id`),
   UNIQUE KEY `uk_admission_no` (`admission_no`),
   KEY `idx_patient_id` (`patient_id`),
@@ -397,6 +398,71 @@ CREATE TABLE `biz_discharge` (
   KEY `idx_discharge_time` (`discharge_time`),
   KEY `idx_dis_admission` (`admission_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='出院记录';
+
+-- ----------------------------
+-- biz_discharge_assessment  出院评估单
+-- ----------------------------
+CREATE TABLE `biz_discharge_assessment` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花）',
+  `admission_id` bigint NOT NULL DEFAULT '0' COMMENT '入院ID',
+  `patient_id` bigint NOT NULL DEFAULT '0' COMMENT '患者ID',
+  `pathway_enroll_id` bigint COMMENT '临床路径入径记录ID（未入径为空）',
+  `assess_time` datetime NOT NULL DEFAULT (now()) COMMENT '评估时点',
+  `assessor_id` bigint NOT NULL DEFAULT '0' COMMENT '评估医生ID',
+  `assessor_name` varchar(64) NOT NULL COMMENT '评估医生姓名',
+  `items_json` json COMMENT '逐项结果（code/label/value/threshold/met/evidence）',
+  `conclusion` tinyint NOT NULL DEFAULT '0' COMMENT '结论（0-未判定 1-符合 2-不符合 3-需上级确认）',
+  `conclusion_note` varchar(500) COMMENT '结论说明（不符合原因或上级意见）',
+  `signature` varchar(512) COMMENT '医生签名（软签原文/证书签名串）',
+  `signed_time` datetime COMMENT '签名时间',
+  `senior_reviewer_id` bigint COMMENT '上级复签人ID（conclusion=3 时使用）',
+  `senior_reviewer_name` varchar(64) COMMENT '上级复签人姓名',
+  `senior_review_time` datetime COMMENT '上级复签时间',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '状态（0-草稿 1-已签 2-作废）',
+  `evaluator_version` varchar(32) NOT NULL DEFAULT '' COMMENT '规则版本（回溯用）',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(512) COMMENT '备注',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  KEY `idx_da_admission` (`admission_id`,`status`),
+  KEY `idx_da_assess_time` (`assess_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='出院评估单';
+
+-- ----------------------------
+-- biz_discharge_criteria  出院标准项字典
+-- ----------------------------
+CREATE TABLE `biz_discharge_criteria` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花）',
+  `criteria_code` varchar(64) NOT NULL COMMENT '标准项编码（病种内唯一，如 PNEU_TEMP_3D）',
+  `criteria_name` varchar(128) NOT NULL COMMENT '标准项名称',
+  `disease_code` varchar(32) NOT NULL DEFAULT '' COMMENT '病种编码（对应 sys_single_disease.disease_code）',
+  `icd10_prefix` varchar(64) NOT NULL DEFAULT '' COMMENT '纳入ICD-10前缀（逗号分隔，空=按病种码匹配）',
+  `pathway_code` varchar(64) NOT NULL DEFAULT '' COMMENT '关联临床路径编码（空=按病种生效）',
+  `item_type` tinyint NOT NULL DEFAULT '7' COMMENT '类型（1-体温 2-疗程 3-给药途径 4-管路 5-检验影像 6-评分 7-人工勾选）',
+  `threshold_json` json COMMENT '阈值与数据源，如 {"days":3,"maxTemp":37.3,"source":"nursing_vital"}',
+  `is_required` tinyint NOT NULL DEFAULT '1' COMMENT '是否必需项（0-否 1-是）',
+  `dept_scope` varchar(128) NOT NULL DEFAULT '' COMMENT '适用科室ID（逗号分隔，空=全院）',
+  `version` varchar(16) NOT NULL DEFAULT '1' COMMENT '标准版本',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（0-停用 1-启用）',
+  `sort_no` int NOT NULL DEFAULT '1' COMMENT '同一病种内顺序',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(512) COMMENT '备注',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_criteria_code_version` (`criteria_code`,`version`),
+  KEY `idx_criteria_disease` (`disease_code`,`status`),
+  KEY `idx_criteria_pathway` (`pathway_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='出院标准项字典';
 
 -- ----------------------------
 -- biz_discharge_drug  出院带药单

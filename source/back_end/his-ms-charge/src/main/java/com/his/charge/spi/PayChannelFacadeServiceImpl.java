@@ -102,6 +102,7 @@ public class PayChannelFacadeServiceImpl implements PayChannelFacadeService {
                 case WECHAT -> wxPayChannelService.unifiedOrder(internal);
                 case ALIPAY -> alipayChannelService.unifiedOrder(internal);
                 case UNIONPAY -> PayChannelResult.PayUnifiedResult.fail("云闪付暂不支持小程序支付");
+                case CHAIPAY -> PayChannelResult.PayUnifiedResult.fail("chaipay 仅支持扫码付，不支持小程序调起");
             };
             result.setPayParams(unified.payParams());
             result.setErrMsg(unified.errMsg());

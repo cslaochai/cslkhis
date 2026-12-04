@@ -3,6 +3,7 @@ package com.his.iot.dto;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.his.common.base.PageParam;
 import com.his.common.validation.AllowedValues;
+import com.his.iot.support.IotDeviceType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -19,8 +20,7 @@ import java.time.LocalDateTime;
 public class IotEventPageQueryDTO extends PageParam implements Serializable {
 
     @Schema(description = "设备类型，空=全部", example = "coldchain")
-    @AllowedValues(values = {"coldchain", "infusion", "asset", "env", "gas", "bed", "monitor",
-            "dialysis", "cabinet", "uv", "robot"}, message = "设备类型取值不合法")
+    @IotDeviceType
     private String deviceType;
 
     @Schema(description = "归属科室ID，空=全部；护士站只查本病区告警")

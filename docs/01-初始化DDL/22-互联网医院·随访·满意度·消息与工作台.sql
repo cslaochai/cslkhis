@@ -1,6 +1,6 @@
 -- 领域：22-互联网医院·随访·满意度·消息与工作台
--- 库：hn_biz_his    表数：28
--- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-11-20 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
+-- 库：hn_biz_his    表数：30
+-- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
 -- ----------------------------
@@ -624,6 +624,26 @@ CREATE TABLE `sys_knowledge_doc` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库文档';
 
 -- ----------------------------
+-- sys_knowledge_doc_history  知识库文档历史版本
+-- ----------------------------
+CREATE TABLE `sys_knowledge_doc_history` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `doc_id` bigint NOT NULL COMMENT '文档ID',
+  `title` varchar(200) NOT NULL COMMENT '文档标题',
+  `category` varchar(50) COMMENT '分类',
+  `source_type` tinyint COMMENT '来源类型（1-内置示例 2-手工录入 3-文件导入）',
+  `version` varchar(50) COMMENT '版本号',
+  `source_name` varchar(100) COMMENT '来源名称（诊疗指南/论坛/院内制度等）',
+  `content` longtext NOT NULL COMMENT '内容快照',
+  `change_type` tinyint NOT NULL DEFAULT '2' COMMENT '变更类型（1-新建 2-编辑 3-回退）',
+  `operator_id` bigint COMMENT '操作人ID',
+  `operator_name` varchar(64) COMMENT '操作人',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_doc_id` (`doc_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库文档历史版本';
+
+-- ----------------------------
 -- sys_knowledge_eval_case  知识库评测用例
 -- ----------------------------
 CREATE TABLE `sys_knowledge_eval_case` (
@@ -677,6 +697,28 @@ CREATE TABLE `sys_knowledge_eval_run_detail` (
   PRIMARY KEY (`id`),
   KEY `idx_run_id` (`run_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库评测运行明细';
+
+-- ----------------------------
+-- sys_knowledge_query_log  知识库问答观测日志
+-- ----------------------------
+CREATE TABLE `sys_knowledge_query_log` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `question` varchar(500) NOT NULL COMMENT '问题',
+  `answer` mediumtext COMMENT '回答（降级时为检索原文拼接）',
+  `hit_docs` varchar(500) COMMENT '命中文档列表（标题分号分隔，最多 5 个，超出省略）',
+  `hit_count` int NOT NULL DEFAULT '0' COMMENT '命中块数',
+  `degraded` tinyint NOT NULL DEFAULT '0' COMMENT '是否模型降级（0-正常 1-降级）',
+  `degrade_reason` varchar(200) COMMENT '降级原因',
+  `latency_ms` int NOT NULL DEFAULT '0' COMMENT '耗时（毫秒）',
+  `feedback` tinyint NOT NULL DEFAULT '0' COMMENT '用户反馈（0-未反馈 1-有用 2-无用）',
+  `operator_id` bigint COMMENT '提问人ID',
+  `operator_name` varchar(64) COMMENT '提问人',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '提问时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_create_time` (`create_time`),
+  KEY `idx_degraded` (`degraded`),
+  KEY `idx_feedback` (`feedback`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识库问答观测日志';
 
 -- ----------------------------
 -- sys_message  消息通知

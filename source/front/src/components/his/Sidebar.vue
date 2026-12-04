@@ -135,7 +135,6 @@ import {useRoute, useRouter} from 'vue-router';
 import * as ElIcons from '@element-plus/icons-vue';
 import {loadMenuTree, menuCacheEpoch} from '@/lib/menu-cache';
 import {sidebarCollapsed, toggleSidebar} from '@/lib/sidebarState';
-import {openScreenDialog} from '@/lib/screenDialog';
 
 /** 侧边栏自身的 UI 图标（折叠箭头、图标兜底），与菜单数据无关 */
 const ArrowDown = ElIcons.ArrowDown;
@@ -178,7 +177,7 @@ function toNavGroups(nodes) {
         // 直接页面
         const pages = kids
             .filter(c => c.menuType === 2)
-            .map(c => ({href: c.path, label: c.menuName, icon: resolveIcon(c.icon), component: c.component, openType: c.openType}));
+            .map(c => ({href: c.path, label: c.menuName, icon: resolveIcon(c.icon)}));
         // 子分组（嵌套目录）：只保留「下有可见页面」的子分组，避免空标题
         const subgroups = kids
             .filter(c => c.menuType === 1)
@@ -188,7 +187,7 @@ function toNavGroups(nodes) {
               items: (sub.children || [])
                   .filter(c => c.menuType === 2 && c.isVisible === 1 && c.status === 1)
                   .sort(bySortOrder)
-                  .map(c => ({href: c.path, label: c.menuName, icon: resolveIcon(c.icon), component: c.component, openType: c.openType})),
+                  .map(c => ({href: c.path, label: c.menuName, icon: resolveIcon(c.icon)})),
             }))
             .filter(sg => sg.items.length > 0);
         return {title: directory.menuName, icon: resolveIcon(directory.icon), items: pages, subgroups};
@@ -275,13 +274,9 @@ function isActive(href) {
   return isPathMatch(route.path, href);
 }
 
+// 菜单一律进页面：大屏也是普通页面（工作区内带侧栏渲染），
+// 只有页面内部的「下钻」（某一床位/患者/设备的明细）才开弹框。
 function navigate(item) {
-  // openType=2：大屏类只读页面在工作区上盖一层全屏弹框，路由不动。
-  // 这样护士在护士站顺手看墙屏，关掉弹框还在原来那条医嘱/床位页上。
-  if (Number(item.openType) === 2 && item.component) {
-    openScreenDialog({title: item.label, component: item.component, href: item.href});
-    return;
-  }
   router.push(item.href);
 }
 

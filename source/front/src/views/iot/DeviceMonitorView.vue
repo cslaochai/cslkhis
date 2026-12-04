@@ -140,7 +140,7 @@
  * 一台设备一行，量级是几十台（上限受设备台账约束），不需要分页。
  */
 import {computed, onMounted, onUnmounted, reactive, ref, watch} from 'vue';
-import {useRoute} from 'vue-router';
+import {useRoute, useRouter} from 'vue-router';
 import {ElMessage} from 'element-plus';
 import {Refresh} from '@element-plus/icons-vue';
 import {iotActiveBinds, iotDeviceSelectList, iotLatestList, iotSelectDeviceTypes} from '@/api/iot';
@@ -149,6 +149,7 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const {queryCardRef, tableMaxHeight} = useTableMaxHeight();
 const route = useRoute();
+const router = useRouter();
 
 const deviceTypes = ref([]);
 const rows = ref([]);
@@ -350,15 +351,23 @@ const mergeRows = (list) => {
  * 先把列表筛到这台设备，再自动打开它的趋势弹框——电量曲线就在趋势里，护士不用自己再找一遍。
  */
 let routeTrendOpened = false;
+// 本页 replace 清掉 query 时不触发 watch 的复位分支（否则刚定位好的条件会被自己清空）
+let suppressQueryReset = false;
 const applyRouteFocus = () => {
   const no = String(route.query.deviceNo || '').trim();
   if (!no) return;
-  if (!query.deviceNo) query.deviceNo = no;
-  if (route.query.trend !== '1' || routeTrendOpened) return;
+  query.deviceNo = no;
   const row = rows.value.find(r => r.deviceNo === no);
   if (!row) return;
-  routeTrendOpened = true;
-  openHistory(row);
+  // 深链落到哪类设备，tab 就切到哪一类：编号与类型两个条件叠加会把目标设备滤没
+  activeType.value = row.deviceType;
+  if (route.query.trend === '1' && !routeTrendOpened) {
+    routeTrendOpened = true;
+    openHistory(row);
+  }
+  // 定位完成即抹掉地址栏参数：同路由菜单导航复用组件、F5 刷新都不会再把旧编号灌回来
+  suppressQueryReset = true;
+  router.replace({path: route.path, query: {}});
 };
 
 /**
@@ -409,8 +418,15 @@ let timer = null;
 let clockTimer = null;
 
 // 同样停在设备监控页时又从告警弹框点进来：查询参数变了，得把趋势重新打开一次
-watch(() => route.query.deviceNo, () => {
-  if (!route.query.deviceNo) return;
+watch(() => route.query.deviceNo, (val) => {
+  if (!val) {
+    // 本页 replace 清参：保留刚定位好的条件，不复位
+    if (suppressQueryReset) { suppressQueryReset = false; return; }
+    // 菜单导航清掉 query：同路由复用组件，内存里的深链定位条件要同步复位，否则残留成"清不掉的筛选"
+    query.deviceNo = '';
+    activeType.value = '';
+    return;
+  }
   routeTrendOpened = false;
   applyRouteFocus();
 });

@@ -1,6 +1,6 @@
 -- 领域：05-医保（目录·对照·备案·结算·审核）
 -- 库：hn_biz_his    表数：17
--- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-11-20 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
+-- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
 -- ----------------------------
@@ -57,7 +57,7 @@ CREATE TABLE `biz_medpay_settle` (
   `group_name` varchar(200) COMMENT '组名/病种名',
   `group_type` tinyint COMMENT 'DIP 病种类型（1-核心病种 2-综合病种；DRG 为 NULL）',
   `weight` decimal(10,4) COMMENT 'DRG 权重（官方包未含时为 NULL）',
-  `rate` decimal(10,6) COMMENT 'DRG 费率（元/权重，统筹区公布，快照）',
+  `rate` decimal(12,6) COMMENT '费率（元/权重）',
   `base_score` decimal(10,4) COMMENT 'DIP 基准分值',
   `coeff` decimal(6,4) COMMENT 'DIP 病例组合系数（辅助目录命中系数，未命中 1.0000）',
   `score` decimal(10,4) COMMENT 'DIP 结算分值 = 基准分值 × 系数',
