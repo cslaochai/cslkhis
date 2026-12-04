@@ -209,6 +209,7 @@ cslk/
 │   ├── 01-初始化DDL/                 # 24 个领域、384 张表的建表基线
 │   ├── 02-铺底基础数据/              # 110 张表的初始化数据与导入顺序
 │   ├── 10-ER关系图/                  # 离线查看器、关系明细、分域 Mermaid
+│   ├── 11-物联网时序库（TDengine）建表.sql  # 时序超级表建库建表（非 MySQL）
 │   └── 12-部分流程图/                # 诊疗闭环、质控体系、AI 能力全景
 ├── docker/                          # Compose、后端/前端 Dockerfile、Nginx 配置
 ├── tools/                           # 辅助工具
@@ -364,6 +365,7 @@ docker compose -f docker/docker-compose.yml up -d --build
 | [TDengine 部署与接入](docs/00-开发文档/物联网时序库（TDengine）部署与接入.md) | 时序库安装、库表初始化与连接配置 |
 | [初始化 DDL](docs/01-初始化DDL/) | 24 个领域、384 张表建表基线 |
 | [铺底基础数据](docs/02-铺底基础数据/) | 110 张表初始化数据与导入顺序 |
+| [物联网时序库建表](docs/11-物联网时序库（TDengine）建表.sql) | TDengine 超级表建库建表（独立于 MySQL 初始化） |
 | [E-R 关系图](docs/10-ER关系图/) | 离线查看器、关系明细、分域 Mermaid |
 | [流程图](docs/12-部分流程图/) | 诊疗闭环全景、质控体系、AI 能力全景、急诊响应形态 |
 
