@@ -6,6 +6,7 @@
 - 铺底数据在 `../02-铺底基础数据`；本目录只建表。
 - 退役表不建：`sys_diagnosis`（325 退役）、`sys_tsa_server`（306 退役）dev 库尚未 DROP，基线不收录；`biz_prepay` 已在 126 退役并从库删除。故基线 384 张 = 库表 386 张 - 上述 2 张。
 - 重新生成：`python workspace/_reorg_docs_baseline.py ddl`（结构）/ `seed`（铺底）/ `index`（本表）/ `verify`（临时库回放：建表条数、行数、CRC、列默认值与 del_flag 铁律）。
+- 同目录 `00-时序库（TDengine）建库建表.tdsql` 是物联网时序库初始化（TDengine，非 MySQL，23 张超级表 = 22 类设备 + 1 张 5 分钟聚合）：扩展名不是 `.sql`，用 mysql 批量导入不会执行它，须用 `taos -f` 单独跑；生成脚本 `workspace/_gen_tdsql.py`（现网 DESC + DeviceTypeSchema 出中文列注释）。
 - 同目录 `99-活库对齐_姓名与操作人剥DEFAULT.sql` 是给**已部署库**追平基线形状的 ALTER，新库直接跑本目录 DDL 即可，不需要它；未在 dev 库执行。
 
 | 文件 | 表数 | 铺底表数 |

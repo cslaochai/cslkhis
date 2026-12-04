@@ -34,11 +34,11 @@
               <article
                   v-for="card in room.cards"
                   :key="card.id"
-                  :class="['case-card', card.running ? 'is-running' : '', card.done ? 'is-done' : '']"
+                  :class="['case-card', card.running ? 'is-running' : '', card.done ? 'is-done' : '', card.cancelled ? 'is-cancelled' : '']"
               >
                 <div class="case-top">
                   <span class="case-time">{{ card.timeText }}</span>
-                  <em class="case-status">{{ card.operationStatusText || '' }}</em>
+                  <em class="case-status">{{ card.running ? '进行中' : (card.operationStatusText || '') }}</em>
                 </div>
                 <p class="case-name">
                   {{ card.patientName }}
@@ -102,7 +102,7 @@ import {useRoute} from 'vue-router';
 import {getOperationApplyListPage} from '@/api/inpatientOperation';
 import {dateOnlyStr, localDateStr, localDateTimeStr, localTimeStr} from '@/lib/utils';
 
-const REFRESH_MS = 60000;
+const REFRESH_MS = 15000;
 
 const route = useRoute();
 /** 墙屏直开（/board/or）与工作区内页（/screens/or）只差一屏高度 */
@@ -132,8 +132,12 @@ const formatRange = (row) => {
   return end ? start + '–' + end : start;
 };
 
-const isDone = (row) => !!row.operationEndTime || (row.operationStatus != null && row.operationStatus >= 4);
-const isRunning = (row) => !!row.operationStartTime && !row.operationEndTime;
+// 状态码口径：0-待排期 1-已排期 2-术前核对完成 3-已完成 4-已取消（以前 >=4 判完成，把「已取消」算成了做完）
+const STATUS_DONE = 3;
+const STATUS_CANCELLED = 4;
+const isDone = (row) => !!row.operationEndTime || row.operationStatus === STATUS_DONE;
+const isRunning = (row) => !!row.operationStartTime && !row.operationEndTime && !isDone(row);
+const isCancelled = (row) => row.operationStatus === STATUS_CANCELLED;
 
 const roomGroups = computed(() => {
   const map = new Map();
@@ -146,6 +150,7 @@ const roomGroups = computed(() => {
       genderText: genderText(row.gender),
       running: isRunning(row),
       done: isDone(row),
+      cancelled: isCancelled(row),
       sortKey: row.plannedStartTime || '',
     });
   }
@@ -159,7 +164,8 @@ const roomGroups = computed(() => {
 });
 
 const stats = computed(() => {
-  const all = todayRows.value;
+  // 已取消的台次不算「今日台次」：家属看的是今天还做不做手术，取消了的不能占数
+  const all = todayRows.value.filter(row => !isCancelled(row));
   return [
     {label: '今日台次', value: all.length},
     {label: '进行中', value: all.filter(isRunning).length, tone: 'warn'},
@@ -172,7 +178,7 @@ const nextCase = computed(() => {
   // 回放历史排台日时没有「下一台」的概念，宁可不显示也不能把已过去的台次当待开始
   if (displayDate.value) return null;
   const list = todayRows.value
-      .filter(row => !isDone(row) && !isRunning(row))
+      .filter(row => !isDone(row) && !isRunning(row) && !isCancelled(row))
       .sort((a, b) => String(a.plannedStartTime || '').localeCompare(String(b.plannedStartTime || '')));
   return list[0] || null;
 });
@@ -376,6 +382,16 @@ onUnmounted(() => {
   opacity: .62;
 }
 
+.case-card.is-cancelled {
+  opacity: .45;
+  border-style: dashed;
+}
+
+.case-card.is-cancelled .case-status {
+  color: #64748B;
+  background: #F1F5F9;
+}
+
 .case-top {
   display: flex;
   align-items: center;
@@ -399,9 +415,11 @@ onUnmounted(() => {
   border-radius: 4px;
 }
 
+/* 进行中以前是白字白底，等于把状态藏了；改成墨绿字 + 浅青底，一眼能看出这台在台上 */
 .case-card.is-running .case-status {
-  color: #E0F2FE;
-  background: #E0F2FE;
+  color: #0F766E;
+  background: #CCFBF1;
+  font-weight: 600;
 }
 
 .case-name {

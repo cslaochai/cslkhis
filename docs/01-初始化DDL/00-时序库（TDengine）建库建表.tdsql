@@ -1,0 +1,330 @@
+-- =====================================================================
+-- 物联网时序库（TDengine 3.3）建库建表
+-- ⚠ 本文件不是 MySQL 脚本，不能用 mysql 客户端执行（扩展名刻意是 .tdsql，
+--   `ls *.sql | mysql` 之类的批量导入不会带上它）。
+--   执行方式：taos -h 192.168.88.132 -P 6030 -uroot -p'HisTsdb@2026' -f "<本文件>"
+--   或按行发到 REST 6041（/rest/sql）。
+-- =====================================================================
+-- 来源：按 TDengine 132 现有 22 张超级表的结构导出（2026-12-04），
+--       列中文名/单位取自 his-ms-iot 的 DeviceTypeSchema（两边必须同步改）。
+-- 执行环境：TDengine 3.3.6.x（192.168.88.132:6030 / REST 6041），不是 MySQL
+--
+-- 【分工】
+--   MySQL（hn_biz_his）存设备档案 biz_iot_device、绑定关系、事件与指令审计、冷链 GSP 归档；
+--   本文件只存遥测点位：iot_raw 原始点（KEEP 90 天）、iot_agg 5 分钟聚合（KEEP 730 天）。
+--   病区大屏的实时曲线读 iot_raw，趋势与月度对比读 iot_agg。
+--
+-- 【建点口径】
+--   一类设备一张超级表（stable），一台设备一张子表：
+--     CREATE TABLE iot_raw.pump_01 USING iot_raw.st_infusion TAGS ('PUMP-01','infusion',12);
+--   子表名 = 设备编号小写、非字母数字换下划线（PUMP-01 → pump_01，规则见 DeviceTypeSchema.childTable）。
+--   查询永远写超级表 + 标签过滤，不要按子表名查（换设备就漏）。
+--
+-- 【标签口径（全部超级表统一，列顺序 ts → 指标 → 三个标签）】
+--   device_no    设备编号，与 biz_iot_device.device_no 一致，也是子表名来源
+--   device_type  设备类型码（小写，与 biz_iot_device.device_type 同码值，不另立一套）
+--   dept_id      科室 ID，冗余成标签便于按科室直接过滤，不必回查 MySQL
+--
+-- 【写入约定】
+--   每条记录必须带 ts（PRECISION 'ms'）；同设备同 ts 重复写按幂等覆盖处理。
+--   列名后缀即单位（_c 摄氏度、_kpa 千帕、_mmhg 毫米汞柱、_ml 毫升、_kg 千克、_m 米、
+--   _pct 百分比、_lpm 升每分钟、_us_cm 微西门子每厘米、_cmh2o 厘米水柱），列注释里有中文名与单位。
+--   布尔列 1=是/在/开 0=否（TDengine 的 BOOL 落库即 1/0）。
+--   NCHAR 宽度按现网结构固定（检查号/机房 64、程序阶段 24、优先级/生物监测 16），不要随手改，
+--   改宽只影响新建子表，老表仍按旧宽度截断。
+--
+-- 【说明】
+--   ALTER USER 一行只在首次初始化时执行；已有库重跑前先确认密码；
+--   其余 CREATE DATABASE / CREATE STABLE 均带 IF NOT EXISTS，可重复执行。
+--   TDengine 建表语句不支持列级 COMMENT，列含义用 SQL 行注释写在列右侧；
+--   中文字段名与单位以 DeviceTypeSchema 为唯一来源，改表必须同步改 Java 注册表。
+-- =====================================================================
+
+-- ---------- 账号 ----------
+-- 首次初始化改 root 密码；已有库重跑前确认，不要覆盖生产密码
+ALTER USER root PASS 'HisTsdb@2026';
+
+-- ---------- 库 ----------
+-- iot_raw：原始点位，保留 90 天（查询"最近 24h 秒级曲线"用这里）
+--   DURATION 10 = 每 10 天一个数据文件；WAL_LEVEL 1 = 先写 WAL 再落盘（默认档）
+CREATE DATABASE IF NOT EXISTS iot_raw KEEP 90 DURATION 10 PRECISION 'ms' WAL_LEVEL 1;
+-- iot_agg：5 分钟聚合，保留 730 天（趋势与月度对比用这里）
+CREATE DATABASE IF NOT EXISTS iot_agg KEEP 730 DURATION 30 PRECISION 'ms' WAL_LEVEL 1;
+
+-- ---------- 原始点位：按设备类型分超级表（21 类） ----------
+-- 通过 REST 执行时 USE 不跨请求生效，下表名一律带库前缀
+
+-- ---------- 设备类（按 TDengine 现有 SHOW STABLES 顺序） ----------
+
+-- 设备类型 monitor（床旁监护仪）→ 超级表 st_monitor
+--   床旁监护仪，跟床不跟患者（419）。ECG/脉搏波高频曲线只在 HIS 内存缓冲取窗，不建历史表。
+CREATE STABLE IF NOT EXISTS iot_raw.st_monitor (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  heart_rate INT,                          -- 心率 bpm
+  spo2 INT,                                -- 血氧 %
+  sbp INT,                                 -- 收缩压 mmHg
+  dbp INT,                                 -- 舒张压 mmHg
+  resp_rate INT,                           -- 呼吸 次/分
+  temp_c DOUBLE,                           -- 体温 ℃
+  rhythm NCHAR(32),                        -- 心律判读
+  rhythm_label NCHAR(32),                  -- 心律
+  resp_pattern NCHAR(32)                   -- 呼吸模式
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 power（UPS/配电）→ 超级表 st_power
+--   UPS/配电：市电、负载率、后备电量、机柜温度与续航。
+CREATE STABLE IF NOT EXISTS iot_raw.st_power (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  mains_ok BOOL,                           -- 市电正常
+  load_pct INT,                            -- 负载率 %
+  battery INT,                             -- 后备电量 %
+  cabinet_temp_c DOUBLE,                   -- 机柜温度 ℃
+  runtime_min INT                          -- 后备续航 min
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 defibrillator（除颤仪/AED）→ 超级表 st_defibrillator
+--   除颤仪/AED：自检、电量、电极片有效期、累计放电与待机状态。
+CREATE STABLE IF NOT EXISTS iot_raw.st_defibrillator (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  self_test_ok BOOL,                       -- 自检通过
+  battery INT,                             -- 电量 %
+  pad_expiry_days INT,                     -- 电极片剩余 天
+  shock_count INT,                         -- 累计放电 次
+  standby BOOL                             -- 待机
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 water（医用纯水系统）→ 超级表 st_water
+--   医用纯水系统：电导率、产水量、余氯、水箱液位与水泵状态。
+CREATE STABLE IF NOT EXISTS iot_raw.st_water (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  conductivity_us_cm DOUBLE,               -- 电导率 μS/cm
+  flow_lpm DOUBLE,                         -- 产水量 L/min
+  chlorine_mgl DOUBLE,                     -- 余氯 mg/L
+  tank_pct INT,                            -- 水箱液位 %
+  pump_on BOOL                             -- 水泵运行
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 env（环境监测）→ 超级表 st_env
+--   环境监测（手术间/病区温湿度、压差、门禁、风速），压差与风速是洁净手术间开机前置条件。
+CREATE STABLE IF NOT EXISTS iot_raw.st_env (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  temp DOUBLE,                             -- 温度 ℃
+  humidity DOUBLE,                         -- 湿度 %
+  pressure_pa DOUBLE,                      -- 压差 Pa
+  door BOOL,                               -- 门磁
+  air_velocity DOUBLE                      -- 风速 m/s
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 robot（物流机器人）→ 超级表 st_robot
+--   物流机器人（标本/药品配送），task_state + location 供调度大屏展示进度，里程用于保养；舱位与载重按趟统计。
+CREATE STABLE IF NOT EXISTS iot_raw.st_robot (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  task_state NCHAR(32),                    -- 任务状态
+  location NCHAR(64),                      -- 位置
+  battery INT,                             -- 电量 %
+  load_kg DOUBLE,                          -- 载重 kg
+  odometer_m DOUBLE,                       -- 里程 m
+  trip_load_kg DOUBLE,                     -- 本单货物 kg
+  box_count INT,                           -- 本单箱数 箱
+  boxes_onboard INT,                       -- 车上箱数 箱
+  priority NCHAR(16)                       -- 优先级
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 coldchain（冷链冰箱）→ 超级表 st_coldchain
+--   药品冷链（冰箱/冷链箱）。实时曲线看这里，GSP 5 年日档在 MySQL biz_coldchain_temp_log；door/power 支撑断电与开门超时告警。
+CREATE STABLE IF NOT EXISTS iot_raw.st_coldchain (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  temp DOUBLE,                             -- 温度 ℃
+  humidity DOUBLE,                         -- 湿度 %
+  door BOOL,                               -- 门磁
+  power BOOL                               -- 供电
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 infusion（输液泵）→ 超级表 st_infusion
+--   输液泵（PUMP 等），按就诊绑定患者；occluded 堵管、battery 低电量是护士站两个告警源。
+CREATE STABLE IF NOT EXISTS iot_raw.st_infusion (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  rate DOUBLE,                             -- 滴速 滴/分
+  remaining_ml DOUBLE,                     -- 余量 ml
+  battery INT,                             -- 电量 %
+  occluded BOOL                            -- 管路阻塞
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 ultrasound（彩色多普勒超声）→ 超级表 st_ultrasound
+--   彩色多普勒超声：探头、探查深度、帧率与进度，随机器移动，room 记当前机房。
+CREATE STABLE IF NOT EXISTS iot_raw.st_ultrasound (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  probe NCHAR(32),                         -- 探头
+  depth_mm INT,                            -- 探查深度 mm
+  frame_rate DOUBLE,                       -- 帧率 fps
+  progress_pct INT,                        -- 检查进度 %
+  studies_done INT,                        -- 已完成检查 例
+  exam_ref NCHAR(64),                      -- 检查号（仅大屏展示用，业务数据在检查记录表）
+  room NCHAR(64)                           -- 机房
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 超级表 st_baby（DeviceTypeSchema 未注册对应设备类型）
+--   婴儿防盗（产科/儿科）：区域越界或腕带被拆立即告警。⚠ 现网有表，但 DeviceTypeSchema 未注册 baby，后端 of() 取不到会跳过落库，接入前先补注册，否则只建表不收数。
+CREATE STABLE IF NOT EXISTS iot_raw.st_baby (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  area NCHAR(64),                          -- 所在区域（病区/房间编码，越界即告警）
+  rssi INT,                                -- 信号强度 dBm
+  battery INT,                             -- 电量 %
+  tamper BOOL                              -- 防拆：1=腕带被拆 0=正常
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 respirator（呼吸机/麻醉机）→ 超级表 st_respirator
+--   呼吸机/麻醉机：通气模式、潮气量、PEEP、氧浓度、气道峰压与气源压力。
+CREATE STABLE IF NOT EXISTS iot_raw.st_respirator (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  mode NCHAR(16),                          -- 通气模式
+  tidal_volume_ml INT,                     -- 潮气量 ml
+  resp_rate INT,                           -- 呼吸频率 次/分
+  peep_cmh2o INT,                          -- PEEP cmH2O
+  fio2 INT,                                -- 氧浓度 %
+  peak_pressure_cmh2o INT,                 -- 气道峰压 cmH2O
+  o2_supply_kpa DOUBLE,                    -- 气源压力 kPa
+  minute_volume_l DOUBLE                   -- 分钟通气量 L/min
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 bed（病床监测）→ 超级表 st_bed
+--   智能床垫/床旁感知，跟床不跟患者（对齐 biz_iot_device.bed_no）；in_bed/turns 支撑离床与压疮提醒。
+CREATE STABLE IF NOT EXISTS iot_raw.st_bed (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  in_bed BOOL,                             -- 在床
+  heart_rate INT,                          -- 心率 bpm
+  resp_rate INT,                           -- 呼吸 次/分
+  turns INT,                               -- 翻身次数 次
+  body_movement DOUBLE                     -- 体动
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 incubator（暖箱/辐射保暖台）→ 超级表 st_incubator
+--   暖箱/辐射保暖台：设定箱温与肤温的偏差是核心指标，开门与加热失控会直接超温。
+CREATE STABLE IF NOT EXISTS iot_raw.st_incubator (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  set_temp_c DOUBLE,                       -- 设定箱温 ℃
+  skin_temp_c DOUBLE,                      -- 肤温 ℃
+  humidity INT,                            -- 湿度 %
+  o2_conc INT,                             -- 氧浓度 %
+  door BOOL,                               -- 箱门
+  running BOOL                             -- 运行中
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 cabinet（智能药柜）→ 超级表 st_cabinet
+--   智能药柜/耗材柜，温湿度关乎药品效期，库存率供补货提醒。
+CREATE STABLE IF NOT EXISTS iot_raw.st_cabinet (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  temp DOUBLE,                             -- 温度 ℃
+  humidity DOUBLE,                         -- 湿度 %
+  door BOOL,                               -- 柜门
+  stock_pct INT                            -- 库存率 %
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 asset（资产定位标签）→ 超级表 st_asset
+--   资产定位标签（推车/轮椅/移动设备），area + rssi 判断是否漂出本病区。
+CREATE STABLE IF NOT EXISTS iot_raw.st_asset (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  area NCHAR(64),                          -- 所在区域
+  rssi INT,                                -- 信号强度 dBm
+  battery INT                              -- 电量 %
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 sterilizer（灭菌器/洗消机）→ 超级表 st_sterilizer
+--   灭菌器/内镜洗消机：程序阶段 + 温压 + 生物监测，生物监测结果是放行依据。
+CREATE STABLE IF NOT EXISTS iot_raw.st_sterilizer (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  phase NCHAR(24),                         -- 程序阶段
+  temp_c DOUBLE,                           -- 温度 ℃
+  pressure_kpa DOUBLE,                     -- 压力 kPa
+  cycle_count INT,                         -- 当日循环 次
+  bi_result NCHAR(16),                     -- 生物监测
+  running BOOL                             -- 运行中
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 dr（DR）→ 超级表 st_dr
+--   DR：管电压/曝光量/摄片数与进度。
+CREATE STABLE IF NOT EXISTS iot_raw.st_dr (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  kvp INT,                                 -- 管电压 kV
+  exposure_mas DOUBLE,                     -- 曝光量 mAs
+  shot_count INT,                          -- 摄片数 张
+  exposure_ms INT,                         -- 曝光时间 ms
+  progress_pct INT,                        -- 检查进度 %
+  studies_done INT,                        -- 已完成检查 例
+  exam_ref NCHAR(64),                      -- 检查号（仅大屏展示用，业务数据在检查记录表）
+  room NCHAR(64)                           -- 机房
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 uv（紫外线消毒）→ 超级表 st_uv
+--   紫外线消毒设备，灯管累计时长决定更换，occupied 用于"有人时禁止开机"。
+CREATE STABLE IF NOT EXISTS iot_raw.st_uv (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  running BOOL,                            -- 运行中
+  lamp_hours DOUBLE,                       -- 灯管累计 h
+  filter_pct INT,                          -- 滤网余量 %
+  occupied BOOL                            -- 有人占用
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 ct（CT）→ 超级表 st_ct
+--   CT：大型固定装备、市电驱动无电池；遥测只报设备自身，扫的是谁走检查记录，不在时序库里查。
+CREATE STABLE IF NOT EXISTS iot_raw.st_ct (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  kvp INT,                                 -- 管电压 kV
+  ma INT,                                  -- 管电流 mA
+  dose_mas DOUBLE,                         -- 管电流时间积 mAs
+  slice_count INT,                         -- 层数 层
+  progress_pct INT,                        -- 扫描进度 %
+  studies_done INT,                        -- 已完成检查 例
+  exam_ref NCHAR(64),                      -- 检查号（仅大屏展示用，业务数据在检查记录表）
+  room NCHAR(64)                           -- 机房
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 gas（医用气体）→ 超级表 st_gas
+--   医用气体（氧气/负压/压缩空气/流量），压力过低或断供直接影响手术与抢救。
+CREATE STABLE IF NOT EXISTS iot_raw.st_gas (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  o2_kpa DOUBLE,                           -- 氧气压力 kPa
+  vacuum_kpa DOUBLE,                       -- 负压 kPa
+  air_kpa DOUBLE,                          -- 压缩空气 kPa
+  flow_lpm DOUBLE                          -- 流量 L/min
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 mri（磁共振）→ 超级表 st_mri
+--   磁共振：序列、通道、梯度温度与扫描进度。
+CREATE STABLE IF NOT EXISTS iot_raw.st_mri (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  sequence NCHAR(32),                      -- 扫描序列
+  channels INT,                            -- 通道数 通道
+  slice_count INT,                         -- 层数 层
+  gradient_temp_c DOUBLE,                  -- 梯度温度 ℃
+  progress_pct INT,                        -- 扫描进度 %
+  studies_done INT,                        -- 已完成检查 例
+  exam_ref NCHAR(64),                      -- 检查号（仅大屏展示用，业务数据在检查记录表）
+  room NCHAR(64)                           -- 机房
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- 设备类型 dialysis（透析机）→ 超级表 st_dialysis
+--   透析机，一次治疗约 4 小时；跨膜压持续偏高提示凝血/堵膜，超滤量是治疗完成度指标。
+CREATE STABLE IF NOT EXISTS iot_raw.st_dialysis (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  blood_flow_ml_min INT,                   -- 血流量 ml/min
+  dialysate_temp_c DOUBLE,                 -- 透析液温度 ℃
+  conductivity_ms_cm DOUBLE,               -- 电导率 mS/cm
+  tmp_mmhg INT,                            -- 跨膜压 mmHg
+  elapsed_min INT,                         -- 已运行 min
+  remaining_min INT,                       -- 剩余 min
+  ultrafiltration_ml INT                   -- 超滤量 ml
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);
+
+-- ---------- 5 分钟聚合（跨类型共用一张） ----------
+
+-- 聚合超级表 st_metric_5m
+--   5 分钟聚合，跨类型共用；通用三列之外不再为每类设备建列，扩展指标塞 metrics（JSON 文本）。
+CREATE STABLE IF NOT EXISTS iot_agg.st_metric_5m (
+  ts TIMESTAMP,                            -- 采集时间（毫秒）
+  temp DOUBLE,                             -- 
+  rate DOUBLE,                             -- 
+  battery INT,                             -- 电量 %
+  sample_count INT,                        -- 
+  metrics NCHAR(1024)                      -- 
+) TAGS (device_no NCHAR(64), device_type NCHAR(32), dept_id BIGINT);

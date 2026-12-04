@@ -45,6 +45,11 @@ public interface OperationApplyService {
     void preopCheck(OperationPreopCheckDTO dto);
 
     /**
+     * 开始（记录实际开始时间；状态仍停在「术前核对完成」，公告屏据开始时间转「进行中」）
+     */
+    void start(OperationStartDTO dto);
+
+    /**
      * 完成（术前核对完成 → 已完成；回写病案首页手术明细 + 手术记录病历）
      */
     void finish(OperationFinishDTO dto);

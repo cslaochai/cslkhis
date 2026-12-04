@@ -71,6 +71,14 @@ public class OperationApplyController {
     }
 
     @PreAuthorize("hasAuthority('ipd:surgery:edit')")
+    @Operation(summary = "手术开始（记实际开始时间，公告屏转「进行中」）")
+    @PostMapping("/start")
+    public Result<Void> start(@RequestBody @Valid OperationStartDTO dto) {
+        operationApplyService.start(dto);
+        return Result.success("已登记开台时间", null);
+    }
+
+    @PreAuthorize("hasAuthority('ipd:surgery:edit')")
     @Operation(summary = "手术完成（回写病案首页手术明细 + 手术记录病历）")
     @PostMapping("/finish")
     public Result<Void> finish(@RequestBody @Valid OperationFinishDTO dto) {

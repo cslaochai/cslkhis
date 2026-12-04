@@ -865,6 +865,51 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                 TextUtil.hasText(dto.getPreopNote()) ? dto.getPreopNote() : "无", operatorUser.getRealName());
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void start(OperationStartDTO dto) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        BizOperationApply entity = mustGet(dto.getApplyId());
+        deptScopeService.assertDeptAccessible(entity.getApplyDeptId());
+        if (Objects.equals(OperationApplyStatusEnum.CANCELLED.getCode(), entity.getOperationStatus())) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 已取消，不能开台");
+        }
+        if (Objects.equals(OperationApplyStatusEnum.FINISHED.getCode(), entity.getOperationStatus())
+                || entity.getOperationEndTime() != null) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 已登记结束时间，不能再补「开始」");
+        }
+        if (!Objects.equals(OperationApplyStatusEnum.PREOP_CHECKED.getCode(), entity.getOperationStatus())) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 当前状态为「"
+                    + OperationApplyStatusEnum.getLabelOrUnknown(entity.getOperationStatus())
+                    + "」，术前核对没做完不能开台");
+        }
+        // 重复开台不报错：公告屏的轮询与人工点「开始」可能撞在同一分钟，已经开过就按原时间
+        if (entity.getOperationStartTime() != null) {
+            return;
+        }
+        LocalDateTime start = dto.getOperationStartTime() == null
+                ? TimeUtil.nowSeconds() : TimeUtil.toSeconds(dto.getOperationStartTime());
+        entity.setOperationStartTime(start);
+        if (TextUtil.hasText(dto.getRemark())) {
+            entity.setRemark(dto.getRemark());
+        }
+        // 守卫下沉到 WHERE：并发下状态被改离「术前核对完成」时更新命中 0 行
+        int rows = bizOperationApplyMapper.update(entity, new LambdaUpdateWrapper<BizOperationApply>()
+                .eq(BizOperationApply::getId, entity.getId())
+                .eq(BizOperationApply::getOperationStatus, OperationApplyStatusEnum.PREOP_CHECKED.getCode())
+                .isNull(BizOperationApply::getOperationStartTime));
+        if (rows == 0) {
+            throw new BusinessException("手术单 " + entity.getApplyNo()
+                    + " 状态已变化（可能已被并发开台或取消），请刷新后重试");
+        }
+        log.info("手术开始 applyNo={} 术式={} 开始时间={} 手术间={} 登记人={}",
+                entity.getApplyNo(), entity.getPlannedOperationName(),
+                start.format(DateFormats.DATETIME), entity.getOperationRoom(), operatorUser.getRealName());
+    }
+
     // 展示态
 
     @Override
@@ -889,8 +934,14 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                     + "」，未完成术前核对不能登记完成（术后补一条核对记录属于伪造，必须先把核对做完）");
         }
 
-        LocalDateTime start = TimeUtil.toSeconds(dto.getOperationStartTime());
+        // 开过台的（公告屏/手术间登记过实际开始时间）按开台时间算时长，不再让收尾的人猜开始时间
+        LocalDateTime start = dto.getOperationStartTime() == null
+                ? entity.getOperationStartTime()
+                : TimeUtil.toSeconds(dto.getOperationStartTime());
         LocalDateTime end = TimeUtil.toSeconds(dto.getOperationEndTime());
+        if (start == null) {
+            throw new BusinessException("实际开始时间不能为空（没有开台时间算不出手术时长，先登记开始再登记完成）");
+        }
         if (!end.isAfter(start)) {
             throw new BusinessException("实际结束时间必须晚于开始时间");
         }
