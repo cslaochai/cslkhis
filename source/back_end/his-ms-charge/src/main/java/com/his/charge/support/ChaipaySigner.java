@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
  * chaipay 协议签名工具（RSA2）。
  *
  * <p>待签串规则与支付宝一致：参数按 key 升序、剔除 sign 与 sign_type、空值不参与、k=v 用 & 连接。
- * 这套规则必须与 corridor 侧 ChaipaySign 逐字一致，否则两个系统各自都能自测通过、一联调就全挂。
+ * 这套规则必须与 chaipay 侧 ChaipaySign 逐字一致，否则两个系统各自都能自测通过、一联调就全挂。
  */
 public final class ChaipaySigner {
 

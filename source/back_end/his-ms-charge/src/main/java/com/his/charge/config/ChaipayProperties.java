@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
  * chaipay 支付配置（对应 yml: pay.chaipay）。
  *
  * <p>与 alipay 那套配置的差别在于：支付宝是直连官方网关，chaipay 在本项目里是自建的
- * 开放平台（corridor 的 chaipay 模块），所以既要配商户侧私钥，也要配平台公钥用于验签。
+ * 开放平台（chaipay 项目的 chaipay-ms-open 模块），所以既要配商户侧私钥，也要配平台公钥用于验签。
  */
 @Data
 @Component

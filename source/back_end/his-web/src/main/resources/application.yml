@@ -143,7 +143,7 @@ logging:
   file:
     path: ${HIS_LOG_DIR:logs}
 
-# chaipay 支付（自建开放平台，corridor 的 chaipay 模块）
+# chaipay 支付（自建开放平台，chaipay 项目的 chaipay-ms-open 模块）
 pay:
   chaipay:
     enabled: true

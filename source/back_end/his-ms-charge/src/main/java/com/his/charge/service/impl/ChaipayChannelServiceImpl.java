@@ -37,7 +37,7 @@ public class ChaipayChannelServiceImpl implements ChaipayChannelService {
     private static final DateTimeFormatter TS = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final String SIGN_TYPE = "RSA2";
 
-    /** 渠道侧「钱已收到」的状态原文，与 corridor 侧保持一致 */
+    /** 渠道侧「钱已收到」的状态原文，与 chaipay 平台侧保持一致 */
     private static final Set<String> PAID_TRADE_STATUSES = Set.of("TRADE_SUCCESS", "TRADE_FINISHED");
 
     private final ChaipayProperties properties;
