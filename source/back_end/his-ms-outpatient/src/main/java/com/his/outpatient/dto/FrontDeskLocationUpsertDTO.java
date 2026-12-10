@@ -36,8 +36,17 @@ public class FrontDeskLocationUpsertDTO implements Serializable {
     /** 路线指引 */
     private String routeTip;
 
-    /** 服务时间 */
-    private String serviceTime;
+    /** 上午开诊（HH:mm） */
+    private String amStart;
+
+    /** 上午结束（HH:mm） */
+    private String amEnd;
+
+    /** 下午开诊（HH:mm） */
+    private String pmStart;
+
+    /** 下午结束（HH:mm） */
+    private String pmEnd;
 
     /** 状态（1-启用 0-停用） */
     private Integer status;

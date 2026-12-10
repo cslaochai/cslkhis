@@ -69,4 +69,9 @@ public class MessagePayloadVO implements Serializable {
      * 处理人姓名（审核人/编码员/催办责任人）
      */
     private String handlerName;
+
+    /**
+     * 催办升级层级（1-书写医生本人 2-科室上级/科室医生 3-质控/医务岗；病历草稿分级催办用）
+     */
+    private Integer escalateLevel;
 }

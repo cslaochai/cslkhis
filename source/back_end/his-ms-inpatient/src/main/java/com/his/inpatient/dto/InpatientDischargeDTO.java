@@ -5,6 +5,7 @@ import com.his.common.validation.AllowedValues;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -57,6 +58,27 @@ public class InpatientDischargeDTO {
      * 出院小结 / 出院带药医嘱
      */
     private String dischargeSummary;
+
+    /**
+     * 复诊日期（出院指导单，WS/T 500.25 健康指导）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate followupDate;
+
+    /**
+     * 饮食指导
+     */
+    private String dietGuide;
+
+    /**
+     * 活动/康复指导
+     */
+    private String activityGuide;
+
+    /**
+     * 用药指导
+     */
+    private String medicationGuide;
 
     /**
      * 备注

@@ -12,7 +12,7 @@ public enum PayChannelEnum {
     WECHAT(1, "微信"),
     ALIPAY(2, "支付宝"),
     UNIONPAY(3, "云闪付"),
-    CHAIPAY(4, "chaipay");
+    CHAIPAY(4, "财付宝");
 
     private final Integer code;
     private final String label;

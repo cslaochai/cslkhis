@@ -378,7 +378,11 @@ public class FrontDeskServiceImpl implements FrontDeskService {
             vo.setFloor(row.getFloor());
             vo.setRoomNo(row.getRoomNo());
             vo.setRouteTip(row.getRouteTip());
-            vo.setServiceTime(row.getServiceTime());
+            vo.setAmStart(row.getAmStart());
+            vo.setAmEnd(row.getAmEnd());
+            vo.setPmStart(row.getPmStart());
+            vo.setPmEnd(row.getPmEnd());
+            vo.setServiceTimeText(serviceTimeText(row));
             vo.setStatus(row.getStatus());
             vo.setStatusText(EnableStatusEnum.getLabel(row.getStatus()));
             vo.setSortNo(row.getSortNo());
@@ -408,7 +412,10 @@ public class FrontDeskServiceImpl implements FrontDeskService {
         row.setFloor(truncate(dto.getFloor(), 20));
         row.setRoomNo(truncate(dto.getRoomNo(), 50));
         row.setRouteTip(truncate(dto.getRouteTip(), REMARK_MAX));
-        row.setServiceTime(truncate(dto.getServiceTime(), 100));
+        row.setAmStart(truncate(dto.getAmStart(), 5));
+        row.setAmEnd(truncate(dto.getAmEnd(), 5));
+        row.setPmStart(truncate(dto.getPmStart(), 5));
+        row.setPmEnd(truncate(dto.getPmEnd(), 5));
         row.setStatus(dto.getStatus() == null ? EnableStatusEnum.ENABLED.getCode() : dto.getStatus());
         row.setSortNo(dto.getSortNo() == null ? 0 : dto.getSortNo());
         row.setRemark(truncate(dto.getRemark(), REMARK_MAX));
@@ -420,8 +427,41 @@ public class FrontDeskServiceImpl implements FrontDeskService {
         return String.valueOf(row.getId());
     }
 
-    /** 操作人必须真实存在：取不到就报错，不塞 system/未知 */
-    private String requireOperator() {
+    /**
+     * 服务时间文案：上午 / 下午分段，只填了一段就只出那一段，两段都没填返回 null（页面显示「—」）。
+     *
+     * <p>分上下午是医院真实口径——门诊上午 08:00-12:00、下午 14:30-17:30，
+     * 中午是休息段。存一段「08:00-12:00 14:30-17:30」的字符串既不能排序也不能判断“现在是否服务中”。
+     */
+    private String serviceTimeText(FrontDeskLocation row) {
+        String am = timeRange(row.getAmStart(), row.getAmEnd());
+        String pm = timeRange(row.getPmStart(), row.getPmEnd());
+        if (am == null && pm == null) {
+            return null;
+        }
+        // 24 小时点位（护士站等）用「上午 00:00-24:00、下午留空」录入，文案直接出「24 小时」
+        if ("00:00-24:00".equals(am) && pm == null) {
+            return "24 小时";
+        }
+        StringBuilder sb = new StringBuilder();
+        if (am != null) {
+            sb.append("上午 ").append(am);
+        }
+        if (pm != null) {
+            if (sb.length() > 0) {
+                sb.append(" · ");
+            }
+            sb.append("下午 ").append(pm);
+        }
+        return sb.toString();
+    }
+
+    /** 「HH:mm-HH:mm」；两端缺一即视为该段未维护 */
+    private String timeRange(String start, String end) {
+        return TextUtil.hasText(start) && TextUtil.hasText(end) ? start + "-" + end : null;
+    }
+
+    /** 操作人必须真实存在：取不到就报错，不塞 system/未知 */    private String requireOperator() {
         CurrentUser user = UserUtils.getCurrentUser();
         if (user == null || !TextUtil.hasText(user.getRealName())) {
             throw new BusinessException("登录状态失效，请重新登录");

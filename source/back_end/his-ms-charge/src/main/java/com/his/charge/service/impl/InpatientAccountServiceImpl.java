@@ -78,6 +78,11 @@ public class InpatientAccountServiceImpl extends ServiceImpl<BizAlertMapper, Biz
     private final SysMessageService sysMessageService;
     private final DictCacheService dictCacheService;
 
+    /**
+     * 预交金扫码出码：本类只做「入院 → 患者身份」翻译，出码与入账都归扫码链路
+     */
+    private final QrPayService qrPayService;
+
     // 预交金（L3 资金流水 + 住院资金账户）
 
     /**
@@ -179,6 +184,27 @@ public class InpatientAccountServiceImpl extends ServiceImpl<BizAlertMapper, Biz
     }
 
     // 私有方法
+
+    // 预交金扫码充值（医院出码）
+
+    @Override
+    public QrPayCreateVO createDepositQr(QrPayDepositCreateDTO dto) {
+        AdmissionBriefVO admission = requireAdmission(dto.getAdmissionId());
+        PatientBriefVO patient = patientFacadeService.findPatient(admission.getPatientId());
+        return qrPayService.createDeposit(new QrPayService.DepositCreateSpec(
+                admission.getAdmissionId(), admission.getPatientId(),
+                patient != null ? patient.getPatientName() : null, dto.getAmount()));
+    }
+
+    @Override
+    public QrPayResultVO depositQrResult(String payNo) {
+        return qrPayService.queryDepositResult(payNo);
+    }
+
+    @Override
+    public void closeDepositQr(String payNo) {
+        qrPayService.closeDeposit(payNo);
+    }
 
     @Override
     public DailyBillVO dailyBill(Long admissionId, String beginDate, String endDate) {

@@ -1,0 +1,70 @@
+package com.his.inpatient.mapper;
+
+import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.his.inpatient.dto.DischargeCertificatePageQueryDTO;
+import com.his.inpatient.entity.BizDischargeCertificate;
+import com.his.inpatient.vo.DischargeDocSnapshotVO;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+
+import java.util.List;
+
+/**
+ * 出院证明 Mapper。
+ */
+@Mapper
+public interface BizDischargeCertificateMapper extends BaseMapper<BizDischargeCertificate> {
+
+    /**
+     * 开证/交接共用的住院快照（列名已对 information_schema 核对）
+     */
+    @Select("""
+            SELECT a.admission_id AS admissionId, a.admission_no AS admissionNo,
+                   a.patient_id AS patientId, p.patient_no AS patientNo, p.patient_name AS patientName,
+                   p.gender AS gender, p.age AS age,
+                   a.admit_diagnosis_code AS diagnosisCode, a.admit_diagnosis_name AS diagnosisName,
+                   a.dept_id AS deptId, d.dept_name AS deptName,
+                   b.bed_no AS bedNo, w.ward_name AS wardName
+            FROM biz_admission a
+            LEFT JOIN biz_patient p ON p.id = a.patient_id AND p.del_flag = 0
+            LEFT JOIN sys_department d ON d.id = a.dept_id
+            LEFT JOIN sys_bed b ON b.bed_id = a.bed_id
+            LEFT JOIN sys_ward w ON w.ward_id = b.ward_id
+            WHERE a.admission_id = #{admissionId} AND a.del_flag = 0
+            """)
+    DischargeDocSnapshotVO selectAdmissionSnapshot(@Param("admissionId") Long admissionId);
+
+    /**
+     * 入院归属科室ID（数据权限判权用）
+     */
+    @Select("SELECT dept_id FROM biz_admission WHERE admission_id = #{admissionId} AND del_flag = 0")
+    Long selectAdmissionDeptId(@Param("admissionId") Long admissionId);
+
+    /**
+     * 分页（按入院/患者/类型/状态筛；科室数据权限经 biz_admission.dept_id 收口）
+     */
+    @Select("""
+            <script>
+            SELECT c.* FROM biz_discharge_certificate c
+                     LEFT JOIN biz_admission a ON a.admission_id = c.admission_id AND a.del_flag = 0
+            WHERE c.del_flag = 0
+              <if test="q.admissionId != null"> AND c.admission_id = #{q.admissionId}</if>
+              <if test="q.patientId != null"> AND c.patient_id = #{q.patientId}</if>
+              <if test="q.certType != null"> AND c.cert_type = #{q.certType}</if>
+              <if test="q.certStatus != null"> AND c.cert_status = #{q.certStatus}</if>
+              <if test="q.keyword != null and q.keyword != ''">
+                AND (c.cert_no LIKE CONCAT('%', #{q.keyword}, '%')
+                     OR c.patient_name LIKE CONCAT('%', #{q.keyword}, '%'))
+              </if>
+              <if test="deptIds != null and deptIds.size() > 0">
+                AND a.dept_id IN <foreach collection="deptIds" item="dd" open="(" separator="," close=")">#{dd}</foreach>
+              </if>
+            ORDER BY c.issue_time DESC, c.id DESC
+            </script>
+            """)
+    IPage<BizDischargeCertificate> selectScopedPage(IPage<BizDischargeCertificate> page,
+                                                    @Param("q") DischargeCertificatePageQueryDTO query,
+                                                    @Param("deptIds") List<Long> deptIds);
+}

@@ -259,7 +259,7 @@ const method = ref(SCAN_METHOD);
 const cashSubmitting = ref(false);
 const payNo = ref('');
 const qrImage = ref('');
-/** 出码渠道（1-微信 2-支付宝 3-云闪付 4-chaipay）：提示语跟着渠道走，不能写死支付宝 */
+/** 出码渠道（1-微信 2-支付宝 3-云闪付 4-财付宝）：提示语跟着渠道走，不能写死支付宝 */
 const qrChannel = ref(null);
 const payStatus = ref(null);
 const creating = ref(false);
@@ -276,7 +276,7 @@ const billDetail = ref(null);
 const billing = ref(null);
 
 /** 与后端 PayChannelEnum 同码值：只用于提示文案，不参与判账 */
-const QR_CHANNEL_LABEL = { 1: '微信', 2: '支付宝', 3: '云闪付', 4: 'chaipay' }
+const QR_CHANNEL_LABEL = { 1: '微信', 2: '支付宝', 3: '云闪付', 4: '财付宝' }
 const qrChannelLabel = computed(() => QR_CHANNEL_LABEL[qrChannel.value] || '支付 App')
 const detailLoading = ref(false);
 /** 医保个账档：2206 预结算返回的 splits（统筹/个账/自付） */

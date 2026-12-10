@@ -108,20 +108,29 @@ public interface BizOperationApplyMapper extends BaseMapper<BizOperationApply> {
                          @Param("deptIds") List<Long> deptIds);
 
     /**
-     * 同一次住院是否已有"在途"的同一术式申请（防重复发起）。
+     * 取那条挡路"在途"同名申请：异常提示里要带单号和状态，调用方才知道是该去排台还是取消，
+     * 而不是只收到一句"已有未完成申请"、回头还得自己去列表里翻。
      *
-     * <p>口径与"同住院+同会诊科室不允许并存两条未完成会诊"一致：
-     * 同一台手术申请两次，四核对里就是"重复"。
+     * <p>口径是"同一住院 + 同一拟施术式，未完成（0 待排期 / 1 已排期 / 2 术前核对完成）只能有一条"，
+     * 与"同住院+同会诊科室不允许并存两条未完成会诊"一致：同一台手术申请两次，四核对里就是"重复"。
+     *
+     * <p><b>excludeId 必传本条自己的 id（新建传 null）</b>：修改申请时若不排除自己，
+     * 改备注/改麻醉方式这类不动术式的编辑会命中自己那条，被误判成"重复发起"——
+     * 这和"只有待排期能改"的语义是矛盾的。
      */
     @Select("""
-            SELECT COUNT(*) FROM biz_operation_apply
+            SELECT * FROM biz_operation_apply
             WHERE del_flag = 0
               AND admission_id = #{admissionId}
               AND operation_status IN (0, 1, 2)
               AND planned_operation_name = #{operationName}
+              AND (#{excludeId} IS NULL OR id <> #{excludeId})
+            ORDER BY id ASC
+            LIMIT 1
             """)
-    long countUnfinishedSameName(@Param("admissionId") Long admissionId,
-                                 @Param("operationName") String operationName);
+    BizOperationApply findUnfinishedSameName(@Param("admissionId") Long admissionId,
+                                             @Param("operationName") String operationName,
+                                             @Param("excludeId") Long excludeId);
 
     /**
      * 同一次住院是否已有"主要手术"申请（未取消的都算）。

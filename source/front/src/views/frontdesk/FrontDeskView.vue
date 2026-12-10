@@ -186,22 +186,56 @@
             />
           </div>
         </el-tab-pane>
-        <!-- ============ 院内导航 ============ -->
-        <el-tab-pane label="院内导航（问路速查）" name="location">
+        <!-- ============ 院内导航：科室位置走科室主数据，窗口/输液室这类点位才现场维护 ============ -->
+        <el-tab-pane label="院内导航（科室位置速查）" name="location">
+          <div class="mb-2 flex flex-wrap items-center gap-2">
+            <span class="text-sm font-semibold text-slate-700">科室位置</span>
+            <span class="text-xs text-slate-400">来自「系统管理 → 科室管理 → 地理位置」，与就诊引导单同源</span>
+          </div>
           <div class="mb-3 flex flex-wrap items-center gap-2">
-            <el-select v-model="locationQuery.locationType" clearable class="!w-40" placeholder="位置类别">
+            <el-input v-model="deptKeyword" clearable class="!w-72"
+                      placeholder="科室名 / 楼层 / 房间号，如：心内、3楼、301"/>
+            <span class="text-xs text-slate-400">共 {{ filteredDepts.length }} 个科室</span>
+            <el-button :icon="Search" type="primary" @click="loadDepts">刷新科室</el-button>
+          </div>
+          <el-table v-loading="deptLoading" :data="filteredDepts" border max-height="320" size="small" stripe>
+            <el-table-column label="科室" min-width="170" prop="deptName"/>
+            <el-table-column label="位置" min-width="180">
+              <template #default="{ row }">
+                <span v-if="row.location">{{ row.location }}</span>
+                <span v-else class="text-amber-600">未维护位置</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="电话" min-width="120" prop="contactPhone">
+              <template #default="{ row }">{{ row.contactPhone || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="状态" min-width="80">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 1 ? 'success' : 'info'">
+                  {{ row.status === 1 ? '启用' : '停用' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <div class="mt-5 mb-2 flex flex-wrap items-center gap-2">
+            <span class="text-sm font-semibold text-slate-700">补充点位</span>
+            <span class="text-xs text-slate-400">窗口 / 输液室 / 护士站这类不是科室的点位，只能现场维护</span>
+          </div>
+          <div class="mb-3 flex flex-wrap items-center gap-2">
+            <el-select v-model="locationQuery.locationType" clearable class="!w-40" placeholder="点位类别">
               <el-option v-for="t in LOCATION_TYPES" :key="t.value" :label="t.label" :value="t.value"/>
             </el-select>
             <el-input v-model="locationQuery.keyword" clearable class="!w-64"
-                      placeholder="地点/别名/楼栋/房间/路线，如：CT、抽血、药房"/>
+                      placeholder="点位名/别名/楼栋/房间/路线，如：轮椅、输液、收费"/>
             <el-button :icon="Search" type="primary" @click="searchLocation">查询</el-button>
             <el-button :icon="Refresh" @click="resetLocation">重置</el-button>
             <el-button v-perm="'frontdesk:location:edit'" :icon="Plus" type="primary"
-                       @click="openLocation(null)">新增位置</el-button>
+                       @click="openLocation(null)">新增点位</el-button>
           </div>
 
           <el-table v-loading="locationLoading" :data="locations" border size="small" stripe>
-            <el-table-column label="地点" min-width="180">
+            <el-table-column label="点位" min-width="180">
               <template #default="{ row }">
                 <div class="font-medium text-slate-700">{{ row.locationName }}</div>
                 <div v-if="row.locationAlias" class="text-xs text-slate-400">别名：{{ row.locationAlias }}</div>
@@ -216,8 +250,13 @@
                 <span v-else class="text-slate-400">—</span>
               </template>
             </el-table-column>
-            <el-table-column label="路线指引" min-width="240" prop="routeTip" show-overflow-tooltip/>
-            <el-table-column label="服务时间" min-width="160" prop="serviceTime"/>
+            <el-table-column label="路线指引" min-width="220" prop="routeTip" show-overflow-tooltip/>
+            <el-table-column label="服务时间" min-width="230">
+              <template #default="{ row }">
+                <span v-if="row.serviceTimeText">{{ row.serviceTimeText }}</span>
+                <span v-else class="text-slate-400">—</span>
+              </template>
+            </el-table-column>
             <el-table-column label="状态" min-width="80">
               <template #default="{ row }">
                 <el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.statusText }}</el-tag>
@@ -254,10 +293,11 @@
 </template>
 
 <script setup>
-import {onMounted, reactive, ref} from 'vue';
+import {onMounted, computed, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Plus, Refresh, Search} from '@element-plus/icons-vue';
 import {closeService, getClinicNotice, getFrontDeskOverview, getLoanPage, getLocationPage, getServicePage, returnLoan} from '@/api/frontdesk';
+import {getDepartmentTree} from '@/api/system';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import FrontDeskLoanEdit from './FrontDeskLoanEdit.vue';
 import FrontDeskServiceEdit from './FrontDeskServiceEdit.vue';
@@ -327,6 +367,52 @@ const locationQuery = reactive({
   keyword: '',
 });
 
+/**
+ * 科室位置：直接读科室主数据（/system/department/tree），不做本地副本。
+ * 同一家医院的科室位置只有一份 —— 医生结诊打印的「就诊引导单」读的也是它，
+ * 导诊台再维护一份就会和引导单上的地址打架。
+ */
+const depts = ref([]);
+const deptKeyword = ref('');
+const deptLoading = ref(false);
+/** 只留临床/医技/药剂三类：管理片区、行政后勤不是患者要去的科室 */
+const CLINIC_NODE_TYPES = ['2', '3', '4'];
+const flattenDepts = (nodes, out = []) => {
+  for (const n of nodes || []) {
+    if (n.deptName && (!n.nodeType || CLINIC_NODE_TYPES.includes(String(n.nodeType)))) out.push(n);
+    if (n.children?.length) flattenDepts(n.children, out);
+  }
+  return out;
+};
+/** 汉字按顺序包含即可命中：「心内」能搜到「心血管内科」，这是导诊台最常用的简写 */
+const subsequence = (text, kw) => {
+  if (!text || !kw) return false;
+  let i = 0;
+  for (const ch of text) {
+    if (ch === kw[i]) i += 1;
+    if (i === kw.length) return true;
+  }
+  return false;
+};
+const filteredDepts = computed(() => {
+  const kw = (deptKeyword.value || '').trim();
+  if (!kw) return depts.value;
+  return depts.value.filter(d =>
+      (d.deptName || '').includes(kw)
+      || (d.location || '').includes(kw)
+      || (d.deptCode || '').includes(kw)
+      || subsequence(d.deptName, kw));
+});
+const loadDepts = async () => {
+  deptLoading.value = true;
+  try {
+    const res = await getDepartmentTree();
+    depts.value = flattenDepts(res.data || []);
+  } catch { /* 错误已由全局拦截器提示 */ } finally {
+    deptLoading.value = false;
+  }
+};
+
 const loadOverview = async () => {
   try {
     const res = await getFrontDeskOverview();
@@ -389,7 +475,7 @@ const loadLocations = async () => {
 };
 
 const reloadAll = async () => {
-  await Promise.all([loadOverview(), loadStopNotices(), loadLoans(), loadServices(), loadLocations()]);
+  await Promise.all([loadOverview(), loadStopNotices(), loadLoans(), loadServices(), loadLocations(), loadDepts()]);
 };
 
 const searchLoan = () => {

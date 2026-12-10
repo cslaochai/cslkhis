@@ -17,7 +17,14 @@ public enum PrintBizTypeEnum {
     ORAL_BAG(5, "口服药袋"),
     CSSD_PACK(6, "CSSD 器械包"),
     PATHOLOGY(7, "病理标本"),
-    EXAM_FILM(8, "检查影像袋");
+    EXAM_FILM(8, "检查影像袋"),
+    DISCHARGE_RECORD(9, "出院记录"),
+    DIAGNOSIS_CERT(10, "诊断证明"),
+    DISCHARGE_CERT(11, "出院证"),
+    SETTLEMENT_BILL(12, "出院结算确认单"),
+    FEE_DETAIL(13, "医疗费用汇总清单"),
+    DISCHARGE_HANDOVER(14, "出院交接单"),
+    REST_CERT(15, "休息证明");
 
     private final int code;
     private final String label;

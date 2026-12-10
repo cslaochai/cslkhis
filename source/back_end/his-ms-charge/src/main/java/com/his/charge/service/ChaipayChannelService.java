@@ -1,8 +1,12 @@
 package com.his.charge.service;
 
 import com.his.charge.service.PayChannelResult.TradeState;
+import com.his.charge.service.PayChannelService.ChannelTrade;
 import com.his.charge.vo.PayOrderVO;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -37,4 +41,23 @@ public interface ChaipayChannelService {
      * 渠道状态原文是否「钱已实收」。状态字面量收口在渠道层。
      */
     boolean isPaidStatus(String tradeStatus);
+
+    /**
+     * 原路退回：按渠道交易号退款，{@code outRefundNo} 是院内退费单号，平台按它幂等。
+     *
+     * <p>退多少不能由本院说了算 —— 平台会校验「已退 + 本次 ≤ 实收」，
+     * 超退、未支付、交易不存在都会当场拒绝，所以这里必须把失败如实抛给调用方回滚退费。
+     *
+     * @return 平台退款单号（落退费流水的渠道号）
+     */
+    String refund(String tradeNo, String outRefundNo, BigDecimal amount, String reason);
+
+    /**
+     * 拉渠道对账单（CSV → 逐笔流水）。
+     *
+     * <p>金额带符号：收款为正、当天发生的退款为负——这正是本地台账退费流水的符号，
+     * 勾对时两侧直接比数，不用再按「退款算不算净额」另立一套口径。
+     * 退款行的流水号是<b>渠道退款单号</b>，与本地退费流水记的渠道号同一个值，能直接按号勾上。
+     */
+    List<ChannelTrade> downloadBill(LocalDate billDate);
 }

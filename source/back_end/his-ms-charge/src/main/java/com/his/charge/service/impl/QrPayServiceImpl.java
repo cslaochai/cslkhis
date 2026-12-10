@@ -282,6 +282,134 @@ public class QrPayServiceImpl implements QrPayService {
         payOrderService.closePending(payNo);
     }
 
+    // ------------------------------------------------------------ 住院预交金扫码
+
+    /**
+     * 押金出码：与账单出码同一套闸（复用 → 间隔 → 配额），只是业务单换成「一次住院」。
+     *
+     * <p>必须走财付宝：押金没有账单可挂，聚合码形态（网关 URL + 支付单号）的入账侧
+     * 只认账单收款，出成聚合码就等于钱收进来了、账落不下去。
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public QrPayCreateVO createDeposit(DepositCreateSpec spec) {
+        if (spec == null || spec.admissionId() == null) {
+            throw new BusinessException("缺少入院记录");
+        }
+        if (!chaipayProperties.isCashierEnabled()) {
+            throw new BusinessException("住院预交金扫码依赖财付宝收款（pay.chaipay.cashier-enabled=true），当前未启用");
+        }
+        BigDecimal amount = NumUtil.scale(spec.amount(), AMOUNT_SCALE);
+        if (amount.signum() <= 0) {
+            throw new BusinessException("充值金额必须大于 0");
+        }
+        int bizType = PayOrderBizTypeEnum.INPATIENT_DEPOSIT.getCode();
+        Integer channel = PayChannelEnum.CHAIPAY.getCode();
+
+        // 第 1 道 复用：同一次住院、同金额、未过期的码直接回原码（点刷新、关弹层重开都会走这里）
+        PayOrderVO reusable = payOrderService.reusablePending(bizType, spec.admissionId(), channel, amount);
+        if (reusable != null) {
+            String cached = payQrCodeCache.get(reusable.getPayNo());
+            if (TextUtil.hasText(cached)) {
+                return toDepositCreateVO(spec, reusable, cached);
+            }
+        }
+
+        // 第 2 道 间隔闸：按入院（一次住院同时只该挂一张押金码）
+        String gateKey = ISSUE_GATE_KEY_PREFIX + "dep:" + spec.admissionId();
+        Long retryAfter = payRateLimitService.intervalRetryAfter(gateKey, QR_ISSUE_INTERVAL_SECONDS);
+        if (retryAfter != null) {
+            throw new BusinessException("收款码正在重新生成，请 " + retryAfter + " 秒后再试");
+        }
+
+        // 第 3 道 人员配额
+        payRateLimitService.assertQuota(ISSUE_QUOTA_KEY_PREFIX + UserUtils.getCurrentUser().getEmployeeId(),
+                QR_ISSUE_QUOTA_PER_WINDOW, QR_ISSUE_QUOTA_WINDOW_SECONDS, "出码");
+
+        try {
+            PayOrderService.CreateResult created = payOrderService.createPending(
+                    new PayOrderService.CreateSpec(bizType, spec.admissionId(), spec.patientId(), spec.patientName(),
+                            amount, channel, "住院预交金扫码充值（入院 " + spec.admissionId() + "）"));
+            PayOrderVO order = created.order();
+            String qrCode = created.reused() ? payQrCodeCache.get(order.getPayNo()) : null;
+            if (!TextUtil.hasText(qrCode)) {
+                qrCode = chaipayChannelService.precreate(order);
+                payQrCodeCache.put(order.getPayNo(), qrCode);
+            }
+            return toDepositCreateVO(spec, order, qrCode);
+        } catch (RuntimeException e) {
+            payRateLimitService.release(gateKey);
+            throw e;
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public QrPayResultVO queryDepositResult(String payNo) {
+        PayOrderVO order = payOrderService.getByPayNo(payNo);
+        if (order == null) {
+            throw new BusinessException("支付单不存在：" + payNo);
+        }
+        if (!Objects.equals(order.getBizType(), PayOrderBizTypeEnum.INPATIENT_DEPOSIT.getCode())) {
+            throw new BusinessException("该支付单不是住院预交金充值单：" + payNo);
+        }
+        if (Objects.equals(order.getPayStatus(), PayOrderStatusEnum.PENDING.getCode())) {
+            if (payRateLimitService.allowsChannelQuery(CHANNEL_QUERY_KEY_PREFIX + payNo, CHANNEL_QUERY_INTERVAL_SECONDS)) {
+                settleFromChannel(order);
+                order = payOrderService.getByPayNo(payNo);
+            }
+        }
+        if (Objects.equals(order.getPayStatus(), PayOrderStatusEnum.PENDING.getCode())) {
+            payOrderService.closeExpiredIfPending(payNo);
+            order = payOrderService.getByPayNo(payNo);
+        }
+        return toDepositResultVO(order);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void closeDeposit(String payNo) {
+        payOrderService.closePending(payNo);
+    }
+
+    /**
+     * 押金出码应答：billNo 留空（押金没有账单），余额由前端在成功后重新拉账户卡片。
+     */
+    private QrPayCreateVO toDepositCreateVO(DepositCreateSpec spec, PayOrderVO order, String qrCode) {
+        String qrImage = PayQrCodeUtils.generateDataUri(qrCode, QR_SIZE);
+        if (!TextUtil.hasText(qrImage)) {
+            throw new BusinessException("二维码生成失败，请重试");
+        }
+        log.info("[预交金扫码] 出码 payNo={} 入院ID={} 患者={} 金额={} 操作人={}",
+                order.getPayNo(), spec.admissionId(), spec.patientName(),
+                order.getAmount().toPlainString(), UserUtils.getCurrentUser().getRealName());
+        QrPayCreateVO vo = new QrPayCreateVO();
+        vo.setPayNo(order.getPayNo());
+        vo.setChannel(order.getChannel());
+        vo.setAmount(order.getAmount());
+        vo.setPatientName(spec.patientName());
+        vo.setPayStatus(order.getPayStatus());
+        vo.setQrImage(qrImage);
+        vo.setExpireTime(order.getExpireTime());
+        vo.setServerTime(LocalDateTime.now());
+        return vo;
+    }
+
+    /**
+     * 押金轮询应答：不复用账单那份 toResultVO —— 它按 bizId 去查结算账单，
+     * 而押金单的 bizId 是入院ID，查出来会是一张风马牛不相及的账单。
+     */
+    private QrPayResultVO toDepositResultVO(PayOrderVO order) {
+        QrPayResultVO vo = new QrPayResultVO();
+        vo.setPayNo(order.getPayNo());
+        vo.setPayStatus(order.getPayStatus());
+        vo.setAmount(order.getAmount());
+        vo.setPayTime(order.getPayTime());
+        vo.setExpireTime(order.getExpireTime());
+        vo.setServerTime(LocalDateTime.now());
+        return vo;
+    }
+
     @Override
     public void mockMarkPaid(String payNo, Integer channel) {
         PayOrderVO order = payOrderService.getByPayNo(payNo);
@@ -556,6 +684,10 @@ public class QrPayServiceImpl implements QrPayService {
      * 到账入账：给账单记一笔渠道收款流水（与柜面现金同一个入口，只是来源写「收费台收款」、带上渠道交易号）。
      */
     private void bookBill(PayOrderVO order) {
+        if (Objects.equals(order.getBizType(), PayOrderBizTypeEnum.INPATIENT_DEPOSIT.getCode())) {
+            bookDeposit(order);
+            return;
+        }
         if (!Objects.equals(order.getBizType(), PayOrderBizTypeEnum.OUTPATIENT_PAY.getCode())) {
             throw new BusinessException("该支付单不是账单收款单，无法入账：" + order.getPayNo());
         }
@@ -588,6 +720,32 @@ public class QrPayServiceImpl implements QrPayService {
         paymentService.pay(dto);
         log.info("[扫码收款] 已入账 payNo={} billId={} amount=￥{}",
                 order.getPayNo(), bill.getId(), amount.toPlainString());
+    }
+
+    /**
+     * 押金入账：走预交金充值入口（与柜面现金充值同一套流水、同一个住院账户），
+     * 只是来源写「收费台扫码」并带上渠道交易号。
+     *
+     * <p>渠道交易号必须落：押金退款要原路退回，靠它找渠道那笔钱；
+     * 不带的话退费只能退现金，收银台当天抽屉里就多出一笔说不清的现金。
+     */
+    private void bookDeposit(PayOrderVO order) {
+        PaymentMethodEnum payMethod = PayChannelEnum.payMethodOf(order.getChannel());
+        if (payMethod == null) {
+            throw new BusinessException("渠道无对应收款方式，不入账："
+                    + PayChannelEnum.getLabelOrUnknown(order.getChannel()));
+        }
+        if (!TextUtil.hasText(order.getOutTradeNo())) {
+            // 没有渠道交易号意味着这笔钱无法原路退回，宁可入账失败让渠道重试，也不制造一笔退不回去的钱
+            throw new BusinessException("押金入账缺少渠道交易号：" + order.getPayNo());
+        }
+        PaymentService.PrepaySpec spec = new PaymentService.PrepaySpec(
+                order.getBizId(), order.getPatientId(), null, order.getPatientName(),
+                order.getAmount(), payMethod.getCode(), null, order.getOutTradeNo(),
+                order.getPayTime(), "收费台扫码预交金（支付单 " + order.getPayNo() + "）");
+        paymentService.prepayDeposit(spec);
+        log.info("[预交金扫码] 已入账 payNo={} 入院ID={} 金额=￥{} 渠道交易号={}",
+                order.getPayNo(), order.getBizId(), order.getAmount().toPlainString(), order.getOutTradeNo());
     }
 
     /**

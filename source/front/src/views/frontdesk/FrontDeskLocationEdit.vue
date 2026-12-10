@@ -33,7 +33,26 @@
                   show-word-limit type="textarea"/>
       </el-form-item>
       <el-form-item label="服务时间">
-        <el-input v-model="form.serviceTime" maxlength="100" placeholder="08:00-12:00 14:30-17:30"/>
+        <div class="flex flex-col gap-2">
+          <el-checkbox v-model="allDay" @change="onAllDayChange">24 小时（护士站、急诊等）</el-checkbox>
+          <div class="flex items-center gap-2">
+            <span class="w-8 shrink-0 text-xs text-slate-500">上午</span>
+            <el-time-select v-model="form.amStart" :disabled="allDay" class="!w-28" end="12:00"
+                            placeholder="开始" start="00:00" step="00:30"/>
+            <span class="text-slate-400">—</span>
+            <el-time-select v-model="form.amEnd" :disabled="allDay" class="!w-28" end="12:30"
+                            placeholder="结束" start="00:30" step="00:30"/>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="w-8 shrink-0 text-xs text-slate-500">下午</span>
+            <el-time-select v-model="form.pmStart" :disabled="allDay" class="!w-28" end="23:30"
+                            placeholder="开始" start="12:00" step="00:30"/>
+            <span class="text-slate-400">—</span>
+            <el-time-select v-model="form.pmEnd" :disabled="allDay" class="!w-28" end="23:59"
+                            placeholder="结束" start="12:30" step="00:30"/>
+          </div>
+          <div class="text-xs text-slate-400">只开半天就只填那一段；门诊按 08:00—12:00 / 14:30—17:30 填。</div>
+        </div>
       </el-form-item>
       <div class="grid grid-cols-2 gap-x-3">
         <el-form-item label="状态">
@@ -83,6 +102,16 @@ const formRef = ref();
 const saving = ref(false);
 const form = reactive({});
 
+/** 「24 小时」不是独立列，就是 am=00:00-24:00 且下午段留空的约定，这里只做录入便利 */
+const allDay = ref(false);
+const onAllDayChange = (v) => {
+  if (v) {
+    Object.assign(form, {amStart: '00:00', amEnd: '24:00', pmStart: '', pmEnd: ''});
+  } else {
+    Object.assign(form, {amStart: '08:00', amEnd: '12:00', pmStart: '14:30', pmEnd: '17:30'});
+  }
+};
+
 const rules = {
   locationName: [{required: true, message: '请填写地点名称', trigger: 'blur'}],
   locationType: [{required: true, message: '请选择位置类别', trigger: 'change'}],
@@ -99,11 +128,15 @@ const reset = () => {
     floor: r.floor || '',
     roomNo: r.roomNo || '',
     routeTip: r.routeTip || '',
-    serviceTime: r.serviceTime || '',
+    amStart: r.amStart || '',
+    amEnd: r.amEnd || '',
+    pmStart: r.pmStart || '',
+    pmEnd: r.pmEnd || '',
     status: r.status ?? 1,
     sortNo: r.sortNo ?? 0,
     remark: r.remark || '',
   });
+  allDay.value = r.amStart === '00:00' && r.amEnd === '24:00' && !r.pmStart;
   formRef.value?.clearValidate();
 };
 
@@ -124,7 +157,10 @@ const submit = async () => {
       floor: form.floor || undefined,
       roomNo: form.roomNo || undefined,
       routeTip: form.routeTip || undefined,
-      serviceTime: form.serviceTime || undefined,
+      amStart: form.amStart || undefined,
+      amEnd: form.amEnd || undefined,
+      pmStart: form.pmStart || undefined,
+      pmEnd: form.pmEnd || undefined,
       status: form.status,
       sortNo: form.sortNo,
       remark: form.remark || undefined,

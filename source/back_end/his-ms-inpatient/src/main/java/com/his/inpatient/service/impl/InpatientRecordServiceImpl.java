@@ -5,6 +5,7 @@ import com.his.spi.service.PatientFacadeService;
 import com.his.spi.vo.PatientMasterVO;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -72,6 +73,11 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
     private final BizInpatientRecordLogMapper bizInpatientRecordLogMapper;
     private final BizNursingRecordMapper bizNursingRecordMapper;
     private final BizAdmissionMapper bizAdmissionMapper;
+    /**
+     * 出院记录允许「出院后 24 小时内补录」：补录签名后回填出院单的病历外键，
+     * 否则出院单永远挂着空 record_id，后续质控/病案调阅只能靠住院号猜。
+     */
+    private final BizDischargeMapper bizDischargeMapper;
     private final SysBedMapper sysBedMapper;
     /**
      * 电子签名（P5.5）：提交即签名、归档补签、签名即锁定
@@ -589,6 +595,7 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
                 r.setSignId(sig.getId());
                 r.setSignedTime(sig.getSignedTime());
                 bizInpatientRecordMapper.updateById(r);
+                backfillDischargeRecord(r);
             }
             BizInpatientRecordLog row = actionLog(r, "提交");
             row.setUserId(empId);
@@ -639,6 +646,7 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
                     r.setSignStatus(1);
                     r.setSignId(sig.getId());
                     r.setSignedTime(sig.getSignedTime());
+                    backfillDischargeRecord(r);
                 }
             }
             r.setRecordStatus(RecordStatusEnum.ARCHIVED.getCode());
@@ -655,6 +663,23 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
         log.info("归档病历文书 {} 份：{}", records.size(),
                 records.stream().map(BizInpatientRecord::getRecordNo).toList());
         return records.size();
+    }
+
+    /**
+     * 出院/死亡记录补录签名后，把 record_id 回填到出院单。
+     *
+     * <p>只在出院单该字段为空时写：出院办理当下已签名的情况由 discharge() 直接写入，
+     * 这里的补录路径不能反过来覆盖既有锚点。
+     */
+    private void backfillDischargeRecord(BizInpatientRecord r) {
+        if (!Objects.equals(InpatientRecordTypeEnum.DISCHARGE_RECORD.getCode(), r.getRecordType())
+                && !Objects.equals(InpatientRecordTypeEnum.DEATH_RECORD.getCode(), r.getRecordType())) {
+            return;
+        }
+        bizDischargeMapper.update(null, new LambdaUpdateWrapper<BizDischarge>()
+                .eq(BizDischarge::getAdmissionId, r.getAdmissionId())
+                .isNull(BizDischarge::getDischargeRecordId)
+                .set(BizDischarge::getDischargeRecordId, r.getId()));
     }
 
     /**

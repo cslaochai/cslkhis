@@ -4,6 +4,8 @@ import com.his.charge.dto.QrPayCreateDTO;
 import com.his.charge.vo.QrPayCreateVO;
 import com.his.charge.vo.QrPayResultVO;
 
+import java.io.Serializable;
+import java.math.BigDecimal;
 import java.util.Map;
 
 /**
@@ -38,6 +40,31 @@ public interface QrPayService {
      * 渠道已实收而本地未入账时，本方法兜底入账 —— 公网回调断了也不会漏账。
      */
     QrPayResultVO queryResult(String payNo);
+
+    /**
+     * 住院预交金出码：押金没有「应收账单」，金额由收银员录入，其余链路与账单收款同一套
+     * （建单去重 → 渠道出码 → 回调/轮询 → 入账为预交金流水）。
+     *
+     * <p>入参是已翻译好的身份（入院ID / 患者），本接口不查住院域 —— 那层翻译属于住院账务服务。
+     */
+    QrPayCreateVO createDeposit(DepositCreateSpec spec);
+
+    /**
+     * 押金码轮询：渠道已实收而本地未入账时兜底入账；过期未付由服务端关单。
+     */
+    QrPayResultVO queryDepositResult(String payNo);
+
+    /**
+     * 关掉一笔押金码（收银员改成现金或关掉弹层）。
+     */
+    void closeDeposit(String payNo);
+
+    /**
+     * 押金出码入参（内部指令，不是 HTTP 入参）。
+     */
+    record DepositCreateSpec(Long admissionId, Long patientId, String patientName, BigDecimal amount)
+            implements Serializable {
+    }
 
     /**
      * 关单（收银员取消本次收款）：本地置已关闭 + 尽力关闭渠道侧交易。

@@ -496,6 +496,16 @@ public interface RedisSequenceService {
     String generateDischargeDrugNo();
 
     /**
+     * 生成出院证明编号：MC + yyyyMMdd + 4 位序号
+     */
+    String generateDischargeCertNo();
+
+    /**
+     * 生成出院交接单号：HO + yyyyMMdd + 4 位序号
+     */
+    String generateDischargeHandoverNo();
+
+    /**
      * 生成 VTE 预防措施单号：VP + yyyyMMdd + 4 位序号
      */
     String generateVtePreventNo();

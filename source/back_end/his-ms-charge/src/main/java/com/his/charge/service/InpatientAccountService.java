@@ -2,6 +2,7 @@ package com.his.charge.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.charge.dto.InpatientSettlementUpsertDTO;
+import com.his.charge.dto.QrPayDepositCreateDTO;
 import com.his.spi.dto.PrepayPageQueryDTO;
 import com.his.spi.dto.PrepayUpsertDTO;
 import com.his.charge.vo.*;
@@ -33,6 +34,22 @@ public interface InpatientAccountService {
      * （微信收的退微信、现金收的退现金），强行合成一行就编不出渠道号。
      */
     List<PrepayVO> savePrepay(PrepayUpsertDTO dto);
+
+    /**
+     * 预交金扫码充值出码（医院出码、患者扫）：把「入院 → 患者身份」翻译好交给扫码链路，
+     * 到账后再由扫码链路回写预交金流水 —— 与柜面现金充值是同一套 L3 账户。
+     */
+    QrPayCreateVO createDepositQr(QrPayDepositCreateDTO dto);
+
+    /**
+     * 押金码轮询（渠道已实收则兜底入账）。
+     */
+    QrPayResultVO depositQrResult(String payNo);
+
+    /**
+     * 关闭押金码（收银员改成现金）。
+     */
+    void closeDepositQr(String payNo);
 
     /**
      * 住院日清单（按天汇总）

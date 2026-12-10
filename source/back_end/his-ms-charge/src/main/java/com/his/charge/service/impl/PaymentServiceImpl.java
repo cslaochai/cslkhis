@@ -651,8 +651,10 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
             channelRefundNo = walletTxn.getTxnNo();
         } else if (RefundMethodEnum.viaChannel(origMethod)) {
             // 渠道请求放在落库之前：失败就整笔回滚，不允许"台账冲了、钱没退出去"
+            // 第三个参数必须是原收款流水的渠道号（预交金扫码充值存的就是渠道交易号），
+            // 拿院内流水号去退，渠道只会答"交易不存在"
             PayRefundService.RefundReceipt receipt = payRefundService.refund(new PayRefundService.RefundRequest(
-                    origMethod, orig.getTxnNo(), txnNo, amount, spec.remark()));
+                    origMethod, orig.getTxnNo(), orig.getChannelTxnNo(), txnNo, amount, spec.remark()));
             if (receipt == null || !receipt.success()) {
                 String err = receipt == null ? "渠道无响应" : receipt.errMsg();
                 throw new BusinessException("渠道原路退回失败，本次预交金退款已撤销：" + TextUtil.cut(err, 200));
@@ -886,8 +888,9 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         String channelRefundNo = null;
         BizFundAccountTxn accountTxn = null;
         if (RefundMethodEnum.viaChannel(orig.getPayMethod())) {
+            // 渠道认的是原收款流水上的渠道交易号，账单号只在院内有效
             PayRefundService.RefundReceipt receipt = payRefundService.refund(new PayRefundService.RefundRequest(
-                    orig.getPayMethod(), bill.getBillNo(), txnNo, amount, dto.getReason()));
+                    orig.getPayMethod(), bill.getBillNo(), orig.getChannelTxnNo(), txnNo, amount, dto.getReason()));
             if (receipt == null || !receipt.success()) {
                 String err = receipt == null ? "渠道无响应" : receipt.errMsg();
                 throw new BusinessException("渠道原路退回失败，本次退费已撤销：" + TextUtil.cut(err, 200));

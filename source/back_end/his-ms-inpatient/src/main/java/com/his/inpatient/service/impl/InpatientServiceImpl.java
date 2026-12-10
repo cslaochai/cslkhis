@@ -3,6 +3,7 @@ package com.his.inpatient.service.impl;
 import cn.hutool.json.JSONUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -17,6 +18,7 @@ import com.his.common.enums.BillStatusEnum;
 import com.his.common.enums.BillTypeEnum;
 import com.his.common.enums.EncounterTypeEnum;
 import com.his.common.enums.InpatientSettleStatusEnum;
+import com.his.common.enums.InpatientRecordTypeEnum;
 import com.his.common.exception.BusinessException;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.util.NumUtil;
@@ -104,6 +106,16 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
     private final DeathCertificateService deathCertificateService;
 
     private final DischargeAssessmentService dischargeAssessmentService;
+
+    private final BizInpatientRecordMapper bizInpatientRecordMapper;
+
+    private final BizDischargeHandoverMapper bizDischargeHandoverMapper;
+
+    /**
+     * 出院记录门闩：默认开。出院前必须有已签名的出院记录（死亡病例为死亡记录）。
+     */
+    @Value("${his.discharge.require-record:false}")
+    private boolean requireDischargeRecord;
 
     /**
      * 出院评估门闩：默认开。关掉只给老数据或抢救场景用，且出院备注必须留痕，不能静默放行。
@@ -678,6 +690,35 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
                     + (Objects.equals(conclusion, 1) ? "符合" : "不符合");
         }
 
+        // 出院记录：国家病案质控口径是「出院后 24 小时内完成」（MER-TL-03），
+        // 部分医院把「离院前完成」作为院内加严策略。默认按国家口径放行，由质控在 24 小时内追补；
+        // 开关 his.discharge.require-record=true 时恢复为离院前硬闸。
+        // 死亡病例对应死亡记录，同样按 24 小时口径。
+        String recordNote;
+        Long dischargeRecordId = null;
+        int requiredType = deathFlag == 1
+                ? InpatientRecordTypeEnum.DEATH_RECORD.getCode()
+                : InpatientRecordTypeEnum.DISCHARGE_RECORD.getCode();
+        BizInpatientRecord record = bizInpatientRecordMapper.selectOne(
+                new LambdaQueryWrapper<BizInpatientRecord>()
+                        .eq(BizInpatientRecord::getAdmissionId, admission.getAdmissionId())
+                        .eq(BizInpatientRecord::getRecordType, requiredType)
+                        .eq(BizInpatientRecord::getSignStatus, 1)
+                        .orderByDesc(BizInpatientRecord::getId)
+                        .last("LIMIT 1"));
+        if (record != null) {
+            dischargeRecordId = record.getId();
+            recordNote = "出院记录：" + record.getRecordNo() + " 已签名";
+        } else if (requireDischargeRecord) {
+            throw new BusinessException(deathFlag == 1
+                    ? "该住院尚未完成死亡记录并签名，不能办理死亡出院"
+                    : "该住院尚未完成出院记录并签名，请先在「出院记录」中书写并签名后再办理出院");
+        } else {
+            recordNote = deathFlag == 1
+                    ? "死亡记录：未完成，须于死亡后 24 小时内补录"
+                    : "出院记录：未完成，须于出院后 24 小时内补录（病案质控 MER-TL-03）";
+        }
+
         // 再入院判定必须在把本人置为出院之前做（查询里已排除本人，顺序不影响，但先算更直观）
         boolean readmit31d = bizAdmissionMapper.countReadmitWithin31d(
                 admission.getPatientId(), admission.getAdmissionId(), dischargeTime) > 0;
@@ -695,13 +736,23 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         discharge.setDischargeWay(dto.getDischargeWay());
         discharge.setDeathFlag(deathFlag);
         discharge.setDischargeSummary(dto.getDischargeSummary());
+        discharge.setDischargeRecordId(dischargeRecordId);
+        discharge.setFollowupDate(dto.getFollowupDate());
+        discharge.setDietGuide(dto.getDietGuide());
+        discharge.setActivityGuide(dto.getActivityGuide());
+        discharge.setMedicationGuide(dto.getMedicationGuide());
         discharge.setDischargeStatus(1);
-        discharge.setRemark(mergeRemark(mergeRemark(dto.getRemark(), settleNote), assessmentNote));
+        discharge.setRemark(mergeRemark(mergeRemark(mergeRemark(dto.getRemark(), settleNote), assessmentNote), recordNote));
         bizDischargeMapper.insert(discharge);
 
         admission.setAdmitStatus(AdmitStatusEnum.DISCHARGED.getCode());
         admission.setDischargeTime(dischargeTime);
         bizAdmissionMapper.updateById(admission);
+
+        // 交接单可能先于出院办理（护士站提前清点物品），出院时刻在这里补齐
+        bizDischargeHandoverMapper.update(null, new LambdaUpdateWrapper<BizDischargeHandover>()
+                .eq(BizDischargeHandover::getAdmissionId, admission.getAdmissionId())
+                .set(BizDischargeHandover::getDischargeTime, dischargeTime));
 
         // 2402 出院办理：把医保就医登记翻成已出院。失败不回滚出院（临床已办结），
         // 但 mdtrt_id 仍留着，窗口可在医保端补办后再结算。

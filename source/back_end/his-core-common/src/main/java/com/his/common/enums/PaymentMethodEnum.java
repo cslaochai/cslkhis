@@ -14,7 +14,7 @@ public enum PaymentMethodEnum {
     BALANCE(5, "院内余额"),
     BANK(6, "银行卡"),
     TRANSFER(7, "转账"),
-    CHAIPAY(8, "chaipay");
+    CHAIPAY(8, "财付宝");
 
     private final Integer code;
     private final String desc;

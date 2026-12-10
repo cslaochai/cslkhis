@@ -2,6 +2,7 @@ package com.his.charge.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.charge.dto.InpatientSettlementUpsertDTO;
+import com.his.charge.dto.QrPayDepositCreateDTO;
 import com.his.spi.dto.PrepayPageQueryDTO;
 import com.his.spi.dto.PrepayUpsertDTO;
 import com.his.charge.service.InpatientAccountService;
@@ -79,6 +80,38 @@ public class InpatientAccountController {
     @PostMapping("/prepay/save")
     public Result<List<PrepayVO>> savePrepay(@Valid @RequestBody PrepayUpsertDTO dto) {
         return Result.success("预交金已登记", inpatientAccountService.savePrepay(dto));
+    }
+
+    /**
+     * 预交金扫码充值出码：医院出码、患者用手机扫，患者付完由渠道回调（或前端轮询）入账。
+     * 与「收预交金」并存：现金/转账仍走上面那条，扫码走这条 —— 两条最终都落同一套预交金流水。
+     */
+    @PreAuthorize(SAVE_PREPAY)
+    @Operation(summary = "预交金扫码充值出码（医院出码、患者扫；到账后自动入预交金）")
+    @PostMapping("/prepay/qr/create")
+    public Result<QrPayCreateVO> createPrepayQr(@Valid @RequestBody QrPayDepositCreateDTO dto) {
+        return Result.success(inpatientAccountService.createDepositQr(dto));
+    }
+
+    /**
+     * 押金码轮询：渠道已实收而本地未入账时兜底入账（公网回调断了也不会漏账）。
+     */
+    @PreAuthorize(VIEW)
+    @Operation(summary = "预交金扫码结果轮询（渠道已实收则兜底入账）")
+    @GetMapping("/prepay/qr/result")
+    public Result<QrPayResultVO> prepayQrResult(@RequestParam String payNo) {
+        return Result.success(inpatientAccountService.depositQrResult(payNo));
+    }
+
+    /**
+     * 关掉押金码（收银员改成现金收）：不关就还挂着一张能付的码，同一笔押金可能被扫两次。
+     */
+    @PreAuthorize(SAVE_PREPAY)
+    @Operation(summary = "关闭预交金收款码（改成现金或取消本次扫码）")
+    @PostMapping("/prepay/qr/close")
+    public Result<Void> closePrepayQr(@RequestParam String payNo) {
+        inpatientAccountService.closeDepositQr(payNo);
+        return Result.success("收款码已关闭", null);
     }
 
     /**

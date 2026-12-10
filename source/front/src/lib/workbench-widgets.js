@@ -62,11 +62,17 @@ export const QUICK_ACTIONS = [
     {label: '办理入院', desc: '床位登记与排队', to: '/bed-center', perm: 'ipd:bedCenter:admit', icon: 'OfficeBuilding'},
     {label: '护理记录', desc: '护士工作站', to: '/nurse', perm: 'ipd:nurse:add', icon: 'Notebook'},
     {label: '收费窗口', desc: '门急诊收费与结算', to: '/cashier', perm: 'finance:cashier:add', icon: 'Money'},
+    // 导诊台自己的动作：借还/服务登记/院内导航都在这一页，不能让它掉到兜底里去
+    {label: '导诊服务台', desc: '便民借还 / 服务登记 / 院内导航', to: '/frontdesk', perm: 'frontdesk:desk:view', icon: 'Postcard'},
 ]
 
-/** 兜底动作：不依赖任何按钮权限，任何岗位都能用 */
+/**
+ * 兜底动作：补足到三个用的通用入口。
+ * `perm` 有值时同样按按钮权限过滤——「患者 360」进的是全量诊疗记录（病历/处方/检验），
+ * 前台、收费、药房这类岗位不该从兜底里拿到它（/cdr 菜单也没授给他们，点进去会被守卫弹回）。
+ */
 export const FALLBACK_ACTIONS = [
     {label: '统一待办', desc: '跨模块待办与消息', to: '/todos', icon: 'List'},
-    {label: '患者 360', desc: '查患者全量诊疗记录', to: '/cdr', icon: 'User'},
+    {label: '患者 360', desc: '查患者全量诊疗记录', to: '/cdr', perm: 'patient:cdr:list', icon: 'User'},
     {label: '消息中心', desc: '未读通知与公告', to: '/messages', icon: 'ChatDotRound'},
 ]

@@ -644,6 +644,9 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
 
         int isMain = dto.getIsMain();
         boolean create = dto.getId() == null;
+        // 代录：手术室/麻醉替术者开单时，申请人落术者本人（准入看的是术者资质，不是录单人）
+        boolean proxy = create && dto.getApplyDoctorId() != null
+                && !dto.getApplyDoctorId().equals(operatorUser.getEmployeeId());
 
         BizOperationApply entity;
         if (create) {
@@ -659,8 +662,10 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
             entity.setApplyDeptName(deptNameOf(admission.getDeptId()));
             entity.setApplyWardName(wardNameOf(admission.getWardId()));
             entity.setApplyBedNo(bedNoOf(admission.getBedId()));
-            entity.setApplyDoctorId(operatorUser.getEmployeeId());
-            entity.setApplyDoctorName(operatorUser.getRealName());
+            entity.setApplyDoctorId(proxy ? dto.getApplyDoctorId() : operatorUser.getEmployeeId());
+            entity.setApplyDoctorName(proxy
+                    ? textOr(dto.getApplyDoctorName(), "代录医生")
+                    : operatorUser.getRealName());
             entity.setApplyTime(TimeUtil.nowSeconds());
             entity.setApplyNo(nextApplyNo());
             entity.setOperationStatus(OperationApplyStatusEnum.PENDING_SCHEDULE.getCode());
@@ -678,9 +683,15 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         }
 
         // 重复申请：同一住院 + 同一拟施术式，不允许并存两条未完成申请（四核对的"重复"）
-        if (bizOperationApplyMapper.countUnfinishedSameName(dto.getAdmissionId(), dto.getPlannedOperationName()) > 0) {
+        // 修改时排除本条自己的 id：否则改备注/改麻醉这类不动术式的编辑会命中自己，被误判成重复发起
+        BizOperationApply unfinishedSame = bizOperationApplyMapper.findUnfinishedSameName(
+                dto.getAdmissionId(), dto.getPlannedOperationName(), entity.getId());
+        if (unfinishedSame != null) {
             throw new BusinessException("该住院已有一条未完成的「" + dto.getPlannedOperationName()
-                    + "」手术申请，请先完成或取消后再发起（同一台手术申请两次属于重复）");
+                    + "」手术申请（单号 " + unfinishedSame.getApplyNo() + "，当前状态「"
+                    + OperationApplyStatusEnum.getLabelOrUnknown(unfinishedSame.getOperationStatus())
+                    + "」），请先完成或取消后再发起（同一台手术申请两次属于重复）；"
+                    + "若只是要接着往下走，请直接排台该单，不必重新申请");
         }
         // 主要手术唯一：同一次住院只能有一条主要手术申请
         if (isMain == 1
@@ -700,6 +711,13 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         entity.setIsMain(isMain);
         if (dto.getRemark() != null) {
             entity.setRemark(dto.getRemark());
+        }
+        // 代录要留痕：单子上标明代录人，谁替他录的一目了然（术者本人申请不写这句）
+        if (create && proxy) {
+            String note = "代录：" + operatorUser.getRealName() + "（"
+                    + textOr(operatorUser.getDeptName(), "非本科室") + "）";
+            entity.setRemark(TextUtil.hasText(entity.getRemark())
+                    ? entity.getRemark() + "；" + note : note);
         }
 
         if (create) {

@@ -20,7 +20,21 @@ public class FrontDeskLocationVO {
     private String floor;
     private String roomNo;
     private String routeTip;
-    private String serviceTime;
+
+    /** 上午开诊（HH:mm） */
+    private String amStart;
+
+    /** 上午结束（HH:mm） */
+    private String amEnd;
+
+    /** 下午开诊（HH:mm） */
+    private String pmStart;
+
+    /** 下午结束（HH:mm） */
+    private String pmEnd;
+
+    /** 服务时间文案（「上午 08:00-12:00 · 下午 14:30-17:30」，只填一段就只出那一段） */
+    private String serviceTimeText;
     private Integer status;
     private String statusText;
     private Integer sortNo;

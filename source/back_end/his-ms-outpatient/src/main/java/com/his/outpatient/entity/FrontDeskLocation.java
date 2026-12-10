@@ -39,8 +39,17 @@ public class FrontDeskLocation extends BaseEntity {
     /** 路线指引（从门诊大厅怎么走） */
     private String routeTip;
 
-    /** 服务时间（如：08:00-12:00 14:30-17:30） */
-    private String serviceTime;
+    /** 上午开始时间（HH:mm，如 08:00） */
+    private String amStart;
+
+    /** 上午结束时间（HH:mm，如 12:00） */
+    private String amEnd;
+
+    /** 下午开始时间（HH:mm，如 14:30） */
+    private String pmStart;
+
+    /** 下午结束时间（HH:mm，如 17:30） */
+    private String pmEnd;
 
     /** 状态（1-启用 0-停用） */
     private Integer status;

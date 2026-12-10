@@ -29,6 +29,7 @@ import {
   Money,
   Notebook,
   OfficeBuilding,
+  Postcard,
   Tickets,
   User,
 } from '@element-plus/icons-vue';
@@ -42,19 +43,20 @@ defineProps({
 });
 const router = useRouter();
 
-const ICONS = {Bell, ChatDotRound, FirstAidKit, List, Money, Notebook, OfficeBuilding, Tickets, User};
+const ICONS = {Bell, ChatDotRound, FirstAidKit, List, Money, Notebook, OfficeBuilding, Postcard, Tickets, User};
 const iconOf = (name) => ICONS[name] || List;
 
 /**
  * 三个动作 = 当前岗位今天就可能触发的业务。
- * 按按钮权限取，没配到三个才用兜底补齐——兜底项不带权限，任何岗位点了都能落到有内容的地方。
+ * 按按钮权限取，没配到三个才用兜底补齐——兜底项可带权限（如「患者 360」要 patient:cdr:list），
+ * 没这个码的岗位拿不到，避免把前台导诊直接送进全量诊疗记录。
  */
 const actions = computed(() => {
   const picked = QUICK_ACTIONS.filter(a => hasPerm(a.perm)).slice(0, 3);
   if (picked.length >= 3)
     return picked;
   const merged = [...picked];
-  for (const fallback of FALLBACK_ACTIONS) {
+  for (const fallback of FALLBACK_ACTIONS.filter(a => !a.perm || hasPerm(a.perm))) {
     if (merged.length >= 3)
       break;
     if (!merged.some(a => a.to === fallback.to))

@@ -415,6 +415,14 @@ public interface BizCodeConst {
      * 出院带药单号（DDA，Redis 递增，24小时过期）
      */
     String DISCHARGE_DRUG_NO_KEY_PREFIX = "DISCHARGE_DRUG";
+    /**
+     * 出院证明编号（MC，Redis 递增，24小时过期）
+     */
+    String DISCHARGE_CERT_NO_KEY_PREFIX = "DISCHARGE_CERT";
+    /**
+     * 出院交接单号（HO，Redis 递增，24小时过期）
+     */
+    String DISCHARGE_HANDOVER_NO_KEY_PREFIX = "DISCHARGE_HANDOVER";
 
     /**
      * VTE 预防措施单号（VP，Redis 递增，24小时过期）
@@ -896,6 +904,14 @@ public interface BizCodeConst {
      * 出院带药单号前缀（DDA）
      */
     String DISCHARGE_DRUG_NO_PREFIX = "DDA";
+    /**
+     * 出院证明编号前缀（MC）
+     */
+    String DISCHARGE_CERT_NO_PREFIX = "MC";
+    /**
+     * 出院交接单号前缀（HO）
+     */
+    String DISCHARGE_HANDOVER_NO_PREFIX = "HO";
 
     /**
      * VTE 预防措施单号前缀（VP）

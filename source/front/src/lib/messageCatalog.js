@@ -197,11 +197,11 @@ const CATALOG = {
         owner: '医生', permissions: ['portal:messages:view'],
     },
     // 接通发送方（QualityControlServiceImpl.remindOverdueOutpatientDrafts）：门诊病历就诊次日仍为草稿
-    // → 催责任医生补写提交；提交后由结诊收尾闭环待办（24h 判重，不重复催）。
+    // → 分级督办：本人 → 超期达阈值升级科室上级/科室医生 → 再超期升级质控/医务岗（24h 判重，提交后闭环）。
     'emr-draft-overdue': {
         label: '病历草稿超时未提交', tagClass: 'bg-red-100 text-red-700',
         severity: 'urgent', kind: 'task',
-        owner: '医生', permissions: ['portal:messages:view'],
+        owner: '书写医生 / 科室上级 / 质控岗', permissions: ['portal:messages:view'],
     },
     // 接通发送方（InpatientRecordServiceImpl.remindOverdueDrafts）：住院文书草稿超过规范时限
     // （入院24h/首程8h/手术24h/出院24h/转入24h）→ 催书写医生补写提交；24h 判重。

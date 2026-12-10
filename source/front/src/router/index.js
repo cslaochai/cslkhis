@@ -7,12 +7,13 @@ const routes = [
         component: () => import('@/views/login/LoginView.vue'),
     },
     {
-        // 病区护理大屏：墙面大屏是独立设备页，不套 DashboardLayout（侧栏在走廊电视上纯属噪声）。
-        // standalone 只跳过「菜单归属判定」，仍要登录（token 与普通页面同一份）。
+        // 病区护理大屏：与「病区患者监护」同一实现，墙屏只是 meta.wall（30 秒刷新、放大版面、隐藏趋势/波形）。
+        // standalone 跳过 DashboardLayout（侧栏在走廊电视上纯属噪声），仍要登录（token 与普通页面同一份）。
+        // 装屏时 URL 带 ?deptId=&wardId= 绑定科室/病区。
         path: '/board/ward',
         name: 'WardBoard',
-        component: () => import('@/views/board/WardBoardView.vue'),
-        meta: {title: '病区护理大屏', standalone: true},
+        component: () => import('@/views/iot/WardMonitorView.vue'),
+        meta: {title: '病区护理大屏', standalone: true, wall: true},
     },
     {
         // 门诊候诊屏：诊区走廊挂屏，只读候诊队列与叫号
@@ -175,12 +176,15 @@ const routes = [
                 component: () => import('@/views/iot/IotEventView.vue'),
                 meta: {title: '告警中心'}
             },
-            // 监控大屏 · 四块屏的工作区内入口：从侧栏点进来是普通页面（带侧栏，能一路点下去看明细）。
+            // 监控大屏 · 工作区内的屏入口：从侧栏点进来是普通页面（带侧栏，能一路点下去看明细）。
             // 顶层的 /board/* 保留给走廊电视直接访问（独立全屏页，不套 DashboardLayout）。
+            // 病区护理大屏已并入「病区患者监护」（/iot-ward），墙屏走 /board/ward 同一页 wall 模式，没有第二个页面。
+            // /screens/ward 是这条菜单的老地址（462 前 sys_menu 4500000000000000102 指向它）：留作兼容入口，
+            // 直接渲染同一页、不做 redirect，旧收藏与未刷新的旧菜单点进来都是内容而不是白屏。别再往它挂新菜单。
             {
                 path: 'screens/ward',
                 name: 'WardBoardScreen',
-                component: () => import('@/views/board/WardBoardView.vue'),
+                component: () => import('@/views/iot/WardMonitorView.vue'),
                 meta: {title: '病区护理大屏'}
             },
             {
@@ -200,6 +204,13 @@ const routes = [
                 name: 'OrBoardScreen',
                 component: () => import('@/views/board/OrBoardView.vue'),
                 meta: {title: '手术室公告屏'}
+            },
+            // 导诊服务台：便民借还 + 综合服务登记 + 院内导航（菜单 29657，表见 sql/467、468）
+            {
+                path: 'frontdesk',
+                name: 'FrontDesk',
+                component: () => import('@/views/frontdesk/FrontDeskView.vue'),
+                meta: {title: '导诊服务台'}
             },
             {path: 'nurse', name: 'Nurse', component: () => import('@/views/nurse/NurseView.vue')},
             // 护士长手册：病区级管理视角聚合页（sys_menu 8920614350000000001，护理管理 330 下 sort 1）

@@ -9,6 +9,7 @@ import com.baomidou.mybatisplus.annotation.FieldFill;
 import lombok.Data;
 
 import java.io.Serializable;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -93,6 +94,33 @@ public class BizDischarge implements Serializable {
      * 出院小结 / 出院带药医嘱
      */
     private String dischargeSummary;
+
+    /**
+     * 出院记录文书ID（biz_inpatient_record.id，type=7；死亡病例存死亡记录）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long dischargeRecordId;
+
+    /**
+     * 复诊日期（出院指导单）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate followupDate;
+
+    /**
+     * 饮食指导（出院指导单）
+     */
+    private String dietGuide;
+
+    /**
+     * 活动/康复指导（出院指导单）
+     */
+    private String activityGuide;
+
+    /**
+     * 用药指导（出院指导单）
+     */
+    private String medicationGuide;
 
     /**
      * 状态：1-正常 2-转科 3-自动出院（既有字段，兼容保留）

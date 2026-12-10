@@ -556,6 +556,16 @@ public class RedisSequenceServiceImpl implements RedisSequenceService {
     }
 
     @Override
+    public String generateDischargeCertNo() {
+        return no(BizCodeConst.DISCHARGE_CERT_NO_PREFIX, BizCodeConst.DISCHARGE_CERT_NO_KEY_PREFIX, 4);
+    }
+
+    @Override
+    public String generateDischargeHandoverNo() {
+        return no(BizCodeConst.DISCHARGE_HANDOVER_NO_PREFIX, BizCodeConst.DISCHARGE_HANDOVER_NO_KEY_PREFIX, 4);
+    }
+
+    @Override
     public String generateVtePreventNo() {
         return no(BizCodeConst.VTE_PREVENT_NO_PREFIX, BizCodeConst.VTE_PREVENT_NO_KEY_PREFIX, 4);
     }

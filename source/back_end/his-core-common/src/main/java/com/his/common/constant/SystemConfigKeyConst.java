@@ -72,6 +72,18 @@ public interface SystemConfigKeyConst {
      */
     public static final String ADMISSION_ORDER_VALID_DAYS = "admission_order.valid_days";
 
+    // ===== 门诊病历草稿催办（分级升级阈值，天） =====
+
+    /**
+     * 门诊草稿超期多少天升级到科室上级医师（副高及以上）/科室在职医生；未配置缺省 3 天。
+     */
+    public static final String EMR_DRAFT_LEADER_ESCALATE_DAYS = "emr.draft.leader_escalate_days";
+
+    /**
+     * 门诊草稿超期多少天升级到质控/医务岗（持病案质控工作台权限）；未配置缺省 7 天。
+     */
+    public static final String EMR_DRAFT_QC_ESCALATE_DAYS = "emr.draft.qc_escalate_days";
+
     // ===== 电子签名 / 可信时间戳（sys_config 表，sign. 前缀键） =====
 
     /**

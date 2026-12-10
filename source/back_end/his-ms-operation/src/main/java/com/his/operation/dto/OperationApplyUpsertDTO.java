@@ -79,6 +79,20 @@ public class OperationApplyUpsertDTO implements Serializable {
     private Integer isMain;
 
     /**
+     * 申请医生（术者）ID：为空 = 由当前登录人本人提出申请；不为空且不是本人 = 代录。
+     *
+     * <p>代录是手术室/麻醉的真实动作：术者查房时口头或纸质开单，手术室排台时替他录进系统。
+     * 代录后「手术申请人」落的是术者本人——技术授权闸校验的是术者资质（医师台账），
+     * 不是录单的操作人（手术室护士、麻醉医师没有手术授权，也不该有）。
+     */
+    private Long applyDoctorId;
+
+    /**
+     * 申请医生（术者）姓名（与 applyDoctorId 同时传；不传则按 ID 记「代录医生」）
+     */
+    private String applyDoctorName;
+
+    /**
      * 备注
      */
     private String remark;

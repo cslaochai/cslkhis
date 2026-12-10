@@ -20,15 +20,22 @@ import com.his.clinical.support.QcSnapshot;
 import com.his.clinical.vo.*;
 import com.his.common.base.PageResult;
 import com.his.common.constant.DictTypeConst;
+import com.his.common.constant.SystemConfigKeyConst;
 import com.his.common.entity.CurrentUser;
 import com.his.common.enums.*;
 import com.his.common.exception.BusinessException;
+import com.his.common.support.EmpTitleCode;
+import com.his.common.util.TextUtil;
 import com.his.common.utils.UserUtils;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.DictCacheService;
 import com.his.spi.service.InpatientFacadeService;
 import com.his.spi.service.SysMessageService;
+import com.his.spi.service.SystemFacadeService;
+import com.his.spi.vo.EmployeeBriefVO;
+import com.his.spi.vo.EmployeePostBriefVO;
 import com.his.spi.vo.InpatientRecordBriefVO;
+import com.his.spi.vo.RoleBriefVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -67,6 +74,23 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
      */
     private static final String SYSTEM_RESCAN_OPERATOR = "system:qcAutoRescan";
     private static final Long SYSTEM_RESCAN_EMPLOYEE_ID = 0L;
+    /**
+     * 系统管理员角色编码：应急处置被授予业务权限码，但不是业务处置岗，
+     * 按权限码圈质控/医务接收人时按此编码排除，不把业务待办发给超管（与无签结诊催办同一口径）。
+     */
+    private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
+    /**
+     * 质控/医务岗权限码：持病案质控工作台权限的角色接收长期未闭环的门诊病历催办。
+     */
+    private static final String QC_HOLDER_PERMISSION = "qc:recordQc:list";
+    /**
+     * 缺省：超期 N 天升级科室上级/科室医生；配置覆盖（天）。
+     */
+    private static final int DEFAULT_LEADER_ESCALATE_DAYS = 3;
+    /**
+     * 缺省：超期 N 天升级质控/医务岗；配置覆盖（天）。
+     */
+    private static final int DEFAULT_QC_ESCALATE_DAYS = 7;
 
     private final BizMedicalRecordMapper bizMedicalRecordMapper;
 
@@ -81,6 +105,8 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
     private final DictCacheService dictCacheService;
 
     private final DeptScopeService deptScopeService;
+
+    private final SystemFacadeService systemFacadeService;
 
     /**
      * 质控类型归一。
@@ -391,36 +417,209 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
                 .orderByAsc(BizMedicalRecord::getVisitDate)
                 .last("LIMIT " + batch);
         List<BizMedicalRecord> drafts = bizMedicalRecordMapper.selectList(wrapper);
+
+        int leaderDays = configDays(SystemConfigKeyConst.EMR_DRAFT_LEADER_ESCALATE_DAYS, DEFAULT_LEADER_ESCALATE_DAYS);
+        int qcDays = configDays(SystemConfigKeyConst.EMR_DRAFT_QC_ESCALATE_DAYS, DEFAULT_QC_ESCALATE_DAYS);
+
+        // 批内缓存：员工是否在职临床；科室级接手人（上级 → 在职医生）。质控岗全院只圈一次。
+        Map<Long, Boolean> clinicianCache = new HashMap<>();
+        Map<Long, EmployeeBriefVO> deptReceiverCache = new HashMap<>();
+        List<EmployeeBriefVO> qcHolders = resolveQcHolders();
+
         int reminded = 0;
         for (BizMedicalRecord draft : drafts) {
-            if (draft.getDoctorId() == null) {
-                continue;
-            }
-            // 24h 判重：挂住的草稿次日还会再催，不做永久判重
-            if (sysMessageService.sentWithinHours(BizTypeEnum.EMR_DRAFT_OVERDUE.getType(),
-                    draft.getId(), draft.getDoctorId(), "urgent", 24)) {
-                continue;
-            }
             long overdueDays = ChronoUnit.DAYS.between(draft.getVisitDate(), today);
-            MessagePayloadVO payload = new MessagePayloadVO();
-            payload.setPatientName(draft.getPatientName());
-            payload.setRecordNo(draft.getRecordNo());
-            payload.setVisitDate(draft.getVisitDate() == null ? null : draft.getVisitDate().toString());
-            payload.setOverdueDays(overdueDays);
-            String content = String.format(
-                    "您于 %s 在 %s 接诊患者 %s 的门诊病历仍为草稿，已超时 %d 天未提交，请尽快补写并完成提交；已提交病历如需更正请走病历修改流程。",
-                    draft.getVisitDate(), draft.getDeptName() == null ? "本科室" : draft.getDeptName(),
-                    draft.getPatientName() == null ? "未知" : draft.getPatientName(), overdueDays);
-            sysMessageService.sendSystemMessage(draft.getDoctorId(), draft.getDoctorName(),
-                    "门诊病历超时未提交：" + draft.getRecordNo(), content,
-                    BizTypeEnum.EMR_DRAFT_OVERDUE.getType(), draft.getId(),
-                    "urgent", cn.hutool.json.JSONUtil.toJsonStr(payload), 0);
-            reminded++;
+
+            // 收件人按层级归组：1-书写医生本人 2-科室上级/科室医生 3-质控/医务岗；同一人多层命中取最低层级
+            Map<Long, Integer> receiverLevels = new LinkedHashMap<>();
+            if (draft.getDoctorId() != null && isActiveClinician(draft.getDoctorId(), clinicianCache)) {
+                receiverLevels.put(draft.getDoctorId(), 1);
+            }
+            // L2：超期达科室级阈值 → 同科室上级医师（副高及以上）→ 科室在职临床医生
+            if (overdueDays >= leaderDays) {
+                EmployeeBriefVO deptReceiver = resolveDeptReceiver(draft.getDeptId(), clinicianCache, deptReceiverCache);
+                if (deptReceiver != null && deptReceiver.getId() != null) {
+                    receiverLevels.putIfAbsent(deptReceiver.getId(), 2);
+                }
+            }
+            // L3：超期达院级阈值 → 质控/医务岗（按权限码圈定，排除超管角色）
+            if (overdueDays >= qcDays) {
+                for (EmployeeBriefVO holder : qcHolders) {
+                    if (holder.getId() != null) {
+                        receiverLevels.putIfAbsent(holder.getId(), 3);
+                    }
+                }
+            }
+
+            for (Map.Entry<Long, Integer> entry : receiverLevels.entrySet()) {
+                Long receiverId = entry.getKey();
+                int level = entry.getValue();
+                // 24h 判重：挂住的草稿次日还会再催，不做永久判重
+                if (sysMessageService.sentWithinHours(BizTypeEnum.EMR_DRAFT_OVERDUE.getType(),
+                        draft.getId(), receiverId, "urgent", 24)) {
+                    continue;
+                }
+                String receiverName = resolveReceiverName(receiverId, draft, level);
+                MessagePayloadVO payload = new MessagePayloadVO();
+                payload.setPatientName(draft.getPatientName());
+                payload.setRecordNo(draft.getRecordNo());
+                payload.setVisitDate(draft.getVisitDate() == null ? null : draft.getVisitDate().toString());
+                payload.setOverdueDays(overdueDays);
+                payload.setEscalateLevel(level);
+                payload.setHandlerName(receiverName);
+                String[] titleAndContent = composeDraftAlert(draft, overdueDays, level, receiverName);
+                boolean sent = sysMessageService.sendSystemMessage(receiverId, receiverName,
+                        titleAndContent[0], titleAndContent[1],
+                        BizTypeEnum.EMR_DRAFT_OVERDUE.getType(), draft.getId(),
+                        "urgent", cn.hutool.json.JSONUtil.toJsonStr(payload), 0);
+                if (sent) {
+                    reminded++;
+                }
+            }
         }
         if (!drafts.isEmpty()) {
             log.info("[病历催办] 超时草稿 {} 份，本轮催办 {} 份", drafts.size(), reminded);
         }
         return reminded;
+    }
+
+    /**
+     * 读取分级阈值配置；非数字/读失败回落缺省值，阈值至少 1 天。
+     */
+    private int configDays(String key, int defaultValue) {
+        try {
+            String raw = systemFacadeService.findConfigValue(key);
+            if (TextUtil.hasText(raw)) {
+                return Math.max(1, Integer.parseInt(raw.trim()));
+            }
+        } catch (Exception ex) {
+            log.warn("[病历草稿催办] 读取配置 {} 失败：{}", key, ex.getMessage());
+        }
+        return defaultValue;
+    }
+
+    /**
+     * 该员工此刻是否有生效中的临床医生岗位（口径与住院文书催办一致）：
+     * 只看岗位行承载的角色类别，不凭菜单权限或员工档案 emp_type 判断。
+     */
+    private boolean isActiveClinician(Long employeeId, Map<Long, Boolean> cache) {
+        if (employeeId == null) {
+            return false;
+        }
+        Boolean cached = cache.get(employeeId);
+        if (cached != null) {
+            return cached;
+        }
+        LocalDate today = LocalDate.now();
+        boolean result = false;
+        for (EmployeePostBriefVO post : systemFacadeService.listEmployeePosts(employeeId)) {
+            boolean expired = post.getExpireDate() != null && post.getExpireDate().isBefore(today);
+            boolean notYet = post.getEffectiveDate() != null && post.getEffectiveDate().isAfter(today);
+            if (expired || notYet) {
+                continue;
+            }
+            RoleBriefVO role = systemFacadeService.findRole(post.getRoleId());
+            if (role != null && StaffTypeEnum.isDoctor(role.getStaffType())) {
+                result = true;
+                break;
+            }
+        }
+        cache.put(employeeId, result);
+        return result;
+    }
+
+    /**
+     * 科室级接手人：副高及以上在职临床 → 科室在职临床医生；都没有返回 {@code null}。科室结果批内缓存。
+     */
+    private EmployeeBriefVO resolveDeptReceiver(Long deptId, Map<Long, Boolean> clinicianCache,
+                                                Map<Long, EmployeeBriefVO> deptCache) {
+        if (deptId == null) {
+            return null;
+        }
+        if (deptCache.containsKey(deptId)) {
+            return deptCache.get(deptId);
+        }
+        EmployeeBriefVO receiver = null;
+        for (EmployeeBriefVO senior : systemFacadeService.listActiveEmployeesByTitles(deptId, EmpTitleCode.SENIOR)) {
+            if (senior.getId() != null && isActiveClinician(senior.getId(), clinicianCache)) {
+                receiver = senior;
+                break;
+            }
+        }
+        if (receiver == null) {
+            for (EmployeeBriefVO employee : systemFacadeService.listActiveEmployeesByDept(deptId)) {
+                if (employee.getId() != null && isActiveClinician(employee.getId(), clinicianCache)) {
+                    receiver = employee;
+                    break;
+                }
+            }
+        }
+        deptCache.put(deptId, receiver);
+        return receiver;
+    }
+
+    /**
+     * 质控/医务岗接收人：持病案质控工作台权限、且不是超管角色；无人持有或查询失败返回空列表。
+     */
+    private List<EmployeeBriefVO> resolveQcHolders() {
+        try {
+            return systemFacadeService.listEmployeesByPermissionExcludingRole(QC_HOLDER_PERMISSION, SYSTEM_ADMIN_ROLE_CODE);
+        } catch (Exception ex) {
+            log.warn("[病历草稿催办] 圈定质控/医务岗失败：{}", ex.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
+     * 接收人姓名：本人取病历快照姓名；其余回员工档案，查不到用层级兜底名（名字只是显示，ID 才是投递事实）。
+     */
+    private String resolveReceiverName(Long receiverId, BizMedicalRecord draft, int level) {
+        if (level == 1 && TextUtil.hasText(draft.getDoctorName())) {
+            return draft.getDoctorName();
+        }
+        try {
+            EmployeeBriefVO emp = systemFacadeService.findEmployee(receiverId);
+            if (emp != null && TextUtil.hasText(emp.getEmpName())) {
+                return emp.getEmpName();
+            }
+        } catch (Exception ignored) {
+            // 名字查不到不影响投递
+        }
+        return level == 3 ? "质控/医务岗" : "科室上级医师";
+    }
+
+    /**
+     * 按层级组装催办标题与正文：本人补写 / 科室督促 / 质控跟进，受众与措辞不同。
+     *
+     * @return 数组首元素标题，次元素正文
+     */
+    private String[] composeDraftAlert(BizMedicalRecord draft, long overdueDays, int level, String receiverName) {
+        String recordNo = draft.getRecordNo();
+        String patientText = draft.getPatientName() == null ? "未知" : draft.getPatientName();
+        String deptText = draft.getDeptName() == null ? "本科室" : draft.getDeptName();
+        String doctorText = TextUtil.hasText(draft.getDoctorName()) ? draft.getDoctorName() : "原书写人";
+        if (level == 2) {
+            String title = "门诊病历超时未提交（科室督办）：" + recordNo;
+            String content = String.format(
+                    "贵科一份门诊病历（病历号 %s，患者 %s）已超期 %d 天仍为草稿，原书写人 %s 在岗，请督促其尽快补写并完成提交；"
+                            + "已提交病历如需更正请走病历修改流程。",
+                    recordNo, patientText, overdueDays, doctorText);
+            return new String[]{title, content};
+        }
+        if (level == 3) {
+            String title = "门诊病历长期未提交（质控跟进）：" + recordNo;
+            String content = String.format(
+                    "门诊病历（病历号 %s，患者 %s，科室 %s）已超期 %d 天仍未提交，科室级督办后仍未闭环，"
+                            + "请质控/医务跟进并纳入考核；已提交病历如需更正请走病历修改流程。",
+                    recordNo, patientText, deptText, overdueDays);
+            return new String[]{title, content};
+        }
+        String title = "门诊病历超时未提交：" + recordNo;
+        String content = String.format(
+                "您于 %s 在 %s 接诊患者 %s 的门诊病历仍为草稿，已超时 %d 天未提交，请尽快补写并完成提交；"
+                        + "已提交病历如需更正请走病历修改流程。",
+                draft.getVisitDate(), deptText, patientText, overdueDays);
+        return new String[]{title, content};
     }
 
     @Override

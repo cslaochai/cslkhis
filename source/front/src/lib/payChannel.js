@@ -10,7 +10,7 @@ export const CHANNELS = [
   { value: 2, label: '微信' },
   { value: 3, label: '支付宝' },
   { value: 6, label: '银行卡' },
-  { value: 8, label: 'chaipay' },
+  { value: 8, label: '财付宝' },
 ]
 export const MATCH_STATUS = [
   { value: 0, label: '待勾对' },

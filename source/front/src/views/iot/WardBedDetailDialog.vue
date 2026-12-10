@@ -3,8 +3,8 @@
       v-model="visible"
       :title="title"
       class="ward-bed-dialog"
-      width="720px"
-      top="8vh"
+      :width="wide ? '900px' : '720px'"
+      :top="wide ? '6vh' : '8vh'"
       destroy-on-close
       append-to-body
   >
@@ -66,7 +66,7 @@
             <span class="ev-text">{{ ev.eventCodeText || ev.eventCode || ev.eventName }}</span>
           </li>
         </ul>
-        <p v-else class="detail-empty">近两小时无本床未处理告警</p>
+        <p v-else class="detail-empty">近 15 分钟无本床未处理告警</p>
       </section>
     </div>
 
@@ -78,10 +78,11 @@
 
 <script setup>
 /**
- * 病区护理大屏的下钻弹框：只回答「这一床现在什么情况」。
+ * 病区患者监护 / 病区护理大屏的下钻弹框：只回答「这一床现在什么情况」。
  *
  * 数据全部由大屏那一帧传进来（同一份 getBedMap + 床垫/监护最新遥测 + 未处理告警），
  * 弹框自己不另外取数 —— 二次取数会让弹框里的数字和身后那面墙对不上。
+ * wide：墙屏（3~5 米外阅读）打开时放大到 900px，工作区页保持 720px。
  */
 import {computed} from 'vue';
 import {shortTime} from '@/lib/iotTelemetry';
@@ -90,6 +91,7 @@ const props = defineProps({
   modelValue: {type: Boolean, default: false},
   card: {type: Object, default: null},
   events: {type: Array, default: () => []},
+  wide: {type: Boolean, default: false},
 });
 
 const emit = defineEmits(['update:modelValue']);

@@ -217,7 +217,7 @@ CREATE TABLE `sys_oper_log` (
 -- ----------------------------
 CREATE TABLE `sys_print_record` (
   `id` bigint NOT NULL COMMENT '主键ID',
-  `biz_type` tinyint NOT NULL COMMENT '业务类型（1-腕带 2-检验标本管 3-血袋 4-静配输液贴 5-口服药袋 6-CSSD器械包 7-病理标本 8-检查影像袋）',
+  `biz_type` tinyint NOT NULL COMMENT '业务类型（1-腕带 2-检验标本管 3-血袋 4-静配输液贴 5-口服药袋 6-CSSD器械包 7-病理标本 8-检查影像袋 9-出院记录 10-诊断证明 11-出院证 12-出院结算确认单 13-医疗费用汇总清单 14-出院交接单 15-休息证明）',
   `biz_id` bigint NOT NULL DEFAULT '0' COMMENT '业务对象ID（住院记录/标本管/血袋/静配主单/器械包等业务表主键）',
   `code_value` varchar(64) NOT NULL DEFAULT '' COMMENT '标签码值（腕带住院号/标本号/血袋号/器械包条码）',
   `patient_id` bigint NOT NULL DEFAULT '0' COMMENT '患者ID（按患者聚合查询用，非患者对象填0）',

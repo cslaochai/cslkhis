@@ -38,7 +38,7 @@
               >
                 <div class="case-top">
                   <span class="case-time">{{ card.timeText }}</span>
-                  <em class="case-status">{{ card.running ? '进行中' : (card.operationStatusText || '') }}</em>
+                  <em class="case-status">{{ card.running ? '进行中' : card.done ? '已完成' : card.cancelled ? '已取消' : '待开始' }}</em>
                 </div>
                 <p class="case-name">
                   {{ card.patientName }}

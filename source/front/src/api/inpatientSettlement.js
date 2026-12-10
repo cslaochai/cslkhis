@@ -25,6 +25,21 @@ export function savePrepay(data) {
     return request.post('/charge/inpatient/account/prepay/save', data)
 }
 
+// 预交金扫码充值：医院出码、患者用手机扫，到账由渠道回调或轮询入账。
+// 与 savePrepay 并存 —— 现金/转账走上面那条，扫码走这条，最终都落同一套预交金流水。
+export function createPrepayQr(data) {
+    return request.post('/charge/inpatient/account/prepay/qr/create', data)
+}
+
+export function getPrepayQrResult(payNo) {
+    return request.get('/charge/inpatient/account/prepay/qr/result', {params: {payNo}})
+}
+
+// 收银员改成现金/取消时关掉码：不关就还挂着一张能付的码，同一笔押金会被扫两次
+export function closePrepayQr(payNo) {
+    return request.post('/charge/inpatient/account/prepay/qr/close', null, {params: {payNo}})
+}
+
 export function getDailyBill(params) {
     return request.get('/charge/inpatient/account/dailyBill', {params})
 }
