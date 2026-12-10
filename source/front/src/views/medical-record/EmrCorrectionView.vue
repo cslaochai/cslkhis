@@ -64,7 +64,7 @@
         </el-table-column>
         <el-table-column label="申请时间" width="160">
           <template #default="{ row }">
-            <span class="text-xs text-slate-500">{{ row.createTime || '' }}</span>
+            <span class="text-xs text-slate-500">{{ fmtDateTime(row.createTime) }}</span>
           </template>
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="220">
@@ -155,7 +155,7 @@
                   </el-tag>
                 </div>
                 <div class="mt-1 text-xs text-slate-500">
-                  时间：{{ detail.deptApproveTime || '' }}
+                  时间：{{ fmtDateTime(detail.deptApproveTime) }}
                 </div>
                 <div class="mt-1 text-xs text-slate-600">意见：{{ detail.deptComment || '' }}</div>
               </div>
@@ -167,7 +167,7 @@
                   </el-tag>
                 </div>
                 <div class="mt-1 text-xs text-slate-500">
-                  时间：{{ detail.medicalApproveTime || '' }}
+                  时间：{{ fmtDateTime(detail.medicalApproveTime) }}
                 </div>
                 <div class="mt-1 text-xs text-slate-600">意见：{{ detail.medicalComment || '' }}</div>
               </div>
@@ -179,7 +179,7 @@
             <div class="rounded border border-slate-200 p-3 text-sm">
               <template v-if="detail.modifierName">
                 <div><span class="text-slate-400">实际修改人：</span>{{ detail.modifierName }}</div>
-                <div class="mt-1 text-xs text-slate-500">回写完成时间：{{ detail.modifyTime || '' }}</div>
+                <div class="mt-1 text-xs text-slate-500">回写完成时间：{{ fmtDateTime(detail.modifyTime) }}</div>
               </template>
               <span v-else class="text-xs text-slate-400">尚未回写。</span>
             </div>
@@ -210,6 +210,7 @@ import {
   correctionStatusTag,
   correctionStatusText,
   correctionTypeText,
+  fmtDateTime,
 } from '@/lib/emrCorrection';
 import {
   getCorrectionDetail,

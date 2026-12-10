@@ -42,6 +42,7 @@
             v-if="dischargeForm.admissionId"
             :admission="admission"
             :admission-id="dischargeForm.admissionId"
+            :discharge-time="dischargeForm.dischargeTime"
             :death-flag="dischargeForm.deathFlag"
             :discharge-way="dischargeForm.dischargeWay"
             :hospital-name="hospitalName"/>
@@ -354,7 +355,7 @@ const printNoticeDoc = () => {
     ElMessage.warning('未取到账务信息，请稍后重试或到住院处查询');
     return;
   }
-  printDischargeNotice(accountSummary.value, admission.value, hospitalName.value, dischargeForm.dischargeTime);
+  printDischargeNotice(accountSummary.value, admission.value, hospitalName.value, dischargeForm.dischargeTime, settlementDetail.value);
 };
 
 const printGuideDoc = () => {

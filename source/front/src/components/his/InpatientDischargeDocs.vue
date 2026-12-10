@@ -146,6 +146,8 @@ import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue'
 const props = defineProps({
   admissionId: {type: [String, Number], default: null},
   admission: {type: Object, default: () => ({})},
+  /** 本次拟出院时间：证明/交接单在出院办理过程中打印时，出院时间不能空白 */
+  dischargeTime: {type: String, default: ''},
   dischargeWay: {type: Number, default: 1},
   deathFlag: {type: Number, default: 0},
   hospitalName: {type: String, default: ''},
@@ -182,10 +184,18 @@ const handover = reactive({
 
 const genderText = (g) => (g === 1 ? '男' : g === 2 ? '女' : '')
 
+/** 出院办理中打印：优先用表单里的拟出院时间，其次入院记录的出院时间，最后取本机当前时间 */
+const printAdmission = () => {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  const now = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+  return {...props.admission, dischargeTime: props.dischargeTime || props.admission?.dischargeTime || now}
+}
+
 const fillCertTemplate = () => {
   if (certForm.content.trim())
     return
-  const a = props.admission || {}
+  const a = printAdmission()
   const diagnosis = certForm.diagnosisName || a.mainDiagnosisName || a.diagnosis || '（诊断待补）'
   const begin = (a.admitTime || '').slice(0, 10)
   const end = (a.dischargeTime || '').slice(0, 10) || '出院当日'
@@ -293,7 +303,7 @@ const printCert = async (row) => {
   try {
     // 先落台账再出纸：台账记的是「这一次真的打了」
     const res = await printDischargeCertificate({id: row.id, printReason: printReason || undefined})
-    printCertificate(res.data || row, props.admission, props.hospitalName)
+    printCertificate(res.data || row, printAdmission(), props.hospitalName)
     await loadCerts()
   } catch (e) {
     console.error('打印出院证明失败', e)
@@ -361,6 +371,6 @@ const saveHandover = async () => {
 }
 
 const printHandoverDoc = () => {
-  printHandover(handover, props.admission, props.hospitalName)
+  printHandover(handover, printAdmission(), props.hospitalName)
 }
 </script>

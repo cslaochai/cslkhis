@@ -43,6 +43,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 出院评估：只做「取数 + 算达标 + 预判」，结论由医生确认并签名。
@@ -63,6 +64,14 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
     private static final int CONCLUSION_MATCH = 1;
     private static final int CONCLUSION_NOT_MATCH = 2;
     private static final int CONCLUSION_NEED_SENIOR = 3;
+
+    /**
+     * 可以签「医师签名」的岗位：医生 / 急诊医生 / 科主任。
+     *
+     * <p>护士可以生成草稿、补录评估项，但不能代替医师签名；否则出院记录上的
+     * 签名人就是一个没有处方权的护士，医保审核和病案质控都过不去。
+     */
+    private static final Set<String> DOCTOR_SIGN_ROLES = Set.of("10013", "10019", "10037");
 
     private final BizDischargeCriteriaMapper criteriaMapper;
     private final BizDischargeAssessmentMapper assessmentMapper;
@@ -108,6 +117,13 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
         CurrentUser user = UserUtils.getCurrentUser();
         if (user == null) {
             throw new BusinessException("当前用户信息不存在");
+        }
+        if (!DOCTOR_SIGN_ROLES.contains(user.getCurrentRole())) {
+            throw new BusinessException("出院评估须由医师签名，护士可生成草稿后请医师签核");
+        }
+        // 签名只能签本人：防止 A 医生在 B 的评估单上代签，签名人列从此可追溯到登录人
+        if (!Objects.equals(Objects.toString(dto.getSignature(), "").trim(), user.getRealName())) {
+            throw new BusinessException("医师签名须与当前登录医师一致");
         }
         BizAdmission admission = requireAdmission(dto.getAdmissionId());
         if (!Objects.equals(AdmitStatusEnum.IN_HOSPITAL.getCode(), admission.getAdmitStatus())) {
@@ -175,6 +191,9 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
         CurrentUser user = UserUtils.getCurrentUser();
         if (user == null) {
             throw new BusinessException("当前用户信息不存在");
+        }
+        if (!DOCTOR_SIGN_ROLES.contains(user.getCurrentRole())) {
+            throw new BusinessException("上级复签须由医师完成");
         }
         BizDischargeAssessment assessment = getById(id);
         if (assessment == null) {

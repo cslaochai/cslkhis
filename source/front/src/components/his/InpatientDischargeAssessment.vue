@@ -1,7 +1,7 @@
 <template>
   <section class="rounded-lg border border-slate-200 p-3">
     <div class="mb-2 flex items-center justify-between">
-      <div class="text-sm font-medium text-slate-700">出院评估（签名后出院才放行）</div>
+      <div class="text-sm font-medium text-slate-700">出院评估（须医师签名）</div>
       <el-button v-if="!signed" size="small" type="primary" :loading="loading" @click="loadDraft">
         {{ draft ? '重新生成草稿' : '生成评估草稿' }}
       </el-button>
@@ -14,6 +14,9 @@
     </div>
 
     <div v-else-if="draft">
+      <div v-if="!canSign" class="mb-2 rounded bg-amber-50 px-2 py-1.5 text-xs text-amber-700">
+        当前岗位不能签「医师签名」：可在这里生成草稿、核对评估项，签名请由医生岗位登录完成。
+      </div>
       <el-table :data="draft.items || []" border max-height="220" size="small">
         <el-table-column label="评估项" min-width="150" prop="name"/>
         <el-table-column label="要求" width="72" align="center">
@@ -47,7 +50,7 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item label="医师签名" label-width="80px" required>
-          <el-input v-model="form.signature" placeholder="输入本人姓名"/>
+          <el-input v-model="form.signature" :disabled="!canSign" placeholder="输入本人姓名"/>
         </el-form-item>
       </div>
       <el-form-item label="结论说明" label-width="80px">
@@ -55,7 +58,7 @@
       </el-form-item>
       <div class="flex items-center justify-between">
         <span class="text-xs text-slate-400">结论「不符合」只能走非医嘱离院；「需上级确认」需上级复签后才能出院。</span>
-        <el-button :loading="saving" size="small" type="primary" @click="saveAssessment">保存并签名</el-button>
+        <el-button :disabled="!canSign" :loading="saving" size="small" type="primary" @click="saveAssessment">保存并签名</el-button>
       </div>
     </div>
 
@@ -66,7 +69,7 @@
 </template>
 
 <script setup>
-import {reactive, ref, watch} from 'vue'
+import {computed, reactive, ref, watch} from 'vue'
 import {ElMessage} from 'element-plus'
 import {
   draftDischargeAssessment,
@@ -78,6 +81,10 @@ const props = defineProps({
   admissionId: {type: [String, Number], default: null},
 })
 const emit = defineEmits(['signed'])
+
+// 与后端 DOCTOR_SIGN_ROLES 同一口径：护士可生成草稿，签名必须医生岗位
+const DOCTOR_ROLES = new Set(['10013', '10019', '10037'])
+const canSign = computed(() => DOCTOR_ROLES.has(localStorage.getItem('currentRole') || ''))
 
 const latest = ref(null)
 const signed = ref(null)
@@ -119,7 +126,7 @@ const loadDraft = async () => {
     const res = await draftDischargeAssessment(props.admissionId)
     draft.value = res.data || null
     form.conclusion = res.data?.suggestedConclusion || 1
-    form.signature = localStorage.getItem('realName') || ''
+    form.signature = canSign.value ? (localStorage.getItem('realName') || '') : ''
   } catch (e) {
     console.error('生成出院评估草稿失败', e)
   } finally {

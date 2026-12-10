@@ -13,6 +13,17 @@ const money = (v) => Number(v || 0).toFixed(2)
 const text = (v, fallback = '—') => (v === null || v === undefined || v === '' ? fallback : esc(v))
 const dateOnly = (v) => (v ? String(v).slice(0, 10) : '—')
 const dateTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '—')
+/** 本机时间（不能用 toISOString：它按 UTC 切片，东八区会少 8 小时） */
+const nowDate = () => {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+const nowDateTime = () => {
+  const d = new Date()
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+}
 
 const STYLE = `
   * { box-sizing: border-box; }
@@ -177,25 +188,32 @@ export function printInsuranceSettlement(settlement, admission, hospitalName) {
 }
 
 /** 出院结算通知单（护士站交患者，去住院处/护士站结算的凭据） */
-export function printDischargeNotice(summary, admission, hospitalName, dischargeTime) {
+export function printDischargeNotice(summary, admission, hospitalName, dischargeTime, settlement) {
   const total = Number(summary?.totalAmount || 0)
   const prepay = Number(summary?.prepayBalance || 0)
+  const settled = summary?.settled === true
+  const payable = Number(settlement?.payableAmount ?? Math.max(total - prepay, 0))
+  const paid = Number(settlement?.paidAmount ?? 0)
   const diff = total - prepay
-  const payText = diff >= 0 ? `预计补缴 ￥${money(diff)}` : `预计退还 ￥${money(-diff)}`
+  const payText = settled
+    ? `已结清（应缴 ￥${money(payable)} / 已收 ￥${money(paid)}）`
+    : (diff >= 0 ? `预计补缴 ￥${money(diff)}` : `预计退还 ￥${money(-diff)}`)
   const body = `
-    ${header(hospitalName, '出 院 结 算 通 知 单', `通知时间：${dateTime(new Date().toISOString())}`)}
+    ${header(hospitalName, '出 院 结 算 通 知 单', `通知时间：${nowDateTime()}`)}
     ${patientTable({...admission, dischargeTime: dischargeTime || admission?.dischargeTime}, `
       <tr><th>已发生费用</th><td>￥${money(total)}</td><th>预交金余额</th><td>￥${money(prepay)}</td>
           <th>结算提示</th><td>${esc(payText)}</td></tr>
       <tr><th>结算单号</th><td colspan="5">${text(summary?.settlementNo, '尚未结算')}　　结算状态：${text(summary?.settleStatusText)}</td></tr>
     `)}
     <div class="section">办理说明</div>
-    <div class="para">请携带本通知单、患者身份证/医保卡、预交金票据，到住院收费处（或病区护士站）办理出院结算。
-结算完成后领取《出院结算确认单》《医疗费用汇总清单》及电子票据；医保报销金额以医保经办机构审核为准。</div>
+    <div class="para">${settled
+      ? `本次住院费用已完成结算。请核对《出院结算确认单》《医疗费用汇总清单》及电子票据；医保报销金额以医保经办机构审核为准。`
+      : `请携带本通知单、患者身份证/医保卡、预交金票据，到住院收费处（或病区护士站）办理出院结算。
+结算完成后领取《出院结算确认单》《医疗费用汇总清单》及电子票据；医保报销金额以医保经办机构审核为准。`}</div>
     <div class="sign">
       <span>病区护士：________________</span>
       <span>患者/家属签收：________________</span>
-      <span>日期：${dateOnly(new Date().toISOString())}</span>
+      <span>日期：${nowDate()}</span>
     </div>
     <div class="foot">本单仅作出院结算通知，不是收费票据。未结算前不得离院（欠费可办理欠费结算）。</div>
   `

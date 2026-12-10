@@ -64,3 +64,6 @@ export const CORRECTION_TYPE_OPTIONS = Object.entries(TYPE_TEXT).map(([value, la
   value: Number(value),
   label,
 }))
+
+/** 后端 LocalDateTime 序列化成 ISO（2026-12-10T12:27:50），列表与详情统一按分钟展示 */
+export const fmtDateTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '')

@@ -595,7 +595,8 @@ const routes = [
                 path: 'medical-record-correction',
                 name: 'EmrCorrection',
                 component: () => import('@/views/medical-record/EmrCorrectionView.vue'),
-                meta: {title: '病历更正审批'}
+                // 不挂菜单（入口是「病历查阅与审核」中心的更正页签），消息中心深链要能直接落到本页
+                meta: {title: '病历更正审批', standalone: true}
             },
             {
                 path: 'medical-record-archive',
