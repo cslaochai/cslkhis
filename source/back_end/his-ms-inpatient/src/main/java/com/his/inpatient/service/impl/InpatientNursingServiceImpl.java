@@ -20,6 +20,7 @@ import com.his.inpatient.dto.*;
 import com.his.inpatient.entity.*;
 import com.his.inpatient.mapper.*;
 import com.his.inpatient.service.InpatientNursingService;
+import com.his.inpatient.support.NursingAssessmentReviewRules;
 import com.his.inpatient.vo.*;
 import com.his.common.vo.CodeOptionVO;
 import com.his.spi.vo.NursingAssessmentVO;
@@ -32,11 +33,14 @@ import com.his.spi.service.DictCacheService;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -70,6 +74,13 @@ public class InpatientNursingServiceImpl implements InpatientNursingService {
     private final ObjectMapper objectMapper;
 
     private final DictCacheService dictCacheService;
+
+    /**
+     * 首次护理评估时限（小时）：临床常规「入院 8 小时内完成首次护理评估」，
+     * 只用于护士站待办排序与超时提示，<b>不拦截入院/出院任何环节</b>。
+     */
+    @Value("${his.nursing.assessment.first-hours:8}")
+    private int firstAssessHours = 8;
 
     // 录入 / 修改
 
@@ -539,6 +550,178 @@ public class InpatientNursingServiceImpl implements InpatientNursingService {
     @Override
     public List<NursingAssessmentVO> assessmentLatestByType(Long admissionId) {
         return bizNursingAssessmentMapper.selectLatestByAdmission(admissionId);
+    }
+
+    @Override
+    public List<NursingAssessmentDueVO> assessmentDueList(Long wardId) {
+        List<NursingAssessmentDueRowVO> rows = bizNursingAssessmentMapper.selectDueRows(wardId);
+        // 一次住院可能出 6 行（无评估时 1 行全 NULL，评过 N 类时 N 行），按 admissionId 归并
+        Map<Long, List<NursingAssessmentDueRowVO>> grouped = new LinkedHashMap<>();
+        for (NursingAssessmentDueRowVO row : rows) {
+            grouped.computeIfAbsent(row.getAdmissionId(), k -> new ArrayList<>()).add(row);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        List<NursingAssessmentDueVO> result = new ArrayList<>();
+        for (List<NursingAssessmentDueRowVO> group : grouped.values()) {
+            NursingAssessmentDueVO due = buildDue(group, now);
+            if (due != null) {
+                result.add(due);
+            }
+        }
+        // 首评超时最急，其次待首评（还没到时限），最后待复评
+        result.sort(Comparator
+                .comparingInt((NursingAssessmentDueVO v) -> dueSortWeight(v.getStatus()))
+                .thenComparingInt(v -> -(v.getOverdueHours() == null ? 0 : v.getOverdueHours())));
+        return result;
+    }
+
+    @Override
+    public NursingDischargeCheckVO dischargeNursingCheck(Long admissionId) {
+        BizAdmission admission = bizAdmissionMapper.selectById(admissionId);
+        if (admission == null) {
+            throw new BusinessException("入院记录不存在");
+        }
+        NursingDischargeCheckVO vo = new NursingDischargeCheckVO();
+        vo.setAdmissionId(admissionId);
+        LocalDateTime now = LocalDateTime.now();
+        List<String> hints = new ArrayList<>();
+
+        List<NursingAssessmentVO> latest = bizNursingAssessmentMapper.selectLatestByAdmission(admissionId);
+        Long assessCount = bizNursingAssessmentMapper.selectCount(new LambdaQueryWrapper<BizNursingAssessment>()
+                .eq(BizNursingAssessment::getAdmissionId, admissionId));
+        vo.setAssessmentCount(assessCount == null ? 0 : assessCount.intValue());
+        LocalDateTime lastAssess = null;
+        List<String> pending = new ArrayList<>();
+        for (NursingAssessmentVO row : latest) {
+            LocalDateTime time = row.getAssessTime();
+            if (time == null) {
+                continue;
+            }
+            if (lastAssess == null || time.isAfter(lastAssess)) {
+                lastAssess = time;
+            }
+            int reviewHours = NursingAssessmentReviewRules.reviewHours(row.getAssessType(), row.getRiskLevel());
+            if (Duration.between(time, now).toHours() > reviewHours) {
+                pending.add(shortScaleName(row.getAssessType()));
+            }
+        }
+        vo.setLastAssessTime(lastAssess);
+        vo.setLastAssessHours(lastAssess == null ? null : (int) Duration.between(lastAssess, now).toHours());
+        vo.setHighRiskPendingTypes(String.join("、", pending));
+
+        Long recordCount = bizNursingRecordMapper.selectCount(new LambdaQueryWrapper<BizNursingRecord>()
+                .eq(BizNursingRecord::getAdmissionId, admissionId));
+        int records = recordCount == null ? 0 : recordCount.intValue();
+        vo.setNursingRecordCount(records);
+        if (records > 0) {
+            // .last("LIMIT 1") 只用于 selectOne 取单行（分页禁用拼接偏移量）
+            BizNursingRecord lastRecord = bizNursingRecordMapper.selectOne(new LambdaQueryWrapper<BizNursingRecord>()
+                    .eq(BizNursingRecord::getAdmissionId, admissionId)
+                    .orderByDesc(BizNursingRecord::getMeasureTime)
+                    .last("LIMIT 1"));
+            vo.setLastRecordTime(lastRecord == null ? null : lastRecord.getMeasureTime());
+        }
+
+        if (latest.isEmpty()) {
+            hints.add("住院期间没有任何护理专项评估单（Braden / Morse / NRS / Caprini / 管路），出院前建议补一次首评");
+        }
+        if (!pending.isEmpty()) {
+            hints.add("这些量表已超过复评间隔：" + String.join("、", pending) + "，出院前建议补一次复评");
+        }
+        if (records == 0) {
+            hints.add("住院期间没有护理文书（三测单 / 护理记录），体温曲线是空的");
+        }
+        vo.setHints(hints);
+        return vo;
+    }
+
+    /**
+     * 把一次住院的评估行折算成待办（返回 null = 这条住院不在待办里）。
+     */
+    private NursingAssessmentDueVO buildDue(List<NursingAssessmentDueRowVO> group, LocalDateTime now) {
+        NursingAssessmentDueRowVO base = group.get(0);
+        NursingAssessmentDueVO vo = new NursingAssessmentDueVO();
+        vo.setAdmissionId(base.getAdmissionId());
+        vo.setPatientNo(base.getPatientNo());
+        vo.setPatientName(base.getPatientName());
+        vo.setBedNo(base.getBedNo());
+        vo.setWardName(base.getWardName());
+        vo.setAdmitTime(base.getAdmitTime());
+
+        List<NursingAssessmentDueVO.Row> details = new ArrayList<>();
+        List<String> pending = new ArrayList<>();
+        LocalDateTime lastAssess = null;
+        int maxRisk = 0;
+        int worstOverdue = 0;
+        for (NursingAssessmentDueRowVO row : group) {
+            if (row.getAssessType() == null || row.getAssessTime() == null) {
+                continue;
+            }
+            int reviewHours = NursingAssessmentReviewRules.reviewHours(row.getAssessType(), row.getRiskLevel());
+            long elapsed = Duration.between(row.getAssessTime(), now).toHours();
+            boolean overdue = elapsed > reviewHours;
+            NursingAssessmentDueVO.Row detail = new NursingAssessmentDueVO.Row();
+            detail.setAssessType(row.getAssessType());
+            detail.setAssessTypeText(NursingAssessTypeEnum.getLabel(row.getAssessType()));
+            detail.setAssessTime(row.getAssessTime());
+            detail.setRiskLevel(row.getRiskLevel());
+            detail.setRiskLevelText(NursingAssessRiskLevelEnum.getLabel(row.getRiskLevel()));
+            detail.setReviewHours(reviewHours);
+            detail.setOverdue(overdue);
+            details.add(detail);
+            if (row.getRiskLevel() != null) {
+                maxRisk = Math.max(maxRisk, row.getRiskLevel());
+            }
+            if (lastAssess == null || row.getAssessTime().isAfter(lastAssess)) {
+                lastAssess = row.getAssessTime();
+            }
+            if (overdue) {
+                pending.add(shortScaleName(row.getAssessType()));
+                worstOverdue = Math.max(worstOverdue, (int) (elapsed - reviewHours));
+            }
+        }
+        vo.setRows(details);
+        vo.setLastAssessTime(lastAssess);
+        vo.setAssessedTypes(details.size());
+        vo.setMaxRiskLevel(maxRisk == 0 ? null : maxRisk);
+
+        if (details.isEmpty()) {
+            long sinceAdmit = base.getAdmitTime() == null ? 0 : Duration.between(base.getAdmitTime(), now).toHours();
+            NursingAssessmentDueStatusEnum status = sinceAdmit > firstAssessHours
+                    ? NursingAssessmentDueStatusEnum.OVERDUE_FIRST
+                    : NursingAssessmentDueStatusEnum.WAIT_FIRST;
+            vo.setStatus(status.getCode());
+            vo.setStatusText(status.getLabel());
+            vo.setOverdueHours((int) Math.max(sinceAdmit - firstAssessHours, 0));
+            vo.setPendingTypes(StringUtils.EMPTY);
+            return vo;
+        }
+        if (pending.isEmpty()) {
+            return null;
+        }
+        vo.setStatus(NursingAssessmentDueStatusEnum.WAIT_REVIEW.getCode());
+        vo.setStatusText(NursingAssessmentDueStatusEnum.WAIT_REVIEW.getLabel());
+        vo.setOverdueHours(worstOverdue);
+        vo.setPendingTypes(String.join("、", pending));
+        return vo;
+    }
+
+    private static int dueSortWeight(Integer status) {
+        NursingAssessmentDueStatusEnum item = NursingAssessmentDueStatusEnum.fromCode(status);
+        if (item == null) {
+            return 9;
+        }
+        return switch (item) {
+            case OVERDUE_FIRST -> 0;
+            case WAIT_FIRST -> 1;
+            case WAIT_REVIEW -> 2;
+        };
+    }
+
+    /** 量表简称（提示文案里用短的，全称太长一行塞不下） */
+    private static String shortScaleName(Integer assessType) {
+        NursingAssessTypeEnum item = NursingAssessTypeEnum.fromCode(assessType);
+        return item == null ? NursingAssessTypeEnum.getLabel(assessType) : item.getScaleName();
     }
 
     /**

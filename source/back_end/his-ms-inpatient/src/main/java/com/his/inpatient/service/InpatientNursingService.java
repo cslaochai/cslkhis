@@ -74,6 +74,21 @@ public interface InpatientNursingService {
     List<NursingAssessmentVO> assessmentLatestByType(Long admissionId);
 
     /**
+     * 护理评估待办：在院患者里「首评未做 / 首评超时 / 某类量表超过复评间隔」的名单。
+     * <p>待办只催<b>已经评过</b>的类型复评 —— 无管路不做管路评估、非手术不常规做 Caprini，
+     * 该做哪几类由入院路径和病情决定，系统不在这里替临床判断。
+     *
+     * @param wardId 病区ID，空 = 全部在院
+     */
+    List<NursingAssessmentDueVO> assessmentDueList(Long wardId);
+
+    /**
+     * 出院前护理核查：评估痕迹、护理文书、高风险复评是否留痕。
+     * <b>只提醒不拦截</b>，不参与出院校验。
+     */
+    NursingDischargeCheckVO dischargeNursingCheck(Long admissionId);
+
+    /**
      * 出入量小结：从护理文书原始测量行按日复算（不是另存统计表）
      */
     IntakeOutputSummaryVO intakeOutputSummary(Long admissionId, String beginDate, String endDate);

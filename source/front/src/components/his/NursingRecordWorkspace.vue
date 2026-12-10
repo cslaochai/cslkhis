@@ -19,7 +19,7 @@
           <el-option v-for="a in admissions" :key="a.admissionId" :label="patientLabel(a)"
                      :value="String(a.admissionId)"/>
         </el-select>
-        <el-button :icon="Refresh" @click="reloadAll">刷新</el-button>
+        <el-button :icon="Refresh" @click="refreshAll">刷新</el-button>
       </div>
     </div>
 
@@ -41,6 +41,24 @@
         </div>
       </div>
     </div>
+
+    <!-- 护理评估待办：首评未做 / 首评超时 / 超过复评间隔 —— 只提醒，不拦截入院出院 -->
+    <el-alert
+        v-if="dueRows.length"
+        :closable="false"
+        class="cursor-pointer"
+        data-testid="n-due-alert"
+        type="warning"
+        @click="dueDialog = true"
+    >
+      <template #title>
+        <span class="text-sm">
+          护理评估待办 {{ dueRows.length }} 人：首评超时 {{ dueCount.overdue }} · 待首评 {{ dueCount.waitFirst }} ·
+          待复评 {{ dueCount.review }}
+        </span>
+        <span class="ml-2 text-xs text-slate-500">（点这里看名单，评估后自动消失）</span>
+      </template>
+    </el-alert>
 
     <el-tabs v-model="activeTab" class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
              @tab-change="handleAssessTabEnter">
@@ -578,6 +596,52 @@
       </template>
     </el-dialog>
 
+    <!-- ============== 护理评估待办名单（首评超时按入院时间排最前） ============== -->
+    <el-dialog v-model="dueDialog" title="护理评估待办" top="8vh" width="78%">
+      <el-table v-loading="dueLoading" :data="dueRows" border data-testid="n-due-table" style="width: 100%">
+        <el-table-column label="床位" prop="bedNo" width="80"/>
+        <el-table-column label="患者" min-width="110">
+          <template #default="{ row }">{{ row.patientName || '' }}</template>
+        </el-table-column>
+        <el-table-column label="病区" min-width="140">
+          <template #default="{ row }">{{ row.wardName || '' }}</template>
+        </el-table-column>
+        <el-table-column label="入院时间" width="150">
+          <template #default="{ row }">{{ fmt(row.admitTime) }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="110">
+          <template #default="{ row }">
+            <el-tag :data-testid="`n-due-status-${row.admissionId}`" :type="(DUE_TAG[row.status] || 'info')" size="small">
+              {{ row.statusText }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="待办内容" min-width="190">
+          <template #default="{ row }">
+            <span>{{ row.status === 3 ? (row.pendingTypes || '') : '五类量表都还没评' }}</span>
+            <span v-if="row.overdueHours" class="ml-2 text-xs text-rose-500">已超 {{ row.overdueHours }} 小时</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="已评类别" width="100">
+          <template #default="{ row }">{{ row.assessedTypes ?? 0 }}/5</template>
+        </el-table-column>
+        <el-table-column label="最近评估" width="150">
+          <template #default="{ row }">{{ fmt(row.lastAssessTime) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="90">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="goAssess(row)">去评估</el-button>
+          </template>
+        </el-table-column>
+        <template #empty>
+          <div class="py-6 text-sm text-slate-400">暂无待办</div>
+        </template>
+      </el-table>
+      <template #footer>
+        <el-button @click="dueDialog = false">关闭</el-button>
+      </template>
+    </el-dialog>
+
     <!-- ============== 专项评估弹框（sql/159：按类型分支渲染，一个入口避免五套模板） ============== -->
     <el-dialog v-model="specialDialog" :title="specialScale.name" top="6vh" width="62%">
       <el-form label-width="90px">
@@ -713,6 +777,7 @@ import {Clock, DataLine, DocumentChecked, PieChart, Plus, Refresh} from '@elemen
 import {getInpatientListPage} from '@/api/inpatient';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {
+  getAssessmentDueList,
   getAssessmentLatestByType,
   getIntakeOutputSummary,
   getNursingAssessmentListPage,
@@ -1127,7 +1192,7 @@ const submitSpecial = async () => {
     });
     ElMessage.success('评估单已保存');
     specialDialog.value = false;
-    await Promise.all([loadAssessments(), loadLatest()]);
+    await Promise.all([loadAssessments(), loadLatest(), loadDue()]);
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
     
   } finally {
@@ -1161,6 +1226,42 @@ const handleAssessTabEnter = async (name) => {
   if (name === 'io')
     await loadIoSummary();
 };
+
+// ---------------- 护理评估待办（首评未做 / 首评超时 / 待复评） ----------------
+// 只提醒不拦截：入院不要求先评估，出院也不以护理评估为闸（出院的闸是结算 + 已签出院评估）。
+const dueRows = ref([]);
+const dueLoading = ref(false);
+const dueDialog = ref(false);
+/** 1-待首评 2-首评超时 3-待复评 */
+const DUE_TAG = {1: 'warning', 2: 'danger', 3: 'info'};
+const dueCount = computed(() => ({
+  overdue: dueRows.value.filter((r) => r.status === 2).length,
+  waitFirst: dueRows.value.filter((r) => r.status === 1).length,
+  review: dueRows.value.filter((r) => r.status === 3).length,
+}));
+const fmt = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '');
+const loadDue = async () => {
+  dueLoading.value = true;
+  try {
+    const res = await getAssessmentDueList({});
+    dueRows.value = (res.data || []);
+  } catch (error) {
+    console.error('加载护理评估待办失败:', error);
+  } finally {
+    dueLoading.value = false;
+  }
+};
+/** 从待办直接跳到该患者的专项评估页签 */
+const goAssess = async (row) => {
+  admissionId.value = String(row.admissionId);
+  dueDialog.value = false;
+  activeTab.value = 'assess';
+  await handleAdmissionChange();
+};
+/** 右上「刷新」：文书 + 评估 + 待办一起刷 */
+const refreshAll = async () => {
+  await Promise.all([reloadAll(), loadDue()]);
+};
 onMounted(async () => {
   try {
     const res = await getNursingTypeOptions();
@@ -1170,5 +1271,6 @@ onMounted(async () => {
   }
   await loadAdmissions();
   await reloadAll();
+  await loadDue();
 });
 </script>

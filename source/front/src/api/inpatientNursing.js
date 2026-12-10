@@ -52,3 +52,13 @@ export function getAssessmentLatestByType(params) {
 export function getIntakeOutputSummary(params) {
     return request.get('/patient/inpatient/nursing/intakeOutputSummary', {params})
 }
+
+// 护理评估待办：首评未做 / 首评超时 / 超过复评间隔（只提醒，不拦截入院出院）
+export function getAssessmentDueList(params) {
+    return request.get('/patient/inpatient/nursing/assessment/dueList', {params})
+}
+
+// 出院前护理核查：评估痕迹 / 护理文书 / 高风险复评（只提醒，不拦截出院）
+export function getDischargeNursingCheck(params) {
+    return request.get('/patient/inpatient/nursing/dischargeCheck', {params})
+}

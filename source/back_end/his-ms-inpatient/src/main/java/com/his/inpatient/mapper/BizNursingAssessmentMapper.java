@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.his.inpatient.dto.NursingAssessmentPageQueryDTO;
 import com.his.inpatient.entity.BizNursingAssessment;
+import com.his.inpatient.vo.NursingAssessmentDueRowVO;
 import com.his.spi.vo.NursingAssessmentVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -63,4 +64,42 @@ public interface BizNursingAssessmentMapper extends BaseMapper<BizNursingAssessm
              ORDER BY t.assess_type
             """)
     List<NursingAssessmentVO> selectLatestByAdmission(@Param("admissionId") Long admissionId);
+
+    /**
+     * 护理评估待办取数：在院患者 LEFT JOIN「每类量表最新一条」，一行 = 一次住院 × 一类量表。
+     * <p>没评过任何量表的患者也会出行（x.* 全 NULL），由 service 判「待首评 / 首评超时」；
+     * 评过几类的，service 按 {@code NursingAssessmentReviewRules} 的间隔挑出超期未复评的类型。
+     *
+     * @param wardId 病区ID，空 = 全部在院
+     */
+    @Select("""
+            <script>
+            SELECT a.admission_id AS admissionId,
+                   p.patient_no   AS patientNo,
+                   p.patient_name AS patientName,
+                   b.bed_no       AS bedNo,
+                   w.ward_name    AS wardName,
+                   a.admit_time   AS admitTime,
+                   x.assess_type  AS assessType,
+                   x.assess_time  AS assessTime,
+                   x.risk_level   AS riskLevel
+              FROM biz_admission a
+              LEFT JOIN biz_patient p ON p.id = a.patient_id AND p.del_flag = 0
+              LEFT JOIN sys_ward w ON w.ward_id = a.ward_id
+              LEFT JOIN sys_bed b ON b.bed_id = a.bed_id AND b.del_flag = 0
+              LEFT JOIN (SELECT t.admission_id, t.assess_type, t.assess_time, t.risk_level
+                           FROM (SELECT admission_id, assess_type, assess_time, risk_level,
+                                        ROW_NUMBER() OVER (PARTITION BY admission_id, assess_type
+                                                           ORDER BY assess_time DESC, id DESC) AS rn
+                                   FROM biz_nursing_assessment
+                                  WHERE del_flag = 0
+                                    AND assess_type BETWEEN 1 AND 5) t
+                          WHERE t.rn = 1) x ON x.admission_id = a.admission_id
+             WHERE a.del_flag = 0
+               AND a.admit_status = 1
+               AND (#{wardId} IS NULL OR a.ward_id = #{wardId})
+             ORDER BY a.admit_time DESC
+            </script>
+            """)
+    List<NursingAssessmentDueRowVO> selectDueRows(@Param("wardId") Long wardId);
 }

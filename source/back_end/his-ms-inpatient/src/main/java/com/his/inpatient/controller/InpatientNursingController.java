@@ -125,6 +125,26 @@ public class InpatientNursingController {
     }
 
     /**
+     * 护理评估待办：在院患者里首评未做 / 首评超时 / 某类量表超过复评间隔的名单。
+     * <b>只提醒不拦截</b> —— 入院登记不要求先评估，出院也不以护理评估为门闩。
+     */
+    @Operation(summary = "护理评估待办（首评未做 / 首评超时 / 待复评）")
+    @GetMapping("/assessment/dueList")
+    public Result<List<NursingAssessmentDueVO>> assessmentDueList(@RequestParam(required = false) Long wardId) {
+        return Result.success(inpatientNursingService.assessmentDueList(wardId));
+    }
+
+    /**
+     * 出院前护理核查：评估痕迹、护理文书、高风险量表复评是否留痕。
+     * <b>只提醒不拦截</b>，出院的硬闸仍是「先结算 + 已签出院评估」。
+     */
+    @Operation(summary = "出院前护理核查（只提醒不拦截）")
+    @GetMapping("/dischargeCheck")
+    public Result<NursingDischargeCheckVO> dischargeCheck(@RequestParam Long admissionId) {
+        return Result.success(inpatientNursingService.dischargeNursingCheck(admissionId));
+    }
+
+    /**
      * 出入量小结：从护理文书原始测量行按日复算入量、出量与当日净平衡，日期升序。
      * 用于护士站出入量小结页签。
      */

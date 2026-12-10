@@ -72,6 +72,16 @@
           未签名会被拒绝；请回第一步完成评估，或由本院配置关闭强制评估。
         </div>
 
+        <!-- 护理侧核查：只提醒不阻断，护理评估不参与出院校验 -->
+        <div v-if="nursingHints.length"
+             class="mb-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600"
+             data-testid="discharge-nursing-check">
+          <p class="mb-1 font-medium text-slate-700">护理侧核查（只提醒，不阻断出院）</p>
+          <ul class="list-disc pl-4">
+            <li v-for="h in nursingHints" :key="h">{{ h }}</li>
+          </ul>
+        </div>
+
         <el-form :model="dischargeForm" label-width="110px">
           <div class="grid grid-cols-2 gap-x-4">
             <el-form-item label="离院方式" required>
@@ -172,6 +182,7 @@ import {ElMessage, ElMessageBox} from 'element-plus';
 import {useRouter} from 'vue-router';
 import {dischargeInpatient, getInpatientDetail} from '@/api/inpatient';
 import {getAccountSummary, getDailyBill, getSettlementDetail} from '@/api/inpatientSettlement';
+import {getDischargeNursingCheck} from '@/api/inpatientNursing';
 import {getHospitalConfig} from '@/api/system';
 import {printDailyBill, printDischargeGuide, printDischargeNotice, printInsuranceSettlement, printSettlement} from '@/lib/dischargePrint';
 import {dischargeWayMap} from '@/lib/inpatient';
@@ -214,6 +225,21 @@ const recordSigned = ref(false);
 const assessmentSigned = ref(false);
 const admission = ref({});
 const hospitalName = ref('');
+/** 出院前护理核查提示语：只提醒不阻断（出院的硬闸是「先结算 + 已签出院评估」） */
+const nursingHints = ref([]);
+
+const loadNursingCheck = async (admissionId) => {
+  nursingHints.value = [];
+  if (!admissionId)
+    return;
+  try {
+    const res = await getDischargeNursingCheck({admissionId});
+    nursingHints.value = res.data?.hints || [];
+  } catch (e) {
+    // 护理核查取不到不影响出院：失败只当没有提示
+    console.error('出院前护理核查失败', e);
+  }
+};
 
 const loadSettleState = async (admissionId) => {
   settled.value = null;
@@ -312,6 +338,7 @@ watch(visible, (open) => {
     admissionNo: row.admissionNo,
   });
   loadSettleState(row.admissionId);
+  loadNursingCheck(row.admissionId);
   loadAdmission();
   loadHospital();
 });
