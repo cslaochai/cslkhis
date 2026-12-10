@@ -110,6 +110,23 @@ public class BizAdmission implements Serializable {
     private LocalDateTime admitTime;
 
     /**
+     * 护理等级：1-特级 2-一级 3-二级 4-三级（字典 his_nursing_level）
+     * <p>入院登记时先按「默认兜底」写三级，护士站评定/护理记录带出后覆盖。
+     */
+    private Integer nursingLevel;
+
+    /**
+     * 护理等级来源：1-默认兜底 2-护理记录带出 3-护士长评定
+     */
+    private Integer nursingLevelSource;
+
+    /**
+     * 护理等级评定时间（默认兜底时为写入时间）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime nursingLevelTime;
+
+    /**
      * 入院途径：1-门诊 2-急诊 3-转院 4-其他（病案首页字段；既有数据为 NULL，读取侧不得默认成门诊）
      */
     private Integer admitWay;

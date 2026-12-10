@@ -23,7 +23,8 @@
               :value="String(d.id)"
           />
         </el-select>
-        <span class="board-clock">{{ clock }}</span>
+        <!-- 时钟只给墙屏直开用：工作区内开（/screens/opd）顶栏已有秒级时钟，再来一个是两个时间 -->
+        <span v-if="isWall" class="board-clock">{{ clock }}</span>
       </div>
     </header>
 
@@ -127,7 +128,6 @@ const stats = ref({});
 const localStats = ref({});
 const fallbackDate = ref('');
 const queues = ref([]);
-const loading = ref(true);
 const loadError = ref('');
 const lastRefresh = ref('');
 const clock = ref('');
@@ -177,11 +177,9 @@ const today = () => localDateStr();
 
 async function load({silent = false} = {}) {
   if (!deptId.value) {
-    loading.value = false;
     return;
   }
   if (!silent) {
-    loading.value = true;
     loadError.value = '';
   }
   try {
@@ -222,17 +220,18 @@ async function load({silent = false} = {}) {
   } catch (e) {
     console.error('门诊候诊屏取数失败', e);
     if (!silent) loadError.value = e?.response?.data?.message || e?.message || '接口调用失败';
-  } finally {
-    loading.value = false;
   }
 }
 
 onMounted(async () => {
-  const tick = () => {
-    clock.value = localDateTimeStr();
-  };
-  tick();
-  clockTimer = setInterval(tick, 1000);
+  // 墙屏直开才需要板上时钟；工作区有顶栏时钟，不重复跑秒
+  if (isWall) {
+    const tick = () => {
+      clock.value = localDateTimeStr();
+    };
+    tick();
+    clockTimer = setInterval(tick, 1000);
+  }
   try {
     const tree = await loadDeptTreeOptions({mode: 'LEAF'});
     deptOptions.value = flattenDeptTree(tree).filter(d => d.id != null);

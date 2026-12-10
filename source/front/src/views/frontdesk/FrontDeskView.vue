@@ -52,6 +52,59 @@
       <div v-else class="text-sm text-slate-400">今日无停诊或换诊公告</div>
     </el-card>
 
+    <!-- 候诊查询（只读，与诊区候诊屏同一份数据） -->
+    <el-card shadow="never">
+      <template #header>
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium text-slate-700">候诊查询</span>
+          <span class="text-xs text-slate-400">只读 · 回答「我这个号到哪了」</span>
+        </div>
+      </template>
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <el-select v-model="waitQuery.deptId" clearable class="!w-56" filterable placeholder="科室">
+          <el-option v-for="d in depts" :key="d.id" :label="d.deptName" :value="String(d.id)"/>
+        </el-select>
+        <el-input v-model="waitQuery.keyword" clearable class="!w-64"
+                  placeholder="患者姓名/患者号/就诊号/排队号" @keyup.enter="searchWait"/>
+        <el-button :icon="Search" type="primary" @click="searchWait">查询</el-button>
+        <span class="text-xs text-slate-400">患者报了名字就只输名字；查不到再选上科室查</span>
+      </div>
+      <el-table v-loading="waitLoading" :data="waitRows" border size="small" stripe>
+        <el-table-column label="排队号" min-width="110" prop="queueNo"/>
+        <el-table-column label="患者" min-width="160">
+          <template #default="{ row }">
+            <span class="font-medium text-slate-700">{{ row.patientName }}</span>
+            <span class="ml-1 text-xs text-slate-400">
+              {{ genderText(row.gender) }}{{ row.age ? ' · ' + row.age + '岁' : '' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="科室" min-width="130" prop="deptName"/>
+        <el-table-column label="医生 / 诊室" min-width="170">
+          <template #default="{ row }">
+            {{ [row.doctorName, row.roomName].filter(Boolean).join(' · ') || '—' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" min-width="90">
+          <template #default="{ row }">
+            <el-tag :type="statusOf(QUEUE_STATUS, row.queueStatus).tagType">
+              {{ statusOf(QUEUE_STATUS, row.queueStatus).label }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="等候" min-width="90">
+          <template #default="{ row }">
+            <span v-if="row.isOverdue" class="text-amber-600">已过号</span>
+            <span v-else-if="row.waitDuration != null" class="text-slate-600">{{ row.waitDuration }} 分</span>
+            <span v-else class="text-slate-400">—</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div v-if="!waitLoading && !waitRows.length" class="mt-2 text-sm text-slate-400">
+        {{ waitSearched ? '没有匹配的候诊记录' : '选择科室或输入患者姓名后点查询' }}
+      </div>
+    </el-card>
+
     <el-card shadow="never">
       <el-tabs v-model="activeTab">
         <!-- ============ 便民借还 ============ -->
@@ -297,8 +350,11 @@ import {onMounted, computed, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Plus, Refresh, Search} from '@element-plus/icons-vue';
 import {closeService, getClinicNotice, getFrontDeskOverview, getLoanPage, getLocationPage, getServicePage, returnLoan} from '@/api/frontdesk';
+import {getBoardOpdList} from '@/api/board';
 import {getDepartmentTree} from '@/api/system';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {localDateStr} from '@/lib/utils';
+import {QUEUE_STATUS, statusOf} from '@/lib/statusColor';
 import FrontDeskLoanEdit from './FrontDeskLoanEdit.vue';
 import FrontDeskServiceEdit from './FrontDeskServiceEdit.vue';
 import FrontDeskLocationEdit from './FrontDeskLocationEdit.vue';
@@ -366,6 +422,17 @@ const locationQuery = reactive({
   locationType: null,
   keyword: '',
 });
+
+/**
+ * 候诊查询：只读，取数与诊区候诊屏同一个 /board/opd/list（墙屏端点只要求登录，
+ * 不需要叫号/分诊按钮权限 —— 导诊不该有那些写接口）。
+ * 不选科室时不传 deptId，后端按当前登录人的数据范围收窄。
+ */
+const waitQuery = reactive({deptId: null, keyword: ''});
+const waitRows = ref([]);
+const waitLoading = ref(false);
+const waitSearched = ref(false);
+const genderText = (g) => (g === 1 ? '男' : g === 2 ? '女' : '');
 
 /**
  * 科室位置：直接读科室主数据（/system/department/tree），不做本地副本。
@@ -476,6 +543,29 @@ const loadLocations = async () => {
 
 const reloadAll = async () => {
   await Promise.all([loadOverview(), loadStopNotices(), loadLoans(), loadServices(), loadLocations(), loadDepts()]);
+};
+
+const searchWait = async () => {
+  const keyword = (waitQuery.keyword || '').trim();
+  if (!waitQuery.deptId && !keyword) {
+    ElMessage.warning('先选科室，或输入患者姓名/就诊号');
+    return;
+  }
+  waitLoading.value = true;
+  try {
+    const res = await getBoardOpdList({
+      deptId: waitQuery.deptId || undefined,
+      keyword: keyword || undefined,
+      date: localDateStr(),
+      pageNum: 1,
+      // 固定窗口不是分页：导诊只看本诊区最靠前的 50 行，不挂翻页器
+      pageSize: 50,
+    });
+    waitRows.value = res.data?.records || res.data?.list || [];
+    waitSearched.value = true;
+  } catch { /* 错误已由全局拦截器提示 */ } finally {
+    waitLoading.value = false;
+  }
 };
 
 const searchLoan = () => {

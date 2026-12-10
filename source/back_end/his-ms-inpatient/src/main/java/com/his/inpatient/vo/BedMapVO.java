@@ -100,7 +100,7 @@ public class BedMapVO {
          */
         private int levelThree;
         /**
-         * 占床但无护理级别记录（不等于"不需要护理"，如实标未评估）
+         * 占床但护理等级两级来源都为空（不等于"不需要护理"，如实标未评估）
          */
         private int levelUnknown;
     }
@@ -264,7 +264,8 @@ public class BedMapVO {
         private Boolean newToday;
 
         /**
-         * 护理级别：1-特级 2-一级 3-二级 4-三级，null=无护理记录（未评估）
+         * 护理级别：1-特级 2-一级 3-二级 4-三级。
+         * 取护理文书最新一条非空级别，没有则回落入院登记的护理等级；两者都为空才是「未评估」。
          */
         private Integer nursingLevel;
 

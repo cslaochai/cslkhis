@@ -104,6 +104,7 @@ public class AuthServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impleme
         LoginVO vo = new LoginVO();
         vo.setToken(token);
         vo.setUserId(currentUser.getUserId());
+        vo.setEmployeeId(currentUser.getEmployeeId());
         vo.setUsername(currentUser.getUsername());
         vo.setRealName(currentUser.getRealName());
         vo.setCurrentRole(currentRole);
@@ -121,6 +122,7 @@ public class AuthServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impleme
 
         UserLoginVO vo = new UserLoginVO();
         vo.setUserId(currentUser.getUserId());
+        vo.setEmployeeId(currentUser.getEmployeeId());
         vo.setUsername(currentUser.getUsername());
         vo.setRealName(currentUser.getRealName());
         vo.setDeptId(currentUser.getDeptId());

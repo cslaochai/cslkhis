@@ -725,6 +725,7 @@ const handleLogin = async () => {
       // 保存token和用户信息
       localStorage.setItem('token', res.data.token)
       localStorage.setItem('userId', res.data.userId)
+      localStorage.setItem('employeeId', res.data.employeeId || '')
       localStorage.setItem('username', res.data.username)
       localStorage.setItem('realName', res.data.realName)
       localStorage.setItem('currentRole', res.data.currentRole)

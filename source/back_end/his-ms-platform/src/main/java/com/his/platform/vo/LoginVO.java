@@ -22,6 +22,12 @@ public class LoginVO {
     private Long userId;
 
     /**
+     * 员工ID（院内用户才有；用于「本人主管医生」这类岗位级判断）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long employeeId;
+
+    /**
      * 登录账号
      */
     private String username;

@@ -492,6 +492,11 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         admission.setBedId(dto.getBedId());
         admission.setAdmitDoctorId(dto.getAdmitDoctorId());
         admission.setAdmitTime(admitTime);
+        // 入院即兜底护理等级：床位图/排班/护理工时都按等级取数，空着会被读成「未评估」。
+        // 默认三级（常规护理），来源记 1-默认兜底；护士长评定或护理记录带出后覆盖并改来源。
+        admission.setNursingLevel(3);
+        admission.setNursingLevelSource(1);
+        admission.setNursingLevelTime(admitTime);
         admission.setAdmitWay(admitWay);
         admission.setDiagnosis(dto.getDiagnosis());
         admission.setAdmitDiagnosisCode(dto.getAdmitDiagnosisCode());

@@ -36,6 +36,14 @@ public interface BedMapMapper {
             + "      WHERE del_flag = 0 AND alloc_status = 1 GROUP BY bed_id) m ON m.mid = al.id"
             + ") r ON r.bed_id = b.bed_id AND r.del_flag = 0 ";
 
+    /**
+     * 床位图卡片。
+     *
+     * <p>护理等级取两级事实：护理文书最新一条非空 nursing_level 优先（护士实测值），
+     * 其次回落 {@code biz_admission.nursing_level}（入院登记时的兜底等级）。
+     * 只读文书会让「有住院等级、没写文书」的床位全部渲染成「未评估」——
+     * 2026-12 实测 335 张占床卡 100% 未评估，其中 214 条入院记录本来就有等级。
+     */
     @Select("""
             <script>
             SELECT b.bed_id     AS bedId,
@@ -68,9 +76,11 @@ public interface BedMapMapper {
                    CASE WHEN a.admit_time IS NULL THEN NULL
                         ELSE GREATEST(TIMESTAMPDIFF(DAY, DATE(a.admit_time), CURDATE()), 0) END AS admitDays,
                    CASE WHEN a.admit_time IS NOT NULL AND DATE(a.admit_time) = CURDATE() THEN 1 ELSE 0 END AS newToday,
-                   (SELECT n.nursing_level FROM biz_nursing_record n
-                     WHERE n.admission_id = a.admission_id AND n.del_flag = 0 AND n.nursing_level IS NOT NULL
-                     ORDER BY n.measure_time DESC, n.id DESC LIMIT 1) AS nursingLevel,
+                   COALESCE(
+                     (SELECT n.nursing_level FROM biz_nursing_record n
+                       WHERE n.admission_id = a.admission_id AND n.del_flag = 0 AND n.nursing_level IS NOT NULL
+                       ORDER BY n.measure_time DESC, n.id DESC LIMIT 1),
+                     a.nursing_level) AS nursingLevel,
                    (SELECT o.operation_name FROM biz_inpatient_operation o
                      WHERE o.admission_id = a.admission_id AND o.del_flag = 0
                      ORDER BY (o.is_main = 1) DESC, o.operation_date DESC LIMIT 1) AS mainOperationName,

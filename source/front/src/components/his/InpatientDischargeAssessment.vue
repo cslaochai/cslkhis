@@ -15,7 +15,7 @@
 
     <div v-else-if="draft">
       <div v-if="!canSign" class="mb-2 rounded bg-amber-50 px-2 py-1.5 text-xs text-amber-700">
-        当前岗位不能签「医师签名」：可在这里生成草稿、核对评估项，签名请由医生岗位登录完成。
+        当前岗位不能签「医师签名」：护士可生成草稿并核对评估项；签名须由该患者的主管医生或科主任完成。
       </div>
       <el-table :data="draft.items || []" border max-height="220" size="small">
         <el-table-column label="评估项" min-width="150" prop="name"/>
@@ -79,12 +79,21 @@ import {
 
 const props = defineProps({
   admissionId: {type: [String, Number], default: null},
+  attendingDoctorId: {type: [String, Number], default: null},
 })
 const emit = defineEmits(['signed'])
 
 // 与后端 DOCTOR_SIGN_ROLES 同一口径：护士可生成草稿，签名必须医生岗位
 const DOCTOR_ROLES = new Set(['10013', '10019', '10037'])
-const canSign = computed(() => DOCTOR_ROLES.has(localStorage.getItem('currentRole') || ''))
+const canSign = computed(() => {
+  const role = localStorage.getItem('currentRole') || ''
+  if (role === '10037') return true
+  if (!DOCTOR_ROLES.has(role)) return false
+  const me = localStorage.getItem('employeeId') || ''
+  // 旧登录态没有 employeeId 时退回岗位判断，最终仍由后端主管医生校验兜底
+  if (!me) return true
+  return String(props.attendingDoctorId || '') === me
+})
 
 const latest = ref(null)
 const signed = ref(null)

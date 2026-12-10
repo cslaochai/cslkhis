@@ -125,6 +125,12 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
         if (!Objects.equals(Objects.toString(dto.getSignature(), "").trim(), user.getRealName())) {
             throw new BusinessException("医师签名须与当前登录医师一致");
         }
+        // 真实病区里能签出院评估的只有患者的主管医生；科主任可代为主持
+        boolean attending = Objects.equals(requireAdmission(dto.getAdmissionId()).getAdmitDoctorId(), user.getEmployeeId());
+        boolean director = "10037".equals(user.getCurrentRole());
+        if (!attending && !director) {
+            throw new BusinessException("只有患者主管医生或科主任可以签出院评估");
+        }
         BizAdmission admission = requireAdmission(dto.getAdmissionId());
         if (!Objects.equals(AdmitStatusEnum.IN_HOSPITAL.getCode(), admission.getAdmitStatus())) {
             throw new BusinessException("该患者已出院，不能补做出院评估");

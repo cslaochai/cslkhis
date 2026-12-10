@@ -22,6 +22,7 @@
         <InpatientDischargeAssessment
             v-if="dischargeForm.admissionId"
             :admission-id="dischargeForm.admissionId"
+            :attending-doctor-id="admission?.admitDoctorId"
             class="mb-3"
             @signed="onAssessmentSigned"/>
         <InpatientDischargeRecord
