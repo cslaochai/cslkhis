@@ -63,8 +63,11 @@
       </div>
     </div>
 
-    <!-- 床位卡：一床一卡，床旁设备指标挂在患者卡上 -->
-    <div v-loading="loading" class="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+    <!-- 床位卡：一床一卡，床旁设备指标挂在患者卡上。
+         最多 3 列：体征是 5 格定宽数字（血压 123/75 就占 ~60px），4 列时每格只剩 ~57px，
+         「血压 / 呼吸」两格会压字；3 列每格 ~79px，1920 屏也读得清。墙屏另有固定 3 列。 -->
+    <div v-loading="loading" class="grid gap-4"
+         :class="isWall ? 'p-screen-grid' : 'grid-cols-2 xl:grid-cols-3'">
       <div v-for="bed in visibleBeds" :key="bed.bedId"
            class="bg-white rounded-lg shadow-sm border border-gray-100 overflow-hidden transition hover:shadow-md"
            :class="[bed.patientName ? '' : 'opacity-60', (bed.patientName && (isWall || pumpsOf(bed).length || bedSensorOf(bed))) ? 'cursor-pointer' : '']"
@@ -79,7 +82,7 @@
             输液泵{{ pumpsOf(bed).length > 1 ? ' ×' + pumpsOf(bed).length : '' }}
           </el-tag>
           <el-tag v-if="bed.patientName && bed.nursingLevelText" size="small" effect="plain">
-            护理 {{ bed.nursingLevelText }}
+            {{ bed.nursingLevelText }}
           </el-tag>
           <el-tag v-if="bed.critical" size="small" type="danger" effect="dark">危重</el-tag>
           <el-tag v-if="pumpsOf(bed).some(p => p.alarm) || bedSensorOf(bed)?.vitalBad || monitorOf(bed)?.vitalBad" size="small" type="danger" effect="dark" class="ml-auto">
@@ -193,38 +196,38 @@
                   {{ monitorOf(bed).online ? '在线' : '离线' }}
                 </span>
               </div>
-              <div class="mt-1 grid grid-cols-5 gap-2 text-center">
-                <div>
+              <div class="mt-1 grid grid-cols-5 gap-1.5 text-center">
+                <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">心率</div>
-                  <div class="text-[18px] font-bold leading-6"
+                  <div class="whitespace-nowrap text-[18px] font-bold leading-6"
                        :class="monitorOf(bed).hrBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).hr ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">bpm</span>
                   </div>
                 </div>
-                <div>
+                <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">血氧</div>
-                  <div class="text-[18px] font-bold leading-6"
+                  <div class="whitespace-nowrap text-[18px] font-bold leading-6"
                        :class="monitorOf(bed).spo2Bad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).spo2 ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">%</span>
                   </div>
                 </div>
-                <div>
+                <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">血压</div>
-                  <div class="text-[18px] font-bold leading-6"
+                  <div class="whitespace-nowrap text-[18px] font-bold leading-6"
                        :class="monitorOf(bed).bpBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).sbp ?? '—' }}/{{ monitorOf(bed).dbp ?? '—' }}
                   </div>
                 </div>
-                <div>
+                <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">呼吸</div>
-                  <div class="text-[18px] font-bold leading-6"
+                  <div class="whitespace-nowrap text-[18px] font-bold leading-6"
                        :class="monitorOf(bed).rrBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).rr ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">次/分</span>
                   </div>
                 </div>
-                <div>
+                <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">体温</div>
-                  <div class="text-[18px] font-bold leading-6"
+                  <div class="whitespace-nowrap text-[18px] font-bold leading-6"
                        :class="monitorOf(bed).tempBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).temp ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">℃</span>
                   </div>
@@ -922,19 +925,19 @@ const wallVitals = (bed) => {
     const list = [];
     if (sensor) {
         if (sensor.online && sensor.inBed) {
-            if (sensor.hr != null) list.push({label: '床垫心率', value: sensor.hr, bad: sensor.hrBad});
-            if (sensor.rr != null) list.push({label: '床垫呼吸', value: sensor.rr, bad: sensor.rrBad});
+            if (sensor.hr != null) list.push({label: '床垫心率', value: sensor.hr, unit: 'bpm', bad: sensor.hrBad});
+            if (sensor.rr != null) list.push({label: '床垫呼吸', value: sensor.rr, unit: '次/分', bad: sensor.rrBad});
         }
         list.push({label: '在床', value: !sensor.online ? '离线' : sensor.inBed ? '在床' : '离床', bad: sensor.online && !sensor.inBed});
         if (sensor.online && sensor.movement != null) list.push({label: '体动', value: sensor.movement, bad: false});
-        if (sensor.online && sensor.turns != null) list.push({label: '累计翻身', value: sensor.turns, bad: false});
+        if (sensor.online && sensor.turns != null) list.push({label: '累计翻身', value: sensor.turns, unit: '次', bad: false});
     }
     if (mon?.online) {
-        if (mon.hr != null) list.push({label: '监护心率', value: mon.hr, bad: mon.hrBad});
-        if (mon.spo2 != null) list.push({label: '血氧', value: mon.spo2, bad: mon.spo2Bad});
-        if (mon.sbp != null || mon.dbp != null) list.push({label: '血压', value: `${mon.sbp ?? '—'}/${mon.dbp ?? '—'}`, bad: mon.bpBad});
-        if (mon.rr != null) list.push({label: '监护呼吸', value: mon.rr, bad: mon.rrBad});
-        if (mon.temp != null) list.push({label: '体温', value: mon.temp, bad: mon.tempBad});
+        if (mon.hr != null) list.push({label: '监护心率', value: mon.hr, unit: 'bpm', bad: mon.hrBad});
+        if (mon.spo2 != null) list.push({label: '血氧', value: mon.spo2, unit: '%', bad: mon.spo2Bad});
+        if (mon.sbp != null || mon.dbp != null) list.push({label: '血压', value: `${mon.sbp ?? '—'}/${mon.dbp ?? '—'}`, unit: 'mmHg', bad: mon.bpBad});
+        if (mon.rr != null) list.push({label: '监护呼吸', value: mon.rr, unit: '次/分', bad: mon.rrBad});
+        if (mon.temp != null) list.push({label: '体温', value: mon.temp, unit: '℃', bad: mon.tempBad});
     }
     return list;
 };
@@ -1048,5 +1051,10 @@ onUnmounted(() => {
     zoom: 1.32;
     min-height: calc(100vh / 1.32);
     background: #F1F5F9;
+}
+
+/* 墙屏 3 列（同作业页上限），zoom 放大后每格 ~95px，血压 124/76 + 呼吸 16次/分 不再互相压字。 */
+.p-screen--wall .p-screen-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 </style>

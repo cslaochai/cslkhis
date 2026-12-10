@@ -12,6 +12,11 @@ export function dischargeDrugListPage(data) {
   return request.post('/patient/dischargeDrug/listPage', data)
 }
 
+// 按入院次列全部带药单（出院办理读清单，登录即可）
+export function dischargeDrugSelectList(admissionId) {
+  return request.get('/patient/dischargeDrug/selectList', {params: {admissionId}})
+}
+
 // 批量发药（药房岗，单向）
 export function dischargeDrugDispense(ids, remark) {
   return request.post('/patient/dischargeDrug/dispense', { ids, remark })

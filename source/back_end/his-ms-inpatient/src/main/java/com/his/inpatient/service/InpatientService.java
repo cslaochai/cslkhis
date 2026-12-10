@@ -34,6 +34,11 @@ public interface InpatientService {
     InpatientDetailVO detail(Long admissionId);
 
     /**
+     * 出院打印附加数据：主管医生签名 + 本次住院已发布检查/检验报告
+     */
+    DischargePrintMetaVO printMeta(Long admissionId);
+
+    /**
      * 住院腕带打印明细（入科后佩戴的身份腕带，版式写死 250x30mm）
      */
     WristbandVO getWristband(Long admissionId);

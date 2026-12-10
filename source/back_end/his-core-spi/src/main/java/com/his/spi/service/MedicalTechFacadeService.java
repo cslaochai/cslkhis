@@ -125,4 +125,16 @@ public interface MedicalTechFacadeService {
      * @return 报告不存在或未发布时返回 {@code null}，报错文案由调用方决定
      */
     AiReportVO getPublishedReportDetail(Long reportId);
+
+    /**
+     * 某患者一段时间内已发布的检查/检验报告，按发布时间升序。
+     *
+     * <p>供出院记录、病历打印引用「做了哪些检查、结论是什么」；只返回已发布报告，
+     * 草稿/待审核/已作废不进入打印。</p>
+     *
+     * @param patientId 患者ID（为空返回空列表）
+     * @param start     起始时间（含，可为空）
+     * @param end       截止时间（含，可为空）
+     */
+    List<AiReportVO> listPublishedReports(Long patientId, java.time.LocalDateTime start, java.time.LocalDateTime end);
 }

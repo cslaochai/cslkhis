@@ -139,6 +139,7 @@ public class InpatientNursingController {
      * <b>只提醒不拦截</b>，出院的硬闸仍是「先结算 + 已签出院评估」。
      */
     @Operation(summary = "出院前护理核查（只提醒不拦截）")
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/dischargeCheck")
     public Result<NursingDischargeCheckVO> dischargeCheck(@RequestParam Long admissionId) {
         return Result.success(inpatientNursingService.dischargeNursingCheck(admissionId));

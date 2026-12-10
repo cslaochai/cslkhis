@@ -261,7 +261,8 @@ CREATE TABLE `biz_iot_event` (
   UNIQUE KEY `uk_iot_event_idem` (`device_no`,`seq`,`ts`),
   KEY `idx_iot_event_dev_ts` (`device_no`,`ts`),
   KEY `idx_iot_event_code_ts` (`event_code`,`ts`),
-  KEY `idx_iot_event_handle_ts` (`handled_flag`,`ts`)
+  KEY `idx_iot_event_handle_ts` (`handled_flag`,`ts`),
+  KEY `idx_iot_level` (`level`,`handled_flag`,`device_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='物联网设备事件'
 /*!50500 PARTITION BY RANGE  COLUMNS(ts)
 (PARTITION p202611 VALUES LESS THAN ('2026-12-01') ENGINE = InnoDB,

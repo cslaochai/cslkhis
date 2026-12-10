@@ -130,7 +130,14 @@ public class IotDeviceWatchTask {
     }
 
     private void clearDevice(String deviceNo) {
-        lastAlert.keySet().removeIf(k -> k.startsWith(deviceNo + "|"));
+        // 只有「本轮之前挂过告警」才回写销警：否则每分钟会对全院正常设备各跑一条 UPDATE（影响 0 行）白烧 IO
+        boolean hadAlert = lastAlert.keySet().removeIf(k -> k.startsWith(deviceNo + "|"));
+        if (hadAlert) {
+            int closed = eventService.resolveRecoveredAlarms(deviceNo);
+            if (closed > 0) {
+                log.info("设备 {} 恢复上报，自动销警 {} 条", deviceNo, closed);
+            }
+        }
     }
 
     private void purgeExpiredAlerts() {

@@ -59,6 +59,10 @@ public class DischargeCertificateVO {
     private Long doctorId;
 
     private String doctorName;
+    /**
+     * 开证医师签名笔迹（base64 PNG dataURL；打印时取，不入库、不进打印快照）
+     */
+    private String doctorSignature;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime issueTime;

@@ -76,6 +76,17 @@ public class InpatientController {
     }
 
     /**
+     * 出院打印附加数据：主管医生签名笔迹 + 本次住院已发布检查/检验报告。
+     * 出院记录、诊断证明、出院证打印时引用，避免前端拿不到签名图与报告结论。
+     */
+    @PreAuthorize(READ)
+    @Operation(summary = "出院打印附加数据（医生签名+检查检验报告）")
+    @GetMapping("/discharge/printMeta")
+    public Result<DischargePrintMetaVO> printMeta(@RequestParam Long admissionId) {
+        return Result.success(inpatientService.printMeta(admissionId));
+    }
+
+    /**
      * 住院腕带打印明细：姓名/性别年龄/住院号/科室床号/血型/过敏史，条码码值取住院号。
      * 腕带是入科后佩戴的身份标识，只在住院侧出，门诊与急诊分诊不打印。
      */

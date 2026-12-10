@@ -370,6 +370,20 @@ public class MedicalTechFacadeServiceImpl implements MedicalTechFacadeService {
     }
 
     @Override
+    public List<AiReportVO> listPublishedReports(Long patientId, java.time.LocalDateTime start, java.time.LocalDateTime end) {
+        if (patientId == null) {
+            return List.of();
+        }
+        LambdaQueryWrapper<BizReport> wrapper = new LambdaQueryWrapper<BizReport>()
+                .eq(BizReport::getPatientId, patientId)
+                .eq(BizReport::getReportStatus, REPORT_PUBLISHED)
+                .ge(start != null, BizReport::getPublishTime, start)
+                .le(end != null, BizReport::getPublishTime, end)
+                .orderByAsc(BizReport::getPublishTime);
+        return bizReportMapper.selectList(wrapper).stream().map(this::toAiReportVO).toList();
+    }
+
+    @Override
     public AiReportVO getPublishedReportDetail(Long reportId) {
         if (reportId == null) {
             return null;

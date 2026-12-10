@@ -33,4 +33,12 @@ public interface IotEventService {
      * 处理/忽略一条告警，落处理人与说明。只能处理「未处理」的事件。
      */
     void handle(IotEventHandleDTO dto);
+
+    /**
+     * 心跳巡检发现设备重新上报 → 自动销掉该设备的离线/弱信号/位置未知告警。
+     * <p>这三类没有设备侧的恢复报文，只能由巡检查到「又活了」来闭合；只动未处理行。
+     *
+     * @return 实际销掉的条数
+     */
+    int resolveRecoveredAlarms(String deviceNo);
 }

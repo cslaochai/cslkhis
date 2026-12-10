@@ -25,6 +25,7 @@ import com.his.spi.dto.PrintRecordSaveDTO;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.PrintRecordFacadeService;
 import com.his.spi.service.RedisSequenceService;
+import com.his.spi.service.SystemFacadeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -53,6 +54,7 @@ public class DischargeCertificateServiceImpl
     private final DeptScopeService deptScopeService;
     private final PrintRecordFacadeService printRecordFacadeService;
     private final ObjectMapper objectMapper;
+    private final SystemFacadeService systemFacadeService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -200,6 +202,8 @@ public class DischargeCertificateServiceImpl
         vo.setPrintCount(row.getPrintCount());
         vo.setLastPrintTime(row.getLastPrintTime());
         vo.setPrintNo(printNo);
+        // 签名笔迹不进快照：快照只留纸面字段，笔迹按当前员工档案现取
+        vo.setDoctorSignature(systemFacadeService.getEmployeeSignImage(row.getDoctorId()));
         return vo;
     }
 

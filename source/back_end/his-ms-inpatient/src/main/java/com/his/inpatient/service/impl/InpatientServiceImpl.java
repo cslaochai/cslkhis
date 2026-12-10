@@ -52,6 +52,10 @@ import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.MedSubjectFacadeService;
 import com.his.spi.service.DictCacheService;
 import com.his.spi.service.SysMessageService;
+import com.his.spi.service.SystemFacadeService;
+import com.his.spi.service.MedicalTechFacadeService;
+import com.his.spi.vo.EmployeeBriefVO;
+import com.his.spi.vo.AiReportVO;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -87,6 +91,10 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
     private final BedMapMapper bedMapMapper;
 
     private final PatientFacadeService patientFacadeService;
+
+    private final SystemFacadeService systemFacadeService;
+
+    private final MedicalTechFacadeService medicalTechFacadeService;
 
     private final PatientVisitFacadeService patientVisitFacadeService;
 
@@ -257,6 +265,28 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
             operations.add(oi);
         }
         vo.setOperations(operations);
+        return vo;
+    }
+
+    @Override
+    public DischargePrintMetaVO printMeta(Long admissionId) {
+        BizAdmission admission = bizAdmissionMapper.selectById(admissionId);
+        if (admission == null) {
+            throw new BusinessException("入院记录不存在");
+        }
+        DischargePrintMetaVO vo = new DischargePrintMetaVO();
+        vo.setAttendingDoctorId(admission.getAdmitDoctorId());
+        EmployeeBriefVO doctor = systemFacadeService.findEmployee(admission.getAdmitDoctorId());
+        if (doctor != null) {
+            vo.setAttendingDoctorName(doctor.getEmpName());
+        }
+        vo.setAttendingDoctorSignature(systemFacadeService.getEmployeeSignImage(admission.getAdmitDoctorId()));
+
+        // 只打印本次住院期间已发布的检查/检验报告；未发布的不进入患者纸质材料
+        LocalDateTime end = admission.getDischargeTime() != null ? admission.getDischargeTime() : LocalDateTime.now();
+        List<AiReportVO> reports = medicalTechFacadeService.listPublishedReports(
+                admission.getPatientId(), admission.getAdmitTime(), end);
+        vo.setReports(reports == null ? List.of() : reports);
         return vo;
     }
 

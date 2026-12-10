@@ -24,6 +24,7 @@ import com.his.iot.service.IotEventService;
 import com.his.iot.service.RobotDispatchService;
 import com.his.iot.support.DeviceTypeSchema;
 import com.his.iot.support.IotAlarmConst;
+import com.his.iot.support.IotAlarmRecovery;
 import com.his.iot.support.IotAlarmScope;
 import com.his.iot.support.IotAlarmPushService;
 import com.his.iot.vo.IotEventVO;
@@ -102,7 +103,16 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
         event.setDataJson(dataJson);
         event.setSeq(seq == null ? 0L : seq);
         event.setTs(ts == null ? LocalDateTime.now() : ts);
-        event.setHandledFlag(IotEventHandleStatusEnum.PENDING.getCode());
+        // 只有「警告/严重」才是待办：开门、回床、换瓶、任务完成这些提示级流水如果也落成未处理，
+        // 事件中心永远清不掉（dev 库曾积到 4.6 万条），活跃告警聚合也要多扫这几万行（见增量 SQL 480）。
+        if (event.getLevel() >= IotEventLevelEnum.WARNING.getCode()) {
+            event.setHandledFlag(IotEventHandleStatusEnum.PENDING.getCode());
+        } else {
+            event.setHandledFlag(IotEventHandleStatusEnum.HANDLED.getCode());
+            event.setHandleBy("system:infoFlow");
+            event.setHandleTime(event.getTs());
+            event.setHandleRemark("提示级流水，无需人工处理");
+        }
         event.setCreateTime(LocalDateTime.now());
         try {
             save(event);
@@ -112,9 +122,39 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
             return;
         }
         pushAlarm(event);
+        closeAlarmsOnRecovery(event);
         syncDispatchOrder(event, dataJson);
         lockCssdBatch(event);
         closeBagTasksOnBagReplaced(event);
+    }
+
+    /**
+     * 设备上报恢复事件 → 自动销掉配对的未处理告警（配对见 {@link IotAlarmRecovery}）。
+     * <p>
+     * 与「人工处理」「超时兜底」并列的第三条闭环路径：设备自己证明故障消失了，就不该再挂在待办里。
+     * 销警失败不影响事件落库（MQTT 订阅线程），只记日志。
+     */
+    private void closeAlarmsOnRecovery(IotEvent event) {
+        List<String> alarmCodes = IotAlarmRecovery.alarmCodesOf(event.getEventCode());
+        if (alarmCodes == null || alarmCodes.isEmpty()) {
+            return;
+        }
+        try {
+            int closed = baseMapper.update(null, Wrappers.<IotEvent>lambdaUpdate()
+                    .eq(IotEvent::getDeviceNo, event.getDeviceNo())
+                    .in(IotEvent::getEventCode, alarmCodes)
+                    .eq(IotEvent::getHandledFlag, IotEventHandleStatusEnum.PENDING.getCode())
+                    .set(IotEvent::getHandledFlag, IotEventHandleStatusEnum.HANDLED.getCode())
+                    .set(IotEvent::getHandleBy, "系统（设备恢复）")
+                    .set(IotEvent::getHandleTime, LocalDateTime.now())
+                    .set(IotEvent::getHandleRemark,
+                            "设备上报恢复：" + IotEventCodeEnum.getLabel(event.getEventCode(), event.getEventCode())));
+            if (closed > 0) {
+                log.info("设备 {} 上报恢复 {}，自动销警 {} 条", event.getDeviceNo(), event.getEventCode(), closed);
+            }
+        } catch (Exception e) {
+            log.warn("恢复事件自动销警失败 deviceNo={}：{}", event.getDeviceNo(), e.getMessage());
+        }
     }
 
     /**
@@ -389,6 +429,33 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
                 .set(IotEvent::getHandleRemark, truncate(dto.getRemark(), REMARK_MAX)));
         if (!updated) {
             throw new BusinessException(400, "事件不存在或已处理，不能重复处理");
+        }
+    }
+
+    /**
+     * 心跳巡检判定设备「又活了」时调用：销掉该设备的离线/弱信号/位置未知告警。
+     * <p>
+     * 没有走 {@code handle()}：那条路要登录态（人工处理），这里是后台线程，操作人写系统标识。
+     * 只动 {@code handled_flag=0} 的行，历史已处理的告警不受影响。
+     */
+    @Override
+    public int resolveRecoveredAlarms(String deviceNo) {
+        if (deviceNo == null || deviceNo.isBlank()) {
+            return 0;
+        }
+        try {
+            return baseMapper.update(null, Wrappers.<IotEvent>lambdaUpdate()
+                    .eq(IotEvent::getDeviceNo, deviceNo)
+                    .in(IotEvent::getEventCode, IotAlarmRecovery.heartbeatAlarms())
+                    .eq(IotEvent::getHandledFlag, IotEventHandleStatusEnum.PENDING.getCode())
+                    .set(IotEvent::getHandledFlag, IotEventHandleStatusEnum.HANDLED.getCode())
+                    .set(IotEvent::getHandleBy, "系统（设备恢复上报）")
+                    .set(IotEvent::getHandleTime, LocalDateTime.now())
+                    .set(IotEvent::getHandleRemark, "设备恢复上报，自动销警"));
+        } catch (Exception e) {
+            // 心跳巡检线程：销警失败不能把整轮巡检打断
+            log.warn("设备恢复自动销警失败 deviceNo={}：{}", deviceNo, e.getMessage());
+            return 0;
         }
     }
 

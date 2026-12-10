@@ -71,6 +71,8 @@ const props = defineProps({
   admission: {type: Object, default: () => ({})},
   deathFlag: {type: Number, default: 0},
   hospitalName: {type: String, default: ''},
+  // 出院打印附加数据：主管医生签名笔迹 + 本次住院已发布检查/检验报告
+  printMeta: {type: Object, default: () => ({})},
 })
 const emit = defineEmits(['signed', 'changed'])
 
@@ -215,6 +217,6 @@ const printRecord = () => {
     ElMessage.warning('请先加载出院记录')
     return
   }
-  printDischargeRecord(detail.value, props.admission, props.hospitalName)
+  printDischargeRecord(detail.value, props.admission, props.hospitalName, props.printMeta)
 }
 </script>

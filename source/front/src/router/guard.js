@@ -112,6 +112,10 @@ export function installRouteGuard(router, notify) {
         //       所以改用显式白名单：路由 meta.standalone = true 的页面放行。
         if (to.path === '/') return true
         if (to.meta?.standalone) return true
+        //        另：旧菜单/旧收藏地址的兼容别名（meta.legacy=true，如并入后的 /screens/ward）：
+        //        菜单行已置墓碑，路径永远进不了菜单树，但链接还在墙上贴着/收藏夹里躺着，
+        //        拦掉就是白屏或莫名跳回工作台。它渲染的是同一页，放行不等于越权（接口仍有 403）。
+        if (to.meta?.legacy) return true
 
         // ⑤ 真·无权：跳到当前角色该待的地方
         // 落点策略 landingScope 来自 /workbench/config（角色级配置，见 lib/workbench-config）；

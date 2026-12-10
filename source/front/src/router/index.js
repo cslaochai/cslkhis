@@ -185,7 +185,7 @@ const routes = [
                 path: 'screens/ward',
                 name: 'WardBoardScreen',
                 component: () => import('@/views/iot/WardMonitorView.vue'),
-                meta: {title: '病区护理大屏'}
+                meta: {title: '病区护理大屏', legacy: true}
             },
             {
                 path: 'screens/opd',

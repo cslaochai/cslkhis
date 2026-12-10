@@ -44,7 +44,7 @@
         <div v-if="card.vitals && card.vitals.length" class="vital-grid">
           <div v-for="v in card.vitals" :key="v.label" :class="['vital', {bad: v.bad}]">
             <span>{{ v.label }}</span>
-            <b>{{ v.value }}</b>
+            <b>{{ v.value }}<em v-if="v.unit" class="vital-unit">{{ v.unit }}</em></b>
           </div>
         </div>
         <p v-else class="detail-empty">本床未采集到体征（床垫/监护仪未绑定或数据已过期）</p>
@@ -212,6 +212,14 @@ const title = computed(() => `${props.card?.bedNo || ''} 床 · 患者明细`);
   font-size: 20px;
   font-variant-numeric: tabular-nums;
   color: #1F2937;
+}
+
+.vital-unit {
+  margin-left: 3px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 400;
+  color: #94A3B8;
 }
 
 .vital.bad b {

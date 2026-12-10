@@ -151,6 +151,8 @@ const props = defineProps({
   dischargeWay: {type: Number, default: 1},
   deathFlag: {type: Number, default: 0},
   hospitalName: {type: String, default: ''},
+  // 出院打印附加数据：主管医生签名笔迹 + 本次住院已发布检查/检验报告
+  printMeta: {type: Object, default: () => ({})},
 })
 const emit = defineEmits(['changed'])
 
@@ -303,7 +305,7 @@ const printCert = async (row) => {
   try {
     // 先落台账再出纸：台账记的是「这一次真的打了」
     const res = await printDischargeCertificate({id: row.id, printReason: printReason || undefined})
-    printCertificate(res.data || row, printAdmission(), props.hospitalName)
+    printCertificate(res.data || row, printAdmission(), props.hospitalName, props.printMeta)
     await loadCerts()
   } catch (e) {
     console.error('打印出院证明失败', e)

@@ -20,6 +20,11 @@ export function getInpatientDetail(admissionId) {
     return request.get('/patient/inpatient/detail', {params: {admissionId}})
 }
 
+// 出院打印附加数据：主管医生签名笔迹 + 本次住院已发布检查/检验报告
+export function getDischargePrintMeta(admissionId) {
+    return request.get('/patient/inpatient/discharge/printMeta', {params: {admissionId}})
+}
+
 // 住院统计卡片
 export function getInpatientStats() {
     return request.get('/patient/inpatient/stats')

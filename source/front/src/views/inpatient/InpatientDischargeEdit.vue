@@ -31,6 +31,7 @@
             :admission-id="dischargeForm.admissionId"
             :death-flag="dischargeForm.deathFlag"
             :hospital-name="hospitalName"
+            :print-meta="printMeta"
             @changed="loadAdmission"
             @signed="onRecordSigned"/>
       </div>
@@ -46,7 +47,8 @@
             :discharge-time="dischargeForm.dischargeTime"
             :death-flag="dischargeForm.deathFlag"
             :discharge-way="dischargeForm.dischargeWay"
-            :hospital-name="hospitalName"/>
+            :hospital-name="hospitalName"
+            :print-meta="printMeta"/>
       </div>
     </el-scrollbar>
 
@@ -145,6 +147,25 @@
           </el-form-item>
         </div>
 
+        <div class="mb-2 mt-3 text-sm font-medium text-slate-700">出院带药</div>
+        <el-table :data="dischargeDrugs" empty-text="本次住院未开出院带药" max-height="180" size="small" stripe>
+          <el-table-column label="药品" min-width="180">
+            <template #default="{ row }">{{ row.drugName }}<span v-if="row.spec" class="text-gray-400 ml-1">{{ row.spec }}</span></template>
+          </el-table-column>
+          <el-table-column label="数量" prop="quantity" width="90">
+            <template #default="{ row }">{{ row.quantity }} {{ row.unit || '' }}</template>
+          </el-table-column>
+          <el-table-column label="用法用量" min-width="200" prop="usageText"/>
+          <el-table-column label="天数" prop="days" width="70"/>
+          <el-table-column label="发药状态" prop="dispenseStatusText" width="90"/>
+        </el-table>
+        <div class="mt-2">
+          <el-button :disabled="!dischargeDrugs.length" :loading="printing" @click="printDrugsDoc">打印出院带药清单</el-button>
+        </div>
+        <div class="mt-1 text-xs text-slate-400">
+          出院带药走门诊处方时，患者需先到门诊缴费再到门诊药房取药；住院期间不能同时享受门诊统筹，须待住院结算关闭后再缴费。
+        </div>
+
         <div class="mb-2 mt-3 text-sm font-medium text-slate-700">出院凭证</div>
         <div class="flex flex-wrap gap-2">
           <el-button :loading="printing" @click="printNoticeDoc">打印出院结算通知单</el-button>
@@ -180,11 +201,12 @@
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {useRouter} from 'vue-router';
-import {dischargeInpatient, getInpatientDetail} from '@/api/inpatient';
+import {dischargeInpatient, getDischargePrintMeta, getInpatientDetail} from '@/api/inpatient';
+import {dischargeDrugSelectList} from '@/api/dischargeDrug';
 import {getAccountSummary, getDailyBill, getSettlementDetail} from '@/api/inpatientSettlement';
 import {getDischargeNursingCheck} from '@/api/inpatientNursing';
 import {getHospitalConfig} from '@/api/system';
-import {printDailyBill, printDischargeGuide, printDischargeNotice, printInsuranceSettlement, printSettlement} from '@/lib/dischargePrint';
+import {printDailyBill, printDischargeDrugs, printDischargeGuide, printDischargeNotice, printInsuranceSettlement, printSettlement} from '@/lib/dischargePrint';
 import {dischargeWayMap} from '@/lib/inpatient';
 import {hasPerm} from '@/lib/perm';
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue';
@@ -224,6 +246,10 @@ const activeStep = ref(0);
 const recordSigned = ref(false);
 const assessmentSigned = ref(false);
 const admission = ref({});
+/** 出院文书打印附加数据：主管医生签名笔迹 + 本次住院已发布检查/检验报告 */
+const printMeta = ref({});
+/** 出院带药：本次住院已开的带药单，打印清单给患者到门诊/药房取药 */
+const dischargeDrugs = ref([]);
 const hospitalName = ref('');
 /** 出院前护理核查提示语：只提醒不阻断（出院的硬闸是「先结算 + 已签出院评估」） */
 const nursingHints = ref([]);
@@ -238,6 +264,19 @@ const loadNursingCheck = async (admissionId) => {
   } catch (e) {
     // 护理核查取不到不影响出院：失败只当没有提示
     console.error('出院前护理核查失败', e);
+  }
+};
+
+const loadDischargeDrugs = async (admissionId) => {
+  dischargeDrugs.value = [];
+  if (!admissionId)
+    return;
+  try {
+    const res = await dischargeDrugSelectList(admissionId);
+    dischargeDrugs.value = res.data || [];
+  } catch (e) {
+    // 带药单只是出院清单的一项，取不到不影响出院办理
+    console.error('加载出院带药失败', e);
   }
 };
 
@@ -271,8 +310,13 @@ const loadAdmission = async () => {
   if (!dischargeForm.admissionId)
     return;
   try {
-    const res = await getInpatientDetail(dischargeForm.admissionId);
-    admission.value = res.data?.admission || {};
+    const [detailRes, metaRes] = await Promise.all([
+      getInpatientDetail(dischargeForm.admissionId),
+      getDischargePrintMeta(dischargeForm.admissionId).catch(() => null),
+    ]);
+    admission.value = detailRes.data?.admission || {};
+    printMeta.value = metaRes?.data || {};
+    loadDischargeDrugs(dischargeForm.admissionId);
   } catch (e) {
     console.error('加载住院详情失败', e);
   }
@@ -384,6 +428,14 @@ const printNoticeDoc = () => {
     return;
   }
   printDischargeNotice(accountSummary.value, admission.value, hospitalName.value, dischargeForm.dischargeTime, settlementDetail.value);
+};
+
+const printDrugsDoc = () => {
+  if (!dischargeDrugs.value.length) {
+    ElMessage.warning('本次住院未开出院带药，无需打印带药清单');
+    return;
+  }
+  printDischargeDrugs(dischargeDrugs.value, {...admission.value, dischargeTime: dischargeForm.dischargeTime || admission.value?.dischargeTime}, hospitalName.value, printMeta.value);
 };
 
 const printGuideDoc = () => {

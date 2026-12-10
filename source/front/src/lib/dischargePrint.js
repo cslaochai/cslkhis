@@ -11,6 +11,10 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
 
 const money = (v) => Number(v || 0).toFixed(2)
 const text = (v, fallback = '—') => (v === null || v === undefined || v === '' ? fallback : esc(v))
+/** 医生签名笔迹：有图出图，没图留下划线，不能拿姓名冒充签名 */
+const signatureImage = (dataUrl) => dataUrl
+    ? `<img class="sig-img" alt="医师签名" src="${esc(dataUrl)}"/>`
+    : '<span class="sig-line"></span>'
 const dateOnly = (v) => (v ? String(v).slice(0, 10) : '—')
 const dateTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '—')
 /** 本机时间（不能用 toISOString：它按 UTC 切片，东八区会少 8 小时） */
@@ -43,6 +47,8 @@ const STYLE = `
   .foot { margin-top: 8mm; font-size: 9pt; color: #555; line-height: 1.7; }
   .total { text-align: right; font-weight: bold; font-size: 12pt; margin-top: 3mm; }
   .tag { display: inline-block; border: 1px solid #999; padding: 0 2mm; font-size: 9pt; margin-left: 2mm; vertical-align: middle; }
+  .sig-img { height: 12mm; max-width: 42mm; object-fit: contain; vertical-align: middle; margin-left: 2mm; }
+  .sig-line { display: inline-block; min-width: 34mm; border-bottom: 1px solid #333; height: 12mm; vertical-align: middle; }
   @media print { body { padding: 12mm 14mm; } }
 `
 
@@ -77,9 +83,12 @@ const patientTable = (admission, extraRows = '') => `
 `
 
 /** 诊断证明 / 出院证 / 休息证明 */
-export function printCertificate(cert, admission, hospitalName) {
+export function printCertificate(cert, admission, hospitalName, meta) {
   const titleMap = {1: '诊 断 证 明 书', 2: '出 院 证', 3: '休 息 证 明'}
   const title = titleMap[cert.certType] || titleMap[1]
+  // 证明上的医师签名必须和开证人对应：优先用开证人自己的笔迹，没有才回落到主管医生（仅当是同一人）
+  const certSignature = signatureImage(cert.doctorSignature || (
+      String(cert.doctorId || '') === String(meta?.attendingDoctorId || '') ? meta.attendingDoctorSignature : ''))
   const restRow = cert.certType === 3
       ? `<tr><th>建议休息</th><td colspan="5">${text(cert.restDays)} 天（自出院之日起）</td></tr>`
       : ''
@@ -94,7 +103,7 @@ export function printCertificate(cert, admission, hospitalName) {
     <div class="section">证明内容</div>
     <div class="para">${text(cert.content, '')}</div>
     <div class="sign">
-      <span>开证医师：${text(cert.doctorName)}</span>
+      <span>开证医师：${text(cert.doctorName)} ${certSignature}</span>
       ${cert.certType === 3 ? '<span>科主任审核：________________</span>' : ''}
       <span>医疗机构盖章：________________</span>
     </div>
@@ -107,8 +116,23 @@ export function printCertificate(cert, admission, hospitalName) {
 }
 
 /** 出院记录（复用病历文书 type=7/8） */
-export function printDischargeRecord(record, admission, hospitalName) {
+export function printDischargeRecord(record, admission, hospitalName, meta) {
   const title = record.recordType === 8 ? '死 亡 记 录' : '出 院 记 录'
+  const reports = Array.isArray(meta?.reports) ? meta.reports : []
+  const reportRows = reports.map((r) => `
+    <tr>
+      <td>${dateOnly(r.publishTime)}</td>
+      <td>${r.reportType === 2 ? '检验' : '检查'}</td>
+      <td>${text(r.itemName)}</td>
+      <td>${text(r.conclusion || r.reportContent)}</td>
+    </tr>`).join('')
+  const reportBlock = reports.length
+      ? `<table class="items" style="margin-top:2mm">
+           <tr><th style="width:22mm">日期</th><th style="width:14mm">类别</th><th style="width:42mm">项目</th><th>报告结论</th></tr>
+           ${reportRows}
+         </table>
+         <div class="foot" style="margin-top:2mm">以上为本次住院期间已发布报告结论；影像胶片/原始报告按放射科、检验科规定另附。</div>`
+      : '<div class="para">本次住院期间无已发布检查/检验报告。</div>'
   const body = `
     ${header(hospitalName, title, `文书编号：${text(record.recordNo)}　　记录时间：${dateTime(record.recordTime)}`)}
     ${patientTable(admission, `
@@ -118,12 +142,14 @@ export function printDischargeRecord(record, admission, hospitalName) {
     <div class="para">${text(record.presentIllness, '')}</div>
     <div class="section">诊疗经过</div>
     <div class="para">${text(record.courseNote, '')}</div>
+    <div class="section">重要检查 / 检验结果</div>
+    ${reportBlock}
     <div class="section">出院情况</div>
     <div class="para">${text(record.treatmentPlan, '')}</div>
     <div class="section">出院医嘱 / 注意事项</div>
     <div class="para">${text(record.remark, '')}</div>
     <div class="sign">
-      <span>记录医师：${text(record.doctorName || record.createBy)}</span>
+      <span>记录医师：${text(record.doctorName || record.createBy)} ${signatureImage(meta?.attendingDoctorSignature || record.doctorSignature)}</span>
       <span>签名时间：${dateTime(record.signedTime || record.recordTime)}</span>
     </div>
   `
@@ -278,6 +304,39 @@ export function printDischargeGuide(admission, guide, hospitalName) {
     <div class="foot">本单依据出院医嘱生成，与出院记录不一致时以出院记录为准。请妥善保存，复诊时携带。</div>
   `
   return openPrintWindow('出院指导单', body)
+}
+
+/** 出院带药清单：药名/规格/数量/用法用量/天数；门诊处方模式凭处方取药，清单只做交代 */
+export function printDischargeDrugs(drugs, admission, hospitalName, meta) {
+  const rows = (drugs || []).map((d, i) => `
+    <tr>
+      <td class="num">${i + 1}</td>
+      <td>${text(d.drugName)}${d.spec ? `<span style="color:#666">（${esc(d.spec)}）</span>` : ''}</td>
+      <td class="num">${text(d.quantity)} ${esc(d.unit || '')}</td>
+      <td>${text(d.usageText || d.dosage)}</td>
+      <td class="num">${text(d.days)}</td>
+    </tr>`).join('')
+  const signName = meta?.attendingDoctorName || ''
+  const body = `
+    ${header(hospitalName, '出 院 带 药 清 单', `开单日期：${nowDate()}`)}
+    ${patientTable(admission, `
+      <tr><th>出院诊断</th><td colspan="5">${text(admission?.mainDiagnosisName || admission?.diagnosis)}</td></tr>
+    `)}
+    <table class="items" style="margin-top:3mm">
+      <tr><th style="width:10mm">序号</th><th style="width:62mm">药品名称 / 规格</th><th style="width:22mm">数量</th><th>用法用量</th><th style="width:14mm">天数</th></tr>
+      ${rows}
+    </table>
+    <div class="foot" style="margin-top:3mm">
+      1. 本清单为出院带药交代，不替代处方；门诊处方模式请先到门诊缴费，再凭处方到门诊药房取药。<br/>
+      2. 住院期间不能同时享受门诊统筹，须待住院结算关闭后再缴门诊处方费用。<br/>
+      3. 请按用法用量服药，出现不适及时就诊；药品请避光、防潮保存。
+    </div>
+    <div class="sign">
+      <span>开单医师：${text(signName)} ${signatureImage(meta?.attendingDoctorSignature)}</span>
+      <span>患者/家属签收：________________</span>
+    </div>
+  `
+  return openPrintWindow('出院带药清单', body)
 }
 
 /** 出院交接单 */
