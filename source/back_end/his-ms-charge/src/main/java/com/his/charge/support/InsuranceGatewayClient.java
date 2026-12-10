@@ -231,9 +231,13 @@ public class InsuranceGatewayClient {
     public record PersonQueryInput(String idCard, String insuranceNo) {
     }
 
-    /** 1101 人员基本信息获取入参：按国标字段名上送，certno 为实名金标准 */
+    /**
+     * 1101 人员基本信息获取入参：按国标字段名上送，certno 为实名金标准。
+     * tradeNo 为院内查询流水号（YBQ 前缀），仅作前置机/局端台账链路关联，不参与结算幂等与对账。
+     */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record PersonInfoInput(@JsonProperty("certno") String certno,
+    public record PersonInfoInput(@JsonProperty("tradeNo") String tradeNo,
+                                  @JsonProperty("certno") String certno,
                                   @JsonProperty("psn_no") String psnNo,
                                   @JsonProperty("psn_name") String psnName) {
     }
@@ -260,9 +264,10 @@ public class InsuranceGatewayClient {
         }
     }
 
-    /** 2001 人员待遇享受检查入参：med_type 决定查哪类待遇（11 门诊 / 14 慢特病 / 21 住院） */
+    /** 2001 人员待遇享受检查入参：med_type 决定查哪类待遇（11 门诊 / 14 慢特病 / 21 住院）。tradeNo 同 1101 查询流水口径 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record TreatyInput(@JsonProperty("certno") String certno,
+    public record TreatyInput(@JsonProperty("tradeNo") String tradeNo,
+                              @JsonProperty("certno") String certno,
                               @JsonProperty("psn_no") String psnNo,
                               @JsonProperty("psn_name") String psnName,
                               @JsonProperty("med_type") String medType,

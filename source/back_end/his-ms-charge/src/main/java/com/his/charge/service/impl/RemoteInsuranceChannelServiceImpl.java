@@ -20,6 +20,7 @@ import com.his.common.enums.InsuredPersonStatusEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.DateFormats;
 import com.his.common.util.TextUtil;
+import com.his.spi.service.RedisSequenceService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -67,11 +68,14 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
 
     private final InsuranceGatewayClient insuranceGatewayClient;
     private final InsuranceProperties.Paths paths;
+    private final RedisSequenceService redisSequenceService;
 
     public RemoteInsuranceChannelServiceImpl(InsuranceGatewayClient insuranceGatewayClient,
-                                             InsuranceProperties properties) {
+                                             InsuranceProperties properties,
+                                             RedisSequenceService redisSequenceService) {
         this.insuranceGatewayClient = insuranceGatewayClient;
         this.paths = properties.getChannel().getPaths();
+        this.redisSequenceService = redisSequenceService;
     }
 
     @Override
@@ -126,7 +130,8 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         InsReply<PersonInfoData> reply;
         try {
             reply = insuranceGatewayClient.post(paths.getPersonInfo(),
-                    new PersonInfoInput(byIdCard ? idCard : null, byIdCard ? null : insuranceNo, null),
+                    new PersonInfoInput(nextQueryTradeNo(), byIdCard ? idCard : null,
+                            byIdCard ? null : insuranceNo, null),
                     PersonInfoData.class);
         } catch (TransportException e) {
             // 参保状态不可知，按「不可用」返回，结算侧据此拒医保
@@ -180,7 +185,8 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         InsReply<TreatyData> reply;
         try {
             reply = insuranceGatewayClient.post(paths.getTreaty(),
-                    new TreatyInput(byIdCard ? idCard : null, byIdCard ? null : insuranceNo, null, medType, diseCode),
+                    new TreatyInput(nextQueryTradeNo(), byIdCard ? idCard : null,
+                            byIdCard ? null : insuranceNo, null, medType, diseCode),
                     TreatyData.class);
         } catch (TransportException e) {
             st.setPlatformUnavailable(true);
@@ -392,6 +398,13 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         return new Receipt(false, data == null ? null : data.receiptNo(), reply.rawBusiness(),
                 TextUtil.hasText(errMsg) ? errMsg
                         : "医保平台冲正失败（infcode=" + (data == null ? INFCODE_LOCAL_FAIL : data.infcode()) + "）");
+    }
+
+    /** 医保查询流水号：YBQ + yyyyMMdd + 4 位序号（1101/2001 只读查询，独立号段，不进结算幂等与对账） */
+    private String nextQueryTradeNo() {
+        String prefix = "YBQ" + LocalDate.now().format(DateFormats.COMPACT_DATE);
+        long seq = redisSequenceService.next("YB_Q");
+        return prefix + String.format("%04d", seq);
     }
 
     /** 本端未拿到有效回执时的失败结果：infcode 置约定码，tradeNo 回填供调用方对账 */
