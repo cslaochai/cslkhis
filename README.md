@@ -265,7 +265,6 @@ SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '库名';
 cd source/back_end
 mvn clean package -DskipTests
 java -jar his-web/target/his-backend.jar
-# 或在 IDE 中运行 com.his.HisApplication
 ```
 
 开发期可用 `tools/backend-start.ps1` 启动（AppCDS + 精简 JVM 参数，比默认少 5~10 秒）；
