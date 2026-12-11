@@ -31,10 +31,10 @@ CSLK-HIS 覆盖医院门诊、住院、急诊、手术麻醉、医技、药事�
 
 | 维度 | 现状 |
 |---|---|
-| 后端 | 17 个 Maven 模块，449 个枚举，单一可部署单元 |
-| 管理端 | 93 个业务视图目录，629 个 Vue 组件 |
+| 后端 | 17 个 Maven 模块，474 个枚举，单一可部署单元 |
+| 管理端 | 95 个业务视图目录，612 个 Vue 组件 |
 | 患者端 | 27 个页面，4 个 tab |
-| 数据库 | 24 个业务领域，384 张表；110 张表铺底数据 |
+| 数据库 | 24 个业务领域，410 张表；110 个铺底数据文件 |
 
 ## 功能模块
 
@@ -197,23 +197,27 @@ MySQL、Redis、RocketMQ、TDengine、Milvus、MQTT Broker 独立部署，凭据
 cslk/
 ├── source/
 │   ├── back_end/                    # 17 个 Maven 模块，单一可部署单元
-│   │   ├── his-core-common/         #   公共底座：响应 / 分页 / 基类 / 枚举 / 异常
+│   │   ├── his-core-common/         #   公共底座：响应壳 / 分页 / 枚举 / 异常 / 工具 / 码值常量
 │   │   ├── his-core-spi/            #   跨模块契约：端口接口与跨域 VO/DTO
-│   │   ├── his-ca-sdk/              #   CA 对接 SDK
-│   │   ├── his-ms-*/                #   13 个业务与能力域
-│   │   └── his-web/                 #   启动层（:8080 · /api）
-│   ├── front/                       # Vue 3 管理端（api / views / components / router / stores）
-│   └── miniapp/                     # 微信患者端小程序
+│   │   ├── his-ca-sdk/              #   CA 对接 SDK（SM2 推送验签）
+│   │   ├── his-ms-*/                #   13 个业务与能力域，包结构统一 com.his.<域>.{controller,service,entity,dto,vo,mapper}
+│   │   └── his-web/                 #   启动层：唯一 Application、全局配置、跨域与安全装配（:8080 · /api）
+│   ├── front/                       # Vue 3 管理端（api / views / components / lib / router / stores）
+│   ├── miniapp/                     # 微信患者端小程序（原生，27 页 4 tab）
+│   └── cslk-data/                   # 运行时数据根：uploads/ 影像与 PDF，crypto/ 医保国密证书
 ├── docs/
-│   ├── 00-开发文档/                  # 需求、概要/详细设计、业务架构、工作流、物联网设计
-│   ├── 01-初始化DDL/                 # 24 个领域、384 张表的建表基线 + 00-时序库（TDengine）.tdsql
-│   ├── 02-铺底基础数据/              # 110 张表的初始化数据与导入顺序
-│   ├── 10-ER关系图/                  # 离线查看器、关系明细、分域 Mermaid
+│   ├── 00-开发文档/                  # 5 份设计说明书（需求规格 / 用户需求 / 业务架构 / 概要 / 详细，docx）
+│   ├── 01-初始化DDL/                 # 建表基线：00 时序库 + 01~24 领域 + 99 活库对齐
+│   ├── 02-铺底基础数据/              # 110 个铺底文件，按领域分目录，00_import_all.sql 为总入口
+│   ├── 03-增量SQL变更/               # 建表基线之后的结构变更，按 NNN-<说明>.sql 编号顺序执行
+│   ├── 10-ER关系图/                  # 离线查看器、关系明细、分域 Mermaid、PowerDesigner 源
 │   └── 12-部分流程图/                # 诊疗闭环、质控体系、AI 能力全景
 ├── docker/                          # Compose、后端/前端 Dockerfile、Nginx 配置
-├── tools/                           # 辅助工具
 └── AGENTS.md                        # 开发规范（分层、命名、SQL、鉴权等硬约束）
 ```
+
+仓库只跟踪 `source/`、`docs/`、`docker/` 与两个根级 md。本机的 `workspace/`（历史验证脚本）、
+`施工手册/`（方案与联调记录）、`tools/`（启动与辅助脚本）不入库，克隆下来不会有。
 
 ## 快速开始
 
@@ -251,7 +255,10 @@ mysql --default-character-set=utf8mb4 -u root -p 库名 < 00_import_all.sql
 SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '库名';
 ```
 
-基线为 384 张表、铺底 110 张表。DRG 2.0/3.0 目录（`biz_drg_set` 24 万行等 6 张配置表）已并入铺底，首次导入耗时较长。
+基线为 410 张表、110 个铺底文件。DRG 2.0/3.0 目录（`biz_drg_set` 24 万行等 6 张配置表）已并入铺底，首次导入耗时较长。
+
+建表基线冻结之后的结构变更不改进基线文件，统一落在 `docs/03-增量SQL变更/`（`NNN-<说明>.sql`，
+当前 474 起），已有库按编号顺序补执行。
 
 物联网设备的遥测走 TDengine，不在 MySQL 里：建库建表单独执行 `docs/01-初始化DDL/00-时序库（TDengine）建库建表.tdsql`
 （`taos -f` 或 REST 6041，不能用 mysql 客户端）。
@@ -267,8 +274,8 @@ mvn clean package -DskipTests
 java -jar his-web/target/his-backend.jar
 ```
 
-开发期可用 `tools/backend-start.ps1` 启动（AppCDS + 精简 JVM 参数，比默认少 5~10 秒）；
-耗时构成和其余可压缩项见 `docs/00-开发文档/后端启动耗时诊断与加速.md`。
+开发期在 IDEA 里直接 Run/Debug `his-web` 的 `com.his.HisApplication` 即可（全仓唯一启动类，
+`his-ms-*` 都是同进程的库模块，不单独启动、没有独立端口）。
 
 启动后：
 
@@ -295,8 +302,8 @@ VITE_API_TARGET=http://192.168.1.10:8080 pnpm dev
 
 ### 4. 患者端小程序
 
-用微信开发者工具导入 `source/miniapp/`，修改 `source/miniapp/utils/request.js` 中的 `BASE_URL`
-为可访问的后端地址，必须带 `/api` 前缀。
+用微信开发者工具导入 `source/miniapp/`，把后端地址写进 `source/miniapp/utils/request.js` 的 `BASE_URL`
+（必须带 `/api` 前缀），并与 `source/miniapp/app.js` 里的 `baseUrl` 保持一致——两处各写一份，改一处等于没改。
 
 ### 5. Docker Compose 部署
 
@@ -359,13 +366,10 @@ docker compose -f docker/docker-compose.yml up -d --build
 
 | 文档 | 内容 |
 |---|---|
-| [需求与设计文档](docs/00-开发文档/) | 需求规格、用户需求、业务架构、概要设计、详细设计、角色岗位菜单模型 |
-| [整体架构图](docs/00-开发文档/整体架构图.html) | 可离线打开的架构图 |
-| [工作流模块设计](docs/00-开发文档/工作流模块-设计与用法.md) | 节点类型、流转规则、AI 节点接入 |
-| [物联网数据存储设计](docs/00-开发文档/物联网设备数据存储设计.md) | 建点模型、时序表结构与写入策略 |
-| [TDengine 部署与接入](docs/00-开发文档/物联网时序库（TDengine）部署与接入.md) | 时序库安装、库表初始化与连接配置 |
-| [初始化 DDL](docs/01-初始化DDL/) | 24 个领域、384 张表建表基线 |
-| [铺底基础数据](docs/02-铺底基础数据/) | 110 张表初始化数据与导入顺序 |
+| [设计说明书](docs/00-开发文档/) | 5 份 docx：需求规格、用户需求、业务架构、概要设计、详细设计 |
+| [初始化 DDL](docs/01-初始化DDL/) | 24 个领域、410 张表建表基线，目录内 README 写明执行顺序 |
+| [铺底基础数据](docs/02-铺底基础数据/) | 110 个铺底文件与导入顺序 |
+| [增量 SQL 变更](docs/03-增量SQL变更/) | 建表基线之后的结构变更（474 起） |
 | [物联网时序库建表](docs/01-初始化DDL/00-时序库（TDengine）建库建表.tdsql) | TDengine 超级表建库建表（`.tdsql`，不能用 mysql 执行） |
 | [E-R 关系图](docs/10-ER关系图/) | 离线查看器、关系明细、分域 Mermaid |
 | [流程图](docs/12-部分流程图/) | 诊疗闭环全景、质控体系、AI 能力全景、急诊响应形态 |
