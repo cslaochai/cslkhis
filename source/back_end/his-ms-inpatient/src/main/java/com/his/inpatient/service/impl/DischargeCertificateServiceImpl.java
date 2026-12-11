@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.his.common.constant.DoctorRoleConst;
 import com.his.common.entity.CurrentUser;
 import com.his.common.enums.DischargeCertStatusEnum;
 import com.his.common.enums.DischargeCertTypeEnum;
@@ -63,6 +64,10 @@ public class DischargeCertificateServiceImpl
         if (user == null) {
             throw new BusinessException("当前用户信息不存在");
         }
+        // 诊断证明/出院证是医疗证明，必须由医师本人开具；护士只负责打印已开证明
+        if (!DoctorRoleConst.SIGN_ROLES.contains(user.getCurrentRole())) {
+            throw new BusinessException("诊断证明与出院证须由医师开具，护士可打印已开证明");
+        }
         DischargeDocSnapshotVO snapshot = requireSnapshot(dto.getAdmissionId());
         assertAccessible(snapshot.getDeptId());
 
@@ -106,9 +111,12 @@ public class DischargeCertificateServiceImpl
         row.setRestDays(Objects.equals(DischargeCertTypeEnum.REST.getCode(), dto.getCertType())
                 ? dto.getRestDays() : null);
         row.setPurpose(dto.getPurpose());
-        row.setDoctorId(dto.getDoctorId() != null ? dto.getDoctorId() : user.getEmployeeId());
-        row.setDoctorName(TextUtil.hasText(dto.getDoctorName())
-                ? dto.getDoctorName() : user.getRealName());
+        // 开证人只能是当前登录医师本人：DTO 里的 doctorId/doctorName 不再作为代签通道
+        if (dto.getDoctorId() != null && !Objects.equals(dto.getDoctorId(), user.getEmployeeId())) {
+            throw new BusinessException("开证医师须为当前登录医师");
+        }
+        row.setDoctorId(user.getEmployeeId());
+        row.setDoctorName(user.getRealName());
         row.setIssueTime(LocalDateTime.now());
         row.setPrintCount(0);
         row.setCertStatus(DischargeCertStatusEnum.VALID.getCode());

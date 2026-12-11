@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.his.common.constant.DoctorRoleConst;
 import com.his.common.entity.CurrentUser;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
@@ -71,7 +72,7 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
      * <p>护士可以生成草稿、补录评估项，但不能代替医师签名；否则出院记录上的
      * 签名人就是一个没有处方权的护士，医保审核和病案质控都过不去。
      */
-    private static final Set<String> DOCTOR_SIGN_ROLES = Set.of("10013", "10019", "10037");
+    private static final Set<String> DOCTOR_SIGN_ROLES = DoctorRoleConst.SIGN_ROLES;
 
     private final BizDischargeCriteriaMapper criteriaMapper;
     private final BizDischargeAssessmentMapper assessmentMapper;

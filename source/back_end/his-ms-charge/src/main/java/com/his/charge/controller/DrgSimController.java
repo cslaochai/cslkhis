@@ -5,6 +5,7 @@ import com.his.common.base.Result;
 import com.his.charge.config.DrgSchemeConfig;
 import com.his.charge.dto.DrgSimDTO;
 import com.his.charge.service.DrgSimService;
+import com.his.charge.support.MedpayRoles;
 import com.his.charge.vo.DrgDiagPrefixVO;
 import com.his.charge.vo.DrgSimVO;
 import com.his.charge.vo.DrgVersionVO;
@@ -30,14 +31,16 @@ public class DrgSimController {
 
     private final DrgSchemeConfig drgSchemeConfig;
 
-    @PreAuthorize("hasAuthority('report:drg:sim')")
+    // 模拟会写 biz_drg_sim_result（出院结算还复用这批结果）：权限码 + 医保经办岗两道闸，
+    // 单有权限码不算数——超管在角色管理里勾一下就能拿到码，见 MedpayRoles 的说明。
+    @PreAuthorize("hasAuthority('report:drg:sim') and " + MedpayRoles.SETTLE_ROLE_EXPR)
     @Operation(summary = "单条模拟（首页主诊断为空时补传 icdCode）")
     @PostMapping("/simulate")
     public Result<DrgSimVO.SimResult> simulate(@Valid @RequestBody DrgSimDTO.Simulate dto) {
         return Result.success("模拟完成", drgSimService.simulate(dto));
     }
 
-    @PreAuthorize("hasAuthority('report:drg:sim')")
+    @PreAuthorize("hasAuthority('report:drg:sim') and " + MedpayRoles.SETTLE_ROLE_EXPR)
     @Operation(summary = "批量模拟（不传 ids 默认最近 50 条）")
     @PostMapping("/simulateBatch")
     public Result<DrgSimVO.SummaryListVO> simulateBatch(@Valid @RequestBody DrgSimDTO.SimulateBatch dto) {

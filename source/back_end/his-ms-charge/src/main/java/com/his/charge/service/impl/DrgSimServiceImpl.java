@@ -305,10 +305,10 @@ public class DrgSimServiceImpl extends ServiceImpl<DrgSimMapper, DrgSimResult> i
             warnings.add("DRG 真组数量与方案头不一致：库内 " + scheme.realDrgCount() + "，官方 " + h.expectedDrg());
         }
         if (h.ruleSource() != null && !"OFFICIAL".equalsIgnoreCase(h.ruleSource())) {
-            warnings.add("规则来源为 " + h.ruleSource() + "（非官方机读规则），须双人复核并用官方分组器回归");
+            warnings.add("规则来源为 " + h.ruleSource() + "（按官方方案院内推导），上线后建议抽样与医保官方分组器回归比对");
         }
         if (!h.verified()) {
-            warnings.add("方案未标记为已复核（verified=0），不得用于正式结算");
+            warnings.add("方案未标记为已复核（verified=0）：院内预判可用，最终以医保结算结果为准");
         }
 
         // 目录本身的可运行性：启用行数、层级一致性、CC/MCC 排除组引用

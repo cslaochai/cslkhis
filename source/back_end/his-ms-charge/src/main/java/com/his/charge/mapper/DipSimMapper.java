@@ -43,6 +43,9 @@ public interface DipSimMapper extends BaseMapper<DipSimResult> {
 
     /**
      * 可模拟首页列表（带已有模拟结果标记，结果按版本隔离）
+     *
+     * <p>只取主诊断已编码的首页，口径同 DRG：没有 ICD 的首页永远匹配不到病种，
+     * 留在列表里只会显示「编码缺失，需补录」。</p>
      */
     @Select("""
             SELECT s.id AS summaryId, s.patient_name AS patientName, s.dept_name AS deptName,
@@ -51,8 +54,8 @@ public interface DipSimMapper extends BaseMapper<DipSimResult> {
                    s.is_surgery AS isSurgery, r.dip_code AS dipCode, r.profit_amount AS profitAmount
               FROM biz_inpatient_summary s
               LEFT JOIN biz_dip_sim_result r ON r.summary_id = s.id AND r.version = #{version} AND r.del_flag = 0
-             WHERE s.del_flag = 0
-             ORDER BY s.id DESC
+             WHERE s.del_flag = 0 AND s.main_diagnosis_code IS NOT NULL AND s.main_diagnosis_code <> ''
+             ORDER BY s.update_time DESC, s.id DESC
              LIMIT #{limit}
             """)
     List<DipSummaryListRowVO> summaryList(@Param("limit") int limit, @Param("version") String version);

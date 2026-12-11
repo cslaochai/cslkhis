@@ -185,15 +185,19 @@ onUnmounted(() => {
 .board {
   display: flex;
   flex-direction: column;
-  /* 工作区内按页面可视高度铺满；墙屏直开在下面改回整屏 */
-  min-height: calc(100vh - var(--his-header-h) - 24px);
+  /* 高度锁死在可视区：整页不再出滚动条，列表超长只在面板内部滚。
+     工作区内页扣掉骨架 header 与 p-3 上下内边距；墙屏直开在下面改回整屏。 */
+  height: var(--his-page-h);
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
   padding: 18px 22px 22px;
   color: #1F2937;
   background: #F1F5F9;
 }
 
 .board.board--wall {
-  min-height: 100vh;
+  height: 100vh;
 }
 
 .board-head {
@@ -232,6 +236,7 @@ onUnmounted(() => {
   gap: 18px;
   margin-top: 16px;
   min-height: 0;
+  overflow: hidden;
 }
 
 .board-left {
@@ -239,6 +244,8 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .stat-strip {
@@ -289,6 +296,14 @@ onUnmounted(() => {
   border-radius: 10px;
 }
 
+/* 左栏候诊面板撑满剩余高度，标题固定、列表在面板内部滚动 */
+.board-left .panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .panel h3 {
   display: flex;
   align-items: center;
@@ -309,7 +324,8 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: calc(100vh - 320px);
+  flex: 1;
+  min-height: 0;
   overflow: auto;
 }
 
@@ -437,6 +453,16 @@ onUnmounted(() => {
 @media (max-width: 1279px) {
   .board-main {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 单列堆叠时两栏不再互相挤压，退回页面整体滚动 */
+  .board {
+    overflow: auto;
+  }
+
+  .board-left,
+  .board-side {
+    overflow: visible;
   }
 
   .stat-strip {

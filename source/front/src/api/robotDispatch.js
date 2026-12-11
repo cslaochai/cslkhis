@@ -30,6 +30,11 @@ export function robotDispatchAssign(data) {
   return request.post('/iot/robotDispatch/assign', data)
 }
 
+// 我的配送单追踪（发起人视角）：只返回本人发起的单，含实时位置、排队位次、执行轨迹
+export function robotDispatchMyTracking() {
+  return request.get('/iot/robotDispatch/myTracking')
+}
+
 // 取消任务单：{id, cancelReason}
 export function robotDispatchCancel(data) {
   return request.post('/iot/robotDispatch/cancel', data)

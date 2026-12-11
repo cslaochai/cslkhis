@@ -7,7 +7,9 @@
         <el-option label="2.0" value="2.0"/>
         <el-option label="3.0" value="3.0"/>
       </el-select>
-      <el-tag v-if="!version || version === '2.0'" type="warning" size="small">2.0 官方数据尚未接入，模拟将判为未入组（QY）</el-tag>
+      <el-tag v-if="!version || version === '2.0'" type="warning" size="small">
+        2.0 病种库当前仅 13 条，多数病例匹配不到病种（判未入组），需导入本市 DIP 病种目录
+      </el-tag>
     </div>
 
     <!-- 汇总卡 -->
@@ -32,16 +34,22 @@
       </div>
     </div>
 
-    <!-- 可模拟首页 -->
+    <!-- 可模拟首页：只列主诊断已编码的病案，在院病例也可预判 -->
     <div class="bg-white rounded-lg border border-gray-100 p-4 shadow-sm mb-3">
       <div class="flex items-center gap-2 mb-3">
-        <p class="text-sm font-medium">病案首页（最近 50 条）</p>
+        <p class="text-sm font-medium">待测算病例（主诊断已编码，最近 50 条）</p>
         <el-button v-perm="'report:dip:sim'" :icon="VideoPlay" :loading="batchLoading" class="ml-auto"
                    data-testid="dip-batch-btn" plain size="small" type="primary" @click="runBatch">批量模拟
         </el-button>
       </div>
       <el-table :data="summaries" border data-testid="dip-summary-table" max-height="320" stripe>
-        <el-table-column label="首页ID" prop="summaryId" width="90"/>
+        <el-table-column align="center" label="状态" width="90">
+          <template #default="{ row }">
+            <el-tag :type="row.dischargeTime ? 'info' : 'primary'" size="small">
+              {{ row.dischargeTime ? '已出院' : '在院' }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="科室" prop="deptName" show-overflow-tooltip width="110"/>
         <el-table-column label="主诊断" min-width="180">

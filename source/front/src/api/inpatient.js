@@ -25,6 +25,11 @@ export function getDischargePrintMeta(admissionId) {
     return request.get('/patient/inpatient/discharge/printMeta', {params: {admissionId}})
 }
 
+// 出院文书归档：打印时把整页 HTML 落成 PDF，按住院号分目录留存
+export function archiveDischargeDoc(data) {
+    return request.post('/patient/inpatient/discharge/archive', data)
+}
+
 // 住院统计卡片
 export function getInpatientStats() {
     return request.get('/patient/inpatient/stats')

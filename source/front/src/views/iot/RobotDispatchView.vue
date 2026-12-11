@@ -90,7 +90,7 @@
         <el-table-column label="路线" min-width="190">
           <template #default="{row}">
             <div>{{ row.fromStation }}</div>
-            <div class="text-[12px] text-gray-400">→ {{ floorText(row.toFloor) }} {{ row.toStation }}</div>
+            <div class="text-[12px] text-gray-400">→ {{ stationText(row.toStation, row.toFloor) }}</div>
           </template>
         </el-table-column>
         <el-table-column label="优先级" width="90">
@@ -148,7 +148,7 @@
         <el-descriptions-item label="品类">{{ detailRow.goodsType }}</el-descriptions-item>
         <el-descriptions-item label="物品">{{ detailRow.goodsName }}</el-descriptions-item>
         <el-descriptions-item label="取货点">{{ detailRow.fromStation }}</el-descriptions-item>
-        <el-descriptions-item label="收货站点">{{ floorText(detailRow.toFloor) }} {{ detailRow.toStation }}</el-descriptions-item>
+        <el-descriptions-item label="收货站点">{{ stationText(detailRow.toStation, detailRow.toFloor) }}</el-descriptions-item>
         <el-descriptions-item label="优先级">{{ detailRow.priorityLabel }}</el-descriptions-item>
         <el-descriptions-item label="箱数/重量">{{ detailRow.boxCount }} 箱 / {{ detailRow.loadKg }}kg</el-descriptions-item>
         <el-descriptions-item label="机器人">{{ detailRow.robotName || '—' }}（{{ detailRow.robotNo || '未分配' }}）</el-descriptions-item>
@@ -215,6 +215,12 @@ const batteryColor = (b) => (b == null ? '#C0C4CC' : b < 20 ? '#F56C6C' : b < 50
 const shortTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '—');
 /** 楼层文本：-1 → B1（地下层），12 → 12F；空值给 — */
 const floorText = (n) => (n == null ? '—' : n < 0 ? `B${Math.abs(n)}` : `${n}F`);
+/** 站点名本身常带楼层（「10F 外科病区护士站」），已含楼层时不再重复拼成「10F 10F …」 */
+const stationText = (name, floor) => {
+  const pos = floor == null ? '' : floorText(floor);
+  if (!pos || (name || '').includes(pos)) return name || '—';
+  return `${pos} ${name}`;
+};
 const durationText = (sec) => {
   if (sec == null) return '—';
   const m = Math.floor(sec / 60);

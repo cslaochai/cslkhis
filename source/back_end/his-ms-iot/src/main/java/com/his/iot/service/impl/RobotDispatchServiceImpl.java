@@ -1,6 +1,7 @@
 package com.his.iot.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -8,6 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.his.common.entity.CurrentUser;
+import com.his.common.enums.IotEventCodeEnum;
 import com.his.common.enums.RobotDispatchPriorityEnum;
 import com.his.common.enums.RobotDispatchSourceEnum;
 import com.his.common.enums.RobotDispatchStatusEnum;
@@ -22,9 +24,11 @@ import com.his.iot.dto.RobotDispatchCancelDTO;
 import com.his.iot.dto.RobotDispatchCreateDTO;
 import com.his.iot.dto.RobotDispatchPageQueryDTO;
 import com.his.iot.entity.IotDevice;
+import com.his.iot.entity.IotEvent;
 import com.his.iot.entity.IotRobotDispatchOrder;
 import com.his.iot.entity.RobotStation;
 import com.his.iot.mapper.IotDeviceMapper;
+import com.his.iot.mapper.IotEventMapper;
 import com.his.iot.mapper.IotRobotDispatchOrderMapper;
 import com.his.iot.service.IotDeviceService;
 import com.his.iot.service.IotTelemetryService;
@@ -36,6 +40,8 @@ import com.his.iot.vo.IotDeviceVO;
 import com.his.iot.vo.IotLatestVO;
 import com.his.iot.vo.IotMetricVO;
 import com.his.iot.vo.RobotDispatchOrderVO;
+import com.his.iot.vo.RobotDispatchTrackVO;
+import com.his.iot.vo.RobotDispatchTraceVO;
 import com.his.iot.vo.RobotFleetVO;
 import com.his.spi.service.RedisSequenceService;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +50,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -73,6 +80,20 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
     /** 孤儿单回收操作人：与补派的 system:robotDispatch 分开落值，回查能区分「派车」和「回收」。 */
     private static final String ORPHAN_OPERATOR = "system:robotReconcile";
+    /** 我的配送单只看最近 24 小时：更早的单走调度台历史查询，浮窗里堆着反而找不到在途那张。 */
+    private static final long MY_TRACK_HOURS = 24;
+    /** 浮窗最多列 10 张：站点一天发不了这么多，多了也翻不到。 */
+    private static final int MY_TRACK_LIMIT = 10;
+    /** 同路线参考时长最小样本：少于 3 张不给数字，避免把一单的偶然值当「预计」。 */
+    private static final int REFERENCE_MIN_SAMPLES = 3;
+    /** 轨迹事件码：机器人执行过程回执。按落单→完成的时间窗捞，再按单号过滤，不建额外索引。 */
+    private static final List<String> TRACE_EVENT_CODES = List.of(
+            IotEventCodeEnum.CARGO_LOADED.getCode(),
+            IotEventCodeEnum.TASK_START.getCode(),
+            IotEventCodeEnum.ELEVATOR_WAIT.getCode(),
+            IotEventCodeEnum.TASK_RESUME.getCode(),
+            IotEventCodeEnum.CARGO_UNLOAD.getCode(),
+            IotEventCodeEnum.TASK_COMPLETE.getCode());
 
     /** 可接新单的遥测状态：原地空闲直接可派；充电中的车按电量单独判定（见 pickFreeRobot）。 */
     private static final Set<String> DISPATCHABLE_STATES = Set.of("IDLE");
@@ -82,6 +103,7 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
     private static final Pattern FLOOR_PATTERN = Pattern.compile("^(B?)(\\d+)");
 
     private final IotDeviceMapper iotDeviceMapper;
+    private final IotEventMapper iotEventMapper;
     private final IotDeviceService iotDeviceService;
     private final IotTelemetryService iotTelemetryService;
     private final IotMqttPublisher publisher;
@@ -389,6 +411,34 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
     }
 
     @Override
+    public List<RobotDispatchTrackVO> myTracking() {
+        CurrentUser user = requireUser();
+        if (user.getEmployeeId() == null) {
+            return List.of();
+        }
+        List<IotRobotDispatchOrder> orders = baseMapper.selectList(new LambdaQueryWrapper<IotRobotDispatchOrder>()
+                .eq(IotRobotDispatchOrder::getRequesterId, user.getEmployeeId())
+                .ge(IotRobotDispatchOrder::getCreateTime, LocalDateTime.now().minusHours(MY_TRACK_HOURS))
+                .orderByDesc(IotRobotDispatchOrder::getCreateTime)
+                .orderByDesc(IotRobotDispatchOrder::getId)
+                .last("LIMIT " + MY_TRACK_LIMIT));
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+        Map<String, String> robotNames = robotNameMap();
+        // 车在哪只能看遥测：站点岗位没有科室收口权限，走 latestList 会被 fail-closed 打成 403
+        Map<String, IotLatestVO> latestByNo = iotTelemetryService.latestShared("robot").stream()
+                .collect(Collectors.toMap(IotLatestVO::getDeviceNo, v -> v, (a, b) -> a));
+        // 同路线参考时长按路线缓存：一次轮询最多 10 张单，同路线重复算就是白跑聚合查询
+        Map<String, Integer> referenceSecByRoute = new HashMap<>();
+        List<RobotDispatchTrackVO> result = new ArrayList<>(orders.size());
+        for (IotRobotDispatchOrder order : orders) {
+            result.add(toTrack(order, robotNames, latestByNo, referenceSecByRoute));
+        }
+        return result;
+    }
+
+    @Override
     public void syncFromEvent(String eventCode, String orderNo, JsonNode data, String deviceNo, LocalDateTime ts) {
         if (!TextUtil.hasText(orderNo)) {
             return;
@@ -434,6 +484,259 @@ public class RobotDispatchServiceImpl extends ServiceImpl<IotRobotDispatchOrderM
     }
 
     // ================= 内部 =================
+
+    /**
+     * 单张配送单 → 追踪卡：状态、车在哪、排队第几、已用时、真实轨迹。
+     * 所有数字都来自库里的事实或遥测，不做「预计已到达」这类推断。
+     */
+    private RobotDispatchTrackVO toTrack(IotRobotDispatchOrder order, Map<String, String> robotNames,
+                                         Map<String, IotLatestVO> latestByNo,
+                                         Map<String, Integer> referenceSecByRoute) {
+        int status = order.getStatus() == null ? 0 : order.getStatus();
+        RobotDispatchTrackVO vo = new RobotDispatchTrackVO();
+        vo.setId(order.getId());
+        vo.setOrderNo(order.getOrderNo());
+        vo.setStatus(order.getStatus());
+        vo.setStatusLabel(RobotDispatchStatusEnum.getLabelOrUnknown(order.getStatus()));
+        vo.setPriority(order.getPriority());
+        vo.setPriorityLabel(RobotDispatchPriorityEnum.getLabel(order.getPriority()));
+        vo.setGoodsType(order.getGoodsType());
+        vo.setGoodsName(order.getGoodsName());
+        vo.setBoxCount(order.getBoxCount());
+        vo.setLoadKg(order.getLoadKg());
+        vo.setFromStation(order.getFromStation());
+        vo.setToStation(order.getToStation());
+        vo.setToFloor(order.getToFloor());
+        vo.setRobotNo(order.getRobotNo());
+        vo.setRobotName(order.getRobotNo() == null ? null : robotNames.get(order.getRobotNo()));
+        vo.setSigner(order.getSigner());
+        vo.setCreateTime(order.getCreateTime());
+        vo.setDispatchTime(order.getDispatchTime());
+        vo.setCompleteTime(order.getCompleteTime());
+
+        IotLatestVO latest = order.getRobotNo() == null ? null : latestByNo.get(order.getRobotNo());
+        // 只给在途单挂实时车况：已签收的单再看「配送中 / 10F 护士站」只会让人以为没送到
+        if (latest != null && status <= RobotDispatchStatusEnum.DELIVERING.getCode()) {
+            String state = metricText(latest, "state");
+            vo.setRobotState(state);
+            vo.setRobotStateLabel(stateLabel(state));
+            vo.setRobotLocation(metricText(latest, "location"));
+            vo.setRobotBattery(metricNumber(latest, "battery"));
+        }
+
+        if (RobotDispatchStatusEnum.PENDING_DISPATCH.getCode() == status) {
+            vo.setQueuePosition(queuePositionOf(order));
+        }
+        vo.setWaitNote(waitNoteOf(order, vo.getQueuePosition(), latestByNo));
+        vo.setElapsedSec(elapsedSecOf(order));
+        // 参考全程只给在途的单算：已结束的单看 totalSec 就够，不用再跑一次聚合
+        if (RobotDispatchStatusEnum.DISPATCHED.getCode() == status
+                || RobotDispatchStatusEnum.DELIVERING.getCode() == status) {
+            vo.setReferenceSec(referenceSecOf(order, referenceSecByRoute));
+        }
+        vo.setTrace(buildTrace(order, eventsOf(order), robotNames));
+        return vo;
+    }
+
+    /**
+     * 待调度队列里的位次：与 {@code pendingOrderIds} 同一排序口径（优先级降序 + 落单时间升序），
+     * 数它前面还有几张就是位次，不把整队捞回内存。
+     */
+    private Integer queuePositionOf(IotRobotDispatchOrder order) {
+        // 优先级列 NOT NULL 有默认值，这里兜一层是防历史行（改表前落的数据）把 null 带进 gt 条件
+        Integer priority = order.getPriority() == null ? RobotDispatchPriorityEnum.NORMAL.getCode() : order.getPriority();
+        Long ahead = baseMapper.selectCount(new LambdaQueryWrapper<IotRobotDispatchOrder>()
+                .eq(IotRobotDispatchOrder::getStatus, RobotDispatchStatusEnum.PENDING_DISPATCH.getCode())
+                .and(w -> w.gt(IotRobotDispatchOrder::getPriority, priority)
+                        .or(q -> q.eq(IotRobotDispatchOrder::getPriority, priority)
+                                .and(r -> r.lt(IotRobotDispatchOrder::getCreateTime, order.getCreateTime())
+                                        .or(s -> s.eq(IotRobotDispatchOrder::getCreateTime, order.getCreateTime())
+                                                .lt(IotRobotDispatchOrder::getId, order.getId()))))));
+        return ahead == null ? 1 : (int) (ahead + 1);
+    }
+
+    /**
+     * 等待/异常原因：待调度给排队位次 + 车队忙闲，异常/取消给单上的原因。
+     * 这两句正是「叫了车之后一片沉默」里最缺的反馈——排队第几、为什么还没接。
+     */
+    private String waitNoteOf(IotRobotDispatchOrder order, Integer queuePosition,
+                              Map<String, IotLatestVO> latestByNo) {
+        int status = order.getStatus() == null ? 0 : order.getStatus();
+        if (RobotDispatchStatusEnum.PENDING_DISPATCH.getCode() == status) {
+            long idle = latestByNo.values().stream()
+                    .filter(v -> "IDLE".equals(metricText(v, "state")))
+                    .count();
+            StringBuilder sb = new StringBuilder();
+            if (queuePosition != null) {
+                sb.append("排队第 ").append(queuePosition).append(" 位 · ");
+            }
+            if (idle > 0) {
+                sb.append("车队有 ").append(idle).append(" 台空闲，10 秒内自动接单");
+            } else {
+                sb.append("车队暂无空闲车（执行中/充电/离线），有车空闲后自动接单");
+            }
+            return sb.toString();
+        }
+        if (RobotDispatchStatusEnum.ABNORMAL.getCode() == status
+                || RobotDispatchStatusEnum.CANCELLED.getCode() == status) {
+            return reasonOf(order);
+        }
+        return null;
+    }
+
+    /** 已用时：签收单取行程回执的总时长，其余按落单到现在（或完成时间）现算。 */
+    private Integer elapsedSecOf(IotRobotDispatchOrder order) {
+        if (order.getTotalSec() != null) {
+            return order.getTotalSec();
+        }
+        if (order.getCreateTime() == null) {
+            return null;
+        }
+        LocalDateTime end = order.getCompleteTime() != null ? order.getCompleteTime() : LocalDateTime.now();
+        return (int) Math.max(0L, Duration.between(order.getCreateTime(), end).getSeconds());
+    }
+
+    /** 同路线历史平均全程(秒)：样本够才给，样本不足返回 null（前端不展示，不猜 ETA）。 */
+    private Integer referenceSecOf(IotRobotDispatchOrder order, Map<String, Integer> cache) {
+        if (order.getFromStationId() == null || order.getToStationId() == null) {
+            return null;
+        }
+        String key = order.getFromStationId() + "->" + order.getToStationId();
+        if (cache.containsKey(key)) {
+            return cache.get(key);
+        }
+        Integer value = null;
+        List<Map<String, Object>> rows = baseMapper.selectMaps(new QueryWrapper<IotRobotDispatchOrder>()
+                .select("COUNT(*) AS c", "AVG(total_sec) AS avg_sec")
+                .eq("status", RobotDispatchStatusEnum.COMPLETED.getCode())
+                .eq("from_station_id", order.getFromStationId())
+                .eq("to_station_id", order.getToStationId())
+                .isNotNull("total_sec"));
+        if (!rows.isEmpty()) {
+            Map<String, Object> row = rows.get(0);
+            Object count = row.get("c");
+            Object avg = row.get("avg_sec");
+            if (count instanceof Number c && c.longValue() >= REFERENCE_MIN_SAMPLES && avg instanceof Number a) {
+                value = a.intValue();
+            }
+        }
+        cache.put(key, value);
+        return value;
+    }
+
+    /**
+     * 本单的执行事件：按机器人编号 + 落单→完成的时间窗捞候选，再按单号过滤。
+     * <p>
+     * 单号可能出现在 data_json 里，也可能只在 detail 文本里（装车完成那条的 data_json 是空的），
+     * 两处都要认，否则轨迹会缺「装车完成」这一节。
+     */
+    private List<IotEvent> eventsOf(IotRobotDispatchOrder order) {
+        if (!TextUtil.hasText(order.getRobotNo())) {
+            return List.of();
+        }
+        LocalDateTime from = order.getCreateTime() == null
+                ? LocalDateTime.now().minusHours(1) : order.getCreateTime().minusMinutes(1);
+        LocalDateTime to = order.getCompleteTime() != null
+                ? order.getCompleteTime().plusMinutes(2) : LocalDateTime.now().plusMinutes(1);
+        List<IotEvent> rows = iotEventMapper.selectList(new LambdaQueryWrapper<IotEvent>()
+                .eq(IotEvent::getDeviceNo, order.getRobotNo())
+                .in(IotEvent::getEventCode, TRACE_EVENT_CODES)
+                .ge(IotEvent::getTs, from)
+                .le(IotEvent::getTs, to)
+                .orderByAsc(IotEvent::getTs)
+                .last("LIMIT 100"));
+        String orderNo = order.getOrderNo();
+        return rows.stream()
+                .filter(e -> (e.getDataJson() != null && e.getDataJson().contains(orderNo))
+                        || (e.getDetail() != null && e.getDetail().contains(orderNo)))
+                .toList();
+    }
+
+    /** 轨迹节点：落单 → 派车 → 机器人执行事件（装车/起送/等梯）→ 签收 / 异常 / 取消。 */
+    private List<RobotDispatchTraceVO> buildTrace(IotRobotDispatchOrder order, List<IotEvent> events,
+                                                  Map<String, String> robotNames) {
+        List<RobotDispatchTraceVO> nodes = new ArrayList<>();
+        nodes.add(traceNode("SUBMITTED", "已提交", order.getCreateTime(),
+                TextUtil.hasText(order.getRequesterName()) ? "发起人 " + order.getRequesterName() : ""));
+        if (order.getDispatchTime() != null) {
+            String robotNo = order.getRobotNo();
+            String robotName = robotNo == null ? null : robotNames.get(robotNo);
+            nodes.add(traceNode("DISPATCHED", "已派车", order.getDispatchTime(),
+                    robotNo == null ? "" : (TextUtil.hasText(robotName) ? robotName + "（" + robotNo + "）" : robotNo)));
+        }
+        for (IotEvent e : events) {
+            if (IotEventCodeEnum.TASK_COMPLETE.getCode().equals(e.getEventCode())) {
+                // 签收节点统一用单据的 completeTime：事件偶尔晚到，单据时间才是业务口径
+                continue;
+            }
+            // 结束时刻之后的事件是同一台车的下一趟任务（事件窗口向后多捞了 2 分钟），不能挂到这张单上
+            if (order.getCompleteTime() != null && e.getTs() != null && e.getTs().isAfter(order.getCompleteTime())) {
+                continue;
+            }
+            nodes.add(traceNode(e.getEventCode(),
+                    IotEventCodeEnum.getLabel(e.getEventCode(), e.getEventCode()),
+                    e.getTs(), stripOrderNo(e.getDetail(), order.getOrderNo())));
+        }
+        int status = order.getStatus() == null ? 0 : order.getStatus();
+        if (RobotDispatchStatusEnum.COMPLETED.getCode() == status) {
+            nodes.add(traceNode("SIGNED", "已签收", order.getCompleteTime(),
+                    TextUtil.hasText(order.getSigner()) ? "签收人 " + order.getSigner() : ""));
+        } else if (RobotDispatchStatusEnum.ABNORMAL.getCode() == status) {
+            nodes.add(traceNode("ABNORMAL", "配送异常", order.getCompleteTime(), reasonOf(order)));
+        } else if (RobotDispatchStatusEnum.CANCELLED.getCode() == status) {
+            nodes.add(traceNode("CANCELLED", "已取消",
+                    order.getCompleteTime() == null ? order.getUpdateTime() : order.getCompleteTime(),
+                    reasonOf(order)));
+        }
+        // 派车时间与机器人首个事件偶有先后错位（MQTT 下发与回执不同源），统一按时间升序重排；
+        // 结束节点（签收/异常/取消）永远压在最后，避免出现「已签收之后又在等电梯」
+        RobotDispatchTraceVO terminal = null;
+        if (!nodes.isEmpty()) {
+            String tailCode = nodes.get(nodes.size() - 1).getCode();
+            if ("SIGNED".equals(tailCode) || "ABNORMAL".equals(tailCode) || "CANCELLED".equals(tailCode)) {
+                terminal = nodes.remove(nodes.size() - 1);
+            }
+        }
+        nodes.sort(Comparator.comparing(RobotDispatchTraceVO::getTs,
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        if (terminal != null) {
+            nodes.add(terminal);
+        }
+        return nodes;
+    }
+
+    private static RobotDispatchTraceVO traceNode(String code, String label, LocalDateTime ts, String note) {
+        RobotDispatchTraceVO node = new RobotDispatchTraceVO();
+        node.setCode(code);
+        node.setLabel(label);
+        node.setTs(ts);
+        node.setNote(note == null ? "" : note);
+        return node;
+    }
+
+    /** 机器人事件的 detail 以「任务单 RBxxx：」开头，卡片上已经有单号，去掉前缀只留动作描述。 */
+    private static String stripOrderNo(String detail, String orderNo) {
+        if (!TextUtil.hasText(detail)) {
+            return "";
+        }
+        String text = detail;
+        if (TextUtil.hasText(orderNo)) {
+            // 「任务单」与单号之间可能有空格（仿真器两种写法都发过），一并吃掉，别留下「任务单 ：…」
+            text = text.replaceAll("任务单\\s*" + Pattern.quote(orderNo), "").replace(orderNo, "");
+        }
+        text = text.trim();
+        if (text.startsWith("：") || text.startsWith(":")) {
+            text = text.substring(1).trim();
+        }
+        return text;
+    }
+
+    private static String reasonOf(IotRobotDispatchOrder order) {
+        if (TextUtil.hasText(order.getCancelReason())) {
+            return order.getCancelReason();
+        }
+        return TextUtil.hasText(order.getRemark()) ? order.getRemark() : "";
+    }
 
     /**
      * 自动派车选车：先过硬约束（无活跃单、状态可接单、无告警、电量够跑完来回、载重装得下），

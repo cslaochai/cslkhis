@@ -177,6 +177,9 @@
         <div class="mt-1 text-xs text-slate-400">
           结算通知单由护士站交患者去住院处（或护士站）结算；结算确认单与汇总清单在结算完成后打印。
         </div>
+        <div class="mt-1 text-xs text-slate-400">
+          每份文书打印时自动归档一份 PDF，按「住院号 / 日期」存放在服务器 cslk-data/uploads/dischargeArchive 下，无需另存。
+        </div>
 
         <div class="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
           死亡病例必须同时满足「是否死亡=是」与「离院方式=死亡」，两者不一致会被拒绝 —— 这两个字段是医保审核死亡病例的第一着眼点。

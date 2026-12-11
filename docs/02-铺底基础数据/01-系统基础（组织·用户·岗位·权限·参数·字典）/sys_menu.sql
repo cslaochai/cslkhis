@@ -1,4 +1,4 @@
--- sys_menu  铺底数据：648 行（按主键序 自 dev 库 2026-12-04 导出）
+-- sys_menu  铺底数据：646 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行）
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
@@ -605,7 +605,6 @@ VALUES
 (8910000000000004, '输血管理-配血发血', 406, 21, 3, NULL, NULL, 'medtech.transfusion:dispatch', NULL, 'medtech:transfusion:dispatch', 0, 1, 1, 0, 1, 'admin', '2026-11-27 12:50:32', 'admin', '2026-11-27 12:50:32', 0, '交叉配血与发血，只给输血科', 1, 1),
 (8910000000000005, '输血管理-输注执行', 406, 22, 3, NULL, NULL, 'medtech.transfusion:execute', NULL, 'medtech:transfusion:execute', 0, 1, 1, 0, 1, 'admin', '2026-11-27 12:50:32', 'admin', '2026-11-27 12:50:32', 0, '床旁双人核对、开始/结束输注、反应上报，只给护士', 1, 1),
 (3540000000000000101, '取药队列', 500, 6, 2, '/dispense-queue', 'pharmacy-window/DispenseQueueView', 'pharmacy.dispenseQueue', 'Tickets', 'pharmacy:dispensing:list', 0, 0, 1, 1, 1, 'admin', '2026-11-23 12:18:17', 'admin', '2026-12-02 17:22:57', 0, '签到取号、窗口叫号、过号恢复', 0, 1),
-(3540000000000000102, '取药叫号屏', 3770000000000000101, 6, 2, '/dispense-screen', 'pharmacy-window/DispenseScreenView', 'pharmacy.dispenseScreen', 'Monitor', 'pharmacy:dispensing:list', 0, 0, 1, 1, 1, 'admin', '2026-11-23 12:18:17', 'system', '2026-12-04 20:37:48', 0, '一块屏对一个窗口，靠 URL 参数 stationCode 绑定', 0, 1),
 (3570000000000000101, '物联网设备监控', 3770000000000000101, 8, 2, '/iot-devices', 'iot/DeviceMonitorView', 'asset.iot', 'Monitor', 'asset:iot:list', 0, 0, 1, 1, 1, 'admin', '2026-11-25 13:40:05', 'system', '2026-12-04 20:37:48', 0, '设备在线状态与实时指标（数据源 TDengine，只读）', 0, 1),
 (3590000000000000101, '病区患者监护', 3770000000000000101, 1, 2, '/iot-ward', 'iot/WardMonitorView', 'ipd.iot.ward', 'Monitor', 'asset:iot:ward', 0, 0, 1, 1, 1, 'admin', '2026-11-25 14:53:01', 'system', '2026-12-05 10:00:00', 0, '护士站视角：床位卡 + 床旁设备实时指标 + 患者趋势（只读）；墙屏模式同页承载 /board/ward?deptId=&wardId=（30 秒刷新、不发声）', 0, 1),
 (3640000000000000101, '药房冷链监控', 3770000000000000101, 7, 2, '/pharmacy-coldchain', 'iot/ColdChainView', 'pharmacy.iot.coldchain', 'Monitor', 'pharmacy:iot:coldchain', 0, 0, 1, 1, 1, 'admin', '2026-11-25 17:44:47', 'system', '2026-12-04 20:37:48', 0, '冷藏柜温湿度与超温处置（GSP 记录）', 0, 1),
@@ -633,7 +632,6 @@ VALUES
 (4500000000000000101, '大屏导航', 3770000000000000101, 1, 2, '/board', 'board/BoardIndexView', 'board.index', 'Monitor', '', 0, 0, 1, 0, 0, 'system', '2026-12-02 14:04:21', 'system', '2026-12-04 20:37:48', 1, '大屏入口页：列出已上线与规划中的屏，是上墙机器的默认落地页', 0, 1),
 (4500000000000000102, '病区护理大屏', 3770000000000000101, 1, 2, '/screens/ward', 'board/WardBoardView', 'board.ward', 'DataBoard', '', 0, 0, 1, 0, 0, 'system', '2026-12-02 14:04:21', 'system', '2026-12-05 10:00:00', 1, '护士站墙上那台屏（462 并入病区患者监护：墙屏改由 /board/ward?deptId=&wardId= 同一页 wall 模式承载）', 0, 1),
 (4510000000000000101, '病区患者监护', 3770000000000000101, 3, 2, '/iot-ward', 'iot/WardMonitorView', 'board.wardMonitor', 'Monitor', '', 0, 0, 1, 0, 0, 'system', '2026-12-02 14:08:36', 'system', '2026-12-04 20:37:48', 1, '大屏目录入口（业务域在住院管理）（452 取消重复挂载）', 0, 1),
-(4510000000000000102, '取药叫号屏', 3770000000000000101, 4, 2, '/dispense-screen', 'pharmacy-window/DispenseScreenView', 'board.dispenseScreen', 'Monitor', '', 0, 0, 1, 0, 0, 'system', '2026-12-02 14:08:36', 'system', '2026-12-04 20:37:48', 1, '大屏目录入口（业务域在药品供应链/药房调剂）（452 取消重复挂载）', 0, 1),
 (4510000000000000103, '药房冷链监控', 3770000000000000101, 5, 2, '/pharmacy-coldchain', 'iot/ColdChainView', 'board.coldChain', 'Monitor', '', 0, 0, 1, 0, 0, 'system', '2026-12-02 14:08:36', 'system', '2026-12-04 20:37:48', 1, '大屏目录入口（业务域在药品供应链）（452 取消重复挂载）', 0, 1),
 (4510000000000000104, '物联网设备监控', 3770000000000000101, 6, 2, '/iot-devices', 'iot/DeviceMonitorView', 'board.deviceMonitor', 'Monitor', '', 0, 0, 1, 0, 0, 'system', '2026-12-02 14:08:36', 'system', '2026-12-04 20:37:48', 1, '大屏目录入口（业务域在物资设备）（452 取消重复挂载）', 0, 1),
 (4510000000000000105, '医用气体监测', 3770000000000000101, 7, 2, '/iot-gas', 'iot/GasMonitorView', 'board.gasMonitor', 'Monitor', '', 0, 0, 1, 0, 0, 'system', '2026-12-02 14:08:36', 'system', '2026-12-04 20:37:48', 1, '大屏目录入口（业务域在物资设备）（452 取消重复挂载）', 0, 1),

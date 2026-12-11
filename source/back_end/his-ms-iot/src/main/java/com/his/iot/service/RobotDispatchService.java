@@ -7,6 +7,7 @@ import com.his.iot.dto.RobotDispatchCancelDTO;
 import com.his.iot.dto.RobotDispatchCreateDTO;
 import com.his.iot.dto.RobotDispatchPageQueryDTO;
 import com.his.iot.vo.RobotDispatchOrderVO;
+import com.his.iot.vo.RobotDispatchTrackVO;
 import com.his.iot.vo.RobotFleetVO;
 
 import java.time.LocalDateTime;
@@ -55,6 +56,14 @@ public interface RobotDispatchService {
 
     /** 车队状态：台账 + 最新遥测 + 当前执行任务。 */
     List<RobotFleetVO> fleet();
+
+    /**
+     * 发起人视角的配送单追踪：只返回当前登录人自己发起的单（最近 24 小时）。
+     * <p>
+     * 站点端叫车只有「发起」码、没有调度台的 list 权限，叫完车之后没有第二个入口能看到单走到哪了；
+     * 这个接口按 requester_id 收口（不收科室、不开放全量），带机器人实时位置、排队位次与执行轨迹。
+     */
+    List<RobotDispatchTrackVO> myTracking();
 
     /**
      * 设备事件回执回写：按事件码把任务单状态推到配送中/已签收，回填签收人与行程回执。

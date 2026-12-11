@@ -63,6 +63,9 @@ public interface DrgSimMapper extends BaseMapper<DrgSimResult> {
 
     /**
      * 可模拟首页列表（带已有模拟结果标记，结果按版本隔离）
+     *
+     * <p>只取主诊断已编码的首页：分组第一事实是主诊断，没有 ICD 的首页进来只会渲染成
+     * 「编码缺失，需补录」的死行（dev 库里 338 条首页有 288 条如此），把在院草稿顶到最上面。</p>
      */
     @Select("""
             SELECT s.id AS summaryId, s.patient_name AS patientName, s.dept_name AS deptName,
@@ -71,8 +74,8 @@ public interface DrgSimMapper extends BaseMapper<DrgSimResult> {
                    s.is_surgery AS isSurgery, r.drg_code AS drgCode, r.profit_amount AS profitAmount
               FROM biz_inpatient_summary s
               LEFT JOIN biz_drg_sim_result r ON r.summary_id = s.id AND r.version = #{version} AND r.del_flag = 0
-             WHERE s.del_flag = 0
-             ORDER BY s.id DESC
+             WHERE s.del_flag = 0 AND s.main_diagnosis_code IS NOT NULL AND s.main_diagnosis_code <> ''
+             ORDER BY s.update_time DESC, s.id DESC
              LIMIT #{limit}
             """)
     List<DrgSummaryListRowVO> summaryList(@Param("limit") int limit, @Param("version") String version);

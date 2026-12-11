@@ -179,10 +179,17 @@ const submit = async () => {
   submitting.value = true
   try {
     // autoAssign=true：提交即由后端派单算法选车，不需要人工先派
-    await robotDispatchCreate({...form, autoAssign: true})
-    ElMessage.success('任务单已提交并派车')
+    const res = await robotDispatchCreate({...form, autoAssign: true})
+    const created = res?.data || {}
+    // 回执按落单后的真实状态说：没派到车就是排队，不能一律报「已派车」——
+    // 曾经的「已提交并派车」在无空闲车时是假话，用户以为车已经来了
+    if (created.status === 2) {
+      ElMessage.success(`已派车 ${created.robotName || created.robotNo || ''} · 单号 ${created.orderNo}`)
+    } else {
+      ElMessage.warning(`已受理 ${created.orderNo || ''}：当前无空闲车，排队中，有车后自动派车`)
+    }
     visible.value = false
-    emit('saved')
+    emit('saved', created)
   } catch (e) {
     console.error('新建配送任务单失败', e)
     ElMessage.error(e?.response?.data?.message || '提交失败')

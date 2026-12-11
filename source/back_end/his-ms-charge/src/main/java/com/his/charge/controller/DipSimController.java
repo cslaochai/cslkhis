@@ -8,6 +8,7 @@ import com.his.charge.config.DipSchemeConfig;
 import com.his.charge.dto.DipSimDTO;
 import com.his.charge.dto.MedpayConfigUpsertDTO;
 import com.his.charge.service.DipSimService;
+import com.his.charge.support.MedpayRoles;
 import com.his.charge.vo.DipSimVO;
 import com.his.charge.vo.DipVersionVO;
 import com.his.charge.vo.MedpayConfigVO;
@@ -70,14 +71,15 @@ public class DipSimController {
         return Result.success("医保付费参数已保存", null);
     }
 
-    @PreAuthorize("hasAuthority('report:dip:sim')")
+    // 模拟会写 biz_dip_sim_result：权限码 + 医保经办岗两道闸，理由同 DrgSimController / MedpayRoles
+    @PreAuthorize("hasAuthority('report:dip:sim') and " + MedpayRoles.SETTLE_ROLE_EXPR)
     @Operation(summary = "单条模拟（首页主诊断为空时补传 icdCode，手术操作为空时补传 operCode）")
     @PostMapping("/simulate")
     public Result<DipSimVO.SimResult> simulate(@Valid @RequestBody DipSimDTO.Simulate dto) {
         return Result.success("模拟完成", dipSimService.simulate(dto));
     }
 
-    @PreAuthorize("hasAuthority('report:dip:sim')")
+    @PreAuthorize("hasAuthority('report:dip:sim') and " + MedpayRoles.SETTLE_ROLE_EXPR)
     @Operation(summary = "批量模拟（不传 ids 默认最近 50 条）")
     @PostMapping("/simulateBatch")
     public Result<DipSimVO.SummaryListVO> simulateBatch(@Valid @RequestBody DipSimDTO.SimulateBatch dto) {

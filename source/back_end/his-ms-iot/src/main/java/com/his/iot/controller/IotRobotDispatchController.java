@@ -8,6 +8,7 @@ import com.his.iot.dto.RobotDispatchCreateDTO;
 import com.his.iot.dto.RobotDispatchPageQueryDTO;
 import com.his.iot.service.RobotDispatchService;
 import com.his.iot.vo.RobotDispatchOrderVO;
+import com.his.iot.vo.RobotDispatchTrackVO;
 import com.his.iot.vo.RobotFleetVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -50,6 +51,17 @@ public class IotRobotDispatchController {
     @GetMapping("/getDetailById")
     public Result<RobotDispatchOrderVO> getDetailById(@RequestParam Long id) {
         return Result.success(dispatchService.getDetail(id));
+    }
+
+    /**
+     * 我的配送单追踪：只返回当前登录人自己发起的单，按 requester_id 收口，不收科室也不开放全量。
+     * 站点岗位只有「发起」码、没有调度台的 list 码，这是他们叫完车后唯一能看进度与签收结果的地方。
+     */
+    @Operation(summary = "我的配送单追踪")
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/myTracking")
+    public Result<List<RobotDispatchTrackVO>> myTracking() {
+        return Result.success(dispatchService.myTracking());
     }
 
     @Operation(summary = "新建配送任务单")

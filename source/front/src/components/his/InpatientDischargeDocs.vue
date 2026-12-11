@@ -4,7 +4,10 @@
     <section>
       <div class="mb-2 flex items-center justify-between">
         <div class="text-sm font-medium text-slate-700">诊断证明 / 出院证</div>
-        <el-button size="small" type="primary" :loading="issuing" @click="issueCert">开具证明</el-button>
+        <div class="flex items-center gap-3">
+          <span v-if="!canIssue" class="text-xs text-amber-600">证明须由医师开具，护士可打印已开证明</span>
+          <el-button size="small" type="primary" :disabled="!canIssue" :loading="issuing" @click="issueCert">开具证明</el-button>
+        </div>
       </div>
       <div class="grid grid-cols-2 gap-x-4">
         <el-form-item label="证明类型" label-width="80px">
@@ -142,6 +145,9 @@ import {
 } from '@/api/dischargeDocument'
 import {printCertificate, printHandover} from '@/lib/dischargePrint'
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue'
+
+/** 医师岗位：医生/急诊医生/科主任，与后端 DoctorRoleConst.SIGN_ROLES 保持一致 */
+const canIssue = ['10013', '10019', '10037'].includes(localStorage.getItem('currentRole') || '')
 
 const props = defineProps({
   admissionId: {type: [String, Number], default: null},

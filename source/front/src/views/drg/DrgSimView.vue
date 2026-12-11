@@ -11,9 +11,9 @@
       </el-tag>
     </div>
 
-    <!-- 方案健康检查：缺失集合/数量不符/未复核等风险直接亮出来 -->
+    <!-- 方案口径提示：说明"会差在哪"，而不是否定这页的用途 -->
     <el-alert v-if="health?.warnings?.length" class="mb-3" :closable="false" show-icon type="warning"
-              :title="`方案 ${health.version} 存在 ${health.warnings.length} 项风险，不可直接用于正式结算`">
+              :title="`方案 ${health.version} 有 ${health.warnings.length} 项口径提示（院内预判可用，最终以医保结算为准）`">
       <template #default>
         <ul class="text-xs leading-5">
           <li v-for="w in health.warnings" :key="w">· {{ w }}</li>
@@ -45,16 +45,22 @@
       </div>
     </div>
 
-    <!-- 可模拟首页 -->
+    <!-- 可模拟首页：只列主诊断已编码的病案，在院病例也可预判（出院前就是靠这批） -->
     <div class="bg-white rounded-lg border border-gray-100 p-4 shadow-sm mb-3">
       <div class="flex items-center gap-2 mb-3">
-        <p class="text-sm font-medium">病案首页（最近 50 条）</p>
+        <p class="text-sm font-medium">待测算病例（主诊断已编码，最近 50 条）</p>
         <el-button v-perm="'report:drg:sim'" :icon="VideoPlay" :loading="batchLoading" class="ml-auto"
                    data-testid="drg-batch-btn" plain size="small" type="primary" @click="runBatch">批量模拟
         </el-button>
       </div>
       <el-table :data="summaries" border data-testid="drg-summary-table" max-height="320" stripe>
-        <el-table-column label="首页ID" prop="summaryId" width="90"/>
+        <el-table-column align="center" label="状态" width="90">
+          <template #default="{ row }">
+            <el-tag :type="row.dischargeTime ? 'info' : 'primary'" size="small">
+              {{ row.dischargeTime ? '已出院' : '在院' }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="科室" prop="deptName" show-overflow-tooltip width="110"/>
         <el-table-column label="主诊断" min-width="180">

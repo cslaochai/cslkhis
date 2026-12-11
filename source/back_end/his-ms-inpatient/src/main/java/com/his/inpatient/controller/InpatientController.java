@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.common.base.Result;
 import com.his.inpatient.dto.*;
 import com.his.spi.dto.InpatientAdmitDTO;
+import com.his.inpatient.service.DischargeArchiveService;
 import com.his.inpatient.service.InpatientService;
 import com.his.inpatient.vo.*;
 import com.his.spi.vo.BedVO;
@@ -41,6 +42,7 @@ public class InpatientController {
     private static final String READ_OR_SETTLEMENT = "hasAnyAuthority(" + READERS + ", 'ipd:settlement:list')";
 
     private final InpatientService inpatientService;
+    private final DischargeArchiveService dischargeArchiveService;
 
     /**
      * 住院患者分页：按在院/已出院状态与科室、病区、主管医师、关键字过滤。
@@ -200,5 +202,16 @@ public class InpatientController {
     @PostMapping("/summary/save")
     public Result<InpatientDetailVO> saveSummary(@RequestBody @Valid InpatientSummaryUpsertDTO dto) {
         return Result.success("病案首页已保存", inpatientService.saveSummary(dto));
+    }
+
+    /**
+     * 出院文书归档：打印时把同一份整页 HTML 落成 PDF，按住院号分目录留存。
+     * 用于出院办理各单据的「打印即存档」，保证纸面与存档版式一致。
+     */
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "归档出院文书（打印时留存 PDF）")
+    @PostMapping("/discharge/archive")
+    public Result<DischargeArchiveVO> archiveDischargeDoc(@RequestBody @Valid DischargeArchiveDTO dto) {
+        return Result.success(dischargeArchiveService.archive(dto));
     }
 }

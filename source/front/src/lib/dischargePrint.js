@@ -1,3 +1,4 @@
+import {archiveDischargeDoc} from '@/api/inpatient'
 import {patientAgeText, patientGenderText} from '@/lib/patientGender'
 
 /**
@@ -43,24 +44,42 @@ const STYLE = `
   .items td.num { text-align: right; white-space: nowrap; }
   .section { margin: 5mm 0 2mm; font-weight: bold; }
   .para { border: 1px solid #333; border-top: 0; padding: 3mm; min-height: 22mm; white-space: pre-wrap; line-height: 1.8; }
+  .para.plain { border: 0; padding: 0; min-height: 0; }
+  /* 出院记录按病历文书排版：基本信息一行排开，不画表格框线 */
+  .info-line { display: flex; flex-wrap: wrap; gap: 1mm 12mm; font-size: 10.5pt; line-height: 1.9; }
+  .info-line span { white-space: nowrap; }
+  .info-line em { font-style: normal; color: #333; }
+  .info-line em::after { content: "："; }
+  .report-line { margin-bottom: 3mm; font-size: 10.5pt; line-height: 1.8; }
+  .report-line .r-head { color: #333; }
+  .report-line .r-head b { font-weight: bold; color: #111; }
   .sign { margin-top: 10mm; display: flex; justify-content: space-between; font-size: 10.5pt; }
   .foot { margin-top: 8mm; font-size: 9pt; color: #555; line-height: 1.7; }
   .total { text-align: right; font-weight: bold; font-size: 12pt; margin-top: 3mm; }
   .tag { display: inline-block; border: 1px solid #999; padding: 0 2mm; font-size: 9pt; margin-left: 2mm; vertical-align: middle; }
-  .sig-img { height: 12mm; max-width: 42mm; object-fit: contain; vertical-align: middle; margin-left: 2mm; }
+  .sig-img { height: 12mm; max-width: 42mm; object-fit: contain; vertical-align: middle; margin-left: 6mm; }
   .sig-line { display: inline-block; min-width: 34mm; border-bottom: 1px solid #333; height: 12mm; vertical-align: middle; }
   @media print { body { padding: 12mm 14mm; } }
 `
 
-export function openPrintWindow(title, bodyHtml) {
+export function openPrintWindow(title, bodyHtml, admission) {
+  // 存档版不带自动打印脚本；打印窗口再补上，避免归档文件一打开就弹打印
+  const baseHtml = `<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(title)}</title>
+    <style>${STYLE}</style></head><body>${bodyHtml}
+    </body></html>`
+  const printHtml = baseHtml.replace('</body>', `<script>window.onload = function () { window.focus(); window.print(); };<\/script></body>`)
+  // 打印即存档：纸面和归档用同一份 HTML，避免两边版式不一致
+  const admissionId = admission?.admissionId || admission?.id
+  if (admissionId) {
+    archiveDischargeDoc({admissionId, title, html: baseHtml})
+        .then((res) => console.info('出院文书已归档', res.data?.absolutePath))
+        .catch((err) => console.warn('出院文书归档失败', err?.message || err))
+  }
   const win = window.open('', '_blank', 'width=980,height=1000')
   if (!win) {
     return false
   }
-  win.document.write(`<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>${esc(title)}</title>
-    <style>${STYLE}</style></head><body>${bodyHtml}
-    <script>window.onload = function () { window.focus(); window.print(); };<\/script>
-    </body></html>`)
+  win.document.write(printHtml)
   win.document.close()
   return true
 }
@@ -68,7 +87,7 @@ export function openPrintWindow(title, bodyHtml) {
 const header = (hospitalName, title, extra = '') => `
   <div class="hospital">${text(hospitalName, '医院')}</div>
   <h1>${esc(title)}</h1>
-  <div class="meta">${extra}</div>
+  ${extra ? `<div class="meta">${extra}</div>` : ''}
 `
 
 const patientTable = (admission, extraRows = '') => `
@@ -77,9 +96,28 @@ const patientTable = (admission, extraRows = '') => `
         <th>年龄</th><td>${text(patientAgeText(admission?.age))}</td></tr>
     <tr><th>住院号</th><td>${text(admission?.admissionNo)}</td><th>科室</th><td>${text(admission?.deptName)}</td>
         <th>床号</th><td>${text(admission?.bedNo)}</td></tr>
-    <tr><th>入院时间</th><td>${dateTime(admission?.admitTime)}</td><th>出院时间</th><td colspan="3">${dateTime(admission?.dischargeTime)}</td></tr>
+    <tr><th>入院时间</th><td>${dateOnly(admission?.admitTime)}</td><th>出院时间</th><td colspan="3">${dateOnly(admission?.dischargeTime)}</td></tr>
     ${extraRows}
   </table>
+`
+
+/** 出院记录的患者信息：按真实病历文书排版，一行排开，不画表格框线；住院时间只到日 */
+const patientInfoPlain = (admission, diagnosisName) => `
+  <div class="info-line">
+    <span><em>姓名</em>${text(admission?.patientName)}</span>
+    <span><em>性别</em>${text(patientGenderText(admission?.gender))}</span>
+    <span><em>年龄</em>${text(patientAgeText(admission?.age))}</span>
+    <span><em>住院号</em>${text(admission?.admissionNo)}</span>
+  </div>
+  <div class="info-line">
+    <span><em>科室</em>${text(admission?.deptName)}</span>
+    <span><em>床号</em>${text(admission?.bedNo)}</span>
+    <span><em>入院时间</em>${dateOnly(admission?.admitTime)}</span>
+    <span><em>出院时间</em>${dateOnly(admission?.dischargeTime)}</span>
+  </div>
+  <div class="info-line">
+    <span><em>出院诊断</em>${text(diagnosisName)}</span>
+  </div>
 `
 
 /** 诊断证明 / 出院证 / 休息证明 */
@@ -93,7 +131,7 @@ export function printCertificate(cert, admission, hospitalName, meta) {
       ? `<tr><th>建议休息</th><td colspan="5">${text(cert.restDays)} 天（自出院之日起）</td></tr>`
       : ''
   const rows = `
-    <tr><th>诊断</th><td colspan="5">${text(cert.diagnosisName)}${cert.diagnosisCode ? `（${esc(cert.diagnosisCode)}）` : ''}</td></tr>
+    <tr><th>诊断</th><td colspan="5">${text(cert.diagnosisName)}</td></tr>
     ${restRow}
     <tr><th>用途</th><td colspan="5">${text(cert.purpose)}</td></tr>
   `
@@ -112,7 +150,7 @@ export function printCertificate(cert, admission, hospitalName, meta) {
       补开说明：${cert.reissueOf ? '本件为补开件，原证明已作废。' : '本件为首次开具。'}
     </div>
   `
-  return openPrintWindow(title.replace(/\s/g, ''), body)
+  return openPrintWindow(title.replace(/\s/g, ''), body, admission)
 }
 
 /** 出院记录（复用病历文书 type=7/8） */
@@ -120,40 +158,33 @@ export function printDischargeRecord(record, admission, hospitalName, meta) {
   const title = record.recordType === 8 ? '死 亡 记 录' : '出 院 记 录'
   const reports = Array.isArray(meta?.reports) ? meta.reports : []
   const reportRows = reports.map((r) => `
-    <tr>
-      <td>${dateOnly(r.publishTime)}</td>
-      <td>${r.reportType === 2 ? '检验' : '检查'}</td>
-      <td>${text(r.itemName)}</td>
-      <td>${text(r.conclusion || r.reportContent)}</td>
-    </tr>`).join('')
+    <div class="report-line">
+      <div class="r-head">${r.reportType === 2 ? '检验' : '检查'}　<b>${text(r.itemName)}</b></div>
+      <div>${text(r.conclusion || r.reportContent)}</div>
+    </div>`).join('')
   const reportBlock = reports.length
-      ? `<table class="items" style="margin-top:2mm">
-           <tr><th style="width:22mm">日期</th><th style="width:14mm">类别</th><th style="width:42mm">项目</th><th>报告结论</th></tr>
-           ${reportRows}
-         </table>
+      ? `${reportRows}
          <div class="foot" style="margin-top:2mm">以上为本次住院期间已发布报告结论；影像胶片/原始报告按放射科、检验科规定另附。</div>`
-      : '<div class="para">本次住院期间无已发布检查/检验报告。</div>'
+      : '<div class="para plain">本次住院期间无已发布检查/检验报告。</div>'
   const body = `
-    ${header(hospitalName, title, `文书编号：${text(record.recordNo)}　　记录时间：${dateTime(record.recordTime)}`)}
-    ${patientTable(admission, `
-      <tr><th>出院诊断</th><td colspan="5">${text(record.diagnosisName)}${record.diagnosisCode ? `（${esc(record.diagnosisCode)}）` : ''}</td></tr>
-    `)}
+    ${header(hospitalName, title)}
+    ${patientInfoPlain({...admission, dischargeTime: admission?.dischargeTime || record.recordTime}, record.diagnosisName)}
     <div class="section">入院情况</div>
-    <div class="para">${text(record.presentIllness, '')}</div>
+    <div class="para plain">${text(record.presentIllness, '')}</div>
     <div class="section">诊疗经过</div>
-    <div class="para">${text(record.courseNote, '')}</div>
+    <div class="para plain">${text(record.courseNote, '')}</div>
     <div class="section">重要检查 / 检验结果</div>
     ${reportBlock}
     <div class="section">出院情况</div>
-    <div class="para">${text(record.treatmentPlan, '')}</div>
+    <div class="para plain">${text(record.treatmentPlan, '')}</div>
     <div class="section">出院医嘱 / 注意事项</div>
-    <div class="para">${text(record.remark, '')}</div>
+    <div class="para plain">${text(record.remark, '')}</div>
     <div class="sign">
-      <span>记录医师：${text(record.doctorName || record.createBy)} ${signatureImage(meta?.attendingDoctorSignature || record.doctorSignature)}</span>
-      <span>签名时间：${dateTime(record.signedTime || record.recordTime)}</span>
+      <span>记录医师（签名）：${signatureImage(meta?.attendingDoctorSignature || record.doctorSignature)}</span>
+      <span>签名时间：${dateOnly(record.signedTime || record.recordTime)}</span>
     </div>
   `
-  return openPrintWindow(title.replace(/\s/g, ''), body)
+  return openPrintWindow(title.replace(/\s/g, ''), body, admission)
 }
 
 /** 出院结算确认单（收费处结算完成后打印，与发票、汇总清单配套） */
@@ -189,7 +220,7 @@ export function printSettlement(settlement, admission, hospitalName) {
     </div>
     <div class="sign"><span>收费员：________________</span><span>患者/家属签字：________________</span></div>
   `
-  return openPrintWindow('出院结算确认单', body)
+  return openPrintWindow('出院结算确认单', body, admission)
 }
 
 /** 医保结算单（医保患者结算完成后打印；自费患者不出此单） */
@@ -210,7 +241,7 @@ export function printInsuranceSettlement(settlement, admission, hospitalName) {
     </div>
     <div class="sign"><span>医保经办机构（盖章）：________________</span><span>医院收费专用章：________________</span></div>
   `
-  return openPrintWindow('医保结算单', body)
+  return openPrintWindow('医保结算单', body, admission)
 }
 
 /** 出院结算通知单（护士站交患者，去住院处/护士站结算的凭据） */
@@ -243,7 +274,7 @@ export function printDischargeNotice(summary, admission, hospitalName, discharge
     </div>
     <div class="foot">本单仅作出院结算通知，不是收费票据。未结算前不得离院（欠费可办理欠费结算）。</div>
   `
-  return openPrintWindow('出院结算通知单', body)
+  return openPrintWindow('出院结算通知单', body, admission)
 }
 
 /** 医疗费用汇总清单（按日汇总 + 逐条明细） */
@@ -273,7 +304,7 @@ export function printDailyBill(bill, admission, hospitalName) {
     <div class="total">合计：￥${money(bill.totalAmount)}　（共 ${Number(bill.itemCount || 0)} 条）</div>
     <div class="foot">红冲行以负数显示，已计入合计。本清单由住院费用记账流水直接生成，未做人工调整。</div>
   `
-  return openPrintWindow('医疗费用汇总清单', body)
+  return openPrintWindow('医疗费用汇总清单', body, admission)
 }
 
 /** 出院指导单（WS/T 500.25 出院评估与指导：诊断 + 用药/饮食/活动/复诊 + 注意事项） */
@@ -303,7 +334,7 @@ export function printDischargeGuide(admission, guide, hospitalName) {
     </div>
     <div class="foot">本单依据出院医嘱生成，与出院记录不一致时以出院记录为准。请妥善保存，复诊时携带。</div>
   `
-  return openPrintWindow('出院指导单', body)
+  return openPrintWindow('出院指导单', body, admission)
 }
 
 /** 出院带药清单：药名/规格/数量/用法用量/天数；门诊处方模式凭处方取药，清单只做交代 */
@@ -336,7 +367,7 @@ export function printDischargeDrugs(drugs, admission, hospitalName, meta) {
       <span>患者/家属签收：________________</span>
     </div>
   `
-  return openPrintWindow('出院带药清单', body)
+  return openPrintWindow('出院带药清单', body, admission)
 }
 
 /** 出院交接单 */
@@ -362,5 +393,5 @@ export function printHandover(handover, admission, hospitalName) {
     </div>
     <div class="foot">物品清点未确认或患者/家属未签字时，交接单不得置为「已完成」。转院/转社区必须填写接收机构。</div>
   `
-  return openPrintWindow('出院交接单', body)
+  return openPrintWindow('出院交接单', body, admission)
 }

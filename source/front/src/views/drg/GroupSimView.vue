@@ -2,18 +2,25 @@
   <!-- 医保付费聚合页：DRG / DIP 分组器 + 医保结算结果，各自独立取数，页签切换；后端接口、表、权限码互不合并。
        入口由菜单 907 的 medpay:entry 单独控制，页签可见性只用各自业务码：
        授入口 ≠ 授分组模拟 —— 给医保结算员授入口时，不该顺带拿到 DRG/DIP 页签与模拟权 -->
-  <el-tabs v-if="tabs.length" v-model="activeTab">
-    <el-tab-pane v-if="hasPerm('report:drg:list')" label="DRG 分组" name="drg" lazy>
-      <DrgSimView />
-    </el-tab-pane>
-    <el-tab-pane v-if="hasPerm('report:dip:list')" label="DIP 分组" name="dip" lazy>
-      <DipSimView />
-    </el-tab-pane>
-    <el-tab-pane v-if="hasPerm('medpay:settle:list')" label="医保结算" name="settle" lazy>
-      <MedpaySettleView />
-    </el-tab-pane>
-  </el-tabs>
-  <el-empty v-else description="当前角色未配置医保付费页签权限，请联系管理员分配"/>
+  <div>
+    <!-- 一句话定位：这页是医保办/病案编码员的院内预判台，不是医保申报端 -->
+    <p class="text-xs text-gray-500 mb-2">
+      院内测算台（医保办 / 病案编码员）：出院前按病案首页主诊断与手术预判分组、预估费用，提前发现编码与盈亏问题；
+      出院结算时系统自动分组，最终金额以医保结算为准。
+    </p>
+    <el-tabs v-if="tabs.length" v-model="activeTab">
+      <el-tab-pane v-if="hasPerm('report:drg:list')" label="DRG 分组测算" name="drg" lazy>
+        <DrgSimView/>
+      </el-tab-pane>
+      <el-tab-pane v-if="hasPerm('report:dip:list')" label="DIP 分组测算" name="dip" lazy>
+        <DipSimView/>
+      </el-tab-pane>
+      <el-tab-pane v-if="hasPerm('medpay:settle:list')" label="医保结算测算" name="settle" lazy>
+        <MedpaySettleView/>
+      </el-tab-pane>
+    </el-tabs>
+    <el-empty v-else description="当前角色未配置医保付费页签权限，请联系管理员分配"/>
+  </div>
 </template>
 
 <script setup>

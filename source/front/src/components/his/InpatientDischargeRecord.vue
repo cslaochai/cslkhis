@@ -217,6 +217,8 @@ const printRecord = () => {
     ElMessage.warning('请先加载出院记录')
     return
   }
-  printDischargeRecord(detail.value, props.admission, props.hospitalName, props.printMeta)
+  // 出院前打印时 admission 还没有出院时间，用记录时间兜底，避免纸上出院时间是空的
+  const printAdmission = {...props.admission, dischargeTime: props.admission?.dischargeTime || detail.value?.recordTime}
+  printDischargeRecord(detail.value, printAdmission, props.hospitalName, props.printMeta)
 }
 </script>
