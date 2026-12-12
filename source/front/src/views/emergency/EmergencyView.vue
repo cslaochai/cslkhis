@@ -46,13 +46,13 @@
           <span class="text-xl font-bold text-red-600">{{ stats.obsOverMax || 0 }}</span>
           <span class="text-xs text-slate-500">留观超上限{{ stats.obsMaxHours != null ? ` ≥${stats.obsMaxHours}h` : '' }}</span>
         </div>
-        <div class="flex items-baseline gap-1.5">
+        <div class="flex items-baseline gap-1.5" title="全天登记在红区（I/II 级）的人次，含已闭环，与下方「红区·抢救 当前 0 人」不是同一口径">
           <span class="text-xl font-bold text-red-600">{{ stats.redZone || 0 }}</span>
-          <span class="text-xs text-slate-500">红区</span>
+          <span class="text-xs text-slate-500">红区（全天）</span>
         </div>
-        <div class="flex items-baseline gap-1.5">
+        <div class="flex items-baseline gap-1.5" title="全天走绿色通道的人次，含已闭环">
           <span class="text-xl font-bold text-emerald-600">{{ stats.greenChannel || 0 }}</span>
-          <span class="text-xs text-slate-500">绿色通道</span>
+          <span class="text-xs text-slate-500">绿色通道（全天）</span>
         </div>
         <div class="ml-auto flex items-baseline gap-1.5">
           <span class="text-lg font-bold text-slate-600">{{ stats.todayTotal || 0 }}</span>
@@ -304,7 +304,7 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column align="center" label="分级" width="92">
+            <el-table-column align="center" label="分级" width="104">
               <template #default="{ row }">
                 <span
                     :class="['inline-block rounded border px-1.5 py-0.5 text-xs font-medium', triageLevelMap[row.triageLevel]?.color || '']">
@@ -312,7 +312,7 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="主诉" min-width="110" show-overflow-tooltip>
+            <el-table-column label="主诉" min-width="96" show-overflow-tooltip>
               <template #default="{ row }">
                 <span class="text-xs text-slate-600">{{ row.chiefComplaint }}</span>
               </template>
