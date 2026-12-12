@@ -17,8 +17,7 @@
       </el-form-item>
       <el-form-item label="留观床位" required>
         <el-select v-model="obsForm.bedId" :disabled="!obsForm.wardId" class="!w-full" placeholder="先选病区">
-          <el-option v-for="b in obsBeds" :key="b.bedId" :label="`${b.bedNo}（${b.bedTypeText || b.bedType}）`"
-                     :value="String(b.bedId)"/>
+          <el-option v-for="b in obsBeds" :key="b.bedId" :label="bedLabel(b)" :value="String(b.bedId)"/>
         </el-select>
         <p v-if="obsForm.wardId && !obsBeds.length" class="mt-1 text-xs text-rose-500">该病区暂无空闲床位</p>
       </el-form-item>
@@ -73,6 +72,10 @@ watch(visible, (open) => {
   };
   obsBeds.value = [];
 });
+
+/** 留观床下拉只报床号：普通床不缀「（普通）」这种没信息量的后缀，非普通床（重症/特需）才补类型 */
+const bedLabel = (b) => (b.bedType && b.bedType !== 'normal' && b.bedTypeText
+    ? `${b.bedNo}（${b.bedTypeText}）` : b.bedNo);
 
 const onObsWardChange = async (wardId) => {
   obsForm.value.bedId = null;

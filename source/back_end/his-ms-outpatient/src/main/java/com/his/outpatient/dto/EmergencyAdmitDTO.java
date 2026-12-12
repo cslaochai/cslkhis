@@ -25,9 +25,9 @@ public class EmergencyAdmitDTO {
     private Long wardId;
 
     /**
-     * 入院床位ID（必须空闲）
+     * 入院床位ID（可为空：急诊经常没有现成空床，先办入院，床位由病区/床位中心分床；
+     * 传了则必须是该病区的空闲床）
      */
-    @NotNull(message = "入院床位不能为空")
     @JsonSerialize(using = com.fasterxml.jackson.databind.ser.std.ToStringSerializer.class)
     private Long bedId;
 

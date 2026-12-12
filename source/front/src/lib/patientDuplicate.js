@@ -18,7 +18,7 @@ import {patientGenderText} from '@/lib/patientGender'
  * <p>查重接口本身失败时按"未命中"放行：查重是提示，不能因为它挂了就把建档一起挂掉，
  * 后端 addPatient 还有一道同证硬拦截兜底。
  */
-export async function resolvePatientDuplicate(idCard, {actionText = '建档'} = {}) {
+export async function resolvePatientDuplicate(idCard) {
     const cert = (idCard || '').trim()
     if (!cert) return {reuse: false, patient: null}
 
@@ -34,13 +34,12 @@ export async function resolvePatientDuplicate(idCard, {actionText = '建档'} = 
 
     const age = patient.age == null ? '年龄未知' : `${patient.age}岁`
     const visit = patient.lastVisitTime
-        ? `，最近就诊 ${String(patient.lastVisitTime).slice(0, 10)}`
-        : '，尚无就诊记录'
+        ? `最近就诊 ${String(patient.lastVisitTime).slice(0, 10)}`
+        : '尚无就诊记录'
     const message = `该身份证已建档：${patient.patientName}（${patientGenderText(patient.gender)} · ${age}），`
-        + `患者号 ${patient.patientNo}${visit}。\n\n`
-        + (actionText === '建档'
-            ? '继续将再建一份档案，既往过敏史与检验检查会挂在新档案上看不到。'
-            : '')
+        + `患者号 ${patient.patientNo}，${visit}。\n`
+        + '沿用该档案：本次业务直接挂在这份档案上，既往过敏史与检查结果都看得见。\n'
+        + '返回修改：先核对证件号是否录错，三无患者请清空身份证号。'
 
     try {
         await ElMessageBox.confirm(message, '该身份证已建档', {

@@ -137,7 +137,7 @@
       <!-- ==================== 二、诊疗科目名录 ==================== -->
       <el-tab-pane label="上报科室代码表" name="subject">
         <div class="subject-panel">
-          <div class="dept-list-head">
+          <div class="subject-panel-head">
             <div class="flex min-w-0 items-center gap-2">
               <span class="font-medium">上报科室代码表</span>
               <span class="text-[12px] text-slate-400">CT08.00.002</span>
@@ -625,6 +625,16 @@ const handleDeleteSubject = async (row) => {
   flex-shrink: 0;
   padding: 8px 16px;
   border-top: 1px solid #f1f5f9;
+}
+
+.subject-panel-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #f1f5f9;
 }
 
 .dept-list-head {

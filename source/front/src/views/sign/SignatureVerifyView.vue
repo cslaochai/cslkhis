@@ -42,12 +42,7 @@
     <!-- 覆盖情况 -->
     <div v-if="overview" class="rounded-lg border border-slate-200 bg-white shadow-sm">
       <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
-        <div>
-          <h2 class="text-sm font-semibold text-slate-900">各业务对象签名覆盖情况</h2>
-          <p class="mt-0.5 text-xs text-slate-500">
-            已接入 {{ overview.bizTypeCount }} 类业务对象：{{ text(overview.bizTypeTexts) }}
-          </p>
-        </div>
+        <h2 class="text-sm font-semibold text-slate-900">各业务对象签名覆盖情况</h2>
         <div class="text-xs text-slate-500">
           未签名 <b class="text-amber-600" data-testid="p5-sign-pending-total">{{ pendingTotal }}</b> 份 · 签名已失效
           <b class="text-slate-600" data-testid="p5-sign-invalidated-total">{{ invalidatedTotal }}</b> 份

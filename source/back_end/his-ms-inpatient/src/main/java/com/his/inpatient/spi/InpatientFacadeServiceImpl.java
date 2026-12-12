@@ -148,6 +148,8 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         List<BedVO> beds = sysBedMapper.selectBedList(wardId, deptId, bedStatus);
         for (BedVO b : beds) {
             b.setBedStatusText(BedStatusEnum.getLabel(b.getBedStatus()));
+            // 床型文案必须一起给：漏这一行，调用方（急诊选床）拿不到 bedTypeText 会裸显 normal/ICU 码值
+            b.setBedTypeText(BedTypeEnum.getLabel(b.getBedType()));
         }
         return beds;
     }
@@ -161,9 +163,6 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         }
         if (dto.getWardId() == null) {
             throw new BusinessException("病区不能为空");
-        }
-        if (dto.getBedId() == null) {
-            throw new BusinessException("床位不能为空");
         }
         if (dto.getAdmitDoctorId() == null) {
             throw new BusinessException("入院医生不能为空");
@@ -194,18 +193,23 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
             throw new BusinessException("该患者已有在院记录，不能重复办理入院");
         }
 
-        SysBed bed = sysBedMapper.selectById(dto.getBedId());
-        if (bed == null) {
-            throw new BusinessException("床位不存在");
-        }
-        if (!Objects.equals(bed.getWardId(), dto.getWardId())) {
-            throw new BusinessException("所选床位不属于该病区");
-        }
-        // 床位可用性 = 空闲，或床位中心给本患者预留的锁定床（锁定床必须挂同一个患者才放行）
-        boolean reservedForSelf = Objects.equals(BedStatusEnum.LOCKED.getCode(), bed.getBedStatus())
-                && Objects.equals(dto.getPatientId(), bed.getPatientId());
-        if (!Objects.equals(BedStatusEnum.FREE.getCode(), bed.getBedStatus()) && !reservedForSelf) {
-            throw new BusinessException("床位当前不可用（" + BedStatusEnum.getLabelOrUnknown(bed.getBedStatus()) + "），请选择空闲床位");
+        // 床位可空：急诊经常没有现成空床，先办入院（病区+医生+诊断），床位由病区/床位中心后续分床。
+        // 传了床位就照旧校验（存在、属本病区、可用、科室一致），不传就整段跳过，不在入院记录里编造床位。
+        SysBed bed = null;
+        if (dto.getBedId() != null) {
+            bed = sysBedMapper.selectById(dto.getBedId());
+            if (bed == null) {
+                throw new BusinessException("床位不存在");
+            }
+            if (!Objects.equals(bed.getWardId(), dto.getWardId())) {
+                throw new BusinessException("所选床位不属于该病区");
+            }
+            // 床位可用性 = 空闲，或床位中心给本患者预留的锁定床（锁定床必须挂同一个患者才放行）
+            boolean reservedForSelf = Objects.equals(BedStatusEnum.LOCKED.getCode(), bed.getBedStatus())
+                    && Objects.equals(dto.getPatientId(), bed.getPatientId());
+            if (!Objects.equals(BedStatusEnum.FREE.getCode(), bed.getBedStatus()) && !reservedForSelf) {
+                throw new BusinessException("床位当前不可用（" + BedStatusEnum.getLabelOrUnknown(bed.getBedStatus()) + "），请选择空闲床位");
+            }
         }
 
         WardVO ward = sysBedMapper.selectWardById(dto.getWardId());
@@ -216,7 +220,7 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         if (deptId == null) {
             throw new BusinessException("病区未绑定科室，无法确定入院科室");
         }
-        if (!Objects.equals(deptId, bed.getDeptId())) {
+        if (bed != null && !Objects.equals(deptId, bed.getDeptId())) {
             throw new BusinessException("入院科室与床位所属科室不一致");
         }
 
@@ -246,6 +250,7 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         admission.setRemark(dto.getRemark());
         bizAdmissionMapper.insert(admission);
 
+        // 未分床时 bed_id 落库为 0（列 NOT NULL DEFAULT 0，与「0=未记」同口径），不写 0 当真实床位
         occupyBed(bed, dto.getPatientId(), dto.getWardId());
         createSummaryDraft(admission, patient, ward, bed);
 
@@ -571,6 +576,10 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
     }
 
     private void occupyBed(SysBed bed, Long patientId, Long wardId) {
+        if (bed == null) {
+            // 未分床入院：没有床位可占，病区占用数也不必重算
+            return;
+        }
         sysBedMapper.update(null, new LambdaUpdateWrapper<SysBed>()
                 .eq(SysBed::getBedId, bed.getBedId())
                 .set(SysBed::getBedStatus, BedStatusEnum.OCCUPIED.getCode())
@@ -614,7 +623,7 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         summary.setDeptName(ward.getDeptName());
         summary.setWardId(admission.getWardId());
         summary.setWardName(ward.getWardName());
-        summary.setBedNo(bed.getBedNo());
+        summary.setBedNo(bed == null ? null : bed.getBedNo());
         summary.setAdmitTime(admission.getAdmitTime());
         summary.setAdmitWay(admission.getAdmitWay());
         summary.setDeathFlag(0);
@@ -675,18 +684,21 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         }
         try {
             String title = "患者已收治入院：" + patient.getPatientName();
+            // 未分床也要能通知：这时讲「已入院、待分床」，不能编一个床号出来
+            String bedText = bed == null ? "（待分床）"
+                    : (bed.getBedNo() == null ? "（床号未记）" : bed.getBedNo() + "床");
             String content = String.format(
-                    "您开具住院证（%s）的患者 %s 已办理入院，入住 %s%s床，住院号 %s。",
+                    "您开具住院证（%s）的患者 %s 已办理入院，入住 %s%s，住院号 %s。",
                     order.getOrderNo(),
                     patient.getPatientName(),
                     ward.getWardName() == null ? "" : ward.getWardName(),
-                    bed.getBedNo() == null ? String.valueOf(bed.getBedId()) : bed.getBedNo(),
+                    bedText,
                     admissionNo);
             InpatientAdmitNotifyPayloadVO payload = new InpatientAdmitNotifyPayloadVO();
             payload.setPatientName(patient.getPatientName());
             payload.setOrderNo(order.getOrderNo());
             payload.setWardName(ward.getWardName());
-            payload.setBedNo(bed.getBedNo());
+            payload.setBedNo(bed == null ? null : bed.getBedNo());
             payload.setAdmissionNo(admissionNo);
             String payloadJson = JSONUtil.toJsonStr(payload);
             sysMessageService.sendSystemMessage(order.getSourceDoctorId(), order.getSourceDoctorName(),

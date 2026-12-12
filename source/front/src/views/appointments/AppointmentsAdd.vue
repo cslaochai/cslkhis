@@ -699,7 +699,7 @@ const handleSubmit = async () => {
     if (addMode.value === 'new') {
       // 建档查重：同证已建档就不建第二份，直接把这份挂号挂到既有档案上
       // （重复档案的后果是药房/医技/主索引各认一条，既往史与检验结果被劈成两半）
-      const dup = await resolvePatientDuplicate(newPatientForm.value.idCard, {actionText: '挂号'});
+      const dup = await resolvePatientDuplicate(newPatientForm.value.idCard);
       if (dup.cancel) {
         return;
       }

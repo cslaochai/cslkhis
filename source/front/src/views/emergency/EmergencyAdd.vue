@@ -45,9 +45,6 @@
 
       <!-- 新患者模式 -->
       <template v-else>
-        <div class="mb-3 rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-500">
-          急诊直录，就诊后可在患者管理补全
-        </div>
         <div class="grid grid-cols-2 gap-x-4">
           <el-form-item label="姓名" required>
             <el-input v-model="addForm.patientName" placeholder="请输入姓名"/>
@@ -79,7 +76,7 @@
       </el-form-item>
       <div class="grid grid-cols-2 gap-x-4">
         <el-form-item label="分诊级别" required>
-          <el-select v-model="addForm.triageLevel" class="w-full">
+          <el-select v-model="addForm.triageLevel" class="w-full" placeholder="必选：按预检评估结果选择">
             <el-option v-for="(v, k) in triageLevelMap" :key="k" :label="v.label" :value="Number(k)"/>
           </el-select>
         </el-form-item>
@@ -278,7 +275,9 @@ const addForm = ref({
   phone: '',
   idCard: '',
   chiefComplaint: '',
-  triageLevel: 3,
+  // 不预设级别：默认 III 级等于「没评估也算评估过」——III 级是黄区、30 分钟时限，
+  // 会直接决定队列优先级与超时统计。级别必须由护士按预检结果主动选。
+  triageLevel: null,
   // 绿色通道：登记即落库，默认「无」。AI 建议识别到胸痛/卒中/创伤时会被自动采纳，护士可改。
   greenChannel: '无',
   // 意识是 MEWS 必采项：缺项按 0 分计会压低总分，所以登记侧必选（后端 @NotNull 同口径）
@@ -486,7 +485,7 @@ watch(visible, async (open) => {
     return;
   addForm.value = {
     patientId: null, patientName: '', patientNo: '', gender: null, age: 0,
-    phone: '', idCard: '', chiefComplaint: '', triageLevel: 3, consciousness: null,
+    phone: '', idCard: '', chiefComplaint: '', triageLevel: null, consciousness: null,
     greenChannel: '无',
     deptId: null, doctorId: null, unassignedReason: '',
   };
@@ -528,6 +527,11 @@ const handleAddSubmit = async () => {
     ElMessage.warning('请填写主诉');
     return;
   }
+  // 级别必须显式选：默认 3 级会让「没评估」在台账上伪装成「已评估为 III 级」
+  if (!addForm.value.triageLevel) {
+    ElMessage.warning('请选择分诊级别');
+    return;
+  }
   // 意识必选（两种患者来源都一样）：MEWS 缺项按 0 分计会压低总分，
   // 「没注意」和「评估过是清楚的」在台账上必须是两件事
   if (!addForm.value.consciousness) {
@@ -537,7 +541,7 @@ const handleAddSubmit = async () => {
   // 建档查重：同证已有档案就问一句，别再造第二份 —— 既往过敏史/检验检查会挂在新档上看不到，
   // 分诊台看不到既往是这个入口最贵的错。命中且选择沿用 → 直接按既有患者登记。
   if (addMode.value === 'new' && addForm.value.idCard) {
-    const dup = await resolvePatientDuplicate(addForm.value.idCard, {actionText: '登记'});
+    const dup = await resolvePatientDuplicate(addForm.value.idCard);
     if (dup.cancel)
       return;
     if (dup.reuse) {

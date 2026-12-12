@@ -240,25 +240,15 @@
                              link size="small" type="success"
                              @click="openAdmit(row)">转住院
                   </el-button>
-                  <el-button v-if="row.emergencyStatus <= 3" v-perm="'opd:emergency:edit'" link size="small" type="info"
-                             @click="handleStatusChange(row, 5)">离院
-                  </el-button>
-                  <el-button v-if="row.emergencyStatus <= 3" v-perm="'opd:emergency:edit'" link size="small" type="danger"
-                             @click="handleStatusChange(row, 6)">死亡
-                  </el-button>
+                  <!-- 离院/死亡不再和接诊/留观/转住院挤成一排：它们是「转归」的两种结果，
+                       统一走转归弹框（那里有目标状态单选，还有留观床位联动） -->
                   <el-button link size="small" type="default" data-testid="emg-btn-detail"
-                             @click="toggleExpand(row)">{{ expandedId === row.id ? '收起' : '详情' }}
+                             @click="openDetail(row)">详情
                   </el-button>
                   <el-button v-perm="'opd:emergency:edit'" link size="small" type="primary" data-testid="emg-btn-transfer"
                              @click="openTransfer(row)">转归
                   </el-button>
                 </div>
-              </div>
-              <!-- 展开区：就诊时间轴 + MEWS 趋势。必须独占整张卡片宽度——
-                   塞进上面那条 flex 会被压成右侧一个窄条，字全挤在一起 -->
-              <div v-if="expandedId === row.id" class="mt-2 space-y-2 border-t border-slate-100 pt-2">
-                <EmergencyTimeline :row="row"/>
-                <EmergencyMewsTrend :points="mewsPoints(row)"/>
               </div>
             </div>
           </div>
@@ -471,6 +461,10 @@
 
     <!-- 一键转归面板 -->
     <EmergencyTransferEdit v-model="transferVisible" :row="transferRow" :wards="wards" @saved="reloadAfterSave"/>
+
+    <!-- 急诊详情（只读弹框：时间轴 + MEWS 趋势） -->
+    <EmergencyDetail v-model="detailVisible" :row="detailRow" :status-map="statusMap"
+                     :triage-level-map="triageLevelMap" :wards="wards"/>
   </div>
 </template>
 
@@ -488,7 +482,6 @@ import {
   getEmergencyBoard,
   getEmergencyHandoverListPage,
   getEmergencyList,
-  getEmergencyReevalList,
   getEmergencyStats,
   getEmergencyWardSelectList,
   updateEmergencyStatus
@@ -501,12 +494,11 @@ import {patientAvatarTone, patientGenderSymbol} from '@/lib/patientGender';
 import {ensurePerms, hasPerm} from '@/lib/perm';
 import EmergencyAdd from './EmergencyAdd.vue';
 import EmergencyAdmitEdit from './EmergencyAdmitEdit.vue';
+import EmergencyDetail from './EmergencyDetail.vue';
 import EmergencyHandoverDetail from './EmergencyHandoverDetail.vue';
 import EmergencyHandoverEdit from './EmergencyHandoverEdit.vue';
 import EmergencyObsEdit from './EmergencyObsEdit.vue';
 import EmergencyReevalEdit from './EmergencyReevalEdit.vue';
-import EmergencyTimeline from './EmergencyTimeline.vue';
-import EmergencyMewsTrend from './EmergencyMewsTrend.vue';
 import EmergencyTransferEdit from './EmergencyTransferEdit.vue';
 import EmergencyWristband from './EmergencyWristband.vue';
 import EmergencyBatchAdd from './EmergencyBatchAdd.vue';
@@ -814,31 +806,12 @@ const openWristband = (row) => {
 const reloadAfterSave = async () => {
   await Promise.all([loadStats(), loadBoard()]);
 };
-// 卡片展开：时间轴 + MEWS 趋势（详情面板）。复评流水拉一次缓存，避免反复请求
-const expandedId = ref(null);
-const reevalMap = ref({});
-const toggleExpand = async (row) => {
-  if (expandedId.value === row.id) {
-    expandedId.value = null;
-    return;
-  }
-  expandedId.value = row.id;
-  if (!reevalMap.value[row.id]) {
-    try {
-      const res = await getEmergencyReevalList(row.id);
-      reevalMap.value = {...reevalMap.value, [row.id]: res.data || []};
-    } catch {
-      reevalMap.value = {...reevalMap.value, [row.id]: []};
-    }
-  }
-};
-/** MEWS 趋势点：复评历史 + 当前分（单点=无复评，仅有当前值） */
-const mewsPoints = (row) => {
-  const list = reevalMap.value[row.id] || [];
-  const pts = list.map(r => ({t: (r.createTime || '').slice(5, 16), score: r.mewsScore}));
-  if (row.mewsScore != null)
-    pts.push({t: '当前', score: row.mewsScore});
-  return pts;
+// 急诊详情：只读弹框（时间轴与 MEWS 趋势都在弹框里，看完板时卡片高度不再变）
+const detailVisible = ref(false);
+const detailRow = ref(null);
+const openDetail = (row) => {
+  detailRow.value = row;
+  detailVisible.value = true;
 };
 // 一键转归面板
 const transferVisible = ref(false);

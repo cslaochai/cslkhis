@@ -128,7 +128,7 @@ const submitCreate = async () => {
     if (!isPhoneLegal(newForm.phone)) return ElMessage.warning('请输入 11 位手机号');
     try {
       // 建档查重：同证已建档就沿用（体检结果、报告、费用都该落在同一个人身上）
-      const dup = await resolvePatientDuplicate(newForm.idCard, {actionText: '体检登记'});
+      const dup = await resolvePatientDuplicate(newForm.idCard);
       if (dup.cancel) return;
       if (dup.reuse) {
         patientId = dup.patient.id;

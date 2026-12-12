@@ -41,7 +41,8 @@ public class InpatientAdmitDTO {
     private Long wardId;
 
     /**
-     * 床位ID（必填，必须空闲）
+     * 床位ID（可空=未分床：急诊入院常无现成空床，床位由病区/床位中心后续分床。
+     * 传了必须是本病区空闲床；住院处「入院登记」页仍按必填校验）
      */
     private Long bedId;
 
