@@ -146,15 +146,10 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         }
         PersonInfoData data = reply.data();
         if (data == null || !data.accepted()) {
-            String err = data == null ? null : data.errMsg();
-            if (TextUtil.hasText(err)) {
-                return new InsuredStatus(false, false, null, null, err);
-            }
-            return byIdCard
-                    ? new InsuredStatus(false, false, null, null,
-                    "按身份证未查询到参保记录（未参保登记），请核对身份证/医保卡号或改按自费结算")
-                    : new InsuredStatus(false, false, null, null,
-                    "参保库查无此卡号（" + insuranceNo + "），未参保登记");
+            // 平台原文常把入参回显成「（certno=…，psn_no=…）」，含身份证号且对操作员没意义：
+            // 去掉报文参数只留业务结论；查无此人一律收敛成「未参保登记」
+            String err = data == null ? null : cleanPlatformMsg(data.errMsg());
+            return new InsuredStatus(false, false, null, null, err != null ? err : "未参保登记");
         }
         // 按卡号查询时做姓名比对，防止冒用他人医保卡号
         if (!byIdCard && TextUtil.hasText(name) && !name.equals(data.psnName())) {
@@ -312,7 +307,9 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
                 return new AdmissionResult(false, null, err);
             }
             Object mdtrtId = data.get("mdtrt_id");
-            return new AdmissionResult(true, mdtrtId == null ? null : mdtrtId.toString(), null);
+            String id = mdtrtId == null ? null : mdtrtId.toString().trim();
+            // 前置对「没有登记号」会回 "-"（与 psn_no=- 同口径），这不是真号，不落库
+            return new AdmissionResult(true, TextUtil.hasText(id) && !"-".equals(id) ? id : null, null);
         } catch (Exception e) {
             return new AdmissionResult(false, null, action + "失败：" + e.getMessage());
         }
@@ -414,6 +411,23 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         err.setTradeNo(request.getTradeNo());
         err.setErrMsg(errMsg);
         return err;
+    }
+
+    /**
+     * 平台错误文案去技术细节：删掉「（certno=…，psn_no=…）」这类报文参数段（含身份证号，不能落库也不能弹给窗口），
+     * 只留业务结论；「查无此人 / 无参保」收敛成「未参保登记」；去完为空返回 null。
+     */
+    private String cleanPlatformMsg(String msg) {
+        if (!TextUtil.hasText(msg)) {
+            return null;
+        }
+        String s = msg.replaceAll("[（(][^（）()]*[=:：][^（）()]*[）)]", "")
+                .replaceAll("[，,]{2,}", "，")
+                .replaceAll("^[，,、\\s]+|[，,、\\s]+$", "");
+        if (!TextUtil.hasText(s)) {
+            return null;
+        }
+        return s.contains("查无此人") || s.contains("无参保") ? "未参保登记" : s;
     }
 
     /** 通道层失败原因：优先用对方 message，缺失时退回本端缺省文案（带 code 便于排查） */

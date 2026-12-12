@@ -14,11 +14,6 @@
     <!-- 第一步：出院记录（病历文书 type=7/8，签名后才是出院依据） -->
     <el-scrollbar v-if="activeStep === 0" max-height="56vh">
       <div class="pr-2">
-        <div class="mb-3 rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-700">
-          出院记录按国家病案质控口径应在<strong>出院后 24 小时内</strong>完成（MER-TL-03）；也可在离院前写完。
-          未签名不阻断本次出院，但会写进出院备注作为待补项。医院若启用强制模式（后端配置
-          <code>his.discharge.require-record=true</code>），则必须签名后才能出院。
-        </div>
         <InpatientDischargeAssessment
             v-if="dischargeForm.admissionId"
             :admission-id="dischargeForm.admissionId"

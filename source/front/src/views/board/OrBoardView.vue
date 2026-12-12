@@ -46,7 +46,7 @@
                 </p>
                 <p class="case-op">{{ card.plannedOperationName || '术式未填写' }}</p>
                 <p class="case-sub">
-                  术者 {{ card.surgeonName || '' }} · {{ card.anesthesiaTypeText || '麻醉未定' }}
+                  术者 {{ card.surgeonName || '待定' }} · 麻醉 {{ card.anesthetistName || '待派' }} · {{ card.anesthesiaTypeText || '麻醉未定' }}
                 </p>
               </article>
             </div>
@@ -61,6 +61,7 @@
             <p class="next-room">{{ nextCase.operationRoom || '未排间' }}</p>
             <p class="next-name">{{ nextCase.patientName }}</p>
             <p class="next-op">{{ nextCase.plannedOperationName || '术式未填写' }}</p>
+            <p class="next-sub">术者 {{ nextCase.surgeonName || '待定' }} · 麻醉 {{ nextCase.anesthetistName || '待派' }}</p>
             <p class="next-time">{{ nextCase.plannedTimeText || formatRange(nextCase) }}</p>
           </template>
           <p v-else class="panel-empty">今日已无待开始台次</p>
@@ -497,6 +498,12 @@ onUnmounted(() => {
   margin-top: 2px;
   font-size: 14px;
   color: #475569;
+}
+
+.next-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #64748B;
 }
 
 .next-time {

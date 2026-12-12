@@ -39,6 +39,8 @@ const STYLE = `
   table { width: 100%; border-collapse: collapse; }
   th, td { border: 1px solid #333; padding: 2.2mm 2.5mm; vertical-align: top; font-size: 10.5pt; }
   th { background: #f2f2f2; font-weight: normal; text-align: left; width: 22%; white-space: nowrap; }
+  .patient th { width: 15%; }
+  .patient td:nth-child(4) { white-space: nowrap; }
   .items th { width: auto; text-align: center; }
   .items td { text-align: left; }
   .items td.num { text-align: right; white-space: nowrap; }
@@ -91,12 +93,12 @@ const header = (hospitalName, title, extra = '') => `
 `
 
 const patientTable = (admission, extraRows = '') => `
-  <table>
+  <table class="patient">
     <tr><th>姓名</th><td>${text(admission?.patientName)}</td><th>性别</th><td>${text(patientGenderText(admission?.gender))}</td>
         <th>年龄</th><td>${text(patientAgeText(admission?.age))}</td></tr>
     <tr><th>住院号</th><td>${text(admission?.admissionNo)}</td><th>科室</th><td>${text(admission?.deptName)}</td>
         <th>床号</th><td>${text(admission?.bedNo)}</td></tr>
-    <tr><th>入院时间</th><td>${dateOnly(admission?.admitTime)}</td><th>出院时间</th><td colspan="3">${dateOnly(admission?.dischargeTime)}</td></tr>
+    <tr><th>入院时间</th><td>${dateOnly(admission?.admitTime)}</td><th>出院时间</th><td colspan="3">${dateOnly(admission?.dischargeTime || nowDate())}</td></tr>
     ${extraRows}
   </table>
 `
@@ -257,7 +259,7 @@ export function printDischargeNotice(summary, admission, hospitalName, discharge
     : (diff >= 0 ? `预计补缴 ￥${money(diff)}` : `预计退还 ￥${money(-diff)}`)
   const body = `
     ${header(hospitalName, '出 院 结 算 通 知 单', `通知时间：${nowDateTime()}`)}
-    ${patientTable({...admission, dischargeTime: dischargeTime || admission?.dischargeTime}, `
+    ${patientTable({...admission, dischargeTime: dischargeTime || admission?.dischargeTime || nowDate()}, `
       <tr><th>已发生费用</th><td>￥${money(total)}</td><th>预交金余额</th><td>￥${money(prepay)}</td>
           <th>结算提示</th><td>${esc(payText)}</td></tr>
       <tr><th>结算单号</th><td colspan="5">${text(summary?.settlementNo, '尚未结算')}　　结算状态：${text(summary?.settleStatusText)}</td></tr>

@@ -194,10 +194,21 @@ public class InpatientController {
     }
 
     /**
+     * 补办医保入院登记：在院且无就医登记号时重跑 2401，参保与待遇核验通过后回填登记号；
+     * 不通过抛业务异常，不回填。对应真实医院出入院处的「补办医保登记」窗口动作。
+     */
+    @PreAuthorize("hasAuthority('ipd:inpatient:edit')")
+    @Operation(summary = "补办医保入院登记（重跑 2401 回填登记号）")
+    @PostMapping("/insurance/register")
+    public Result<String> reAdmitInsurance(@RequestParam Long admissionId) {
+        return Result.success("医保登记成功", inpatientService.reAdmitInsurance(admissionId));
+    }
+
+    /**
      * 保存病案首页：连同诊断与手术明细整表覆盖，返回保存后的住院详情。
      * 用于入出院管理页病案首页编辑弹框的提交。
      */
-    @PreAuthorize("hasAuthority('ipd:inpatient:add')")
+    @PreAuthorize("hasAnyAuthority('ipd:inpatient:add','ipd:inpatient:edit')")
     @Operation(summary = "保存病案首页（含诊断/手术明细，整表替换）")
     @PostMapping("/summary/save")
     public Result<InpatientDetailVO> saveSummary(@RequestBody @Valid InpatientSummaryUpsertDTO dto) {

@@ -553,6 +553,7 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         brief.setAdmitTime(e.getAdmitTime());
         brief.setAdmitDoctorId(e.getAdmitDoctorId());
         brief.setDiagnosis(e.getDiagnosis());
+        brief.setMdtrtId(e.getMdtrtId());
         return brief;
     }
 

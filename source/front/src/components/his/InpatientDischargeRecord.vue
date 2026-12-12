@@ -4,10 +4,7 @@
       <el-tag :type="signed ? 'success' : recordId ? 'warning' : 'info'" effect="plain" size="small">
         {{ signed ? '已签名' : recordId ? '草稿未签名' : '尚未书写' }}
       </el-tag>
-      <span class="flex-1">
-        出院记录应在出院后 24 小时内完成并签名（MER-TL-03）；默认不阻断本次出院，未签名会记为待补项。
-        {{ deathFlag === 1 ? '死亡病例需死亡记录。' : '' }}医院启用强制模式（his.discharge.require-record=true）时未签名不放行。
-      </span>
+      <span class="flex-1"></span>
       <span v-if="recordNo" class="text-slate-400">{{ recordNo }}</span>
     </div>
 

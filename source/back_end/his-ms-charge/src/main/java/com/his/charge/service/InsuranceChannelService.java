@@ -276,6 +276,10 @@ public interface InsuranceChannelService {
         private String idCard;
         private String insuranceNo;
         private String patientName;
+        /**
+         * 医保就医登记号（2401 下发）；住院结算 2303/2304 关联本次就诊的键，门诊为空
+         */
+        private String mdtrtId;
         private List<FeeItem> items;
     }
 

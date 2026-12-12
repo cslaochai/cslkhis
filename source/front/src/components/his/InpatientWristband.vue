@@ -32,10 +32,6 @@
         </div>
       </div>
 
-      <p class="text-xs text-slate-500">
-        纸张 250×30mm（住院患者腕带，条码码值取住院号）· 打印缩放必须 100%，边距选「无」——选了「适合页面」条码会被缩放，扫码枪读不出来
-      </p>
-
       <el-alert v-if="label && label.printCount > 0" :closable="false" show-icon type="warning"
                 :title="`该腕带已打印 ${label.printCount} 次，本次为补打，必须填写原因`"/>
 

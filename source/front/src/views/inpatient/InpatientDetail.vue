@@ -1,14 +1,17 @@
 <template>
-  <el-dialog v-model="visible" destroy-on-close title="住院详情" top="4vh" width="880px">
-    <div v-loading="detailLoading" class="space-y-4">
+  <el-dialog v-model="visible" class="patient-detail-dialog" destroy-on-close title="住院详情" top="4vh" width="880px">
+    <div v-loading="detailLoading" class="patient-detail-shell space-y-4">
       <template v-if="detail">
-        <div class="rounded-lg border border-slate-200 p-4">
+        <div class="patient-detail-fixed rounded-lg border border-slate-200 p-4">
           <div class="mb-3 flex items-center gap-2">
             <span class="font-semibold text-slate-800">{{ detail.admission?.patientName }}</span>
             <el-tag :type="detail.admission?.admitStatus === 1 ? 'primary' : 'info'" effect="plain" size="small">
               {{ detail.admission?.admitStatus === 1 ? '在院' : '已出院' }}
             </el-tag>
             <el-tag effect="plain" size="small" type="warning">住院号 {{ detail.admission?.admissionNo }}</el-tag>
+            <el-button v-if="detail.admission?.admitStatus === 1 && !detail.admission?.mdtrtId"
+                        size="small" type="primary" plain :loading="registerLoading"
+                        class="ml-auto" @click="onReRegister">补办医保登记</el-button>
           </div>
           <div class="grid grid-cols-3 gap-x-4 gap-y-2 text-sm">
             <div><span class="text-slate-400">性别 / 年龄</span>：{{ genderText(detail.admission?.gender) }} ·
@@ -25,9 +28,8 @@
             <div><span class="text-slate-400">住院天数</span>：{{ detail.admission?.inpatientDays ?? 0 }} 天</div>
             <div><span class="text-slate-400">主管医生</span>：{{ detail.admission?.doctorName || '' }}</div>
             <div><span class="text-slate-400">医保卡号</span>：{{ detail.admission?.medicalInsuranceNo || '' }}</div>
-            <div><span class="text-slate-400">医保登记号</span>：{{ detail.admission?.mdtrtId || '未登记' }}</div>
             <div class="col-span-2"><span class="text-slate-400">医保核验</span>：{{
-                detail.admission?.insuranceCheckMsg || '未核验'
+                detail.admission?.insuranceCheckMsg || ''
               }}
             </div>
             <div class="col-span-3"><span class="text-slate-400">入院诊断</span>：{{
@@ -37,164 +39,173 @@
           </div>
         </div>
 
-        <div class="rounded-lg border border-slate-200 p-4">
-          <div class="mb-3 flex items-center gap-2">
-            <span class="font-semibold text-slate-800">管床团队（主管医生）</span>
-            <el-button v-if="detail.admission?.admitStatus === 1" size="small" type="primary" plain
-                       @click="openBind">指派 / 转交主管医生</el-button>
-          </div>
-          <el-table :data="attendingList" border size="small">
-            <el-table-column label="角色" width="100">
-              <template #default="{ row }">{{ row.relationTypeText }}</template>
-            </el-table-column>
-            <el-table-column label="医生" prop="employeeName" min-width="100"/>
-            <el-table-column label="科室" prop="deptName" min-width="120"/>
-            <el-table-column label="生效时间" prop="effectiveTime" width="160"/>
-            <el-table-column label="失效时间" width="160">
-              <template #default="{ row }">{{ row.expireTime || '' }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="80" align="center">
-              <template #default="{ row }">
-                <el-tag :type="row.status === 1 ? 'success' : 'info'" effect="plain" size="small">
-                  {{ row.statusText }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="130" align="center">
-              <template #default="{ row }">
-                <el-button v-if="row.status === 1" link type="warning" size="small"
-                           @click="onEndAttending(row)">结束</el-button>
-                <el-button link type="danger" size="small" @click="onDeleteAttending(row)">删除</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <p v-if="!attendingList.length" class="py-4 text-center text-xs text-slate-400">
-            尚未指派主管医生
-          </p>
-        </div>
-
-        <div class="rounded-lg border border-slate-200 p-4">
-          <div class="mb-3 flex items-center gap-2">
-            <span class="font-semibold text-slate-800">责任护士</span>
-            <el-button v-if="detail.admission?.admitStatus === 1" size="small" type="primary" plain
-                       @click="openNurseBind">指派 / 转交责任护士</el-button>
-          </div>
-          <el-table :data="nurseList" border size="small">
-            <el-table-column label="护士" prop="nurseName" min-width="100"/>
-            <el-table-column label="科室" prop="deptName" min-width="120"/>
-            <el-table-column label="生效时间" prop="effectiveTime" width="160"/>
-            <el-table-column label="失效时间" width="160">
-              <template #default="{ row }">{{ row.expireTime || '' }}</template>
-            </el-table-column>
-            <el-table-column label="状态" width="80" align="center">
-              <template #default="{ row }">
-                <el-tag :type="row.status === 1 ? 'success' : 'info'" effect="plain" size="small">
-                  {{ row.statusText }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="130" align="center">
-              <template #default="{ row }">
-                <el-button v-if="row.status === 1" link type="warning" size="small"
-                           @click="onEndNurse(row)">结束</el-button>
-                <el-button link type="danger" size="small" @click="onDeleteNurse(row)">删除</el-button>
-              </template>
-            </el-table-column>
-          </el-table>
-          <p v-if="!nurseList.length" class="py-4 text-center text-xs text-slate-400">
-            尚未指派责任护士
-          </p>
-        </div>
-
-        <div class="rounded-lg border border-slate-200 p-4">
-          <div class="mb-3 flex items-center gap-2">
-            <span class="font-semibold text-slate-800">病案首页</span>
-            <el-tag :type="detail.summaryStatusText === '已归档' ? 'success' : 'info'" effect="plain" size="small">
-              {{ detail.summaryStatusText }}
-            </el-tag>
-            <el-tag v-if="detail.summary?.readmit31d === 1" effect="plain" size="small" type="danger">31 日内再入院
-            </el-tag>
-            <el-tag v-if="detail.summary?.isSurgery === 1" effect="plain" size="small" type="warning">有手术</el-tag>
-          </div>
-          <div class="grid grid-cols-3 gap-x-4 gap-y-2 text-sm">
-            <div><span class="text-slate-400">主要诊断</span>：{{
-                detail.summary?.mainDiagnosisName || ''
-              }}（{{ detail.summary?.mainDiagnosisCode || '未编码' }}）
+        <el-tabs v-model="activeTab">
+          <el-tab-pane label="管床团队" name="team">
+            <div class="dialog-scroll">
+            <div class="mb-3 flex items-center gap-2">
+              <span class="font-semibold text-slate-800">主管医生</span>
+              <el-button v-if="detail.admission?.admitStatus === 1" size="small" type="primary" plain
+                         @click="openBind">指派 / 转交主管医生</el-button>
             </div>
-            <div><span class="text-slate-400">离院方式</span>：{{
-                textOf(dischargeWayMap, detail.summary?.dischargeWay)
-              }}
+            <el-table :data="attendingList" border size="small">
+              <el-table-column label="角色" width="100">
+                <template #default="{ row }">{{ row.relationTypeText }}</template>
+              </el-table-column>
+              <el-table-column label="医生" prop="employeeName" min-width="100"/>
+              <el-table-column label="科室" prop="deptName" min-width="120"/>
+              <el-table-column label="生效时间" prop="effectiveTime" width="160"/>
+              <el-table-column label="失效时间" width="160">
+                <template #default="{ row }">{{ row.expireTime || '' }}</template>
+              </el-table-column>
+              <el-table-column label="状态" width="80" align="center">
+                <template #default="{ row }">
+                  <el-tag :type="row.status === 1 ? 'success' : 'info'" effect="plain" size="small">
+                    {{ row.statusText }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="130" align="center">
+                <template #default="{ row }">
+                  <el-button v-if="row.status === 1" link type="warning" size="small"
+                             @click="onEndAttending(row)">结束</el-button>
+                  <el-button link type="danger" size="small" @click="onDeleteAttending(row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <p v-if="!attendingList.length" class="py-4 text-center text-xs text-slate-400">
+              尚未指派主管医生
+            </p>
             </div>
-            <div><span class="text-slate-400">是否危重</span>：{{
-                detail.summary?.isCritical === 1 ? '是' : detail.summary?.isCritical === 0 ? '否' : ''
-              }}
+          </el-tab-pane>
+
+          <el-tab-pane label="责任护士" name="nurse">
+            <div class="dialog-scroll">
+            <div class="mb-3 flex items-center gap-2">
+              <span class="font-semibold text-slate-800">责任护士</span>
+              <el-button v-if="detail.admission?.admitStatus === 1" size="small" type="primary" plain
+                         @click="openNurseBind">指派 / 转交责任护士</el-button>
             </div>
-            <div><span class="text-slate-400">住院总费用</span>：<span
-                class="font-semibold text-blue-600">{{ money(detail.summary?.totalAmount) }}</span></div>
-            <div><span class="text-slate-400">西药费</span>：{{ money(detail.summary?.westernDrugAmount) }}</div>
-            <div><span class="text-slate-400">检查费</span>：{{ money(detail.summary?.examAmount) }}</div>
-            <div><span class="text-slate-400">检验费</span>：{{ money(detail.summary?.labAmount) }}</div>
-            <div><span class="text-slate-400">手术费</span>：{{ money(detail.summary?.operationAmount) }}</div>
-            <div><span class="text-slate-400">床位费</span>：{{ money(detail.summary?.bedAmount) }}</div>
-            <div><span class="text-slate-400">护理费</span>：{{ money(detail.summary?.nursingAmount) }}</div>
-            <div><span class="text-slate-400">耗材费</span>：{{ money(detail.summary?.materialAmount) }}</div>
-            <div><span class="text-slate-400">治疗费</span>：{{ money(detail.summary?.treatmentAmount) }}</div>
-          </div>
-        </div>
+            <el-table :data="nurseList" border size="small">
+              <el-table-column label="护士" prop="nurseName" min-width="100"/>
+              <el-table-column label="科室" prop="deptName" min-width="120"/>
+              <el-table-column label="生效时间" prop="effectiveTime" width="160"/>
+              <el-table-column label="失效时间" width="160">
+                <template #default="{ row }">{{ row.expireTime || '' }}</template>
+              </el-table-column>
+              <el-table-column label="状态" width="80" align="center">
+                <template #default="{ row }">
+                  <el-tag :type="row.status === 1 ? 'success' : 'info'" effect="plain" size="small">
+                    {{ row.statusText }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="130" align="center">
+                <template #default="{ row }">
+                  <el-button v-if="row.status === 1" link type="warning" size="small"
+                             @click="onEndNurse(row)">结束</el-button>
+                  <el-button link type="danger" size="small" @click="onDeleteNurse(row)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+            <p v-if="!nurseList.length" class="py-4 text-center text-xs text-slate-400">
+              尚未指派责任护士
+            </p>
+            </div>
+          </el-tab-pane>
 
-        <div class="rounded-lg border border-slate-200 p-4">
-          <p class="mb-2 font-semibold text-slate-800">诊断明细</p>
-          <el-table :data="detail.diagnoses || []" border size="small">
-            <el-table-column align="center" label="序号" prop="seqNo" width="60"/>
-            <el-table-column label="类型" width="90">
-              <template #default="{ row }">
-                <el-tag :type="row.diagType === 1 ? 'danger' : 'info'" effect="plain" size="small">
-                  {{ row.diagType === 1 ? '主要诊断' : '其他诊断' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="ICD-10" prop="icdCode" width="100"/>
-            <el-table-column label="诊断名称" min-width="140" prop="icdName"/>
-            <el-table-column label="入院病情" width="100">
-              <template #default="{ row }">{{ textOf(admitConditionMap, row.admitCondition) }}</template>
-            </el-table-column>
-            <el-table-column label="CC/MCC" prop="ccLevel" width="90"/>
-            <el-table-column label="诊断依据" min-width="180" prop="diagnosisBasis" show-overflow-tooltip/>
-          </el-table>
-          <p v-if="!(detail.diagnoses || []).length" class="py-4 text-center text-xs text-slate-400">
-            未录入诊断明细 —— 没有主要诊断，DRG 无法分组，医保结算清单也过不了
-          </p>
-        </div>
+          <el-tab-pane label="病案首页" name="summary">
+            <div class="dialog-scroll">
+            <div class="mb-3 flex items-center gap-2">
+              <el-tag :type="detail.summaryStatusText === '已归档' ? 'success' : 'info'" effect="plain" size="small">
+                {{ detail.summaryStatusText }}
+              </el-tag>
+              <el-tag v-if="detail.summary?.readmit31d === 1" effect="plain" size="small" type="danger">31 日内再入院
+              </el-tag>
+              <el-tag v-if="detail.summary?.isSurgery === 1" effect="plain" size="small" type="warning">有手术</el-tag>
+            </div>
+            <div class="grid grid-cols-3 gap-x-4 gap-y-2 text-sm">
+              <div><span class="text-slate-400">主要诊断</span>：{{
+                  detail.summary?.mainDiagnosisName || ''
+                }}（{{ detail.summary?.mainDiagnosisCode || '未编码' }}）
+              </div>
+              <div><span class="text-slate-400">离院方式</span>：{{
+                  textOf(dischargeWayMap, detail.summary?.dischargeWay)
+                }}
+              </div>
+              <div><span class="text-slate-400">是否危重</span>：{{
+                  detail.summary?.isCritical === 1 ? '是' : detail.summary?.isCritical === 0 ? '否' : ''
+                }}
+              </div>
+              <div><span class="text-slate-400">住院总费用</span>：<span
+                  class="font-semibold text-blue-600">{{ money(detail.summary?.totalAmount) }}</span></div>
+              <div><span class="text-slate-400">西药费</span>：{{ money(detail.summary?.westernDrugAmount) }}</div>
+              <div><span class="text-slate-400">检查费</span>：{{ money(detail.summary?.examAmount) }}</div>
+              <div><span class="text-slate-400">检验费</span>：{{ money(detail.summary?.labAmount) }}</div>
+              <div><span class="text-slate-400">手术费</span>：{{ money(detail.summary?.operationAmount) }}</div>
+              <div><span class="text-slate-400">床位费</span>：{{ money(detail.summary?.bedAmount) }}</div>
+              <div><span class="text-slate-400">护理费</span>：{{ money(detail.summary?.nursingAmount) }}</div>
+              <div><span class="text-slate-400">耗材费</span>：{{ money(detail.summary?.materialAmount) }}</div>
+              <div><span class="text-slate-400">治疗费</span>：{{ money(detail.summary?.treatmentAmount) }}</div>
+            </div>
+            </div>
+          </el-tab-pane>
 
-        <div class="rounded-lg border border-slate-200 p-4">
-          <p class="mb-2 font-semibold text-slate-800">手术操作明细</p>
-          <el-table :data="detail.operations || []" border size="small">
-            <el-table-column align="center" label="序号" prop="seqNo" width="60"/>
-            <el-table-column align="center" label="主要" width="70">
-              <template #default="{ row }">
-                <el-tag v-if="row.isMain === 1" effect="plain" size="small" type="danger">主</el-tag>
-                <span v-else class="text-xs text-slate-400">—</span>
-              </template>
-            </el-table-column>
-            <el-table-column label="ICD-9-CM-3" prop="operationCode" width="120"/>
-            <el-table-column label="手术操作名称" min-width="140" prop="operationName"/>
-            <el-table-column label="手术日期" prop="operationDate" width="150"/>
-            <el-table-column label="级别" width="80">
-              <template #default="{ row }">{{ textOf(operationLevelMap, row.operationLevel) }}</template>
-            </el-table-column>
-            <el-table-column label="切口" width="80">
-              <template #default="{ row }">{{ textOf(incisionLevelMap, row.incisionLevel) }}</template>
-            </el-table-column>
-            <el-table-column label="麻醉" width="90">
-              <template #default="{ row }">{{ textOf(anesthesiaMap, row.anesthesiaType) }}</template>
-            </el-table-column>
-            <el-table-column label="主刀" prop="surgeonName" width="90"/>
-            <el-table-column label="手术依据" min-width="160" prop="operationBasis" show-overflow-tooltip/>
-          </el-table>
-          <p v-if="!(detail.operations || []).length" class="py-4 text-center text-xs text-slate-400">
-            无手术操作记录
-          </p>
-        </div>
+          <el-tab-pane label="诊断明细" name="diagnosis">
+            <div class="dialog-scroll">
+            <el-table :data="detail.diagnoses || []" border size="small">
+              <el-table-column align="center" label="序号" prop="seqNo" width="60"/>
+              <el-table-column label="类型" width="90">
+                <template #default="{ row }">
+                  <el-tag :type="row.diagType === 1 ? 'danger' : 'info'" effect="plain" size="small">
+                    {{ row.diagType === 1 ? '主要诊断' : '其他诊断' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="ICD-10" prop="icdCode" width="100"/>
+              <el-table-column label="诊断名称" min-width="140" prop="icdName"/>
+              <el-table-column label="入院病情" width="100">
+                <template #default="{ row }">{{ textOf(admitConditionMap, row.admitCondition) }}</template>
+              </el-table-column>
+              <el-table-column label="CC/MCC" prop="ccLevel" width="90"/>
+              <el-table-column label="诊断依据" min-width="180" prop="diagnosisBasis" show-overflow-tooltip/>
+            </el-table>
+            <p v-if="!(detail.diagnoses || []).length" class="py-4 text-center text-xs text-slate-400">
+              未录入诊断明细 —— 没有主要诊断，DRG 无法分组，医保结算清单也过不了
+            </p>
+            </div>
+          </el-tab-pane>
+
+          <el-tab-pane label="手术操作" name="operation">
+            <div class="dialog-scroll">
+            <el-table :data="detail.operations || []" border size="small">
+              <el-table-column align="center" label="序号" prop="seqNo" width="60"/>
+              <el-table-column align="center" label="主要" width="70">
+                <template #default="{ row }">
+                  <el-tag v-if="row.isMain === 1" effect="plain" size="small" type="danger">主</el-tag>
+                  <span v-else class="text-xs text-slate-400">—</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="ICD-9-CM-3" prop="operationCode" width="120"/>
+              <el-table-column label="手术操作名称" min-width="140" prop="operationName"/>
+              <el-table-column label="手术日期" prop="operationDate" width="150"/>
+              <el-table-column label="级别" width="80">
+                <template #default="{ row }">{{ textOf(operationLevelMap, row.operationLevel) }}</template>
+              </el-table-column>
+              <el-table-column label="切口" width="80">
+                <template #default="{ row }">{{ textOf(incisionLevelMap, row.incisionLevel) }}</template>
+              </el-table-column>
+              <el-table-column label="麻醉" width="90">
+                <template #default="{ row }">{{ textOf(anesthesiaMap, row.anesthesiaType) }}</template>
+              </el-table-column>
+              <el-table-column label="主刀" prop="surgeonName" width="90"/>
+              <el-table-column label="手术依据" min-width="160" prop="operationBasis" show-overflow-tooltip/>
+            </el-table>
+            <p v-if="!(detail.operations || []).length" class="py-4 text-center text-xs text-slate-400">
+              无手术操作记录
+            </p>
+            </div>
+          </el-tab-pane>
+        </el-tabs>
       </template>
     </div>
 
@@ -269,7 +280,8 @@ import {
   endChargeNurse,
   getAttendingList,
   getChargeNurseList,
-  getInpatientDetail
+  getInpatientDetail,
+  reAdmitInsurance
 } from '@/api/inpatient';
 import {getEmployeeList} from '@/api/system';
 import {patientGenderText} from '@/lib/patientGender';
@@ -298,6 +310,7 @@ const visible = computed({
 
 const detailLoading = ref(false);
 const detail = ref(null);
+const activeTab = ref('team');
 // 性别文案统一走 lib/patientGender：0 是历史脏码值，渲染成「未知(0)」而不是"女"
 const genderText = (g) => patientGenderText(g);
 
@@ -467,11 +480,28 @@ const onDeleteNurse = async (row) => {
   await loadNurse();
 };
 
+// ===== 补办医保入院登记（在院且无就医登记号时重跑 2401） =====
+const registerLoading = ref(false);
+const onReRegister = async () => {
+  registerLoading.value = true;
+  try {
+    await reAdmitInsurance(props.id);
+    ElMessage.success('医保入院登记成功');
+    const res = await getInpatientDetail(props.id);
+    detail.value = res.data;
+  } catch (e) {
+    /* 全局拦截器已提示 */
+  } finally {
+    registerLoading.value = false;
+  }
+};
+
 watch(visible, async (open) => {
   if (!open)
     return;
   detailLoading.value = true;
   detail.value = null;
+  activeTab.value = 'team';
   attendingList.value = [];
   nurseList.value = [];
   try {

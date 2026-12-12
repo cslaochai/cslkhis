@@ -418,16 +418,19 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
                         patient.getMedicalInsuranceNo(), patient.getIdCard(), patient.getPatientName());
                 if (insured == null) {
                     insuredStatus = 4;
-                    insuredMsg = "医保平台未返回参保结果";
+                    insuredMsg = "医保平台不可用";
                 } else if (!insured.isFound()) {
                     String msg = insured.getErrMsg();
                     // 远程通道把「平台不可用」也映射成 found=false，按文案前缀区分：
                     // 连接/回执/解析失败属"核验失败"（4），不能记成"查无参保"（2），否则统计里全是未参保。
-                    insuredStatus = msg != null && msg.startsWith("医保平台") ? 4 : 2;
-                    insuredMsg = msg != null ? msg : "未查询到参保信息";
+                    boolean platformDown = msg != null && msg.startsWith("医保平台");
+                    insuredStatus = platformDown ? 4 : 2;
+                    // 核验说明只落业务结论：平台原文带 certno/psn_no 等报文参数（含身份证号），
+                    // 落库后会在住院详情直接摊给窗口，既泄敏又没人看得懂。查无此人 = 本项目没有这条参保信息，留空。
+                    insuredMsg = platformDown ? "医保平台不可用" : null;
                 } else if (!insured.isActive()) {
                     insuredStatus = 3;
-                    insuredMsg = insured.getErrMsg() != null ? insured.getErrMsg() : "参保状态异常（停保）";
+                    insuredMsg = "停保";
                 } else {
                     insuredStatus = 1;
                     insuredType = insured.getInsuranceType();
@@ -440,17 +443,18 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
                             insuredMsg = treaty.getTreatyMsg();
                         }
                     } catch (Exception e) {
-                        insuredMsg = "待遇检查失败：" + e.getMessage();
                         log.warn("[入院登记] 待遇检查失败，按自费放行 patientId={}：{}", dto.getPatientId(), e.getMessage());
+                        insuredMsg = "待遇检查未完成";
                     }
                 }
             } catch (Exception e) {
                 insuredStatus = 4;
-                insuredMsg = "参保核验失败：" + e.getMessage();
+                insuredMsg = "医保平台不可用";
                 log.warn("[入院登记] 参保核验失败，按自费放行 patientId={}：{}", dto.getPatientId(), e.getMessage());
             }
         } else {
-            insuredMsg = "患者主档缺少医保号与身份证，未做参保核验";
+            // 自费患者本就没有医保核验这件事，留空，不写「未做参保核验」这类占位文案
+            insuredMsg = null;
         }
         if (insuredMsg != null && insuredMsg.length() > 200) {
             insuredMsg = insuredMsg.substring(0, 200);
@@ -494,13 +498,13 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
                 mdtrtId = chargeFacadeService.admInpatient(patient.getMedicalInsuranceNo(), patient.getIdCard(),
                         patient.getPatientName(), admitTime, ward.getWardName(), bed.getBedNo(),
                         null, dto.getAdmitDiagnosisCode());
-                String tail = mdtrtId != null ? "；医保已登记（mdtrt_id=" + mdtrtId + "）" : "；医保入院登记未成功（待补）";
+                String tail = mdtrtId != null ? "；医保已登记" : "；医保入院登记未成功（待补）";
                 insuredMsg = (insuredMsg == null ? "参保正常" : insuredMsg) + tail;
                 if (insuredMsg.length() > 200) {
                     insuredMsg = insuredMsg.substring(0, 200);
                 }
             } catch (Exception e) {
-                insuredMsg = TextUtil.cut((insuredMsg == null ? "" : insuredMsg + "；") + "2401 入院办理异常：" + e.getMessage(), 200);
+                insuredMsg = TextUtil.cut((insuredMsg == null ? "" : insuredMsg + "；") + "医保入院登记未成功（待补）", 200);
                 log.warn("[入院登记] 2401 入院办理异常，按待补放行 patientId={}：{}", dto.getPatientId(), e.getMessage());
             }
         }
@@ -817,6 +821,88 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
 
         log.info("出院办理成功 admissionId={} dischargeNo={} days={} way={} readmit31d={}",
                 admission.getAdmissionId(), discharge.getDischargeNo(), days, dto.getDischargeWay(), readmit31d);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public String reAdmitInsurance(Long admissionId) {
+        BizAdmission admission = bizAdmissionMapper.selectById(admissionId);
+        if (admission == null) {
+            throw new BusinessException("入院记录不存在");
+        }
+        if (!Objects.equals(AdmitStatusEnum.IN_HOSPITAL.getCode(), admission.getAdmitStatus())) {
+            throw new BusinessException("患者已出院，不能补办医保入院登记");
+        }
+        // 已有登记号：幂等返回，不重复向医保端建号
+        if (TextUtil.hasText(admission.getMdtrtId())) {
+            return admission.getMdtrtId();
+        }
+        PatientMasterVO patient = patientFacadeService.getPatient(admission.getPatientId());
+        if (patient == null) {
+            throw new BusinessException("患者不存在");
+        }
+        if (!TextUtil.hasText(patient.getMedicalInsuranceNo()) && !TextUtil.hasText(patient.getIdCard())) {
+            throw new BusinessException("患者主档缺少医保号与身份证，无法办理医保登记");
+        }
+
+        // 1101 参保核验：查无参保 / 停保 / 平台不可用都不登记，原因抛给窗口人工判断
+        InsuredVerifyVO insured;
+        try {
+            insured = chargeFacadeService.checkInsured(patient.getMedicalInsuranceNo(), patient.getIdCard(),
+                    patient.getPatientName());
+        } catch (Exception e) {
+            throw new BusinessException("参保核验失败：" + TextUtil.cut(e.getMessage(), 200));
+        }
+        if (insured == null || !insured.isFound()) {
+            String reason = insured == null ? "医保平台未返回参保结果"
+                    : TextUtil.cut(insured.getErrMsg() != null ? insured.getErrMsg() : "未查询到参保信息", 200);
+            throw new BusinessException("参保核验未通过：" + reason);
+        }
+        if (!insured.isActive()) {
+            throw new BusinessException("参保状态异常（停保）：" + TextUtil.cut(
+                    insured.getErrMsg() != null ? insured.getErrMsg() : "停保", 200));
+        }
+
+        // 2001 待遇检查：异地备案是否生效、慢特病认定是否有效
+        InsuredVerifyVO treaty;
+        try {
+            treaty = chargeFacadeService.checkTreaty(patient.getMedicalInsuranceNo(), patient.getIdCard(), "21");
+        } catch (Exception e) {
+            throw new BusinessException("待遇检查失败：" + TextUtil.cut(e.getMessage(), 200));
+        }
+        if (treaty != null && treaty.getEntitled() != null && !treaty.getEntitled()) {
+            throw new BusinessException("待遇检查不通过：" + TextUtil.cut(
+                    treaty.getErrMsg() != null ? treaty.getErrMsg() : "本次住院待遇不成立", 200));
+        }
+        if (treaty == null || treaty.getEntitled() == null) {
+            throw new BusinessException("待遇检查未完成，暂不能登记医保，请稍后重试或按自费结算");
+        }
+
+        SysBed bed = sysBedMapper.selectById(admission.getBedId());
+        WardVO ward = bed == null ? null : sysBedMapper.selectWardById(admission.getWardId());
+        String mdtrtId;
+        try {
+            mdtrtId = chargeFacadeService.admInpatient(patient.getMedicalInsuranceNo(), patient.getIdCard(),
+                    patient.getPatientName(), admission.getAdmitTime(),
+                    ward == null ? null : ward.getWardName(), bed == null ? null : bed.getBedNo(),
+                    null, admission.getAdmitDiagnosisCode());
+        } catch (Exception e) {
+            throw new BusinessException("医保入院登记未成功：" + TextUtil.cut(e.getMessage(), 200));
+        }
+        if (!TextUtil.hasText(mdtrtId)) {
+            throw new BusinessException("医保入院登记未成功，可先按自费结算后回参保地手工报销");
+        }
+
+        String treatyMsg = treaty.getTreatyMsg();
+        admission.setInsuranceCheckStatus(1);
+        admission.setInsuranceType(insured.getInsuranceType());
+        admission.setInsuranceCheckedAt(TimeUtil.toSeconds(LocalDateTime.now()));
+        admission.setInsuranceCheckMsg(TextUtil.cut(
+                (TextUtil.hasText(treatyMsg) ? treatyMsg : "待遇正常") + "；医保已登记", 200));
+        admission.setMdtrtId(mdtrtId);
+        bizAdmissionMapper.updateById(admission);
+        log.info("[补登记] 2401 补办成功 admissionId={} mdtrtId={}", admissionId, mdtrtId);
+        return mdtrtId;
     }
 
     // 统计 / 床位
@@ -1278,6 +1364,21 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
                 ? admission.getAdmitDiagnosisName() : admission.getDiagnosis());
         summary.setSummaryStatus(SummaryStatusEnum.DRAFT.getCode());
         bizInpatientSummaryMapper.insert(summary);
+        // 入院主诊断要直接成为首页「主要诊断」，否则医生打开首页看到「暂无诊断」，
+        // DRG 也无法分组；只在诊断明细为空时补，避免覆盖医生已录的其它诊断。
+        if (bizInpatientDiagnosisMapper.selectCount(new LambdaQueryWrapper<BizInpatientDiagnosis>()
+                .eq(BizInpatientDiagnosis::getAdmissionId, admission.getAdmissionId())) == 0
+                && TextUtil.hasText(summary.getMainDiagnosisName())) {
+            BizInpatientDiagnosis diagnosis = new BizInpatientDiagnosis();
+            diagnosis.setAdmissionId(admission.getAdmissionId());
+            diagnosis.setSeqNo(1);
+            diagnosis.setDiagType(1);
+            diagnosis.setIcdCode(summary.getMainDiagnosisCode());
+            diagnosis.setIcdName(summary.getMainDiagnosisName());
+            diagnosis.setAdmitCondition(1);
+            diagnosis.setCcLevel("NONE");
+            bizInpatientDiagnosisMapper.insert(diagnosis);
+        }
     }
 
     /**

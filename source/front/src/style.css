@@ -381,6 +381,14 @@ body {
     min-height: 0;
 }
 
+/* pane 内独立滚动容器：flex 吃掉 pane 剩余高度，只滚内容区，不出第二条弹框滚动条 */
+.patient-detail-dialog .dialog-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
 /* ---------- 标签页 ---------- */
 .el-tabs__item {
     font-weight: 500;

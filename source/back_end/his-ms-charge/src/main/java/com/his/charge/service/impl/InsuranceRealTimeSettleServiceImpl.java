@@ -18,7 +18,6 @@ import com.his.common.enums.PayDirectionEnum;
 import com.his.common.enums.PayTxnStatusEnum;
 import com.his.common.enums.PaymentMethodEnum;
 import com.his.common.enums.TxnSourceEnum;
-import com.his.common.enums.TxnSourceEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
@@ -26,6 +25,8 @@ import com.his.common.utils.UserUtils;
 import com.his.spi.service.PatientFacadeService;
 import com.his.spi.vo.PatientBriefVO;
 import com.his.spi.service.RedisSequenceService;
+import com.his.spi.service.InpatientFacadeService;
+import com.his.spi.vo.AdmissionBriefVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -55,6 +56,7 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
     private final SettlementBillService settlementBillService;
     private final PaymentService paymentService;
     private final PatientFacadeService patientFacadeService;
+    private final InpatientFacadeService inpatientFacadeService;
     private final RedisSequenceService redisSequenceService;
     private final InsuranceSettlementService insuranceSettlementService;
 
@@ -144,6 +146,13 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         req.setIdCard(patient == null ? null : patient.getIdCard());
         req.setInsuranceNo(patient == null ? null : patient.getMedicalInsuranceNo());
         req.setPatientName(bill.getPatientName());
+        // 住院结算（2303/2304）必须带 2401 下发的就医登记号关联本次就诊；门诊不带
+        if (bill.getEncounterType() != null && bill.getEncounterType() == 2) {
+            AdmissionBriefVO admission = inpatientFacadeService.findAdmission(bill.getEncounterId());
+            if (admission != null) {
+                req.setMdtrtId(admission.getMdtrtId());
+            }
+        }
         List<InsuranceChannelService.FeeItem> feeItems = new ArrayList<>(items.size());
         for (BizSettlementBillItem row : items) {
             InsuranceChannelService.FeeItem fi = new InsuranceChannelService.FeeItem();

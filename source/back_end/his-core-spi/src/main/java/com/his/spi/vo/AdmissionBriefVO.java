@@ -46,4 +46,9 @@ public class AdmissionBriefVO {
      * 入院诊断（结算清单主诊断兜底）
      */
     private String diagnosis;
+
+    /**
+     * 医保就医登记号（2401 下发）；为空表示入院时医保登记未成功，结算前需补登记
+     */
+    private String mdtrtId;
 }

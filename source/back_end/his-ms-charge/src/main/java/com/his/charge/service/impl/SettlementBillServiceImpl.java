@@ -31,6 +31,8 @@ import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
 import com.his.spi.service.PatientFacadeService;
 import com.his.spi.vo.PatientBriefVO;
+import com.his.spi.service.InpatientFacadeService;
+import com.his.spi.vo.AdmissionBriefVO;
 import com.his.charge.service.InsurancePolicyService;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.utils.UserUtils;
@@ -87,6 +89,7 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
     private final BizPaymentTxnMapper bizPaymentTxnMapper;
 
     private final PatientFacadeService patientFacadeService;
+    private final InpatientFacadeService inpatientFacadeService;
 
     private final InsurancePolicyService insurancePolicyService;
 
@@ -252,8 +255,8 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
         }
 
         BizFeeRecord first = rows.get(0);
-        PatientInsurance insurance = resolveInsurance(first.getPatientId(), upsertDTO.getSettlementMode(),
-                first.getEncounterType());
+        PatientInsurance insurance = resolveInsurance(first.getPatientId(), first.getEncounterId(),
+                upsertDTO.getSettlementMode(), first.getEncounterType());
         List<BizSettlementBillItem> items = buildItems(first, rows, discount, insurance);
 
         BigDecimal pool = sum(items, BizSettlementBillItem::getPoolAmount);
@@ -829,7 +832,7 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
         return encounterType != null && encounterType == 2 ? "21" : "11";
     }
 
-    private PatientInsurance resolveInsurance(Long patientId, Integer settlementMode, Integer encounterType) {
+    private PatientInsurance resolveInsurance(Long patientId, Long encounterId, Integer settlementMode, Integer encounterType) {
         SettlementModeEnum mode = SettlementModeEnum.fromCode(settlementMode);
         if (mode == null) {
             throw new BusinessException("缺少结算方式");
@@ -877,6 +880,16 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
             log.warn("[结算] 待遇检查未完成（{}），本单按自费原价：patientId={}", treaty.getReason(), patientId);
             return new PatientInsurance(SettlementModeEnum.SELF_PAY, null, BigDecimal.ZERO, BigDecimal.ZERO,
                     "待遇检查未完成：" + treaty.getReason());
+        }
+        // 住院联网结算必须有 2401 就医登记号：入院时登记未成功的，结算前先补办登记；
+        // 补不成则按自费出院、事后回参保地手工报销。没有号 2301 明细/2303/2304 都关联不上本次就诊。
+        if (encounterType != null && encounterType == 2) {
+            AdmissionBriefVO admission = encounterId == null ? null : inpatientFacadeService.findAdmission(encounterId);
+            if (admission == null || !TextUtil.hasText(admission.getMdtrtId())) {
+                log.info("[结算] 住院单无医保就医登记号，本单按自费原价：patientId={} admissionId={}", patientId, encounterId);
+                return new PatientInsurance(SettlementModeEnum.SELF_PAY, null, BigDecimal.ZERO, BigDecimal.ZERO,
+                        "未完成医保入院登记（无就医登记号），请先补登记或按自费结算");
+            }
         }
         String insuranceType = patient.getMedicalInsuranceType();
         MedicalInsuranceTypeEnum typeEnum = MedicalInsuranceTypeEnum.fromCode(insuranceType);

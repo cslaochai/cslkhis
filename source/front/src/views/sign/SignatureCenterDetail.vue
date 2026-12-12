@@ -12,7 +12,7 @@
 
         <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-6">
-            <p class="font-medium text-slate-900">签名人（不可否认性依据）</p>
+            <p class="font-medium text-slate-900">签名人</p>
             <p>姓名：{{ text(detail.signerName) }}<span v-if="detail.signerTitle"> · {{ detail.signerTitle }}</span>
             </p>
             <p>科室：{{ text(detail.signerDeptName) }}</p>
@@ -29,7 +29,6 @@
               </el-tag>
             </p>
             <p class="text-amber-700">{{ text(detail.timeSourceNote) }}</p>
-            <p v-if="detail.prevSignId">上一次签名 ID：{{ detail.prevSignId }}（本次内容已包含其摘要）</p>
           </div>
         </div>
 
@@ -40,8 +39,8 @@
           <p class="mt-1 text-slate-500">留存快照：{{ detail.hasSnapshot ? '是（可独立复算，不依赖业务表）' : '否' }}</p>
         </div>
 
-        <!-- 验签：两个断言分开展示，绝不合成一个"通过/不通过" -->
-        <div class="mt-4 rounded-lg border border-slate-200 bg-white p-4">
+        <!-- 验签：两个断言分开展示，绝不合成一个"通过/不通过"；只读审计页整块不渲染 -->
+        <div v-if="!readonly" class="mt-4 rounded-lg border border-slate-200 bg-white p-4">
           <div v-if="!readonly" v-perm="'sign:verify:edit'" class="flex flex-wrap items-center gap-3">
             <el-button :loading="verifying" data-testid="p5-sign-detail-verify" size="small" type="primary"
                        @click="doVerify">执行验签

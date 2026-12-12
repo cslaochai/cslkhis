@@ -65,6 +65,11 @@ export function dischargeInpatient(data) {
     return request.post('/patient/inpatient/discharge', data)
 }
 
+// 补办医保入院登记（在院且无就医登记号时重跑 2401 回填登记号）
+export function reAdmitInsurance(admissionId) {
+    return request.post('/patient/inpatient/insurance/register', null, {params: {admissionId}})
+}
+
 // 保存病案首页（诊断/手术明细整表替换）
 export function saveInpatientSummary(data) {
     return request.post('/patient/inpatient/summary/save', data)

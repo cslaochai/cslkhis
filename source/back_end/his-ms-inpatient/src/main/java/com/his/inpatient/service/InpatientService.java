@@ -64,6 +64,14 @@ public interface InpatientService {
     void discharge(InpatientDischargeDTO dto);
 
     /**
+     * 补办医保入院登记（重跑 2401）：仅在院且无就医登记号时，重新核验参保与待遇后向医保端建号并回填。
+     * 已有登记号幂等返回；核验或登记不通过抛业务异常，不回填号。
+     *
+     * @return 医保就医登记号（mdtrt_id）
+     */
+    String reAdmitInsurance(Long admissionId);
+
+    /**
      * 保存病案首页（含诊断 / 手术明细，整表替换）
      */
     InpatientDetailVO saveSummary(InpatientSummaryUpsertDTO dto);
