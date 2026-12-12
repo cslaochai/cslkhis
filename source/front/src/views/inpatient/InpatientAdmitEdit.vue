@@ -1,7 +1,7 @@
 <template>
   <el-dialog
       v-model="visible"
-      :title="admitFromOrder ? '按住院证收治入院' : '入院登记（分床并占用床位）'"
+      :title="admitFromOrder ? '按住院证收治入院' : '入院登记'"
       destroy-on-close
       width="720px"
   >
@@ -13,7 +13,7 @@
       </div>
       <div>拟收治：{{ admitFromOrder.applyDeptName || '' }} · 拟诊：{{ admitFromOrder.diagnosisName || '' }}</div>
       <div class="mt-1 text-slate-500">
-        入院途径由证决定（门诊转住院），患者与拟诊已锁定；入院处只需选病区、床位、入院医生。
+        入院途径由证决定（门诊转住院），患者与拟诊已锁定；入院处选病区与入院医生即可（床位可留空，后分床）。
         如实际收治科室与拟收治不同，系统会记为「调科」。
       </div>
     </div>
@@ -37,11 +37,14 @@
             </el-option>
           </el-select>
         </el-form-item>
-        <el-form-item label="床位" required>
-          <el-select v-model="admitForm.bedId" :disabled="!admitForm.wardId" class="!w-full" placeholder="先选病区">
+        <el-form-item label="床位">
+          <el-select v-model="admitForm.bedId" :disabled="!admitForm.wardId" class="!w-full" clearable
+                     placeholder="可留空，后分床">
             <el-option v-for="b in admitBeds" :key="b.bedId" :label="b.bedNo" :value="b.bedId"/>
           </el-select>
-          <p v-if="admitForm.wardId && !admitBeds.length" class="mt-1 text-xs text-rose-500">该病区暂无空闲床位</p>
+          <p v-if="admitForm.wardId && !admitBeds.length" class="mt-1 text-xs text-amber-600">
+            该病区暂无空闲床位 —— 可以先登记入院（未分床），床位由病区/床位中心后续分配
+          </p>
         </el-form-item>
         <el-form-item label="入院途径" required>
           <el-select v-model="admitForm.admitWay" :disabled="!!admitFromOrder" class="!w-full">
@@ -221,8 +224,6 @@ const submitAdmit = async () => {
     return ElMessage.warning('请选择患者');
   if (!admitForm.wardId)
     return ElMessage.warning('请选择病区');
-  if (!admitForm.bedId)
-    return ElMessage.warning('请选择床位');
   if (!admitForm.admitDoctorId)
     return ElMessage.warning('请选择入院医生');
   admitLoading.value = true;

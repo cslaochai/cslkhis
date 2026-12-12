@@ -94,7 +94,8 @@
           </el-select>
         </el-form-item>
         <el-form-item label="接诊科室">
-          <DeptTreeSelect v-model="addForm.deptId" mode="LEAF" dept-type="1" node-type="2,7" width="100%"
+          <!-- dept_type=6 急诊：分诊只能派到急诊内/外/儿科，不能把全院门诊科室都放进来 -->
+          <DeptTreeSelect v-model="addForm.deptId" mode="LEAF" dept-type="6" node-type="2,7" width="100%"
                           placeholder="请选择" @change="handleDeptChange"/>
         </el-form-item>
       </div>
@@ -305,8 +306,8 @@ const employeeList = ref([]);
 
 const loadDepartments = async () => {
   try {
-    // 不传 scope → 默认按当前人过滤
-    const tree = await loadDeptTreeOptions({deptType: '1', nodeType: '2,7', mode: 'LEAF'});
+    // 不传 scope → 默认按当前人过滤；deptType=6 只出急诊科室
+    const tree = await loadDeptTreeOptions({deptType: '6', nodeType: '2,7', mode: 'LEAF'});
     departments.value = flattenDeptTree(tree);
   } catch (error) {
     console.error('加载科室失败:', error);

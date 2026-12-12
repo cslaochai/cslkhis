@@ -60,6 +60,7 @@ public class BizEmergencyUpsertDTO {
      * 分诊级别（1-I级濒危 2-II级危重 3-III级急症 4-IV级非急症）
      */
     @AllowedValues(values = {"1", "2", "3", "4"}, message = "分诊级别取值不合法")
+    @NotNull(message = "分诊级别不能为空")
     private Integer triageLevel;
 
     /**

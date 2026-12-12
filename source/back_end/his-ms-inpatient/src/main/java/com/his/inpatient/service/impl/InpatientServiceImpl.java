@@ -368,14 +368,12 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         if (dto.getWardId() == null) {
             throw new BusinessException("病区不能为空");
         }
-        // C-非 web 入参：同上（床位）——非 web 直调路径无 @Valid，保留
-        if (dto.getBedId() == null) {
-            throw new BusinessException("床位不能为空");
-        }
         // C-非 web 入参：同上（入院医生）——非 web 直调路径无 @Valid，保留
         if (dto.getAdmitDoctorId() == null) {
             throw new BusinessException("入院医生不能为空");
         }
+        // 床位不再必填（C-业务规则）：待床入院是真实场景，先登记在院，床位由病区/床位中心分床。
+        // 传了床位仍按「存在 + 属本病区 + 空闲/预留锁定 + 科室一致」严格校验，不传就不占床。
 
         // 住院证（门诊转住院）
         // 有证 = 门诊转住院：入院途径由证的性质决定（必为门诊），不允许入院处手填；
@@ -460,21 +458,24 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
             insuredMsg = insuredMsg.substring(0, 200);
         }
 
-        SysBed bed = sysBedMapper.selectById(dto.getBedId());
-        if (bed == null) {
-            throw new BusinessException("床位不存在");
-        }
-        if (!Objects.equals(bed.getWardId(), dto.getWardId())) {
-            throw new BusinessException("所选床位不属于该病区");
-        }
-        // 床位可用性 = 「空闲」或「床位中心给本患者预留的锁定床」。
-        // 第二个分支是床位服务中心能成立的前提：跨科调配会先把床锁给患者（3-锁定 + 挂 patient_id），
-        // 这里若只认空闲，所有从床位中心走的收治都会被自己的预留挡在门外。
-        // 锁定床必须挂着同一个患者才放行 —— 给别人预留的床依然进不来。
-        boolean reservedForSelf = Objects.equals(BedStatusEnum.LOCKED.getCode(), bed.getBedStatus())
-                && Objects.equals(dto.getPatientId(), bed.getPatientId());
-        if (!Objects.equals(BedStatusEnum.FREE.getCode(), bed.getBedStatus()) && !reservedForSelf) {
-            throw new BusinessException("床位当前不可用（" + BedStatusEnum.getLabelOrUnknown(bed.getBedStatus()) + "），请选择空闲床位");
+        SysBed bed = null;
+        if (dto.getBedId() != null) {
+            bed = sysBedMapper.selectById(dto.getBedId());
+            if (bed == null) {
+                throw new BusinessException("床位不存在");
+            }
+            if (!Objects.equals(bed.getWardId(), dto.getWardId())) {
+                throw new BusinessException("所选床位不属于该病区");
+            }
+            // 床位可用性 = 「空闲」或「床位中心给本患者预留的锁定床」。
+            // 第二个分支是床位服务中心能成立的前提：跨科调配会先把床锁给患者（3-锁定 + 挂 patient_id），
+            // 这里若只认空闲，所有从床位中心走的收治都会被自己的预留挡在门外。
+            // 锁定床必须挂着同一个患者才放行 —— 给别人预留的床依然进不来。
+            boolean reservedForSelf = Objects.equals(BedStatusEnum.LOCKED.getCode(), bed.getBedStatus())
+                    && Objects.equals(dto.getPatientId(), bed.getPatientId());
+            if (!Objects.equals(BedStatusEnum.FREE.getCode(), bed.getBedStatus()) && !reservedForSelf) {
+                throw new BusinessException("床位当前不可用（" + BedStatusEnum.getLabelOrUnknown(bed.getBedStatus()) + "），请选择空闲床位");
+            }
         }
 
         WardVO ward = sysBedMapper.selectWardById(dto.getWardId());
@@ -485,7 +486,7 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         if (deptId == null) {
             throw new BusinessException("病区未绑定科室，无法确定入院科室");
         }
-        if (!Objects.equals(deptId, bed.getDeptId())) {
+        if (bed != null && !Objects.equals(deptId, bed.getDeptId())) {
             throw new BusinessException("入院科室与床位所属科室不一致");
         }
 
@@ -496,7 +497,9 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         if (Integer.valueOf(1).equals(insuredStatus)) {
             try {
                 mdtrtId = chargeFacadeService.admInpatient(patient.getMedicalInsuranceNo(), patient.getIdCard(),
-                        patient.getPatientName(), admitTime, ward.getWardName(), bed.getBedNo(),
+                        patient.getPatientName(), admitTime, ward.getWardName(),
+                        // 未分床时床位号给空：医保端不认编造的床号，分床后再补
+                        bed == null ? null : bed.getBedNo(),
                         null, dto.getAdmitDiagnosisCode());
                 String tail = mdtrtId != null ? "；医保已登记" : "；医保入院登记未成功（待补）";
                 insuredMsg = (insuredMsg == null ? "参保正常" : insuredMsg) + tail;
@@ -587,18 +590,21 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         }
         try {
             String title = "患者已收治入院：" + patient.getPatientName();
+            // 未分床也要能通知：这时讲「已入院、待分床」，不能编一个床号出来
+            String bedText = bed == null ? "（待分床）"
+                    : (bed.getBedNo() == null ? "（床号未记）" : bed.getBedNo() + "床");
             String content = String.format(
-                    "您开具住院证（%s）的患者 %s 已办理入院，入住 %s%s床，住院号 %s。",
+                    "您开具住院证（%s）的患者 %s 已办理入院，入住 %s%s，住院号 %s。",
                     order.getOrderNo(),
                     patient.getPatientName(),
                     ward.getWardName() == null ? "" : ward.getWardName(),
-                    bed.getBedNo() == null ? String.valueOf(bed.getBedId()) : bed.getBedNo(),
+                    bedText,
                     admissionNo);
             InpatientAdmitNotifyPayloadVO payload = new InpatientAdmitNotifyPayloadVO();
             payload.setPatientName(patient.getPatientName());
             payload.setOrderNo(order.getOrderNo());
             payload.setWardName(ward.getWardName());
-            payload.setBedNo(bed.getBedNo());
+            payload.setBedNo(bed == null ? null : bed.getBedNo());
             payload.setAdmissionNo(admissionNo);
             String payloadJson = JSONUtil.toJsonStr(payload);
             sysMessageService.sendSystemMessage(order.getSourceDoctorId(), order.getSourceDoctorName(),
@@ -1257,6 +1263,10 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
     }
 
     private void occupyBed(SysBed bed, Long patientId, Long wardId) {
+        if (bed == null) {
+            // 未分床入院：没有床位可占，病区占用数也不必重算
+            return;
+        }
         sysBedMapper.update(null, new LambdaUpdateWrapper<SysBed>()
                 .eq(SysBed::getBedId, bed.getBedId())
                 .set(SysBed::getBedStatus, BedStatusEnum.OCCUPIED.getCode())
@@ -1351,7 +1361,7 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         summary.setDeptName(ward.getDeptName());
         summary.setWardId(admission.getWardId());
         summary.setWardName(ward.getWardName());
-        summary.setBedNo(bed.getBedNo());
+        summary.setBedNo(bed == null ? null : bed.getBedNo());
         summary.setAdmitTime(admission.getAdmitTime());
         summary.setAdmitWay(admission.getAdmitWay());
         summary.setDeathFlag(0);

@@ -8,7 +8,7 @@
       @open="onOpen">
     <div class="mb-3 flex flex-wrap items-center gap-3">
       <span class="text-sm text-slate-600">接诊科室</span>
-      <DeptTreeSelect v-model="defaultDeptId" mode="LEAF" dept-type="1" node-type="2,7" width="224px"
+      <DeptTreeSelect v-model="defaultDeptId" mode="LEAF" dept-type="6" node-type="2,7" width="224px"
                       placeholder="必选：群伤统一接诊科室" @change="applyDefaultDept"/>
 
       <span class="text-sm text-slate-600">默认分诊级别</span>
@@ -189,6 +189,11 @@ const submitAll = async () => {
   )
   if (invalid) {
     ElMessage.warning('存在必填项缺失（姓名 / 性别 / 年龄）')
+    return
+  }
+  // 级别必填（后端 @NotNull）：没设默认级别时，逐行必须自己选
+  if (defaultLevel.value == null && active.some((r) => r.triageLevel == null)) {
+    ElMessage.warning('请选择默认分诊级别，或为每位患者选择级别')
     return
   }
 
