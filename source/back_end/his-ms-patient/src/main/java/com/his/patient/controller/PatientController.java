@@ -7,6 +7,7 @@ import com.his.patient.dto.PatientRegisterDTO;
 import com.his.patient.dto.PatientUpsertDTO;
 import com.his.patient.service.BizPatientService;
 import com.his.patient.vo.PatientDetailVO;
+import com.his.patient.vo.PatientMatchVO;
 import com.his.patient.vo.PatientRegisterVO;
 import com.his.patient.vo.PatientVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -77,6 +78,18 @@ public class PatientController {
     @GetMapping("/getByNo")
     public Result<PatientVO> getByPatientNo(@RequestParam String patientNo) {
         return Result.success(bizPatientService.getPatientVOByNo(patientNo));
+    }
+
+    /**
+     * 按身份证号查是否已有档案，命中回浅字段（姓名/患者号/性别/年龄/末次就诊）。
+     * 用于各建档入口（患者管理、预约登记、体检登记、急诊登记）落库前的重复建档提示；
+     * 未命中或证件号不合法一律返回 {@code data: null}，不报错、不拦流程。
+     */
+    @Operation(summary = "建档查重（按身份证号匹配既有患者）")
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/matchByIdCard")
+    public Result<PatientMatchVO> matchByIdCard(@RequestParam String idCard) {
+        return Result.success(bizPatientService.matchByIdCard(idCard));
     }
 
     /**

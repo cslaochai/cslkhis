@@ -233,6 +233,7 @@ import {
 } from '@/api/appoint';
 import {getBillDetailById} from '@/api/settlementBill';
 import {createPatient, getPatientDetail} from '@/api/patient';
+import {resolvePatientDuplicate} from '@/lib/patientDuplicate';
 import {getDictDataList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
 import {VISIT_TYPE} from '@/lib/dict';
@@ -694,14 +695,27 @@ const handleSubmit = async () => {
   try {
     let patientId = newAppointment.value.patientId;
     let patientName = newAppointment.value.patientName;
+    let reused = false;
     if (addMode.value === 'new') {
-      const created = await createPatient(newPatientForm.value);
-      const np = created.data;
-      if (!np?.id) {
-        throw new Error('患者已创建但未返回患者ID，请到「患者管理」确认后重新挂号');
+      // 建档查重：同证已建档就不建第二份，直接把这份挂号挂到既有档案上
+      // （重复档案的后果是药房/医技/主索引各认一条，既往史与检验结果被劈成两半）
+      const dup = await resolvePatientDuplicate(newPatientForm.value.idCard, {actionText: '挂号'});
+      if (dup.cancel) {
+        return;
       }
-      patientId = np.id;
-      patientName = np.patientName || newPatientForm.value.patientName;
+      if (dup.reuse) {
+        patientId = dup.patient.id;
+        patientName = dup.patient.patientName || newPatientForm.value.patientName;
+        reused = true;
+      } else {
+        const created = await createPatient(newPatientForm.value);
+        const np = created.data;
+        if (!np?.id) {
+          throw new Error('患者已创建但未返回患者ID，请到「患者管理」确认后重新挂号');
+        }
+        patientId = np.id;
+        patientName = np.patientName || newPatientForm.value.patientName;
+      }
     }
     const res = await createRegistration({
       patientId: patientId,
@@ -719,7 +733,9 @@ const handleSubmit = async () => {
       medicalInsuranceNo: newAppointment.value.medicalInsuranceNo,
     });
     const data = res.data || {};
-    ElMessage.success(addMode.value === 'new' ? '患者建档并挂号成功' : '挂号成功');
+    ElMessage.success(reused
+        ? '已匹配既有档案，挂号成功'
+        : (addMode.value === 'new' ? '患者建档并挂号成功' : '挂号成功'));
     if (data.insuranceWarning) {
       ElMessage.warning(data.insuranceWarning);
     }

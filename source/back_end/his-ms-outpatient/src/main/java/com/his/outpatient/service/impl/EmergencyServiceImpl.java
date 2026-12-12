@@ -558,12 +558,54 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
     /**
      * 当前时刻在岗的急诊医生排班。交接班时段两班重叠，取「最近开班的那一班」= 接班医生，
      * 否则凌晨入院的急诊会被派给已经下班的白班医生。
+     * <p>
+     * 同一班里有多个医生时（急诊内科 08:00-16:00 常态两人以上）按<b>当前在科负荷最少</b>分派。
+     * 原实现只按开始时间取 max，同班平手恒落到同一个人身上 —— 实测一天 150 例全挂同一医生，
+     * 看板「责任医生」整列一个名字，护士以为只有他一个人上班。
      */
     private ErDuty pickOnDutySchedule(Long deptId) {
         List<ErDuty> onDuty = onDutyErSchedules(deptId);
-        return onDuty.stream()
-                .max(Comparator.comparing(s -> ShiftCoverUtil.parseShiftTime(s.getStartTime())))
+        if (onDuty.isEmpty()) {
+            return null;
+        }
+        LocalTime newestStart = onDuty.stream()
+                .map(s -> ShiftCoverUtil.parseShiftTime(s.getStartTime()))
+                .filter(Objects::nonNull)
+                .max(Comparator.naturalOrder())
                 .orElse(null);
+        List<ErDuty> currentShift = newestStart == null ? onDuty : onDuty.stream()
+                .filter(s -> newestStart.equals(ShiftCoverUtil.parseShiftTime(s.getStartTime())))
+                .toList();
+        if (currentShift.size() == 1) {
+            return currentShift.get(0);
+        }
+        List<Long> doctorIds = currentShift.stream().map(ErDuty::getDoctorId)
+                .filter(Objects::nonNull).distinct().toList();
+        Map<Long, Long> activeLoad = activeLoadByDoctor(doctorIds);
+        // 负荷相同时按工号升序，保证同一时刻重复调用给的是同一个人（可复现，不做随机）
+        return currentShift.stream()
+                .min(Comparator.comparing((ErDuty s) -> activeLoad.getOrDefault(s.getDoctorId(), 0L))
+                        .thenComparing(s -> s.getDoctorId() == null ? Long.MAX_VALUE : s.getDoctorId()))
+                .orElse(currentShift.get(0));
+    }
+
+    /**
+     * 医生当前在科负荷：候诊 1 / 诊治中 2 / 留观 3 三种状态的行数。
+     * 已转住院、离院、死亡是闭环事实，不再压医生。
+     * <p>只捞 doctor_id 一列：一班次最多几个人，代价是一句按主键外列的小查询。
+     */
+    private Map<Long, Long> activeLoadByDoctor(List<Long> doctorIds) {
+        if (doctorIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Emergency> live = this.list(new LambdaQueryWrapper<Emergency>()
+                .select(Emergency::getDoctorId)
+                .in(Emergency::getDoctorId, doctorIds)
+                .in(Emergency::getEmergencyStatus, EmergencyStatusEnum.WAITING.getCode(),
+                        EmergencyStatusEnum.TREATING.getCode(), EmergencyStatusEnum.OBSERVATION.getCode()));
+        return live.stream()
+                .filter(row -> row.getDoctorId() != null)
+                .collect(Collectors.groupingBy(Emergency::getDoctorId, Collectors.counting()));
     }
 
     /**

@@ -150,12 +150,13 @@ public final class EmergencyMewsRules {
     }
 
     /**
-     * 意识：清楚 → 0；对声音有反应 → 1；对疼痛有反应 → 2；无反应 → 3。
+     * 意识：分值由枚举逐档声明（A=0 / V=1 / P=2 / U=3），不再用 {@code code - 1} 推算——
+     * 码值与分值的对位是约定，不是算术关系，插档时推算会静默错位。
      * 缺项（null 或脏码值）按 0 分计，由调用方经 {@link MewsResult#consciousnessMissing()} 显式暴露。
      */
     public static int consciousnessScore(Integer consciousness) {
         EmergencyConsciousnessEnum item = EmergencyConsciousnessEnum.fromCode(consciousness);
-        return item == null ? 0 : item.getCode() - 1;
+        return item == null ? 0 : item.getMewsScore();
     }
 
     /**

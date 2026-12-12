@@ -66,6 +66,12 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
      * 对象类型：患者主档
      */
     private static final String PATIENT = "PATIENT";
+
+    /**
+     * 二代身份证号形状（18 位，末位可为 X）。只用于「这个字符串值不值得拿去查重/能不能开账号」，
+     * 校验位与出生日期的合法性另有判据，别拿它当入参校验。
+     */
+    private static final String ID_CARD_PATTERN = "^\\d{17}[\\dXx]$";
     private final DictCacheService dictCacheService;
     /**
      * 患者主档参与字段级留痕的字段清单。
@@ -344,13 +350,40 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
     }
 
     @Override
+    public PatientMatchVO matchByIdCard(String idCard) {
+        String cert = idCard == null ? null : idCard.trim().toUpperCase();
+        // 查重是提示不是校验闸：空值/格式不对直接当"没命中"，不抛错挡住建档
+        // （三无患者、护照/港澳台证件本来就进不了这个判据）
+        if (!TextUtil.hasText(cert) || !cert.matches(ID_CARD_PATTERN)) {
+            return null;
+        }
+        BizPatient hit = selectByIdCard(cert);
+        if (hit == null) {
+            return null;
+        }
+        PatientMatchVO vo = new PatientMatchVO();
+        vo.setId(hit.getId());
+        vo.setPatientNo(hit.getPatientNo());
+        vo.setPatientName(hit.getPatientName());
+        vo.setGender(hit.getGender());
+        vo.setAge(hit.getAge());
+        vo.setPhoneMasked(SensitiveMaskUtil.maskPhone(hit.getPhone()));
+        vo.setCreateTime(hit.getCreateTime());
+        vo.setLastVisitTime(hit.getLastVisitTime());
+        vo.setLastVisitDeptName(hit.getLastVisitDeptName());
+        return vo;
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean addPatient(BizPatient patient) {
         PatientProfileValidator.validateForCreate(patient);
         if (TextUtil.hasText(patient.getIdCard())) {
             BizPatient existing = selectByIdCard(patient.getIdCard());
             if (existing != null) {
-                throw new BusinessException("该身份证号已存在患者记录");
+                // 前端建档前已按身份证查重并弹过「沿用/返回修改」；走到这里是绕过前端的调用
+                // （或两人同时提交），仍按硬拦截，但把患者号给出去，免得操作员只看到一句"已存在"
+                throw new BusinessException("该身份证已建档（患者号 " + existing.getPatientNo() + "），请直接调档");
             }
         }
         patient.setPatientNo(redisSequenceService.generatePatientNo());
@@ -785,7 +818,7 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
     @Override
     @Transactional(rollbackFor = Exception.class)
     public PatientRegisterVO register(PatientRegisterDTO dto) {
-        if (dto.getIdCard() == null || !dto.getIdCard().matches("^\\d{17}[\\dXx]$")) {
+        if (dto.getIdCard() == null || !dto.getIdCard().matches(ID_CARD_PATTERN)) {
             throw new BusinessException("身份证号格式不正确");
         }
         if (dto.getPhone() == null || !dto.getPhone().matches("^1[3-9]\\d{9}$")) {

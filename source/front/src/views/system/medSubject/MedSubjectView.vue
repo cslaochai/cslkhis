@@ -136,31 +136,28 @@
 
       <!-- ==================== 二、诊疗科目名录 ==================== -->
       <el-tab-pane label="上报科室代码表" name="subject">
-        <el-card class="query-card mb-3" shadow="never">
-          <div class="flex items-start justify-between gap-4">
-            <div class="max-w-4xl pt-1.5 text-[13px] leading-6 text-slate-600">
-              临床类代码取自《医疗卫生机构业务科室分类与代码》(CT08.00.002)，页面按 <span class="font-mono">A + 科目码</span>
-              展示（如 03.01 → A03.01）。医技、行政后勤类代码待补全量码表；二级科目请按本院《医疗机构执业许可证》副本范围裁剪。
+        <div class="subject-panel">
+          <div class="dept-list-head">
+            <div class="flex min-w-0 items-center gap-2">
+              <span class="font-medium">上报科室代码表</span>
+              <span class="text-[12px] text-slate-400">CT08.00.002</span>
             </div>
-            <div class="flex shrink-0 items-start">
-              <el-button
-                  v-perm="'org:medSubject:add'"
-                  :icon="Plus"
-                  data-testid="subject-add-root"
-                  type="primary"
-                  @click="handleAddRoot"
-              >
-                新增一级科目
-              </el-button>
-            </div>
+            <el-button
+                v-perm="'org:medSubject:add'"
+                :icon="Plus"
+                data-testid="subject-add-root"
+                type="primary"
+                @click="handleAddRoot"
+            >
+              新增一级科目
+            </el-button>
           </div>
-        </el-card>
 
-        <el-card class="table-card" shadow="never">
+          <div class="dept-table-body">
           <el-table
               v-loading="subjectLoading"
               :data="subjectTree"
-              :max-height="tableMaxHeight"
+              :height="tableBodyHeight"
               :tree-props="{children: 'children'}"
               data-testid="subject-tree-table"
               default-expand-all
@@ -219,10 +216,11 @@
               </template>
             </el-table-column>
           </el-table>
+          </div>
           <div class="list-footer text-[12px] text-slate-500">
             共 {{ subjectTree.length }} 个一级科目
           </div>
-        </el-card>
+        </div>
       </el-tab-pane>
     </el-tabs>
 
@@ -245,7 +243,7 @@
 </template>
 
 <script lang="js" setup>
-import {computed, nextTick, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {Plus, Search, Expand, Fold, Refresh} from '@element-plus/icons-vue'
 import {
@@ -348,6 +346,13 @@ const handleRefresh = async () => {
 const subjectTree = ref([])
 const subjectLoading = ref(false)
 
+// 科目表撑满右侧面板剩余高度（面板高度 = calc(100vh - 200px) 减去标题行与页脚）
+const viewportHeight = ref(window.innerHeight)
+const onViewportResize = () => {
+  viewportHeight.value = window.innerHeight
+}
+const tableBodyHeight = computed(() => Math.max(320, viewportHeight.value - 300))
+
 // 下拉按一级科目分组：科室通常直接挂二级科目（03.01），一级科目兜底（如 02 全科医疗科）
 const subjectGroups = computed(() => subjectTree.value
     .filter(s => s.status === 1)
@@ -364,10 +369,15 @@ const subjectRow = ref(null)
 const subjectParent = ref(null)
 
 onMounted(async () => {
+  window.addEventListener('resize', onViewportResize)
   await Promise.all([loadDeptTree(), loadSubjectTree(), loadUnmapped(), loadMappedDeptIds()])
   // 进页面直接落到第一个未配科室，避免空白页；没有未配的就落到第一个可维护科室
   const first = unmappedDepts.value[0]?.deptId || firstSubjectDeptId(deptTree.value)
   if (first) await selectDept(String(first))
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onViewportResize)
 })
 
 const loadDeptTree = async () => {
@@ -597,6 +607,24 @@ const handleDeleteSubject = async (row) => {
   border: 1px solid #e5e7eb;
   border-radius: 8px;
   background: #fff;
+}
+
+/* 上报科室代码表：与左树面板同风格的单一面板（禁用 el-card） */
+.subject-panel {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 200px);
+  min-height: 560px;
+  overflow: hidden;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.subject-panel .list-footer {
+  flex-shrink: 0;
+  padding: 8px 16px;
+  border-top: 1px solid #f1f5f9;
 }
 
 .dept-list-head {

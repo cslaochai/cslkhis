@@ -72,7 +72,7 @@
         </el-select>
         <el-select v-model="searchForm.emergencyStatus" class="!w-28" clearable placeholder="状态"
                    @change="handleSearch">
-          <el-option v-for="(v, k) in statusMap" :key="k" :label="v.label" :value="Number(k)"/>
+          <el-option v-for="o in boardStatusOptions" :key="o.code" :label="o.label" :value="o.code"/>
         </el-select>
         <!-- 两个兜底入口：池子=还没人负责的，超时=该被追问的。计数来自 /emergency/stats，页面不自造数字 -->
         <el-checkbox v-model="searchForm.unassignedOnly" data-testid="emg-filter-unassigned" @change="handleSearch">
@@ -93,30 +93,26 @@
         <el-button :icon="Search" type="primary" @click="handleSearch">查询</el-button>
         <el-button :icon="Refresh" @click="handleReset">重置</el-button>
         <div class="flex-1"></div>
+        <!-- 台账是纯查询（只读），不挂权限码：系统管理员/质控也要能查 -->
         <el-button :icon="Refresh" data-testid="emg-btn-ledger" @click="openHoLedger">交班台账</el-button>
-        <el-button v-perm="'opd:emergency:handover'" :icon="Switch" data-testid="emg-btn-handover" type="warning"
-                   @click="openHandover">交班清零
-        </el-button>
-        <el-button v-perm="'opd:emergency:add'" :icon="Plus" type="danger" @click="handleAdd">分诊登记</el-button>
-        <el-button v-perm="'opd:emergency:add'" :icon="CopyDocument" type="warning" data-testid="emg-btn-batch-add"
-                   @click="openBatch">批量登记
-        </el-button>
+        <!-- 写动作：等权限集合到手再渲染，避免集合未到时闪一下按钮（v-perm 在集合未就绪时放行） -->
+        <el-tag v-if="readonlyMode" class="mr-1" data-testid="emg-readonly-tag" effect="plain" size="small"
+                type="info">只读视图
+        </el-tag>
+        <template v-if="canWrite">
+          <el-button v-perm="'opd:emergency:handover'" :icon="Switch" data-testid="emg-btn-handover" type="warning"
+                     @click="openHandover">交班清零
+          </el-button>
+          <el-button v-perm="'opd:emergency:add'" :icon="Plus" type="danger" @click="handleAdd">分诊登记</el-button>
+          <el-button v-perm="'opd:emergency:add'" :icon="CopyDocument" type="warning" data-testid="emg-btn-batch-add"
+                     @click="openBatch">批量登记
+          </el-button>
+        </template>
       </div>
     </div>
 
-    <!-- 视图切换：看板（默认，分诊台主界面形态：值班医生 + 三区队列 + 留观床位）/ 列表（全天台账） -->
-    <div class="flex items-center gap-3">
-      <el-radio-group v-model="viewMode" data-testid="emg-view-switch">
-        <el-radio-button value="board" data-testid="emg-view-board">看板</el-radio-button>
-        <el-radio-button value="list" data-testid="emg-view-list">列表</el-radio-button>
-      </el-radio-group>
-      <span class="text-xs text-slate-400">
-        看板=在科未闭环（候诊/诊治中/留观）全量实时；列表=含已离院、已转住院的全天台账
-      </span>
-    </div>
-
-    <!-- ========== 看板：左「今日值班」+ 右「三区队列 + 留观床位」 ========== -->
-    <div v-if="viewMode === 'board'" class="flex items-start gap-4" data-testid="emg-board">
+    <!-- ========== 看板（页面唯一形态）：左「今日值班」+ 右「三区队列 + 留观床位」 ========== -->
+    <div class="flex items-start gap-4" data-testid="emg-board">
       <!-- 左栏：今日急诊值班医生。分诊台回答「去哪个诊室找谁」靠这一栏，不靠卡片底下一行小字 -->
       <aside class="w-60 shrink-0 space-y-2">
         <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
@@ -152,10 +148,7 @@
             </div>
           </div>
         </div>
-        <p class="px-1 text-xs leading-5 text-slate-400">
-          在治/待接按当前看板实时统计；未排班时患者会进「待派单」，需人工指定医生。
-        </p>
-      </aside>
+        </aside>
 
       <!-- 右栏：三区队列 + 留观床位 -->
       <div class="min-w-0 flex-1 space-y-4">
@@ -281,12 +274,15 @@
               <span v-if="obsOverLimit > 0"
                     class="rounded bg-red-100 px-1.5 py-0.5 text-xs font-bold text-red-700">超上限 {{ obsOverLimit }}</span>
             </div>
-            <span class="text-xs text-slate-400">留观是床位不是队列：按占床时长升序，超预警/超上限由后端判定</span>
           </div>
-          <el-table :data="obsRows" empty-text="暂无留观患者" size="small" style="width: 100%">
-            <el-table-column label="床位" width="80">
+          <!-- 表格高度封顶：留观 30 人时原表格一路向下长，整页一直挂滚动条、三区看板被顶出屏幕。
+               表格自己滚（表头固定），页面上半部分（三区 + 值班）保持在视野内。 -->
+          <el-table :data="obsRows" data-testid="emg-obs-table" empty-text="暂无留观患者" max-height="320"
+                    size="small" style="width: 100%">
+            <el-table-column label="床位" width="96">
               <template #default="{ row }">
                 <span class="text-sm font-medium text-slate-700">{{ row.observationBed || '未占床' }}</span>
+                <div class="text-[11px] leading-3 text-slate-400">{{ wardShortName(row.observationWardId) }}</div>
               </template>
             </el-table-column>
             <el-table-column label="患者" min-width="140">
@@ -352,191 +348,6 @@
       </div>
     </div>
 
-    <!-- 急诊列表（全天台账，含已闭环记录，可切换查看） -->
-    <div v-if="viewMode === 'list'" class="rounded-lg border border-slate-200 bg-white shadow-sm"
-         data-testid="emg-table">
-      <el-table v-loading="loading" :data="emergencyList" style="width: 100%">
-        <el-table-column class-name="font-mono text-sm" label="急诊号" width="170">
-          <template #default="{ row }">
-            <span class="font-mono text-sm font-medium text-slate-700">{{ row.emergencyNo }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="患者" min-width="120">
-          <template #default="{ row }">
-            <div class="flex items-center gap-2">
-              <span
-                  :class="['inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white',
-                           GENDER_DOT[patientAvatarTone(row.gender)]]">
-                {{ patientGenderSymbol(row.gender) }}
-              </span>
-              <div>
-                <div class="text-sm font-medium text-slate-900">{{ row.patientName }}</div>
-                <div class="text-xs text-slate-400">{{ row.age }}岁</div>
-              </div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="分诊" width="150">
-          <template #default="{ row }">
-            <span
-                :class="['inline-block rounded border px-2 py-0.5 text-xs font-medium', triageLevelMap[row.triageLevel]?.color || '']">
-              {{ triageLevelMap[row.triageLevel]?.label }}
-            </span>
-            <!-- MEWS 与「分数不对但级别不高」的兜底：分高但级别轻的人要能被看见 -->
-            <span v-if="row.mewsScore != null"
-                  :class="['ml-1 inline-block rounded px-1.5 py-0.5 text-xs font-bold',
-                           row.mewsScore >= 9 ? 'bg-red-100 text-red-700'
-                           : row.mewsScore >= 5 ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500']"
-                  data-testid="emg-mews-badge">
-              MEWS {{ row.mewsScore }}
-            </span>
-            <!-- 待复评徽章：分诊规范要求候诊超时须再次评估分级 -->
-            <el-tooltip v-if="row.reevalDue" content="候诊已超应接诊时限且又超一个时限未复评，请重新评估分级"
-                        placement="top">
-              <span
-                  class="ml-1 inline-block rounded border border-orange-300 bg-orange-50 px-1.5 py-0.5 text-xs font-bold text-orange-600"
-                  data-testid="emg-reeval-badge">
-                待复评
-              </span>
-            </el-tooltip>
-          </template>
-        </el-table-column>
-        <el-table-column label="主诉" min-width="180" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="text-sm text-slate-700">{{ row.chiefComplaint }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="区域" width="80">
-          <template #default="{ row }">
-            <span :class="[
-              'inline-block rounded px-2 py-0.5 text-xs font-bold',
-              row.zone === '红区' ? 'bg-red-100 text-red-700' :
-              row.zone === '黄区' ? 'bg-amber-100 text-amber-700' :
-              'bg-emerald-100 text-emerald-700'
-            ]">{{ row.zone }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="绿色通道" width="100">
-          <template #default="{ row }">
-            <span v-if="row.greenChannel"
-                  class="rounded bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-600 border border-emerald-200">
-              {{ row.greenChannel }}
-            </span>
-            <span v-else class="text-xs text-slate-400">—</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="科室/医生" width="150">
-          <template #default="{ row }">
-            <div class="text-xs text-slate-500">
-              <div>{{ row.deptName }}</div>
-              <div v-if="row.doctorName" class="text-slate-700">
-                {{ row.doctorName }}
-                <span v-if="row.assignType === 2 || row.assignType === 4 || row.assignType === 5"
-                      class="text-slate-400">
-                  （{{ row.assignTypeText }}）
-                </span>
-              </div>
-              <!-- 没有医生 = 还在待派单池里，这件事必须显眼：它决定要不要有人现在去认领 -->
-              <el-tooltip v-else :content="row.unassignedReason || '候诊中且尚无接诊医生'" placement="top">
-                <span
-                    class="inline-block rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-700">
-                  待派单
-                </span>
-              </el-tooltip>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="入急诊时间" width="150">
-          <template #default="{ row }">
-            <span class="text-xs text-slate-600">{{ row.admissionTime || '' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="留观" width="110">
-          <template #default="{ row }">
-            <div v-if="row.observationStartTime">
-              <div class="text-xs font-medium text-slate-700">{{
-                  row.observationBed ? row.observationBed + ' 床' : '未占床'
-                }}
-              </div>
-              <div class="text-xs text-slate-400">{{ getObsTime(row) }}</div>
-              <!-- 档位由后端判定（服务端 NOW() 才是事实），到上限档才红底 -->
-              <span v-if="row.obsLevelText" :class="['inline-block rounded px-1.5 py-0.5 text-xs font-bold',
-                             row.obsLevel === 2 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700']"
-                    data-testid="emg-obs-level">
-                {{ row.obsLevelText }}
-              </span>
-            </div>
-            <span v-else class="text-xs text-slate-400">—</span>
-          </template>
-        </el-table-column>
-        <el-table-column align="right" label="等候" width="110">
-          <template #default="{ row }">
-            <span
-                :class="['text-sm', row.overdueLevel === 2 ? 'font-bold text-red-600'
-                          : row.overdueLevel === 1 ? 'font-medium text-red-500' : 'text-slate-600']">
-              {{ waitText(row) }}
-            </span>
-            <div v-if="row.overdueText" class="text-xs font-medium text-red-500">{{ row.overdueText }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="状态" width="90">
-          <template #default="{ row }">
-            <span
-                :class="['inline-block rounded px-2 py-0.5 text-xs font-medium', statusMap[row.emergencyStatus]?.color || '']">
-              {{ statusMap[row.emergencyStatus]?.label || '未知' }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column fixed="right" label="操作" width="220">
-          <template #default="{ row }">
-            <el-button v-if="row.emergencyStatus === 1" v-perm="'opd:emergency:reeval'" link size="small" type="warning"
-                       data-testid="emg-btn-reeval" @click="openReeval(row)">
-              复评
-            </el-button>
-            <el-button v-if="row.emergencyStatus === 1" v-perm="'opd:emergency:edit'" link size="small" type="primary"
-                       @click="handleStatusChange(row, 2)">
-              接诊
-            </el-button>
-            <el-button v-if="row.emergencyStatus === 2" v-perm="'opd:emergency:edit'" link size="small" type="warning"
-                       @click="openObs(row)">
-              留观
-            </el-button>
-            <el-button v-if="row.emergencyStatus === 2 || row.emergencyStatus === 3" v-perm="'opd:emergency:edit'"
-                       link size="small" type="success"
-                       @click="openAdmit(row)">
-              转住院
-            </el-button>
-            <el-button v-if="row.emergencyStatus <= 3" v-perm="'opd:emergency:edit'" link size="small" type="info"
-                       @click="handleStatusChange(row, 5)">
-              离院
-            </el-button>
-            <el-button v-if="row.emergencyStatus <= 3" v-perm="'opd:emergency:edit'" link size="small" type="danger"
-                       @click="handleStatusChange(row, 6)">
-              死亡
-            </el-button>
-            <el-button v-if="row.emergencyStatus === 3" v-perm="'opd:emergency:add'" link size="small" type="default"
-                       data-testid="emg-btn-wristband-list"
-                       @click="openWristband(row)">留观腕带
-            </el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div v-if="emergencyList.length === 0 && !loading" class="py-12 text-center text-sm text-slate-400">
-        暂无急诊记录
-      </div>
-      <div class="mt-4 flex justify-end">
-        <el-pagination
-            v-model:current-page="pagination.pageNum"
-            v-model:page-size="pagination.pageSize"
-            :page-sizes="PAGE_SIZES"
-            :total="pagination.total"
-            layout="total, sizes, prev, pager, next, jumper"
-            @size-change="handleSizeChange"
-            @current-change="handleCurrentChange"
-        />
-      </div>
-    </div>
-
     <!-- 分诊登记弹窗 -->
     <EmergencyAdd
         v-model="addVisible"
@@ -592,7 +403,6 @@
                   @keyup.enter="onHoLedgerSearch"/>
         <el-button :icon="Search" type="primary" @click="onHoLedgerSearch">查询</el-button>
         <div class="flex-1"></div>
-        <span class="text-xs text-slate-400">点一行看该班逐条移交凭证</span>
       </div>
       <el-table v-loading="hoLedgerLoading" :data="hoLedgerList" data-testid="emg-ho-ledger" max-height="380"
                 style="width: 100%" @row-click="openHoDetail">
@@ -665,7 +475,7 @@
 </template>
 
 <script setup>
-import {computed, onMounted, onUnmounted, ref, watch} from 'vue';
+import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {
   CopyDocument,
   Plus,
@@ -688,6 +498,7 @@ import {getErDutyPublic} from '@/api/staffSchedule';
 // 今日总值班：本科室阶梯走完后，超时催办落到他身上
 import DutyOfficerBar from '@/components/his/DutyOfficerBar.vue';
 import {patientAvatarTone, patientGenderSymbol} from '@/lib/patientGender';
+import {ensurePerms, hasPerm} from '@/lib/perm';
 import EmergencyAdd from './EmergencyAdd.vue';
 import EmergencyAdmitEdit from './EmergencyAdmitEdit.vue';
 import EmergencyHandoverDetail from './EmergencyHandoverDetail.vue';
@@ -704,13 +515,10 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 const GENDER_DOT = {male: 'bg-blue-500', female: 'bg-pink-500', unknown: 'bg-slate-400'};
 
 const loading = ref(false);
-// 列表模式（全天台账，分页、含已闭环）
-const emergencyList = ref([]);
-// 看板模式（在科未闭环全量，不分页）：与统计卡同一口径
+// 看板是页面唯一形态（在科未闭环全量，不分页）：与统计卡同一口径。
+// 原「列表（全天台账）」已删：同一批数据在一页里出现两次只会互相打脸，闭环记录归交班台账。
 const boardList = ref([]);
 const stats = ref({});
-// 视图模式：看板（默认）/ 列表
-const viewMode = ref('board');
 
 const triageLevelMap = {
   1: {label: 'I级 濒危', color: 'bg-red-100 text-red-700 border-red-300', zone: '红区'},
@@ -743,11 +551,8 @@ const searchForm = ref({
   // 留观榜：null=不看，0=全部在观，其余为统计卡带出的阈值（小时数由后端配置决定，前端不写死）
   obsBoardHours: null,
 });
-const pagination = ref({
-  pageNum: 1,
-  pageSize: DEFAULT_PAGE_SIZE,
-  total: 0,
-});
+/** 看板状态下拉只放「在科未闭环」三档：已转住院/离院/死亡的记录不在 board 接口里，放进来只会点出空看板 */
+const boardStatusOptions = [1, 2, 3].map(code => ({code, ...statusMap[code]}));
 /** 看板筛选在本地做：看板拿的是全量，筛选只影响"显示谁"，不回表重查（否则又变成取一页） */
 const boardRows = computed(() => {
   const f = searchForm.value;
@@ -893,38 +698,9 @@ const loadBoard = async () => {
     loading.value = false;
   }
 };
-/** 列表：全天台账（分页，筛选走后端） */
-const loadData = async () => {
-  loading.value = true;
-  try {
-    const params = {
-      pageNum: pagination.value.pageNum,
-      pageSize: pagination.value.pageSize,
-    };
-    if (searchForm.value.keyword)
-      params.keyword = searchForm.value.keyword;
-    if (searchForm.value.triageLevel != null)
-      params.triageLevel = searchForm.value.triageLevel;
-    if (searchForm.value.emergencyStatus != null)
-      params.emergencyStatus = searchForm.value.emergencyStatus;
-    // 「只看」类布尔：只传 true，false/未选一律不出现 key（同 keyword 的写法）
-    if (searchForm.value.unassignedOnly)
-      params.unassignedOnly = true;
-    if (searchForm.value.overdueOnly)
-      params.overdueOnly = true;
-    if (searchForm.value.reevalDueOnly)
-      params.reevalDueOnly = true;
-    // 0 是有效值（=全部在观），所以只判空，不能用真值判断
-    if (searchForm.value.obsBoardHours != null)
-      params.observationMinHours = searchForm.value.obsBoardHours;
-    const res = await getEmergencyList(params);
-    emergencyList.value = res.data?.records || [];
-    pagination.value.total = res.data?.total || 0;
-  } catch (error) {
-    console.error('加载急诊数据失败:', error);
-  } finally {
-    loading.value = false;
-  }
+/** 查询=重拉看板全量，筛选在本地重算（看板不分页，回表查就变成取一页了） */
+const handleSearch = () => {
+  loadBoard();
 };
 const loadStats = async () => {
   try {
@@ -942,14 +718,6 @@ const loadDuty = async () => {
     console.error('加载急诊值班表失败:', error);
     dutyList.value = [];
   }
-};
-/** 查询=按当前视图刷新：看板重拉全量并在本地重新筛，列表按条件回表查 */
-const handleSearch = () => {
-  pagination.value.pageNum = 1;
-  if (viewMode.value === 'board')
-    loadBoard();
-  else
-    loadData();
 };
 const handleReset = () => {
   searchForm.value = {
@@ -1024,15 +792,6 @@ const obsBoardOptions = computed(() => {
     out.push({value: max, label: `留观 ≥ ${max} 小时（上限）`});
   return out;
 });
-const handleSizeChange = (val) => {
-  pagination.value.pageSize = val;
-  pagination.value.pageNum = 1;
-  loadData();
-};
-const handleCurrentChange = (val) => {
-  pagination.value.pageNum = val;
-  loadData();
-};
 // 分诊登记
 const handleAdd = () => {
   addVisible.value = true;
@@ -1051,12 +810,9 @@ const openWristband = (row) => {
   wristbandRow.value = row || {};
   wristbandVisible.value = true;
 };
-/** 弹框保存后统一刷新：列表/看板与统计卡必须同一口径，少刷一个就是「数字和表格不一致」 */
+/** 弹框保存后统一刷新：看板与统计卡必须同一口径，少刷一个就是「数字和卡片不一致」 */
 const reloadAfterSave = async () => {
-  await Promise.all([
-    loadStats(),
-    viewMode.value === 'board' ? loadBoard() : loadData(),
-  ]);
+  await Promise.all([loadStats(), loadBoard()]);
 };
 // 卡片展开：时间轴 + MEWS 趋势（详情面板）。复评流水拉一次缓存，避免反复请求
 const expandedId = ref(null);
@@ -1109,6 +865,11 @@ const handleStatusChange = async (row, newStatus) => {
 };
 // 病区名册由页面加载一次，传给留观与转住院两个弹框
 const wards = ref([]);
+/** 留观床位号只在病区内唯一（内科一病区 17 与外科一病区 17 是两张床），所以床号必须带病区一起看 */
+const wardShortName = (wardId) => {
+  const name = wards.value.find((w) => String(w.wardId) === String(wardId))?.wardName;
+  return name ? name.replace(/^急诊/, '').replace(/病区$/, '') : '';
+};
 const loadWards = async () => {
   try {
     const res = await getEmergencyWardSelectList();
@@ -1195,16 +956,18 @@ const openHoDetail = (row) => {
   hoDetailId.value = row.id;
   hoDetailVisible.value = true;
 };
-// 切到列表才回表查台账：看板不需要那一页数据
-watch(viewMode, (v) => {
-  if (v === 'list')
-    loadData();
-  else
-    loadBoard();
-});
 // 「在岗」点每分钟重算一次（纯展示，不重拉数据）
 let clock = null;
+// 权限集合是异步的：先等它到手再渲染写动作，避免「管理员看到操作按钮」的闪屏
+const permsReady = ref(false);
+const canWrite = computed(() => permsReady.value && (hasPerm('opd:emergency:add') || hasPerm('opd:emergency:edit')));
+/** 只读提示：集合已到却没有任何分诊写权限（典型=系统管理员看数据） */
+const readonlyMode = computed(() => permsReady.value && !canWrite.value);
+
 onMounted(() => {
+  ensurePerms().finally(() => {
+    permsReady.value = true;
+  });
   const tick = () => {
     const d = new Date();
     nowMin.value = d.getHours() * 60 + d.getMinutes();
@@ -1214,6 +977,8 @@ onMounted(() => {
   loadBoard();
   loadStats();
   loadDuty();
+  // 病区名册：留观/转住院弹框要用，留观床位那列的小字也要它，一次加载全局共用
+  loadWards();
 });
 onUnmounted(() => {
   if (clock)

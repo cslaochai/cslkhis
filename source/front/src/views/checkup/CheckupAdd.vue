@@ -67,6 +67,7 @@ import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {checkupPackageListPage, checkupRecordCreate} from '@/api/checkup';
 import {createPatient} from '@/api/patient';
+import {resolvePatientDuplicate} from '@/lib/patientDuplicate';
 import PatientSelect from '@/components/his/PatientSelect.vue';
 import {PATIENT_GENDER_OPTIONS, isPatientGenderCollected, isPhoneLegal, birthDateFromIdCard} from '@/lib/patientGender';
 
@@ -126,16 +127,23 @@ const submitCreate = async () => {
     if (!newForm.idCard.trim()) return ElMessage.warning('请输入身份证号');
     if (!isPhoneLegal(newForm.phone)) return ElMessage.warning('请输入 11 位手机号');
     try {
-      const res = await createPatient({
-        patientName: newForm.patientName.trim(),
-        gender: newForm.gender,
-        idCard: newForm.idCard.trim(),
-        phone: newForm.phone.trim(),
-        birthDate: newForm.birthDate,
-        medicalInsuranceType: '自费',
-      });
-      patientId = res?.data?.id;
-      if (!patientId) return ElMessage.warning('建档失败，请重试');
+      // 建档查重：同证已建档就沿用（体检结果、报告、费用都该落在同一个人身上）
+      const dup = await resolvePatientDuplicate(newForm.idCard, {actionText: '体检登记'});
+      if (dup.cancel) return;
+      if (dup.reuse) {
+        patientId = dup.patient.id;
+      } else {
+        const res = await createPatient({
+          patientName: newForm.patientName.trim(),
+          gender: newForm.gender,
+          idCard: newForm.idCard.trim(),
+          phone: newForm.phone.trim(),
+          birthDate: newForm.birthDate,
+          medicalInsuranceType: '自费',
+        });
+        patientId = res?.data?.id;
+        if (!patientId) return ElMessage.warning('建档失败，请重试');
+      }
     } catch (e) {
       console.error('现场建档失败', e);
       return;

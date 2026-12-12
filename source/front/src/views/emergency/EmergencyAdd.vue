@@ -16,13 +16,13 @@
       </button>
     </div>
 
-    <el-form :model="addForm" label-position="left">
+    <el-form :model="addForm" label-position="left" label-width="84px">
       <!-- 已有患者模式 -->
       <template v-if="addMode === 'existing'">
         <el-form-item label="选择患者" required>
           <PatientSelect
               v-model="addForm.patientId"
-              placeholder="输入姓名 / 患者号 / 手机号 / 身份证号搜索"
+              placeholder="姓名 / 患者号 / 手机号 / 身份证号"
               @select="handlePatientSelect"
           />
         </el-form-item>
@@ -45,11 +45,11 @@
 
       <!-- 新患者模式 -->
       <template v-else>
-        <div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
-          急诊直录患者，就诊后可到患者管理中补全信息
+        <div class="mb-3 rounded-lg bg-slate-50 px-3 py-1.5 text-xs text-slate-500">
+          急诊直录，就诊后可在患者管理补全
         </div>
-        <div class="grid grid-cols-2 gap-4">
-          <el-form-item label="患者姓名" required>
+        <div class="grid grid-cols-2 gap-x-4">
+          <el-form-item label="姓名" required>
             <el-input v-model="addForm.patientName" placeholder="请输入姓名"/>
           </el-form-item>
           <el-form-item label="性别" required>
@@ -58,16 +58,16 @@
             </el-radio-group>
           </el-form-item>
         </div>
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid grid-cols-2 gap-x-4">
           <el-form-item label="年龄" required>
             <el-input v-model.number="addForm.age" placeholder="请输入年龄" type="number"/>
           </el-form-item>
-          <el-form-item label="联系电话">
-            <el-input v-model="addForm.phone" placeholder="选填（填了须为 11 位手机号）"/>
+          <el-form-item label="电话">
+            <el-input v-model="addForm.phone" placeholder="选填"/>
           </el-form-item>
         </div>
         <el-form-item label="身份证号">
-          <el-input v-model="addForm.idCard" placeholder="选填，用于患者身份核验"/>
+          <el-input v-model="addForm.idCard" placeholder="选填"/>
         </el-form-item>
       </template>
 
@@ -77,73 +77,61 @@
         <el-input v-model="addForm.chiefComplaint" :rows="2" placeholder="请输入主诉" type="textarea"
                   @input="triageSuggestion = null; addForm.greenChannel = '无'"/>
       </el-form-item>
-      <div class="grid grid-cols-2 gap-4">
+      <div class="grid grid-cols-2 gap-x-4">
         <el-form-item label="分诊级别" required>
           <el-select v-model="addForm.triageLevel" class="w-full">
             <el-option v-for="(v, k) in triageLevelMap" :key="k" :label="v.label" :value="Number(k)"/>
           </el-select>
         </el-form-item>
         <el-form-item label="意识状态" required>
-          <el-select v-model="addForm.consciousness" class="w-full" placeholder="必选：MEWS 五项之一">
+          <el-select v-model="addForm.consciousness" class="w-full" placeholder="请选择">
             <el-option v-for="c in CONSCIOUSNESS_OPTIONS" :key="c.value" :label="c.label" :value="c.value"/>
           </el-select>
-          <div class="mt-1 text-xs text-slate-400">
-            老幼/聋哑/醉酒无法评估时选最接近的档，并在主诉里说明
-          </div>
         </el-form-item>
       </div>
 
-      <el-form-item label="绿色通道">
-        <el-select v-model="addForm.greenChannel" class="w-full" placeholder="选择绿色通道">
-          <el-option v-for="c in GREEN_CHANNEL_OPTIONS" :key="c.value" :label="c.label" :value="c.value"/>
-        </el-select>
-        <div class="mt-1 text-xs text-slate-400">
-          胸痛 / 卒中 / 创伤类主诉经「获取建议」会自动识别并预填，可手动调整。绿通患者将优先启动对应救治通道。
-        </div>
-      </el-form-item>
-
-      <!-- MEWS 评分（确定性规则，WS/T 810—2022 五项版）。
-           与下面的 AI 建议分工：这张卡是纯规则算分，永远有结果；
-           AI 建议只在没有红旗征象时补充严重程度判断。两者都只作参考，级别由人工定。 -->
-      <div class="mb-4 rounded-lg border border-slate-200 bg-slate-50/60 p-3" data-testid="emg-mews-card">
-        <div class="flex items-center justify-between">
-          <div>
-            <p class="text-sm font-medium text-slate-700">MEWS 评分</p>
-            <p class="mt-0.5 text-xs text-slate-400">
-              WS/T 810—2022 五项版（心率/收缩压/呼吸/体温/意识）· ≥9 极高危 · 5-8 高危 · &lt;5 平诊
-            </p>
-          </div>
-          <span v-if="mews" :class="['rounded border px-2 py-0.5 text-xs font-bold', mewsLevelClass(mews.levelText)]">
-            {{ mews.score }} 分 · {{ mews.levelText }}
-          </span>
-          <span v-else class="text-xs text-slate-400">填体征/意识后自动算分</span>
-        </div>
-        <div v-if="mews" class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
-          <span v-for="it in mews.items" :key="it.name"
-                :class="it.score >= 2 ? 'font-bold text-red-600' : it.score === 1 ? 'text-amber-600' : 'text-slate-500'">
-            {{ it.name }} {{ it.valueText }}（{{ it.score }}分）
-          </span>
-        </div>
-        <p v-if="mews?.consciousnessMissing" class="mt-1 text-xs text-amber-600">
-          意识未采：缺项按 0 分计会压低总分、低估危险性，请先选意识状态
-        </p>
+      <div class="grid grid-cols-2 gap-x-4">
+        <el-form-item label="绿色通道">
+          <el-select v-model="addForm.greenChannel" class="w-full" placeholder="请选择">
+            <el-option v-for="c in GREEN_CHANNEL_OPTIONS" :key="c.value" :label="c.label" :value="c.value"/>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="接诊科室">
+          <DeptTreeSelect v-model="addForm.deptId" mode="LEAF" dept-type="1" node-type="2,7" width="100%"
+                          placeholder="请选择" @change="handleDeptChange"/>
+        </el-form-item>
       </div>
 
-      <el-form-item label="接诊科室">
-        <DeptTreeSelect v-model="addForm.deptId" mode="LEAF" dept-type="1" node-type="2,7" width="100%"
-                        placeholder="选择科室" @change="handleDeptChange"/>
-
+      <el-form-item label="接诊医生">
+        <el-select v-model="addForm.doctorId" :disabled="!addForm.deptId" class="w-full"
+                   clearable filterable
+                   no-data-text="该科室此刻无在岗值班医生" placeholder="可留空，按科室当前排班自动派单">
+          <el-option v-for="doc in employeeList" :key="doc.id" :label="doc.empName"
+                     :value="doc.id">
+            <div class="flex items-center justify-between">
+              <span class="text-sm font-medium">{{ doc.empName }}</span>
+              <span v-if="doc.startTime" class="text-xs text-slate-400">{{ doc.startTime }}-{{ doc.endTime }}</span>
+            </div>
+          </el-option>
+        </el-select>
       </el-form-item>
+      <el-form-item v-if="addForm.deptId && !addForm.doctorId && employeeList.length === 0"
+                    data-testid="emg-unassigned-reason" label="未派单原因">
+        <el-input v-model="addForm.unassignedReason" maxlength="200" placeholder="如：值班医生在抢救"
+                  show-word-limit/>
+      </el-form-item>
+    </el-form>
 
-      <!-- AI 分诊建议 -->
-      <div class="mb-4 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
-        <div class="flex items-center justify-between">
-          <div>
-            <p class="text-sm font-medium text-slate-700">AI 分诊建议</p>
-            <p class="mt-0.5 text-xs text-slate-400">
-              填写生命体征后由系统判定红旗征象；<b>只做建议，不会自动改分诊级别</b>
-            </p>
-          </div>
+      <!-- 生命体征：MEWS 规则算分与 AI 建议共用这一份数据，级别仍由人工定 -->
+    <div class="rounded-lg border border-slate-200 bg-slate-50/60 p-3" data-testid="emg-mews-card">
+      <div class="flex items-center justify-between">
+        <span class="text-sm font-medium text-slate-700">生命体征</span>
+        <div class="flex items-center gap-2">
+          <span v-if="mews && !mews.consciousnessMissing"
+                :class="['rounded border px-2 py-0.5 text-xs font-bold', mewsLevelClass(mews.levelText)]">
+            MEWS {{ mews.score }} 分 · {{ mews.levelText }}
+          </span>
+          <span v-else class="text-xs text-slate-400">MEWS 待评分</span>
           <el-button
               :loading="triageSuggesting"
               plain
@@ -151,27 +139,32 @@
               type="primary"
               @click="runTriageSuggest"
           >
-            获取建议
+            AI 分诊建议
           </el-button>
         </div>
+      </div>
 
-        <div class="mt-3 grid grid-cols-3 gap-2">
-          <el-input-number v-model="vitalForm.temperature" :max="45" :min="30" :precision="1" :step="0.1"
-                           class="!w-full" controls-position="right" placeholder="体温℃" size="small"/>
-          <el-input-number v-model="vitalForm.pulse" :max="300" :min="0" class="!w-full" controls-position="right"
-                           placeholder="脉搏" size="small"/>
-          <el-input-number v-model="vitalForm.respiratory" :max="100" :min="0" class="!w-full"
-                           controls-position="right" placeholder="呼吸" size="small"/>
-          <el-input-number v-model="vitalForm.systolic" :max="300" :min="0" class="!w-full" controls-position="right"
-                           placeholder="收缩压" size="small"/>
-          <el-input-number v-model="vitalForm.diastolic" :max="200" :min="0" class="!w-full"
-                           controls-position="right" placeholder="舒张压" size="small"/>
-          <el-input-number v-model="vitalForm.spo2" :max="100" :min="0" class="!w-full" controls-position="right"
-                           placeholder="血氧%" size="small"/>
-        </div>
-        <p class="mt-1 text-[11px] text-slate-400">
-          体温 / 脉搏 / 呼吸 / 收缩压 / 舒张压 / 血氧饱和度。不填也能获取建议，但命中红旗征象的可能性会下降。
-        </p>
+      <div class="mt-2 grid grid-cols-3 gap-2">
+        <el-input-number v-model="vitalForm.temperature" :max="45" :min="30" :precision="1" :step="0.1"
+                         class="!w-full" controls-position="right" placeholder="体温℃" size="small"/>
+        <el-input-number v-model="vitalForm.pulse" :max="300" :min="0" class="!w-full" controls-position="right"
+                         placeholder="脉搏" size="small"/>
+        <el-input-number v-model="vitalForm.respiratory" :max="100" :min="0" class="!w-full"
+                         controls-position="right" placeholder="呼吸" size="small"/>
+        <el-input-number v-model="vitalForm.systolic" :max="300" :min="0" class="!w-full" controls-position="right"
+                         placeholder="收缩压" size="small"/>
+        <el-input-number v-model="vitalForm.diastolic" :max="200" :min="0" class="!w-full"
+                         controls-position="right" placeholder="舒张压" size="small"/>
+        <el-input-number v-model="vitalForm.spo2" :max="100" :min="0" class="!w-full" controls-position="right"
+                         placeholder="血氧%" size="small"/>
+      </div>
+
+      <div v-if="mewsItems.length" class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs">
+        <span v-for="it in mewsItems" :key="it.name"
+              :class="it.score >= 2 ? 'font-bold text-red-600' : it.score === 1 ? 'text-amber-600' : 'text-slate-500'">
+          {{ it.name }} {{ it.valueText }} {{ it.score }}分
+        </span>
+      </div>
 
         <div v-if="triageSuggestion" class="mt-3 space-y-2">
           <el-alert
@@ -214,9 +207,6 @@
                 size="small" type="success" @click="addForm.greenChannel = triageSuggestion.suggestedGreenChannel">
               采纳绿通
             </el-button>
-            <span class="text-slate-500">
-              当前已选 {{ triageLevelMap[addForm.triageLevel]?.label }}
-            </span>
           </div>
 
           <div v-if="triageSuggestion.recommendActions?.length" class="rounded bg-white p-2">
@@ -234,37 +224,10 @@
             <el-button v-if="canAdoptSuggestion" size="small" type="danger" @click="adoptSuggestion">
               采纳建议，提升为 {{ triageSuggestion.suggestedLevelText }}
             </el-button>
-            <span v-else class="text-xs text-slate-500">
-              系统建议不会降低人工分级，维持当前所选级别即可
-            </span>
+            <span v-else class="text-xs text-slate-500">建议不低于当前级别，不提供降级</span>
           </div>
         </div>
-      </div>
-      <el-form-item label="接诊医生">
-        <el-select v-model="addForm.doctorId" :disabled="!addForm.deptId" class="w-full"
-                   clearable filterable
-                   no-data-text="该科室此刻无在岗值班医生" placeholder="选择此刻在岗的值班医生（留空＝交给系统按排班派单）">
-          <el-option v-for="doc in employeeList" :key="doc.id" :label="doc.empName"
-                     :value="doc.id">
-            <div class="flex items-center justify-between">
-              <span class="text-sm font-medium">{{ doc.empName }}</span>
-              <span v-if="doc.startTime" class="text-xs text-slate-400">{{ doc.startTime }}-{{ doc.endTime }}</span>
-            </div>
-          </el-option>
-        </el-select>
-        <div v-if="!addForm.deptId" class="mt-1 text-xs text-slate-400">
-          先选接诊科室；不指定医生时，登记会按该科室<b>当前在岗排班</b>自动派单
-        </div>
-        <div v-else-if="employeeList.length === 0" class="mt-1 text-xs text-amber-600">
-          该科室此刻无在岗值班医生，本例会进入<b>待派单池</b>（可被超时催办），请说明原因
-        </div>
-      </el-form-item>
-      <el-form-item v-if="addForm.deptId && !addForm.doctorId && employeeList.length === 0"
-                    data-testid="emg-unassigned-reason" label="未派单原因">
-        <el-input v-model="addForm.unassignedReason" maxlength="200" placeholder="如：值班医生出诊在外 / 夜班仅一名医生在抢救，留空则系统记「当日该科室无在岗排班医生」"
-                  show-word-limit/>
-      </el-form-item>
-    </el-form>
+    </div>
     <template #footer>
       <el-button v-perm="'opd:emergency:add'" type="danger" @click="handleAddSubmit">确认登记</el-button>
       <el-button @click="visible = false">取消</el-button>
@@ -280,6 +243,7 @@ import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import {suggestEmergencyTriage} from '@/api/ai';
 import PatientSelect from '@/components/his/PatientSelect.vue';
+import {resolvePatientDuplicate} from '@/lib/patientDuplicate';
 import {
   isIdCardFormatLegal,
   isPatientGenderCollected,
@@ -411,6 +375,8 @@ const triageSuggesting = ref(false);
 // 防抖 400ms：el-input-number 连续点加减不会把接口打满。
 const mews = ref(null);
 let mewsTimer = null;
+// 已采到的分项才展示：全是「未采」的明细等于把空表摊在护士面前
+const mewsItems = computed(() => (mews.value?.items || []).filter((it) => it.valueText && it.valueText !== '未采'));
 const mewsLevelClass = (level) => {
   if (level === '极高危')
     return 'bg-red-100 text-red-700 border-red-300';
@@ -567,6 +533,23 @@ const handleAddSubmit = async () => {
   if (!addForm.value.consciousness) {
     ElMessage.warning('请选择意识状态');
     return;
+  }
+  // 建档查重：同证已有档案就问一句，别再造第二份 —— 既往过敏史/检验检查会挂在新档上看不到，
+  // 分诊台看不到既往是这个入口最贵的错。命中且选择沿用 → 直接按既有患者登记。
+  if (addMode.value === 'new' && addForm.value.idCard) {
+    const dup = await resolvePatientDuplicate(addForm.value.idCard, {actionText: '登记'});
+    if (dup.cancel)
+      return;
+    if (dup.reuse) {
+      addForm.value.patientId = dup.patient.id;
+      addForm.value.patientNo = dup.patient.patientNo;
+      addForm.value.patientName = dup.patient.patientName;
+      addForm.value.gender = dup.patient.gender;
+      addForm.value.age = dup.patient.age ?? addForm.value.age;
+      addForm.value.phone = dup.patient.phoneMasked || '';
+      addMode.value = 'existing';
+      ElMessage.info(`已匹配既有档案 ${dup.patient.patientNo}，本次按该患者登记`);
+    }
   }
   try {
     const dept = departments.value.find((d) => String(d.id) === String(addForm.value.deptId));

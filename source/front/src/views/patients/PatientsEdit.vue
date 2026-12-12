@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" :title="isAdd ? '新增患者' : '编辑患者'" destroy-on-close width="880px">
+  <el-dialog v-model="visible" :title="form.id ? '编辑患者' : '新增患者'" destroy-on-close width="880px">
     <el-form :model="form" class="patient-edit-form" label-position="left" label-width="90px">
       <h4 class="form-section-title">基本信息</h4>
       <div class="grid grid-cols-3 gap-4">
@@ -99,8 +99,8 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button v-perm="isAdd ? 'patient:add' : 'patient:edit'" type="primary" @click="handleSubmit">
-        {{ isAdd ? '确认添加' : '确认修改' }}
+      <el-button v-perm="form.id ? 'patient:edit' : 'patient:add'" type="primary" @click="handleSubmit">
+        {{ form.id ? '确认修改' : '确认添加' }}
       </el-button>
       <el-button @click="visible = false">取消</el-button>
     </template>
@@ -114,6 +114,7 @@ import {createPatient, getPatientDetail, updatePatient} from '@/api/patient';
 import {getDictDataList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
 import {birthDateFromIdCard, isPatientGenderCollected, isPhoneLegal, PATIENT_GENDER_OPTIONS} from '@/lib/patientGender';
+import {resolvePatientDuplicate} from '@/lib/patientDuplicate';
 
 const props = defineProps({
   // v-model 控制显隐
@@ -225,10 +226,23 @@ const handleSubmit = async () => {
   if (submitting.value) return;
   submitting.value = true;
   try {
+    // 建档查重：同证已有档案就不再建第二份，而是把那份档案载进表单让操作员直接维护
+    // （列表/详情都会按身份证认人，两份档案只会让既往史分散在两处）。
+    // 判据用 form.id 而不是 isAdd：载入命中档案后 form.id 已有值，再点保存必须走修改，
+    // 否则会第二次弹查重框、并把「修改成功」说成「新增成功」。
+    if (!form.value.id) {
+      const dup = await resolvePatientDuplicate(form.value.idCard);
+      if (dup.cancel) return;
+      if (dup.reuse) {
+        await loadExistingProfile(dup.patient.id);
+        ElMessage.info(`该身份证已建档，已载入 ${dup.patient.patientNo}，保存即为修改`);
+        return;
+      }
+    }
     // 自费患者不参与医保结算，提交前清掉医保号，避免残留旧号导致被误判为医保患者
     const payload = {...form.value};
     if (isSelfPay.value) payload.medicalInsuranceNo = '';
-    if (isAdd.value) {
+    if (!form.value.id) {
       await createPatient(payload);
       ElMessage.success('新增成功');
     } else {
@@ -242,6 +256,17 @@ const handleSubmit = async () => {
   } finally {
     submitting.value = false;
   }
+};
+
+/**
+ * 把命中档案的全量字段载进表单（含 id）→ 之后再保存就是 update。
+ * 必须走 getById 取明文：列表出参的身份证/电话是脱敏置空的，拿它回写会把星号洗进库。
+ */
+const loadExistingProfile = async (patientId) => {
+  const res = await getPatientDetail(patientId);
+  if (!res?.data) return;
+  form.value = {...emptyForm(), ...res.data, id: patientId};
+  if (!form.value.medicalInsuranceType) form.value.medicalInsuranceType = '自费';
 };
 
 const medicalInsuranceTypes = ref([]);

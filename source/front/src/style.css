@@ -581,6 +581,12 @@ body {
     border-radius: 12px;
 }
 
+/* 建档查重确认框：正文是纯文本，靠 pre-line 保留分段（不拼 HTML，患者姓名是用户输入） */
+.patient-dup-confirm .el-message-box__message {
+    white-space: pre-line;
+    line-height: 1.6;
+}
+
 /* ---------- 页面标题通用强调（配合各页面 h1/h2/p） ---------- */
 main p, main span, main div {
     -webkit-tap-highlight-color: transparent;

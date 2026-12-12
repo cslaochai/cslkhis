@@ -25,6 +25,15 @@ export function updatePatient(data) {
     return request.post('/patient/patientUpsert', data)
 }
 
+/**
+ * 建档查重：按身份证号匹配既有档案，命中回 { id, patientNo, patientName, gender, age,
+ * phoneMasked, createTime, lastVisitTime, lastVisitDeptName }，未命中 data 为 null。
+ * 建档入口落库前调用，用来弹「沿用既有档案 / 返回修改」，不做拦截。
+ */
+export function matchPatientByIdCard(idCard) {
+    return request.get('/patient/matchByIdCard', {params: {idCard}})
+}
+
 // 删除患者
 export function deletePatient(id) {
     return request.delete('/patient/deleteById', {params: {patientId: id}})

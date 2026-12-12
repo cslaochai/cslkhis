@@ -146,8 +146,9 @@ public class PatientFacadeServiceImpl implements PatientFacadeService {
         patient.setGender(dto.getGender());
         patient.setAge(dto.getAge());
         patient.setPhone(dto.getPhone());
-        // 身份证：急诊可以没有，但填了就要落库 —— 否则 EMPI 的同证去重拦不住急诊建档
-        patient.setIdCard(dto.getIdCard());
+        // 身份证：急诊可以没有，但填了就要落库 —— 否则 EMPI 的同证去重拦不住急诊建档。
+        // 统一存大写再落库：末位 x 的大小写不一致会让「查重/调档」整条路径静默漏判
+        patient.setIdCard(TextUtil.hasText(dto.getIdCard()) ? dto.getIdCard().trim().toUpperCase() : dto.getIdCard());
         // 有身份证就以它为准补出生日期/年龄（和主档建档同一口径）
         LocalDate birthDate = PatientProfileValidator.birthDateOfIdCard(dto.getIdCard());
         if (birthDate != null) {
@@ -158,6 +159,23 @@ public class PatientFacadeServiceImpl implements PatientFacadeService {
         // 急诊建档是第二条写患者基本信息的路径，同样要过写入口校验：
         // 三无患者允许没有身份证，但姓名和性别不能省（下游性别判断全靠它）
         PatientProfileValidator.validateForEmergency(patient);
+        // 同证已有档案 → 直接复用，不再插第二条：
+        // 急诊不能像患者管理那样抛错挡住登记，但也不能让既往过敏史/检验结果落在另一份档案上
+        // （分诊台看不到既往 = 真正的临床风险）。前端登记前已弹窗确认过"沿用既有档案"，
+        // 这里兜的是绕过前端或两人同时提交的情况。
+        if (TextUtil.hasText(patient.getIdCard())) {
+            List<BizPatient> sameCert = bizPatientMapper.selectList(new LambdaQueryWrapper<BizPatient>()
+                    .eq(BizPatient::getIdCard, patient.getIdCard())
+                    .orderByAsc(BizPatient::getId));
+            if (!sameCert.isEmpty()) {
+                BizPatient existing = sameCert.get(0);
+                if (sameCert.size() > 1) {
+                    log.warn("急诊建档命中 {} 份同证档案（身份证 {}），沿用最早的 {}；请到「患者主索引」核实合并",
+                            sameCert.size(), patient.getIdCard(), existing.getPatientNo());
+                }
+                return toMaster(existing);
+            }
+        }
         bizPatientMapper.insert(patient);
         return toMaster(patient);
     }

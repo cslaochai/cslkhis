@@ -8,6 +8,7 @@ import com.his.patient.dto.PatientSearchScopeDTO;
 import com.his.patient.dto.PatientUpsertDTO;
 import com.his.patient.entity.BizPatient;
 import com.his.patient.vo.PatientDetailVO;
+import com.his.patient.vo.PatientMatchVO;
 import com.his.patient.vo.PatientRegisterVO;
 import com.his.patient.vo.PatientVO;
 
@@ -65,6 +66,15 @@ public interface BizPatientService extends IService<BizPatient> {
      * 根据身份证号查询患者
      */
     BizPatient selectByIdCard(String idCard);
+
+    /**
+     * 建档查重：按身份证号找既有档案，供各建档入口在落库前弹窗确认「沿用还是重填」。
+     *
+     * <p>没有匹配、证件号为空或格式不合法一律返回 {@code null}（查重是提示，不是校验闸）。
+     * 同证多份档案时取「在册（未被并入）」且最早建档的那一份 —— 与
+     * {@link #selectByIdCard(String)} 取第一条的口径一致，避免两个入口认到不同的人。
+     */
+    PatientMatchVO matchByIdCard(String idCard);
 
     /**
      * 新增患者
