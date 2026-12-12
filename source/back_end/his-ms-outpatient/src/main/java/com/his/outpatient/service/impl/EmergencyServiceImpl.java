@@ -12,6 +12,7 @@ import com.his.common.enums.*;
 import com.his.outpatient.mapper.*;
 import com.his.outpatient.service.EmergencyService;
 import com.his.outpatient.service.DutyRosterService;
+import com.his.outpatient.trigger.EmergencyStaleCloseJob;
 import com.his.outpatient.support.EmergencyObservationPolicy;
 import com.his.outpatient.support.EmergencyWaitPolicy;
 import com.his.common.support.EmergencyMewsRules;
@@ -86,6 +87,20 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
             + "AND TIMESTAMPDIFF(MINUTE, admission_time, NOW()) > IFNULL(target_see_minutes, {0}) "
             + "AND (last_reeval_time IS NULL OR TIMESTAMPDIFF(MINUTE, last_reeval_time, NOW()) >= IFNULL(target_see_minutes, {0}))";
 
+    /**
+     * 队列行已由日终结转定性的状态：已失效。
+     *
+     * <p>这种队列行属于「昨天那一次就诊」，今天再把它拉回候诊中/就诊中，
+     * 会让已经出过的日结口径（未就诊率、退号率）跟着翻账。
+     */
+    private static final Set<Integer> SETTLED_QUEUE_STATUS = Set.of(QueueStatusEnum.EXPIRED.getCode());
+
+    /**
+     * 挂号单已由日终结转定性的状态：爽约、未就诊 —— 同 {@link #SETTLED_QUEUE_STATUS}，不再回写。
+     */
+    private static final Set<Integer> SETTLED_APPOINT_STATUS = Set.of(
+            AppointStatusEnum.NO_SHOW.getCode(), AppointStatusEnum.UNVISITED.getCode());
+
     // 无人可发待办时的兜底接收人（用户名或员工ID）的 key 收口在 SystemConfigConstKey.EMERGENCY_WAIT_FALLBACK_RECEIVER
 
     private final QueueMapper queueMapper;
@@ -134,8 +149,16 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
      */
     private final SysEmployeeTitleMapper sysEmployeeTitleMapper;
 
+    /**
+     * 滞留候诊收口（急诊单跨日没人动时自动转离院）。进页面顺手跑，10 分钟最多一次。
+     */
+    private final EmergencyStaleCloseJob emergencyStaleCloseJob;
+
     @Override
     public PageResult<BizEmergencyVO> listPage(EmergencyQueryDTO queryDTO) {
+        // 顺手补跑一次滞留收口：进程停过夜时定时任务不会补历史，靠这次兜住。
+        // 不放在 getStats 里重复挂——大屏是 stats + list 两个接口一起拉，挂一处就够。
+        emergencyStaleCloseJob.ensureClosed();
         LambdaQueryWrapper<Emergency> wrapper = new LambdaQueryWrapper<>();
         List<Long> scoped = deptScopeService.scopedDeptIds(null);
         if (scoped != null) {
@@ -719,7 +742,19 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         queueWrapper.eq(Queue::getRegistId, appointInfo.getId());
         Queue queue = queueMapper.selectOne(queueWrapper);
 
-        if (queue != null) {
+        // 跨日已被日终结转收口的行不回写：挂号「未就诊(8)」、队列「已失效(7)」是会计/统计口径上的
+        // 历史事实，今天把状态倒回「已接诊/已就诊」会让已出的日结报表跟着翻账。
+        // 患者人真回来了照样要能接诊/离院 —— 只推进急诊单本身，挂号与队列保持原样。
+        // 这也是原先「点接诊必报『该队列状态已变更』、单子永远关不掉」的解法。
+        boolean queueSettled = queue != null && SETTLED_QUEUE_STATUS.contains(queue.getQueueStatus());
+        boolean appointSettled = SETTLED_APPOINT_STATUS.contains(appointInfo.getRegistStatus());
+        if (queueSettled || appointSettled) {
+            log.info("[急诊流转] {} 的挂号({})/队列({})已由日终结转收口，本次只推进急诊单到状态 {}",
+                    emergency.getEmergencyNo(), appointInfo.getRegistStatus(),
+                    queue == null ? null : queue.getQueueStatus(), status);
+        }
+
+        if (queue != null && !queueSettled) {
             if (status == 2) {
                 // 接诊 -> 就诊中；共享池认领的医生同步到队列（医生站按 doctor_id=我取号）
                 if (queue.getDoctorId() == null && emergency.getDoctorId() != null) {
@@ -754,33 +789,35 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
                 throw new BusinessException("该队列状态已变更，请刷新后重试");
             }
         }
-        if (status == 2) {
-            appointInfo.setRegistStatus(AppointStatusEnum.ACCEPTED.getCode());
-            if (appointInfo.getDoctorId() == null && emergency.getDoctorId() != null) {
-                appointInfo.setDoctorId(emergency.getDoctorId());
-                appointInfo.setDoctorName(emergency.getDoctorName());
-            }
-        } else if (status >= 4) {
-            appointInfo.setRegistStatus(AppointStatusEnum.COMPLETED.getCode());
-        }
-        if (status == 2 || status >= 4) {
-            // 守卫下沉到 WHERE：挂号仍须为流转前状态，并发流转时 0 行失败。
-            // 放行 OVERDUE / CHECKED_IN：过号会把挂号单镜像置为已过号（QueueServiceImpl#overdueQueue），
-            // 过号回队（rejoinQueue）再把它恢复成已签到——接诊/终态流转必须能从这两个状态继续，
-            // 否则过号过的急诊单全部卡死（患者人已回来，一接诊就 500「该挂号状态已变更」）
-            LambdaUpdateWrapper<AppointInfo> appointGuard = new LambdaUpdateWrapper<AppointInfo>()
-                    .eq(AppointInfo::getId, appointInfo.getId());
+        if (!appointSettled) {
             if (status == 2) {
-                appointGuard.in(AppointInfo::getRegistStatus,
-                        AppointStatusEnum.REGISTERED.getCode(), AppointStatusEnum.CHECKED_IN.getCode(),
-                        AppointStatusEnum.OVERDUE.getCode());
-            } else {
-                appointGuard.in(AppointInfo::getRegistStatus,
-                        AppointStatusEnum.REGISTERED.getCode(), AppointStatusEnum.CHECKED_IN.getCode(),
-                        AppointStatusEnum.ACCEPTED.getCode(), AppointStatusEnum.OVERDUE.getCode());
+                appointInfo.setRegistStatus(AppointStatusEnum.ACCEPTED.getCode());
+                if (appointInfo.getDoctorId() == null && emergency.getDoctorId() != null) {
+                    appointInfo.setDoctorId(emergency.getDoctorId());
+                    appointInfo.setDoctorName(emergency.getDoctorName());
+                }
+            } else if (status >= 4) {
+                appointInfo.setRegistStatus(AppointStatusEnum.COMPLETED.getCode());
             }
-            if (appointInfoMapper.update(appointInfo, appointGuard) == 0) {
-                throw new BusinessException("该挂号状态已变更，请刷新后重试");
+            if (status == 2 || status >= 4) {
+                // 守卫下沉到 WHERE：挂号仍须为流转前状态，并发流转时 0 行失败。
+                // 放行 OVERDUE / CHECKED_IN：过号会把挂号单镜像置为已过号（QueueServiceImpl#overdueQueue），
+                // 过号回队（rejoinQueue）再把它恢复成已签到——接诊/终态流转必须能从这两个状态继续，
+                // 否则过号过的急诊单全部卡死（患者人已回来，一接诊就 500「该挂号状态已变更」）
+                LambdaUpdateWrapper<AppointInfo> appointGuard = new LambdaUpdateWrapper<AppointInfo>()
+                        .eq(AppointInfo::getId, appointInfo.getId());
+                if (status == 2) {
+                    appointGuard.in(AppointInfo::getRegistStatus,
+                            AppointStatusEnum.REGISTERED.getCode(), AppointStatusEnum.CHECKED_IN.getCode(),
+                            AppointStatusEnum.OVERDUE.getCode());
+                } else {
+                    appointGuard.in(AppointInfo::getRegistStatus,
+                            AppointStatusEnum.REGISTERED.getCode(), AppointStatusEnum.CHECKED_IN.getCode(),
+                            AppointStatusEnum.ACCEPTED.getCode(), AppointStatusEnum.OVERDUE.getCode());
+                }
+                if (appointInfoMapper.update(appointInfo, appointGuard) == 0) {
+                    throw new BusinessException("该挂号状态已变更，请刷新后重试");
+                }
             }
         }
     }

@@ -1,9 +1,9 @@
 <template>
   <div class="space-y-4">
-    <!-- 诊断证明 / 出院证 -->
+    <!-- 诊断证明 / 休息证明：患者申请才开，不默认打印 -->
     <section>
       <div class="mb-2 flex items-center justify-between">
-        <div class="text-sm font-medium text-slate-700">诊断证明 / 出院证</div>
+        <div class="text-sm font-medium text-slate-700">诊断证明 / 休息证明（患者申请时开具）</div>
         <div class="flex items-center gap-3">
           <span v-if="!canIssue" class="text-xs text-amber-600">证明须由医师开具，护士可打印已开证明</span>
           <el-button size="small" type="primary" :disabled="!canIssue" :loading="issuing" @click="issueCert">开具证明</el-button>
@@ -13,7 +13,6 @@
         <el-form-item label="证明类型" label-width="80px">
           <el-radio-group v-model="certForm.certType" @change="onCertTypeChange">
             <el-radio :value="1">诊断证明</el-radio>
-            <el-radio :value="2">出院证</el-radio>
             <el-radio :value="3">休息证明</el-radio>
           </el-radio-group>
         </el-form-item>
@@ -71,9 +70,8 @@
     <!-- 出院交接 -->
     <section>
       <div class="mb-2 flex items-center justify-between">
-        <div class="text-sm font-medium text-slate-700">出院交接单（护士站）</div>
+        <div class="text-sm font-medium text-slate-700">出院交接单（护士站内部保存，不打印给患者）</div>
         <div class="flex gap-2">
-          <el-button v-if="handover.id" size="small" :icon="Printer" @click="printHandoverDoc">打印交接单</el-button>
           <el-button size="small" type="primary" :loading="savingHandover" @click="saveHandover">保存交接单</el-button>
         </div>
       </div>
@@ -134,7 +132,6 @@
 <script setup>
 import {reactive, ref, watch} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Printer} from '@element-plus/icons-vue'
 import {
   getDischargeHandover,
   issueDischargeCertificate,
@@ -143,7 +140,7 @@ import {
   saveDischargeHandover,
   voidDischargeCertificate,
 } from '@/api/dischargeDocument'
-import {printCertificate, printHandover} from '@/lib/dischargePrint'
+import {printCertificate} from '@/lib/dischargePrint'
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue'
 
 /** 医师岗位：医生/急诊医生/科主任，与后端 DoctorRoleConst.SIGN_ROLES 保持一致 */
@@ -378,7 +375,4 @@ const saveHandover = async () => {
   }
 }
 
-const printHandoverDoc = () => {
-  printHandover(handover, printAdmission(), props.hospitalName)
-}
 </script>

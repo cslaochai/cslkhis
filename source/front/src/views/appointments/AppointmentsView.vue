@@ -374,12 +374,12 @@
                                  放退号前面：先办钱再谈退号，收银动线如此。
                                  一个「收费」口进去选档（现金/扫码收款），做成两个按钮等于让收银员先猜客户掏什么 -->
                             <div v-if="canCollectFee(r) || canCancelRegist(r)" class="mt-1 flex justify-end gap-1">
-                              <button v-if="canCollectFee(r)"
+                              <button v-if="canCollectFee(r)" v-perm="'finance:cashier:add'"
                                       class="cursor-pointer rounded border border-emerald-200 bg-white px-2 py-0.5 text-xs font-medium text-emerald-600 hover:bg-emerald-50"
                                       data-testid="desk-collect"
                                       @click.stop="handleShowPayment(r)">收费
                               </button>
-                              <button v-if="canCancelRegist(r)"
+                              <button v-if="canCancelRegist(r)" v-perm="'opd:appointments:delete'"
                                       class="cursor-pointer rounded border border-red-200 bg-white px-2 py-0.5 text-xs font-medium text-red-500 hover:bg-red-50"
                                       data-testid="desk-cancel"
                                       @click.stop="handleDeskCancel(r)">退号
@@ -546,7 +546,7 @@
               </el-table-column>
               <el-table-column fixed="right" label="操作" width="300">
                 <template #default="{ row }">
-                  <el-button v-if="row.registStatus === 1" link size="small" type="success" @click="handleCheckIn(row)">
+                  <el-button v-if="row.registStatus === 1" v-perm="'opd:triage:edit'" link size="small" type="success" @click="handleCheckIn(row)">
                     签到
                   </el-button>
                   <el-button v-if="canReschedule(row)" v-perm="'opd:appointments:edit'"
@@ -554,7 +554,7 @@
                              type="primary" @click="handleEdit(row)">
                     编辑
                   </el-button>
-                  <el-button v-if="canCollectFee(row)" link size="small" type="success"
+                  <el-button v-if="canCollectFee(row)" v-perm="'finance:cashier:add'" link size="small" type="success"
                              @click="handleShowPayment(row)">
                     收费
                   </el-button>

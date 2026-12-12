@@ -155,10 +155,17 @@ export function printCertificate(cert, admission, hospitalName, meta) {
   return openPrintWindow(title.replace(/\s/g, ''), body, admission)
 }
 
-/** 出院记录（复用病历文书 type=7/8） */
-export function printDischargeRecord(record, admission, hospitalName, meta) {
+/** 出院记录（复用病历文书 type=7/8）；出院指导并入「出院医嘱/注意事项」，不再单独出纸 */
+export function printDischargeRecord(record, admission, hospitalName, meta, guide) {
   const title = record.recordType === 8 ? '死 亡 记 录' : '出 院 记 录'
   const reports = Array.isArray(meta?.reports) ? meta.reports : []
+  const guideLines = [
+    guide?.medicationGuide && `用药：${guide.medicationGuide}`,
+    guide?.dietGuide && `饮食：${guide.dietGuide}`,
+    guide?.activityGuide && `活动：${guide.activityGuide}`,
+    guide?.followupDate && `复诊：请于 ${dateOnly(guide.followupDate)} 到我院专科门诊复诊。`,
+  ].filter(Boolean).map((line) => esc(line)).join('<br/>')
+  const orderHtml = [text(record.remark, ''), guideLines].filter(Boolean).join('<br/>')
   const reportRows = reports.map((r) => `
     <div class="report-line">
       <div class="r-head">${r.reportType === 2 ? '检验' : '检查'}　<b>${text(r.itemName)}</b></div>
@@ -180,7 +187,7 @@ export function printDischargeRecord(record, admission, hospitalName, meta) {
     <div class="section">出院情况</div>
     <div class="para plain">${text(record.treatmentPlan, '')}</div>
     <div class="section">出院医嘱 / 注意事项</div>
-    <div class="para plain">${text(record.remark, '')}</div>
+    <div class="para plain">${orderHtml}</div>
     <div class="sign">
       <span>记录医师（签名）：${signatureImage(meta?.attendingDoctorSignature || record.doctorSignature)}</span>
       <span>签名时间：${dateOnly(record.signedTime || record.recordTime)}</span>

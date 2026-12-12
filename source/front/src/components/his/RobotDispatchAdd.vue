@@ -1,5 +1,5 @@
 <template>
-  <!-- 新建配送任务单：调度台（RobotDispatchView）与全局叫车浮窗（RobotCallFloat）共用，
+  <!-- 新建配送任务单：调度台（RobotDispatchView）与顶栏叫车入口（RobotCallEntry）共用，
        表单/校验/提交都在这里，调用方只控显隐 -->
   <el-dialog v-model="visible" title="新建配送任务单" width="600px" @closed="resetForm">
     <el-form ref="formRef" v-loading="optionsLoading" :model="form" :rules="rules" label-width="96px">

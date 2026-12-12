@@ -33,6 +33,17 @@ public interface SystemConfigKeyConst {
      */
     public static final String EMERGENCY_WAIT_DEADLINE_LEVEL_PREFIX = "emergency.wait_deadline_level";
 
+    /**
+     * 急诊候诊单「滞留收口」阈值（小时），默认 12。
+     *
+     * <p>候诊状态超过该时长仍没有任何流转（未接诊、未留观、未转住院、未离院）的单子，
+     * 由日终结转统一收成「离院」并补 finish_time —— 不收的话它会永远挂在大屏上，
+     * 候诊时长按分钟一直往上涨（实测有单挂到 996 分钟）。
+     *
+     * <p>不能按自然日收：急诊 24 小时开放，凌晨来的患者本来就跨日。
+     */
+    public static final String EMERGENCY_WAIT_STALE_CLOSE_HOURS = "emergency.wait_stale_close_hours";
+
     // ===== 检验危急值 =====
 
     /**

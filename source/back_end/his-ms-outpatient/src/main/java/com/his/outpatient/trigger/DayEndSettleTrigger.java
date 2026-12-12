@@ -13,6 +13,10 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * 日终结转的三条触发路径之一：进页面顺手补跑。
+ *
+ * <p>除了门诊的挂号/队列收尾，还顺带把「候诊超过时限仍没人动」的急诊单收口 ——
+ * 急诊 24 小时开放，没有「就诊日」概念，所以它跟日终结转绑在同一条维护动作上，
+ * 按小时阈值判定，而不是按自然日切。
  */
 @Slf4j
 @Component
@@ -20,6 +24,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public class DayEndSettleTrigger {
 
     private final DayEndSettleService dayEndSettleService;
+
+    private final EmergencyStaleCloseJob emergencyStaleCloseJob;
 
     /**
      * 上次成功触发的自然日；同一天不重复跑
@@ -47,6 +53,7 @@ public class DayEndSettleTrigger {
                 if (r.getNoShowCount() + r.getUnvisitedCount() + r.getQueueExpiredCount() > 0) {
                     log.info("[日终结转] 懒触发补跑 {} ~ {}：{}", r.getFromDate(), r.getToDate(), r.getMessage());
                 }
+                closeStaleEmergency();
                 lastTriggered.set(today);
             } catch (Exception e) {
                 // 不置标记：下次进页面还能再试
@@ -72,10 +79,18 @@ public class DayEndSettleTrigger {
             SystemOperatorContext.bindSystemTask();
             DayEndSettleResultVO r = dayEndSettleService.settlePending(false);
             log.info("[日终结转] 定时任务：{}", r.getMessage());
+            closeStaleEmergency();
         } catch (Exception e) {
             log.error("[日终结转] 定时任务失败：{}", e.getMessage(), e);
         } finally {
             SystemOperatorContext.clear();
         }
+    }
+
+    /**
+     * 急诊滞留候诊收口。单独 try：收口失败不能把日终结转一起判失败（下一轮还会再扫到）。
+     */
+    private void closeStaleEmergency() {
+        emergencyStaleCloseJob.closeNow();
     }
 }

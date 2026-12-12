@@ -30,6 +30,12 @@ public class ChaipayProperties {
     /** 商户应用 ID */
     private String appId;
 
+    /**
+     * 本院在 chaipay 平台的商户号。交易归户靠它，不传平台侧只能记到 UNKNOWN，
+     * 收单金额就没法进医院的结算户。
+     */
+    private String merchantNo;
+
     /** 商户应用私钥（PKCS8，Base64），请求签名用 */
     private String appPrivateKey;
 

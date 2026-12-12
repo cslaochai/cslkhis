@@ -57,6 +57,11 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
     private static final String MSG_TYPE_PLACEHOLDER = "{msgType}";
 
     /**
+     * 1101 人员基本信息获取的医保接口编号：参保核验唯一权威来源
+     */
+    private static final String MSG_TYPE_PERSON_INFO = "1101";
+
+    /**
      * 2208 门诊结算撤销的医保接口编号（对方交易码，与院内报盘类型码值无关）
      */
     private static final String MSG_TYPE_CANCEL = "2208";
@@ -68,6 +73,8 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
 
     private final InsuranceGatewayClient insuranceGatewayClient;
     private final InsuranceProperties.Paths paths;
+    /** 交易清单：各交易的前置路径按编号从清单取，路径只配一处 */
+    private final InsuranceProperties.Channel channel;
     private final RedisSequenceService redisSequenceService;
 
     public RemoteInsuranceChannelServiceImpl(InsuranceGatewayClient insuranceGatewayClient,
@@ -75,6 +82,7 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
                                              RedisSequenceService redisSequenceService) {
         this.insuranceGatewayClient = insuranceGatewayClient;
         this.paths = properties.getChannel().getPaths();
+        this.channel = properties.getChannel();
         this.redisSequenceService = redisSequenceService;
     }
 
@@ -129,7 +137,7 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         boolean byIdCard = TextUtil.hasText(idCard);
         InsReply<PersonInfoData> reply;
         try {
-            reply = insuranceGatewayClient.post(paths.getPersonInfo(),
+            reply = insuranceGatewayClient.post(channel.pathOf(MSG_TYPE_PERSON_INFO),
                     new PersonInfoInput(nextQueryTradeNo(), byIdCard ? idCard : null,
                             byIdCard ? null : insuranceNo, null),
                     PersonInfoData.class);
@@ -179,7 +187,7 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         st.setMedType(medType);
         InsReply<TreatyData> reply;
         try {
-            reply = insuranceGatewayClient.post(paths.getTreaty(),
+            reply = insuranceGatewayClient.post(channel.pathOf("2001"),
                     new TreatyInput(nextQueryTradeNo(), byIdCard ? idCard : null,
                             byIdCard ? null : insuranceNo, null, medType, diseCode),
                     TreatyData.class);
@@ -229,12 +237,12 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
     @Override
     public SettleSplit preSettle(SettleRequest request) {
         // 门诊走 2206，住院走 2303；同一套 splits 语义，分开是为了让医保端台账按医疗类别归集
-        return callSettle(isInpatient(request) ? paths.getInpatientPreSettle() : paths.getPreSettle(), request);
+        return callSettle(isInpatient(request) ? channel.pathOf("2303") : channel.pathOf("2206"), request);
     }
 
     @Override
     public SettleSplit formalSettle(SettleRequest request) {
-        return callSettle(isInpatient(request) ? paths.getInpatientFormalSettle() : paths.getFormalSettle(), request);
+        return callSettle(isInpatient(request) ? channel.pathOf("2304") : channel.pathOf("2207"), request);
     }
 
     @Override
@@ -252,7 +260,7 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         payload.put("dr_name", drName);
         payload.put("diag_code", diagCode);
         payload.put("med_type", "21");
-        return postAdmission(paths.getAdmInpatient(), payload, "入院办理");
+        return postAdmission(channel.pathOf("2401"), payload, "入院办理");
     }
 
     @Override
@@ -262,12 +270,12 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
         payload.put("mdtrt_id", mdtrtId);
         payload.put("certno", idCard);
         payload.put("dchg_time", dchgTime == null ? null : dchgTime.format(DateFormats.DATETIME));
-        return postAdmission(paths.getDchgInpatient(), payload, "出院办理");
+        return postAdmission(channel.pathOf("2402"), payload, "出院办理");
     }
 
     @Override
     public boolean uploadDetail(String medType, String mdtrtId, String idCard, List<FeeItem> items) {
-        String path = "21".equals(medType) ? paths.getInpatientDetail() : paths.getDetail();
+        String path = "21".equals(medType) ? channel.pathOf("2301") : channel.pathOf("2204");
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("tradeNo", "DTL-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
         payload.put("mdtrt_id", mdtrtId);
@@ -380,7 +388,7 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
                 LocalDateTime.now().format(DateFormats.DATETIME));
         InsReply<ReceiptData> reply;
         try {
-            reply = insuranceGatewayClient.post(paths.getCancel(), input, ReceiptData.class);
+            reply = insuranceGatewayClient.post(channel.pathOf(MSG_TYPE_CANCEL), input, ReceiptData.class);
         } catch (TransportException e) {
             return new Receipt(false, null, null, "医保平台连接失败：" + e.getMessage());
         } catch (ReplyException | IllegalArgumentException e) {

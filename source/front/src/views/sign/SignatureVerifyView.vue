@@ -193,10 +193,19 @@
               <div v-if="row.verifyTime" class="mt-0.5 text-xs text-slate-400">{{ row.verifyTime }}</div>
             </template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="80">
+          <el-table-column fixed="right" label="操作" width="150">
             <template #default="{ row }">
               <el-button :data-testid="`p5-sign-open-${row.signNo}`" link size="small" type="primary"
                          @click.stop="openDetail(row)">详情
+              </el-button>
+              <el-button v-perm="'sign:verify:edit'" link size="small" type="primary"
+                         :loading="verifyingId === row.id"
+                         :data-testid="`p5-sign-verify-${row.signNo}`"
+                         @click.stop="handleVerify(row)">验签
+              </el-button>
+              <el-button v-if="row.canInvalidate" v-perm="'sign:verify:edit'" link size="small" type="danger"
+                         :data-testid="`p5-sign-invalidate-${row.signNo}`"
+                         @click.stop="openInvalidate(row)">作废
               </el-button>
             </template>
           </el-table-column>
@@ -221,21 +230,28 @@
     </div>
 
     <!-- ---------------- 签名详情弹框（子组件 SignatureCenterDetail） ---------------- -->
-    <SignatureCenterDetail v-model="drawerVisible" :id="detailId" @saved="onDetailSaved"/>
+    <SignatureCenterDetail v-model="drawerVisible" :id="detailId"
+                           :verify-result="verifyResults[detailId]" @saved="onDetailSaved"/>
+
+    <!-- ---------------- 作废签名弹框 ---------------- -->
+    <SignatureInvalidate v-model="invalidateVisible" :record="invalidateRecord" @saved="onInvalidateSaved"/>
   </div>
 </template>
 
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
 import {Search} from '@element-plus/icons-vue';
+import {ElMessage} from 'element-plus';
 import {
   getSignatureList,
   getSignatureQueryOptions,
   getSignatureSummary,
+  verifySignature,
 } from '@/api/signature';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {num, text} from '@/lib/sign';
 import SignatureCenterDetail from './SignatureCenterDetail.vue';
+import SignatureInvalidate from './SignatureInvalidate.vue';
 // ---------------- 概览 ----------------
 const overviewLoading = ref(false);
 const overview = ref(null);
@@ -260,6 +276,12 @@ const timeRange = ref(null);
 // ---------------- 详情弹框（子组件 SignatureCenterDetail） ----------------
 const drawerVisible = ref(false);
 const detailId = ref(null);
+// 验签单行 loading；验签结果按签名 id 暂存，供详情弹框展示双断言明细
+const verifyingId = ref(null);
+const verifyResults = ref({});
+// ---------------- 作废弹框 ----------------
+const invalidateVisible = ref(false);
+const invalidateRecord = ref(null);
 // ---------------- 加载 ----------------
 const loadOverview = async () => {
   overviewLoading.value = true;
@@ -327,6 +349,29 @@ const openDetail = (row) => {
   drawerVisible.value = true;
 };
 const onDetailSaved = async () => {
+  await Promise.all([loadSignList(), loadOverview()]);
+};
+// 操作列「验签」：单行发起核验，结果暂存并刷新列表状态与概览
+const handleVerify = async (row) => {
+  verifyingId.value = row.id;
+  try {
+    const res = await verifySignature(row.id);
+    const result = res.data;
+    verifyResults.value[row.id] = result;
+    const type = result.conclusionLevel === 1 ? 'success' : result.conclusionLevel === 2 ? 'warning' : 'error';
+    ElMessage[type](result.conclusion);
+    await Promise.all([loadSignList(), loadOverview()]);
+  } catch (e) {
+    console.error('验签失败', e);
+  } finally {
+    verifyingId.value = null;
+  }
+};
+const openInvalidate = (row) => {
+  invalidateRecord.value = row;
+  invalidateVisible.value = true;
+};
+const onInvalidateSaved = async () => {
   await Promise.all([loadSignList(), loadOverview()]);
 };
 // ---------------- 展示辅助 ----------------

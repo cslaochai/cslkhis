@@ -1,17 +1,26 @@
 package com.his.charge.config;
 
+import jakarta.annotation.PostConstruct;
 import lombok.Data;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * 医保结算与联网通道配置（his.insurance.*）。
  * <ul>
  *   <li>enabled：医保联网结算总开关。false = 不支持医保结算，结算时按自费原价走，不查医保；</li>
- *   <li>channel：联网通道。参保状态只认 remote（医保前置机），mock 通道永远查不到参保。</li>
+ *   <li>channel：联网通道。参保状态只认 remote（医保前置机），mock 通道永远查不到参保；</li>
+ *   <li>channel.interfaces：HIS 侧医保交易清单，编号与《医疗保障信息平台定点医药机构接口规范（基线版）》一致。</li>
  * </ul>
  * HIS 与前置机同属院内可信域，走内网明文 JSON；国密加签加密由前置机在局端段（前置↔医保局）完成，HIS 侧不持医保证书。
  */
+@Slf4j
 @Data
 @Component
 @ConfigurationProperties(prefix = "his.insurance")
@@ -55,10 +64,86 @@ public class InsuranceProperties {
          * 前置系统接口路径（his.insurance.channel.paths.*），相对 base-url
          */
         private Paths paths = new Paths();
+
+        /**
+         * HIS 侧医保交易清单（his.insurance.channel.interfaces）。
+         *
+         * <p>编号与名称逐字对齐国标表 1，前置机另有全量清单；这里只登记 HIS 会发起的交易，
+         * used=false 表示接口已登记、业务链路尚未接入，避免「以为在用、其实没接」。
+         */
+        private List<InterfaceDef> interfaces = new ArrayList<>();
+
+        /** 按编号取交易定义，未登记返回 null */
+        public InterfaceDef find(String code) {
+            for (InterfaceDef def : interfaces) {
+                if (def.getCode() != null && def.getCode().equals(code)) {
+                    return def;
+                }
+            }
+            return null;
+        }
+
+        /**
+         * 按交易编号取前置机路径：实际调用以清单为准，不在代码里写死路径。
+         * 清单里没登记时退回规范约定 /gateway/{编号}，保证新接交易不会因为漏登记而发不出去。
+         */
+        public String pathOf(String code) {
+            InterfaceDef def = find(code);
+            return def != null && def.getPath() != null ? def.getPath() : "/gateway/" + code;
+        }
+
+        /**
+         * 启动即校验清单：编号格式、是否重复、路径是否与编号对应。
+         * 有错直接起不来，避免带着错口径接生产流量。
+         */
+        @PostConstruct
+        public void validateInterfaces() {
+            if (interfaces == null || interfaces.isEmpty()) {
+                // 单模块启动（如只起 his-ms-charge 跑单测）时不会导入 his-web 的领域配置，这里不阻断启动
+                log.warn("[医保通道] 未加载医保交易清单（his.insurance.channel.interfaces），仅整包启动时需要");
+                return;
+            }
+            Set<String> seen = new HashSet<>();
+            for (InterfaceDef def : interfaces) {
+                String code = def.getCode();
+                if (code == null || !code.matches("\\d{4}[A-Z]?")) {
+                    throw new IllegalStateException("医保交易编号不合规：" + code);
+                }
+                if (!seen.add(code)) {
+                    throw new IllegalStateException("医保交易编号重复：" + code);
+                }
+                if (def.getPath() == null || !def.getPath().equals("/gateway/" + code)) {
+                    throw new IllegalStateException("交易 " + code + " 的路径与编号不一致：" + def.getPath());
+                }
+            }
+            long used = interfaces.stream().filter(InterfaceDef::isUsed).count();
+            log.info("[医保通道] 交易清单已加载 {} 条，已接入 {} 条，待接入 {} 条",
+                    interfaces.size(), used, interfaces.size() - used);
+        }
+
+        /**
+         * 单个交易的定义：编号、规范名称、前置路径、所处业务环节、是否已接入
+         */
+        @Data
+        public static class InterfaceDef {
+            /** 国标交易编号，如 2207 */
+            private String code;
+            /** 规范名称，逐字照抄表 1 */
+            private String name;
+            /** 前置机路径，必须等于 /gateway/{code} */
+            private String path;
+            /** 业务环节：参保核验 / 门诊 / 住院 / 待遇 / 审核 / 对账 / 报盘 */
+            private String stage;
+            /** true=HIS 已有调用点；false=已登记未接入 */
+            private boolean used;
+            /** 使用约束或待办说明 */
+            private String note;
+        }
     }
 
     /**
-     * 医保前置系统各能力的接口路径：与前置机 GatewayController 的路由契约一一对应
+     * 通道层自用的两个路径。业务交易路径不在这里：一律由 {@code interfaces} 清单按编号提供，
+     * 避免同一个 1101 在配置里写两遍、改一处漏一处。
      */
     @Data
     public static class Paths {
@@ -69,81 +154,8 @@ public class InsuranceProperties {
         private String send = "/gateway/{msgType}";
 
         /**
-         * 日对账账单拉取路径
+         * 日对账账单拉取路径（院内运维口，非国标交易）
          */
         private String dayBill = "/gateway/dayBill";
-
-        /**
-         * 人员基本信息获取（国标 1101）路径：参保身份/参保地/异地标志，参保核验唯一权威来源
-         */
-        private String personInfo = "/gateway/1101";
-
-        /**
-         * 人员待遇享受检查（国标 2001）路径：按医疗类别查待遇与异地备案
-         */
-        private String treaty = "/gateway/2001";
-
-        /**
-         * 参保人信息查询路径（旧口径 /insure/person/query，仅排障留用）
-         */
-        private String personQuery = "/insure/person/query";
-
-        /**
-         * 门诊预结算（国标 2206：门急诊结算-门诊预结算）路径
-         */
-        private String preSettle = "/gateway/2206";
-
-        /**
-         * 门诊正式结算（国标 2207：门急诊结算-门诊结算）路径
-         */
-        private String formalSettle = "/gateway/2207";
-
-        /**
-         * 门诊结算撤销（国标 2208：门急诊结算-门诊结算撤销）路径。
-         *
-         * <p>仅用于实时结算不确定态冲正。注意与报盘撤销区分：报盘的「结算信息上传/撤销」
-         * 走 {@link #send} 的 4101/4102 报文类型，不经过本路径。
-         */
-        private String cancel = "/gateway/2208";
-
-        /**
-         * 入院办理（国标 2401）：建医保就医登记号 mdtrt_id
-         */
-        private String admInpatient = "/gateway/2401";
-
-        /**
-         * 出院办理（国标 2402）
-         */
-        private String dchgInpatient = "/gateway/2402";
-
-        /**
-         * 住院预结算（国标 2303）
-         */
-        private String inpatientPreSettle = "/gateway/2303";
-
-        /**
-         * 住院结算（国标 2304）
-         */
-        private String inpatientFormalSettle = "/gateway/2304";
-
-        /**
-         * 门诊就诊信息上传（国标 2203）
-         */
-        private String visit = "/gateway/2203";
-
-        /**
-         * 门诊费用明细上传（国标 2204）
-         */
-        private String detail = "/gateway/2204";
-
-        /**
-         * 住院费用明细上传（国标 2301）
-         */
-        private String inpatientDetail = "/gateway/2301";
-
-        /**
-         * 门诊慢特病备案查询（国标 5301）
-         */
-        private String chronicQuery = "/gateway/5301";
     }
 }

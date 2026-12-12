@@ -1,42 +1,45 @@
-# 医保合规审核配置
+# 医保联网结算配置
 his:
   insurance:
     # 医保联网结算总开关：true=支持医保结算（按 channel.mode 远程查参保）；
     # false=不支持医保结算，结算时按自费原价走，不查医保
     enabled: true
-    # 通道实现（mode）与平台地址（base-url）随环境变，落 profile 文件；这里只管超时与接口路径
+    # 通道实现（mode）与平台地址（base-url）随环境变，落 profile 文件；这里只管超时、路径与接口清单
     channel:
       connect-timeout-ms: 5000
       read-timeout-ms: 15000
-      # 前置机接口路径（相对 base-url），与前置 GatewayController 的路由契约一致
+      # 只在通道层用到的两个非交易路径。业务交易路径一律在下方 interfaces 清单里按编号配，
+      # 代码按编号取路径（InsuranceProperties.Channel.pathOf），不再单独维护一份。
       paths:
         # 通用报文上送：{msgType} 由业务报文类型现场替换
         send: /gateway/{msgType}
-        # 日对账账单拉取
+        # 日对账账单拉取（院内运维口；对总账的规范交易是 3201，见 interfaces 清单）
         day-bill: /gateway/dayBill
-        # 人员基本信息获取（国标 1101）：参保身份/参保地/异地标志
-        person-info: /gateway/1101
-        # 人员待遇享受检查（国标 2001）：这次能不能报、异地备案是否生效
-        treaty: /gateway/2001
-        # 参保人信息查询（旧接口，仅排障时留用；业务链路统一走 1101）
-        person-query: /insure/person/query
-        # 门诊预结算（国标 2206）
-        pre-settle: /gateway/2206
-        # 门诊正式结算（国标 2207）
-        formal-settle: /gateway/2207
-        # 门诊结算撤销（国标 2208，实时冲正专用；报盘撤销走 4102）
-        cancel: /gateway/2208
-        # 住院链：2401 入院办理 / 2402 出院办理 / 2303 住院预结算 / 2304 住院结算
-        adm-inpatient: /gateway/2401
-        dchg-inpatient: /gateway/2402
-        inpatient-pre-settle: /gateway/2303
-        inpatient-formal-settle: /gateway/2304
-        # 明细上传：2203 门诊就诊 / 2204 门诊明细 / 2301 住院明细
-        visit: /gateway/2203
-        detail: /gateway/2204
-        inpatient-detail: /gateway/2301
-        # 门诊慢特病备案查询（国标 5301）
-        chronic-query: /gateway/5301
+      # HIS 侧医保交易清单：编号与《医疗保障信息平台定点医药机构接口规范（基线版）》表 1 一致，
+      # 名称逐字照抄，不自造语义名。used=true 表示 HIS 已有调用点；false 表示接口已登记、链路未接。
+      # 前置机另有全量清单（insure-interface-catalog.yml），本清单只列 HIS 会发起的交易。
+      interfaces:
+        - { code: "1101", name: 人员基本信息获取, path: /gateway/1101, stage: 参保核验, used: true, note: 挂号/入院/结算前查参保身份与参保地 }
+        - { code: "2001", name: 人员待遇享受检查, path: /gateway/2001, stage: 参保核验, used: true, note: 按医疗类别查待遇与异地备案 }
+        - { code: "2201", name: 门诊挂号, path: /gateway/2201, stage: 门诊, used: false, note: 局端已实现，HIS 挂号链路待接 }
+        - { code: "2203", name: 门诊就诊信息上传, path: /gateway/2203, stage: 门诊, used: true, note: 主诉、诊断、接诊医师 }
+        - { code: "2204", name: 门诊费用明细上传, path: /gateway/2204, stage: 门诊, used: true, note: 处方与收费明细 }
+        - { code: "2205", name: 门诊费用明细撤销, path: /gateway/2205, stage: 门诊, used: false, note: 明细退费待接 }
+        - { code: "2206", name: 门诊预结算, path: /gateway/2206, stage: 门诊, used: true, note: 收费前试算 }
+        - { code: "2207", name: 门诊结算, path: /gateway/2207, stage: 门诊, used: true, note: 正式结算、落基金账 }
+        - { code: "2208", name: 门诊结算撤销, path: /gateway/2208, stage: 门诊, used: true, note: 实时结算冲正，与 4102 报盘撤回区分 }
+        - { code: "2301", name: 住院费用明细上传, path: /gateway/2301, stage: 住院, used: true, note: 医嘱执行明细 }
+        - { code: "2302", name: 住院费用明细撤销, path: /gateway/2302, stage: 住院, used: false, note: 明细冲销待接 }
+        - { code: "2303", name: 住院预结算, path: /gateway/2303, stage: 住院, used: true, note: 出院前试算 }
+        - { code: "2304", name: 住院结算, path: /gateway/2304, stage: 住院, used: true, note: 正式结算 }
+        - { code: "2305", name: 住院结算撤销, path: /gateway/2305, stage: 住院, used: false, note: 结算冲正待接 }
+        - { code: "2401", name: 入院办理, path: /gateway/2401, stage: 住院, used: true, note: 建医保就医登记号 mdtrt_id }
+        - { code: "2402", name: 出院办理, path: /gateway/2402, stage: 住院, used: true, note: 出院登记 }
+        - { code: "3101", name: 明细审核事前分析服务, path: /gateway/3101, stage: 审核, used: false, note: 收费前合规校验待接 }
+        - { code: "3201", name: 医药机构费用结算对总账, path: /gateway/3201, stage: 对账, used: false, note: 现走 /gateway/dayBill 运维取数，规范交易待切换 }
+        - { code: "4101", name: 医疗保障基金结算清单信息上传, path: /gateway/4101, stage: 报盘, used: true, note: 结算清单报盘 }
+        - { code: "4102", name: 医疗保障基金结算清单状态修改, path: /gateway/4102, stage: 报盘, used: true, note: 清单撤回；早期误用 4103，已纠正 }
+        - { code: "5301", name: 人员慢特病备案查询, path: /gateway/5301, stage: 待遇, used: true, note: 门诊慢特病待遇判定 }
     # HIS↔前置同属院内可信域，报文明文 JSON 上送；国密加签加密由前置机在局端段（前置↔医保局）完成，HIS 侧不持医保证书。
     compliance:
       # 总开关。false 时审核接口直接报错拒绝，不会给出误导性的「全部通过」

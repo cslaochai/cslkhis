@@ -150,6 +150,8 @@ pay:
     cashier-enabled: true
     gateway-url: http://localhost:8099/openapi/chaipay
     app-id: "2021000000000001"
+    # 本院在 chaipay 的商户号，收单要归到医院的结算户上，不传则平台侧记成 UNKNOWN
+    merchant-no: "MERCN1881"
     currency: CNY
     # HIS 有 context-path /api，回调地址必须带上，否则 chaipay 推到 /pay/notify/charge/chaipay 会 404
     notify-url: http://localhost:8080/api/pay/notify/charge/chaipay

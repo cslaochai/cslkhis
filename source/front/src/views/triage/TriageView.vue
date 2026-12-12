@@ -79,14 +79,14 @@
                   }}
                 </div>
               </div>
-              <el-button link size="small" type="primary" @click="doCheckIn(row)">签到</el-button>
+              <el-button v-perm="'opd:triage:edit'" link size="small" type="primary" @click="doCheckIn(row)">签到</el-button>
             </div>
             <div v-if="!uncheckedLoading && uncheckedList.length === 0" class="py-5 text-center text-xs text-slate-400">
               没有待签到的患者
             </div>
           </div>
           <div v-if="uncheckedList.length > 0" class="border-t border-slate-200 bg-white px-3 py-2">
-            <el-button :loading="checkInAllLoading" class="w-full" size="small" type="primary" @click="doCheckInAll">
+            <el-button v-perm="'opd:triage:edit'" :loading="checkInAllLoading" class="w-full" size="small" type="primary" @click="doCheckInAll">
               全部签到（{{ uncheckedList.length }} 人）
             </el-button>
           </div>

@@ -80,7 +80,7 @@
 <script setup>
 import {computed, nextTick, watch} from 'vue'
 
-/** 发起人视角的配送单追踪抽屉：只负责渲染，取数与送达提醒由 RobotCallFloat 统一做 */
+/** 发起人视角的配送单追踪抽屉：只负责渲染，取数与送达提醒由 RobotCallEntry（顶栏入口）统一做 */
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
   orders: {type: Array, default: () => []},

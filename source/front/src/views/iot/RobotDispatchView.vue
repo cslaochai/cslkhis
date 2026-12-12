@@ -7,7 +7,7 @@
           <el-tag size="small" effect="plain">全院共享车队</el-tag>
         </div>
         <div class="text-[12px] text-gray-500 mt-1">
-          站点用右下角「叫机器人」发单，后端自动选车；本台做车队监控与异常改派，急送插队、常规排队
+          站点用顶栏「叫机器人」发单，后端自动选车；本台做车队监控与异常改派，急送插队、常规排队
         </div>
       </div>
 
@@ -181,7 +181,7 @@ import {PRIORITY_OPTIONS} from '@/lib/robotDispatchOptions';
 import RobotDispatchAdd from '@/components/his/RobotDispatchAdd.vue';
 import RobotDispatchAssign from './RobotDispatchAssign.vue';
 
-/** 设备科的调度台（车队监控 + 派车/改派），叫车入口在全局浮窗 RobotCallFloat */
+/** 设备科的调度台（车队监控 + 派车/改派），叫车入口在顶栏 RobotCallEntry */
 
 const loading = ref(false);
 const loadError = ref('');

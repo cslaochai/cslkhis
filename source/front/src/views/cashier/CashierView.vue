@@ -53,7 +53,7 @@
         <el-table-column label="最近发生" prop="lastTime" width="180"/>
         <el-table-column fixed="right" label="操作" width="120">
           <template #default="{ row }">
-            <el-button :icon="Coin" data-testid="cash-open" link type="primary" @click="openWorkbench(row)">
+            <el-button v-perm="'finance:bill:edit'" :icon="Coin" data-testid="cash-open" link type="primary" @click="openWorkbench(row)">
               结算收款
             </el-button>
           </template>
@@ -188,6 +188,7 @@
                 出账试算
               </el-button>
               <el-button
+                  v-perm="'finance:bill:edit'"
                   :disabled="!preview"
                   :icon="Coin"
                   :loading="settling"
@@ -321,7 +322,7 @@
                   <!-- 收费员动线只留一个口：未收齐点「收款」→ 复用预约收费弹层（默认现金，切扫码收款即出聚合码）；
                        结清即自动出票、账单离开本段（厂商口径：收款与出票同一动作，不留待出票中间态）。
                        退费/作废走退费管理与账单台账页，补票/重开在发票管理 -->
-                  <el-button v-if="Number(row.unpaidAmount) > 0" data-testid="cash-btn-pay" link type="primary"
+                  <el-button v-if="Number(row.unpaidAmount) > 0" v-perm="'finance:cashier:add'" data-testid="cash-btn-pay" link type="primary"
                              @click="openPay(row)">收款
                   </el-button>
                 </template>

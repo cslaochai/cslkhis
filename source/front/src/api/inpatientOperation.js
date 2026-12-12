@@ -93,6 +93,11 @@ export function getOperationRoomAll() {
     return request.get('/patient/inpatient/operationRoom/listAll')
 }
 
+// 启用中的手术间（带 roomCode / location / sortOrder；公告屏按 sortOrder 排序，别再按名称字符串比）
+export function getOperationRoomEnabled() {
+    return request.get('/patient/inpatient/operationRoom/selectList')
+}
+
 // 新增/修改手术间
 export function saveOperationRoom(data) {
     return request.post('/patient/inpatient/operationRoom/upsert', data)

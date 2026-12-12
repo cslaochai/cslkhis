@@ -1,70 +1,38 @@
 <template>
-  <div class="flex h-full flex-col gap-3" data-testid="bed-center">
-    <!-- 今日总值班：跨科调配的接收争议、等床超时无人管，都由他拍板（sql/169） -->
-    <div class="shrink-0" data-testid="bc-duty">
-      <DutyOfficerBar/>
-    </div>
-    <!-- 顶部概览：数值全部来自后端一次算好的 /queue/stats，前端不做任何加减 -->
-    <div class="grid shrink-0 grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-8" data-testid="bc-stats">
-      <div class="rounded-lg border border-slate-200 bg-white p-3">
-        <div class="text-xs text-slate-500">等待中</div>
-        <div class="text-xl font-semibold text-slate-800">{{ stats.waitingTotal ?? 0 }}</div>
-      </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-3">
-        <div class="text-xs text-slate-500">危重 / 急</div>
-        <div class="text-xl font-semibold text-rose-600">
-          {{ stats.waitingCritical ?? 0 }} / {{ stats.waitingUrgent ?? 0 }}
+  <div class="bed-view" data-testid="bed-center">
+    <!-- 队列概览：数值全部来自后端一次算好的 /queue/stats，前端不做任何加减 -->
+    <el-card shadow="never" class="stat-card">
+      <div class="stat-grid">
+        <div class="stat-item">
+          <div class="stat-label">等待中</div>
+          <div class="stat-value">{{ stats.waitingTotal ?? 0 }}</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">危重 / 急</div>
+          <div class="stat-value text-rose-600">
+            {{ stats.waitingCritical ?? 0 }} / {{ stats.waitingUrgent ?? 0 }}
+          </div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">已安排床位</div>
+          <div class="stat-value text-[#1269B5]">{{ stats.arrangedCount ?? 0 }}</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-label">等待超时（&gt;{{ stats.maxWaitDays ?? 7 }}天）</div>
+          <div class="stat-value" :class="(stats.overdueCount ?? 0) > 0 ? 'text-rose-600' : ''">
+            {{ stats.overdueCount ?? 0 }}
+          </div>
         </div>
       </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-3">
-        <div class="text-xs text-slate-500">已安排床位</div>
-        <div class="text-xl font-semibold text-[#1269B5]">{{ stats.arrangedCount ?? 0 }}</div>
-      </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-3">
-        <div class="text-xs text-slate-500">今日收治 / 取消</div>
-        <div class="text-xl font-semibold text-emerald-600">
-          {{ stats.admittedToday ?? 0 }} / {{ stats.cancelledToday ?? 0 }}
-        </div>
-      </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-3">
-        <div class="text-xs text-slate-500">等待超时（&gt;{{ stats.maxWaitDays ?? 7 }}天）</div>
-        <div :class="(stats.overdueCount ?? 0) > 0 ? 'text-rose-600' : 'text-slate-800'" class="text-xl font-semibold">
-          {{ stats.overdueCount ?? 0 }}
-        </div>
-      </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-3">
-        <div class="text-xs text-slate-500">平均 / 最长等待</div>
-        <div class="text-sm font-semibold text-slate-800">
-          {{ stats.avgWaitHours ?? 0 }}h / {{ stats.maxWaitHours ?? 0 }}h
-        </div>
-      </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-3">
-        <div class="text-xs text-slate-500">全院床位（总）</div>
-        <div class="text-xl font-semibold text-slate-800">{{ stats.totalBeds ?? 0 }}</div>
-      </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-3">
-        <div class="text-xs text-slate-500">空闲 / 已预留</div>
-        <div class="text-xl font-semibold text-teal-600">
-          {{ stats.freeBeds ?? 0 }} / {{ stats.lockedBeds ?? 0 }}
-        </div>
-      </div>
-    </div>
+    </el-card>
 
-    <div class="flex min-h-0 flex-1 flex-col rounded-lg border border-slate-200 bg-white">
-      <el-tabs v-model="tab" class="bc-tabs min-h-0 flex-1">
+    <el-card shadow="never">
+      <el-tabs v-model="tab">
         <!-- ==================== 页签一：等床队列 ==================== -->
-        <el-tab-pane name="queue">
-          <template #label>
-            <span class="inline-flex items-center">
-              等床队列
-              <span v-if="waitingCount > 0" class="ml-1 rounded bg-rose-500 px-1.5 text-xs text-white">{{
-                  waitingCount
-                }}</span>
-            </span>
-          </template>
+        <el-tab-pane label="等床队列" name="queue">
 
           <div class="flex h-full min-h-0 flex-col p-3">
-            <div class="mb-2 flex flex-wrap items-center gap-2">
+            <div class="filter-bar">
               <el-select v-model="query.waitStatus" class="!w-32" clearable data-testid="bc-q-status"
                          placeholder="状态">
                 <el-option :value="0" label="等待中"/>
@@ -178,106 +146,16 @@
               </template>
             </el-table>
 
-            <el-pagination v-model:current-page="query.pageNum" v-model:page-size="query.pageSize"
-                           :page-sizes="PAGE_SIZES" :total="total" class="mt-2 justify-end"
-                           layout="total, sizes, prev, pager, next" @current-change="loadQueue"
-                           @size-change="loadQueue"/>
+            <div class="pager">
+              <el-pagination v-model:current-page="query.pageNum" v-model:page-size="query.pageSize"
+                             :page-sizes="PAGE_SIZES" :total="total"
+                             layout="total, sizes, prev, pager, next" @current-change="loadQueue"
+                             @size-change="loadQueue"/>
+            </div>
           </div>
         </el-tab-pane>
 
-        <!-- ==================== 页签二：全院床位池 ==================== -->
-        <el-tab-pane label="全院床位" name="pool">
-          <div class="flex h-full min-h-0 flex-col p-3">
-            <div class="mb-2 grid grid-cols-2 gap-2 md:grid-cols-5" data-testid="bc-overview">
-              <div class="rounded border border-slate-200 bg-slate-50 p-2">
-                <div class="text-xs text-slate-500">床位总数</div>
-                <div class="text-lg font-semibold">{{ overview.summary?.totalBeds ?? 0 }}</div>
-              </div>
-              <div class="rounded border border-slate-200 bg-emerald-50 p-2">
-                <div class="text-xs text-slate-500">空闲</div>
-                <div class="text-lg font-semibold text-emerald-600">{{ overview.summary?.freeBeds ?? 0 }}</div>
-              </div>
-              <div class="rounded border border-slate-200 bg-slate-50 p-2">
-                <div class="text-xs text-slate-500">占用 / 使用率</div>
-                <div class="text-lg font-semibold text-slate-800">
-                  {{ overview.summary?.occupiedBeds ?? 0 }} / {{ overview.summary?.usageRate ?? 0 }}%
-                </div>
-              </div>
-              <div class="rounded border border-slate-200 bg-amber-50 p-2">
-                <div class="text-xs text-slate-500">已预留（锁定）</div>
-                <div class="text-lg font-semibold text-amber-600">{{ overview.summary?.lockedBeds ?? 0 }}</div>
-              </div>
-              <div class="rounded border border-slate-200 bg-slate-50 p-2">
-                <div class="text-xs text-slate-500">维修停用</div>
-                <div class="text-lg font-semibold text-slate-500">{{ overview.summary?.repairBeds ?? 0 }}</div>
-              </div>
-            </div>
-
-            <div class="mb-2 flex flex-wrap items-center gap-2">
-              <DeptTreeSelect v-model="poolQuery.deptId" mode="TREE" data-testid="bc-pool-dept"
-                              width="176px" placeholder="科室"/>
-              <el-select v-model="poolQuery.wardId" :fit-input-width="false" class="!w-44" clearable
-                         data-testid="bc-pool-ward"
-                         placeholder="病区">
-                <el-option v-for="w in wardOptions" :key="w.wardId" :label="w.wardName" :value="w.wardId"/>
-              </el-select>
-              <el-select v-model="poolQuery.bedStatus" class="!w-28" clearable data-testid="bc-pool-status"
-                         placeholder="状态">
-                <el-option :value="0" label="维修"/>
-                <el-option :value="1" label="空闲"/>
-                <el-option :value="2" label="占用"/>
-                <el-option :value="3" label="锁定"/>
-              </el-select>
-              <el-input v-model="poolQuery.keyword" class="!w-40" clearable data-testid="bc-pool-keyword"
-                        placeholder="床号 / 患者姓名" @keyup.enter="loadPool"/>
-              <el-button :loading="poolLoading" data-testid="bc-pool-refresh" @click="loadPool">查询</el-button>
-            </div>
-
-            <el-table v-loading="poolLoading" :data="poolRows" border class="flex-1" data-testid="bc-pool-table"
-                      height="100%" size="small">
-              <el-table-column label="床号" prop="bedNo" width="90"/>
-              <el-table-column label="所属科室 / 病区" min-width="180">
-                <template #default="{ row }">
-                  <span>{{ row.deptName || '' }}</span>
-                  <span class="text-xs text-slate-400"> · {{ row.wardName || '' }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="类型" prop="bedTypeText" width="80"/>
-              <el-table-column label="状态" width="80">
-                <template #default="{ row }">
-                  <el-tag :type="bedStatusTag(row.bedStatus)" size="small">{{ row.bedStatusText }}</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="占用患者" min-width="160">
-                <template #default="{ row }">
-                  <span v-if="row.patientName">{{ row.patientName }}（{{ row.admitTime || '' }}入院）</span>
-                  <span v-else class="text-xs text-slate-400">—</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="预留去向" min-width="180">
-                <template #default="{ row }">
-                  <span v-if="row.reservedPatientName">
-                    {{ row.reservedPatientName }}
-                    <span class="text-xs text-slate-400">→ {{ row.useDeptName || '未指定科室' }}（{{
-                        row.reservedTime
-                      }}）</span>
-                  </span>
-                  <span v-else class="text-xs text-slate-400">—</span>
-                </template>
-              </el-table-column>
-              <template #empty>
-                <span class="text-xs text-slate-400">没有符合条件的床位</span>
-              </template>
-            </el-table>
-
-            <el-pagination v-model:current-page="poolQuery.pageNum" v-model:page-size="poolQuery.pageSize"
-                           :page-sizes="PAGE_SIZES" :total="poolTotal" class="mt-2 justify-end"
-                           layout="total, sizes, prev, pager, next" @current-change="loadPool"
-                           @size-change="loadPool"/>
-          </div>
-        </el-tab-pane>
-
-        <!-- ==================== 页签三：床位一张图（调配视角） ==================== -->
+        <!-- ==================== 页签二：床位一张图（调配视角） ==================== -->
         <el-tab-pane label="床位一张图" name="map">
           <div class="flex h-full min-h-0 flex-col p-3">
             <div class="mb-2 grid grid-cols-2 gap-2 md:grid-cols-5" data-testid="bc-map-stats">
@@ -305,7 +183,7 @@
               </div>
             </div>
 
-            <div class="mb-2 flex flex-wrap items-center gap-2">
+            <div class="filter-bar">
               <DeptTreeSelect v-model="mapQuery.deptId" mode="TREE" scope="ALL" :stats="mapDeptStats"
                               width="224px" data-testid="bc-map-dept" placeholder="科室"
                               @change="onMapDeptChange"/>
@@ -360,7 +238,7 @@
           </div>
         </el-tab-pane>
       </el-tabs>
-    </div>
+    </el-card>
 
     <!-- 登记 / 改需求：表单在 BedCenterQueueEdit（新增+编辑合并） -->
     <BedCenterQueueEdit v-model="formVisible" :row="formRow" :ward-options="wardOptions"
@@ -471,11 +349,8 @@
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
-import {bedStatusTag} from '@/lib/bedCenter';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import {getInpatientWardList} from '@/api/inpatient';
-// 今日总值班：跨科调配与等床超时的兜底协调人（sql/169）
-import DutyOfficerBar from '@/components/his/DutyOfficerBar.vue';
 // 拆分出的弹框组件
 import BedCenterQueueEdit from './BedCenterQueueEdit.vue';
 import BedCenterAdmit from './BedCenterAdmit.vue';
@@ -483,9 +358,7 @@ import BedCenterBedDetail from './BedCenterBedDetail.vue';
 import {
   assignBed,
   cancelBedWait,
-  countBedWaiting,
   getBedCenterMap,
-  getBedOverview,
   getBedPool,
   getBedWaitDetail,
   getBedWaitListPage,
@@ -496,22 +369,14 @@ import {
 
 const tab = ref('queue');
 const loading = ref(false);
-const poolLoading = ref(false);
 const submitting = ref(false);
 const rows = ref([]);
-const poolRows = ref([]);
 const total = ref(0);
-const poolTotal = ref(0);
 const stats = ref({});
-const overview = ref({summary: {}, deptRows: []});
-const waitingCount = ref(0);
 const wardOptions = ref([]);
 const query = reactive({
   pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, waitStatus: null, applyDeptId: null,
   priority: null, bedType: null, keyword: '', overdueOnly: false,
-});
-const poolQuery = reactive({
-  pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, deptId: null, wardId: null, bedStatus: null, keyword: '',
 });
 // ---------------- 加载 ----------------
 const loadQueue = async () => {
@@ -528,38 +393,12 @@ const loadQueue = async () => {
     loading.value = false;
   }
 };
-const loadPool = async () => {
-  poolLoading.value = true;
-  try {
-    const res = await getBedPool(poolQuery);
-    if (res.code === 200) {
-      poolRows.value = res.data?.rows || [];
-      poolTotal.value = Number(res.data?.total || 0);
-    } 
-  } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
-  } finally {
-    poolLoading.value = false;
-  }
-};
 const loadTop = async () => {
   try {
     const res = await getBedWaitStats();
     if (res.code === 200)
       stats.value = res.data || {};
   } catch { /* 概览失败不影响列表 */
-  }
-  try {
-    const res = await countBedWaiting();
-    if (res.code === 200)
-      waitingCount.value = Number(res.data || 0);
-  } catch { /* 忽略角标 */
-  }
-  try {
-    const res = await getBedOverview();
-    if (res.code === 200)
-      overview.value = res.data || {summary: {}, deptRows: []};
-  } catch { /* 忽略 */
   }
 };
 const loadOptions = async () => {
@@ -573,10 +412,10 @@ const loadOptions = async () => {
 };
 onMounted(async () => {
   await loadOptions();
-  await Promise.all([loadTop(), loadQueue(), loadPool(), loadMap()]);
+  await Promise.all([loadTop(), loadQueue(), loadMap()]);
 });
 const reloadAll = async () => {
-  await Promise.all([loadTop(), loadQueue(), loadPool(), loadMap()]);
+  await Promise.all([loadTop(), loadQueue(), loadMap()]);
 };
 // ---------------- 登记 / 改需求（表单在 BedCenterQueueEdit） ----------------
 const formVisible = ref(false);
@@ -854,11 +693,67 @@ const waitStatusTag = (s) => (s === 0 ? 'warning' : s === 1 ? 'primary' : s === 
 </script>
 
 <style scoped>
-.bc-tabs :deep(.el-tabs__content) {
-  height: calc(100% - 40px);
+.bed-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
 }
 
-.bc-tabs :deep(.el-tab-pane) {
+.stat-card {
+  shrink: 0;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.stat-item {
+  padding: 10px 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+
+.stat-label {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.stat-value {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+/* 页签内容撑满卡片，表格内部滚动 */
+.bed-view :deep(.el-tabs) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.bed-view :deep(.el-tabs__content) {
+  flex: 1;
+  min-height: 0;
+}
+
+.bed-view :deep(.el-tab-pane) {
   height: 100%;
 }
 

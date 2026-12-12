@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" destroy-on-close title="出院办理（出院记录 → 证明交接 → 指导与结算）" top="4vh" width="880px">
+  <el-dialog v-model="visible" destroy-on-close title="出院办理（出院记录 → 证明 → 带药离院）" top="4vh" width="880px">
     <div class="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-700">
       {{ dischargeForm.patientName }} · {{ dischargeForm.admissionNo }} —— 提交后：床位释放、入院状态置已出院、
       病案首页回写住院天数与离院方式，并自动判定 31 日内再入院。
@@ -7,8 +7,8 @@
 
     <el-steps :active="activeStep" align-center class="mb-4" finish-status="success" simple>
       <el-step title="出院记录" :description="recordSigned ? '已签名' : '可出院后24h内补录'"/>
-      <el-step title="证明与交接" description="诊断证明 / 出院证 / 休息证明 / 交接单"/>
-      <el-step title="指导与结算" description="出院指导 / 结算通知 / 结算确认单"/>
+      <el-step title="证明（按需）" description="诊断证明 / 休息证明；交接单内部保存"/>
+      <el-step title="带药与离院" description="出院带药 / 离院方式 / 结算状态"/>
     </el-steps>
 
     <!-- 第一步：出院记录（病历文书 type=7/8，签名后才是出院依据） -->
@@ -27,12 +27,13 @@
             :death-flag="dischargeForm.deathFlag"
             :hospital-name="hospitalName"
             :print-meta="printMeta"
+            :guide="dischargeForm"
             @changed="loadAdmission"
             @signed="onRecordSigned"/>
       </div>
     </el-scrollbar>
 
-    <!-- 第二步：诊断证明 / 出院证 / 出院交接单 -->
+    <!-- 第二步：诊断证明 / 休息证明（按需）；交接单内部保存 -->
     <el-scrollbar v-else-if="activeStep === 1" max-height="56vh">
       <div class="pr-2">
         <InpatientDischargeDocs
@@ -119,7 +120,7 @@
           </el-form-item>
         </el-form>
 
-        <div class="mb-2 mt-3 text-sm font-medium text-slate-700">出院指导（给患者带走的出院指导单）</div>
+        <div class="mb-2 mt-3 text-sm font-medium text-slate-700">出院指导（并入出院记录一起打印，不再单独出纸）</div>
         <div class="grid grid-cols-2 gap-x-4">
           <el-form-item label="复诊日期" label-width="110px">
             <el-date-picker v-model="dischargeForm.followupDate" class="!w-full" placeholder="选择复诊日期"
@@ -161,16 +162,11 @@
           出院带药走门诊处方时，患者需先到门诊缴费再到门诊药房取药；住院期间不能同时享受门诊统筹，须待住院结算关闭后再缴费。
         </div>
 
-        <div class="mb-2 mt-3 text-sm font-medium text-slate-700">出院凭证</div>
-        <div class="flex flex-wrap gap-2">
-          <el-button :loading="printing" @click="printNoticeDoc">打印出院结算通知单</el-button>
-          <el-button :loading="printing" @click="printGuideDoc">打印出院指导单</el-button>
-          <el-button :disabled="!settled" :loading="printing" @click="printSettlementDoc">打印出院结算确认单</el-button>
-          <el-button v-if="settlementDetail?.settleMode === 2" :loading="printing" @click="printInsuranceDoc">打印医保结算单</el-button>
-          <el-button :disabled="!settled" :loading="printing" @click="printDailyBillDoc">打印医疗费用汇总清单</el-button>
-        </div>
-        <div class="mt-1 text-xs text-slate-400">
-          结算通知单由护士站交患者去住院处（或护士站）结算；结算确认单与汇总清单在结算完成后打印。
+        <div class="mb-2 mt-3 text-sm font-medium text-slate-700">患者带走材料</div>
+        <div class="rounded-lg bg-slate-50 p-3 text-xs leading-6 text-slate-600">
+          <p>本病区打印：出院记录（患者要复印件时）、诊断证明/休息证明（患者申请时）、出院带药清单（有药时）。</p>
+          <p>住院收费处打印：发票、医保结算单、医疗费用汇总清单、结算确认单；护士站不再重复打印。</p>
+          <p>出院交接单只做内部保存，不打印给患者。</p>
         </div>
         <div class="mt-1 text-xs text-slate-400">
           每份文书打印时自动归档一份 PDF，按「住院号 / 日期」存放在服务器 cslk-data/uploads/dischargeArchive 下，无需另存。
@@ -201,10 +197,10 @@ import {ElMessage, ElMessageBox} from 'element-plus';
 import {useRouter} from 'vue-router';
 import {dischargeInpatient, getDischargePrintMeta, getInpatientDetail} from '@/api/inpatient';
 import {dischargeDrugSelectList} from '@/api/dischargeDrug';
-import {getAccountSummary, getDailyBill, getSettlementDetail} from '@/api/inpatientSettlement';
+import {getAccountSummary} from '@/api/inpatientSettlement';
 import {getDischargeNursingCheck} from '@/api/inpatientNursing';
 import {getHospitalConfig} from '@/api/system';
-import {printDailyBill, printDischargeDrugs, printDischargeGuide, printDischargeNotice, printInsuranceSettlement, printSettlement} from '@/lib/dischargePrint';
+import {printDischargeDrugs} from '@/lib/dischargePrint';
 import {dischargeWayMap} from '@/lib/inpatient';
 import {hasPerm} from '@/lib/perm';
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue';
@@ -234,10 +230,6 @@ const printing = ref(false);
 /** 结算状态：null=没查到（不提示、不拦），false=未结算（禁止提交并给跳转） */
 const settled = ref(null);
 const settleHint = ref('');
-/** 账务概览：出院结算通知单要用总额/预交金余额 */
-const accountSummary = ref(null);
-/** 结算明细：结算确认单、医保结算单、汇总清单共用，避免每次点打印都重新取数 */
-const settlementDetail = ref(null);
 const notSettled = computed(() => settled.value === false);
 
 const activeStep = ref(0);
@@ -281,23 +273,12 @@ const loadDischargeDrugs = async (admissionId) => {
 const loadSettleState = async (admissionId) => {
   settled.value = null;
   settleHint.value = '';
-  accountSummary.value = null;
-  settlementDetail.value = null;
   if (!admissionId)
     return;
   try {
     const res = await getAccountSummary(admissionId);
-    accountSummary.value = res.data || null;
     settled.value = res.data?.settled === true;
     settleHint.value = res.data?.hintText || '';
-    if (settled.value) {
-      try {
-        const detail = await getSettlementDetail(admissionId);
-        settlementDetail.value = detail.data || null;
-      } catch (e)  /* 明细取不到只影响打印，不影响出院主流程 */{
-        console.error('查询结算明细失败', e);
-      }
-    }
   } catch (e)  /* 状态查询失败不阻断出院：真正的闸门在后端 */{
     console.error('查询结算状态失败', e);
   }
@@ -420,93 +401,12 @@ const onDeathFlagChange = (v) => {
   recordSigned.value = false;
 };
 
-const printNoticeDoc = () => {
-  if (!accountSummary.value) {
-    ElMessage.warning('未取到账务信息，请稍后重试或到住院处查询');
-    return;
-  }
-  printDischargeNotice(accountSummary.value, admission.value, hospitalName.value, dischargeForm.dischargeTime, settlementDetail.value);
-};
-
 const printDrugsDoc = () => {
   if (!dischargeDrugs.value.length) {
     ElMessage.warning('本次住院未开出院带药，无需打印带药清单');
     return;
   }
   printDischargeDrugs(dischargeDrugs.value, {...admission.value, dischargeTime: dischargeForm.dischargeTime || admission.value?.dischargeTime}, hospitalName.value, printMeta.value);
-};
-
-const printGuideDoc = () => {
-  const empty = !dischargeForm.medicationGuide.trim() && !dischargeForm.dietGuide.trim()
-      && !dischargeForm.activityGuide.trim() && !dischargeForm.dischargeSummary.trim();
-  if (empty) {
-    ElMessage.warning('请至少填写用药、饮食、活动或出院小结中的一项，再打印出院指导单');
-    return;
-  }
-  printDischargeGuide(admission.value, {
-    dischargeTime: dischargeForm.dischargeTime,
-    diagnosisName: dischargeForm.dischargeDiagnosis,
-    dischargeCondition: dischargeForm.dischargeSummary,
-    medicationGuide: dischargeForm.medicationGuide || dischargeForm.dischargeSummary,
-    dietGuide: dischargeForm.dietGuide,
-    activityGuide: dischargeForm.activityGuide,
-    followupDate: dischargeForm.followupDate,
-    doctorName: guideDoctorName.value,
-  }, hospitalName.value);
-};
-
-const printSettlementDoc = async () => {
-  printing.value = true;
-  try {
-    const detail = settlementDetail.value || (await getSettlementDetail(dischargeForm.admissionId)).data;
-    if (!detail) {
-      ElMessage.warning('未取到结算单，请先在住院结算完成结算');
-      return;
-    }
-    settlementDetail.value = detail;
-    printSettlement(detail, admission.value, hospitalName.value);
-  } catch (e) {
-    console.error('打印出院结算确认单失败', e);
-  } finally {
-    printing.value = false;
-  }
-};
-
-const printInsuranceDoc = async () => {
-  printing.value = true;
-  try {
-    const detail = settlementDetail.value || (await getSettlementDetail(dischargeForm.admissionId)).data;
-    if (!detail || detail.settleMode !== 2) {
-      ElMessage.warning('该住院不是医保结算，无需打印医保结算单');
-      return;
-    }
-    settlementDetail.value = detail;
-    printInsuranceSettlement(detail, admission.value, hospitalName.value);
-  } catch (e) {
-    console.error('打印医保结算单失败', e);
-  } finally {
-    printing.value = false;
-  }
-};
-
-const printDailyBillDoc = async () => {
-  printing.value = true;
-  try {
-    const beginDate = (admission.value.admitTime || '').slice(0, 10);
-    const endDate = dischargeForm.dischargeTime?.slice(0, 10)
-        || (admission.value.dischargeTime || '').slice(0, 10)
-        || new Date().toLocaleDateString('sv-SE');
-    const res = await getDailyBill({admissionId: dischargeForm.admissionId, beginDate, endDate});
-    if (!res.data) {
-      ElMessage.warning('未取到费用明细');
-      return;
-    }
-    printDailyBill(res.data, admission.value, hospitalName.value);
-  } catch (e) {
-    console.error('打印医疗费用汇总清单失败', e);
-  } finally {
-    printing.value = false;
-  }
 };
 
 const submitDischarge = async () => {

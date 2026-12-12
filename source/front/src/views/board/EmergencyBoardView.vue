@@ -30,9 +30,7 @@
               <span class="er-name">{{ row.patientName }}</span>
               <span class="er-sub">{{ genderText(row.gender) }}{{ row.age ? ' · ' + row.age + '岁' : '' }}</span>
               <span class="er-zone">{{ row.zone || '' }}</span>
-              <span class="er-wait" :class="{bad: row.isOverdue}">
-                {{ row.waitMinutes != null ? (row.isOverdue ? '超时 ' : '已等 ') + row.waitMinutes + ' 分' : '' }}
-              </span>
+              <span class="er-wait" :class="{bad: row.overdueLevel > 0}">{{ waitText(row) }}</span>
               <span class="er-doctor">{{ row.doctorName || '未派单' }}</span>
             </li>
           </ul>
@@ -41,7 +39,7 @@
 
       <aside class="board-side">
         <section class="panel">
-          <h3>抢救与留观 <em>{{ treating.length }}</em></h3>
+          <h3>诊治中 <em>{{ treating.length }}</em></h3>
           <ul v-if="treating.length" class="er-list compact">
             <li v-for="row in treating" :key="row.id" :class="'lv-' + (row.triageLevel || 4)">
               <span class="er-level">{{ levelText(row.triageLevel) }}</span>
@@ -100,6 +98,7 @@ const isWall = !!route.meta?.standalone;
 const statsMap = ref({});
 const waiting = ref([]);
 const treating = ref([]);
+const observing = ref([]);
 const loading = ref(true);
 const loadError = ref('');
 const lastRefresh = ref('');
@@ -111,6 +110,23 @@ const levelText = (level) => TRIAGE_TEXT[level] || '未定级';
 const genderText = (g) => (g === 1 ? '男' : g === 2 ? '女' : '');
 
 const num = (v) => (v == null || v === '' ? 0 : Number(v));
+
+/**
+ * 候诊时长文案。
+ *
+ * <p>不足 1 小时按分钟；超过 1 小时折成「X 小时 Y 分」—— 跨夜的单子显示
+ * 「严重超时 16 小时 36 分」比「996 分」一眼能看出是滞留，不是正常候诊。
+ *
+ * <p>超时判据用后端算好的 {@code overdueLevel}（0 未超时 / 1 超时 / 2 严重超时），
+ * 不能用 {@code isOverdue}：那是队列行的<b>过号</b>标记，跟候诊超时是两件事，
+ * 之前拿它判红标，结果超时的患者不亮、过号的反而亮。
+ */
+const waitText = (row) => {
+  if (row.waitMinutes == null) return '';
+  const m = Math.max(0, Math.floor(num(row.waitMinutes)));
+  const body = m < 60 ? m + ' 分' : Math.floor(m / 60) + ' 小时' + (m % 60 ? ' ' + (m % 60) + ' 分' : '');
+  return row.overdueLevel > 0 ? (row.overdueText || '超时') + ' ' + body : '已等 ' + body;
+};
 
 const stats = computed(() => [
   {label: '候诊', value: num(statsMap.value.waiting), tone: 'warn'},
@@ -129,10 +145,13 @@ const signals = computed(() => [
   {label: '今日急诊总量', value: num(statsMap.value.todayTotal)},
 ]);
 
-/** 留观超时的行：列表里 observationStartTime 有值且 obsHours 超过预警档 */
+/**
+ * 留观超时的行：来自「留观(3)」那一批 —— 之前从候诊/诊治中两个列表里筛，
+ * 而留观患者的 emergencyStatus 是 3，根本不在那两个列表里，这块面板永远是空的。
+ */
 const obsRows = computed(() => {
   const warn = num(statsMap.value.obsWarnHours) || 48;
-  return [...waiting.value, ...treating.value]
+  return observing.value
       .filter(row => row.observationStartTime && num(row.obsHours) >= warn)
       .sort((a, b) => num(b.obsHours) - num(a.obsHours))
       .slice(0, 8);
@@ -144,10 +163,11 @@ async function load({silent = false} = {}) {
     loadError.value = '';
   }
   try {
-    const [statRes, waitRes, treatRes] = await Promise.all([
+    const [statRes, waitRes, treatRes, obsRes] = await Promise.all([
       getBoardEmergencyStats(),
       getBoardEmergencyList({pageNum: 1, pageSize: 50, emergencyStatus: 1}),
       getBoardEmergencyList({pageNum: 1, pageSize: 30, emergencyStatus: 2}),
+      getBoardEmergencyList({pageNum: 1, pageSize: 30, emergencyStatus: 3}),
     ]);
     statsMap.value = statRes.data || {};
     const waitRows = waitRes.data?.records || [];
@@ -155,6 +175,7 @@ async function load({silent = false} = {}) {
         .sort((a, b) => num(a.triageLevel || 9) - num(b.triageLevel || 9)
             || num(b.waitMinutes) - num(a.waitMinutes));
     treating.value = treatRes.data?.records || [];
+    observing.value = obsRes.data?.records || [];
     lastRefresh.value = localTimeStr();
     loadError.value = '';
   } catch (e) {
@@ -331,7 +352,8 @@ onUnmounted(() => {
 
 .er-list li {
   display: grid;
-  grid-template-columns: 90px minmax(0, 1fr) 90px 60px 110px 90px;
+  /* 第 5 列放「严重超时 16 小时 36 分」，110px 装不下会截断，留到 150px */
+  grid-template-columns: 90px minmax(0, 1fr) 90px 60px 150px 90px;
   align-items: center;
   gap: 10px;
   padding: 8px 10px;

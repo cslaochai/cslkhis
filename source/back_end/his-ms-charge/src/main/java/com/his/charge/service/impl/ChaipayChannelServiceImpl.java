@@ -60,6 +60,9 @@ public class ChaipayChannelServiceImpl implements ChaipayChannelService {
         assertEnabled("出码");
         Map<String, String> params = base("chaipay.trade.precreate");
         params.put("out_trade_no", order.getPayNo());
+        if (TextUtil.hasText(properties.getMerchantNo())) {
+            params.put("merchant_no", properties.getMerchantNo());
+        }
         params.put("total_amount", order.getAmount().setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
         params.put("currency", properties.getCurrency());
         params.put("subject", subjectOf(order));

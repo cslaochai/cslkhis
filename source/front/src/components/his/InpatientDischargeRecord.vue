@@ -70,6 +70,8 @@ const props = defineProps({
   hospitalName: {type: String, default: ''},
   // 出院打印附加数据：主管医生签名笔迹 + 本次住院已发布检查/检验报告
   printMeta: {type: Object, default: () => ({})},
+  // 出院指导（用药/饮食/活动/复诊）并入出院记录一起打印，不再单独出指导单
+  guide: {type: Object, default: () => ({})},
 })
 const emit = defineEmits(['signed', 'changed'])
 
@@ -216,6 +218,6 @@ const printRecord = () => {
   }
   // 出院前打印时 admission 还没有出院时间，用记录时间兜底，避免纸上出院时间是空的
   const printAdmission = {...props.admission, dischargeTime: props.admission?.dischargeTime || detail.value?.recordTime}
-  printDischargeRecord(detail.value, printAdmission, props.hospitalName, props.printMeta)
+  printDischargeRecord(detail.value, printAdmission, props.hospitalName, props.printMeta, props.guide)
 }
 </script>

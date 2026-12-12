@@ -2,12 +2,13 @@
   <header
       class="his-header sticky top-0 z-30 flex h-16 items-center justify-between px-6"
   >
-    <div class="flex items-center gap-4">
+    <!-- 左段 min-w-0：面包屑是"空间紧张时最先收缩"的那块，允许整段被压窄，别让 header 反过来撑宽 body -->
+    <div class="flex min-w-0 items-center gap-4">
       <router-link
           :style="sidebarCollapsed
             ? {width: '64px', marginLeft: '-24px', justifyContent: 'center'}
             : {width: '232px'}"
-          class="flex shrink-0 items-center gap-3 border-r border-white/30 no-underline transition-all duration-300"
+          class="flex min-w-0 items-center gap-3 overflow-hidden border-r border-white/30 no-underline transition-all duration-300"
           title="返回首页"
           to="/"
       >
@@ -15,8 +16,9 @@
         <div class="h-8 w-8 shrink-0 overflow-hidden rounded-full bg-white">
           <img alt="长沙市麓康医院" class="h-full w-full object-contain" src="@/assets/sidebar_logo.png"/>
         </div>
-        <div v-if="!sidebarCollapsed" class="flex flex-col w-40">
-          <span class="text-[18px] font-semibold text-white tracking-wide">长沙市麓康医院</span>
+        <!-- 医院名可截断：顶栏塞了机器人入口之后空间变紧，优先保住图标与折叠按钮，名字让位（1920 下完整显示） -->
+        <div v-if="!sidebarCollapsed" class="flex w-40 min-w-0 flex-col">
+          <span class="truncate text-[18px] font-semibold text-white tracking-wide">长沙市麓康医院</span>
         </div>
       </router-link>
       <button
@@ -54,8 +56,11 @@
       </nav>
     </div>
 
-    <!-- 中间：当前患者（常驻）+ 全局患者搜索 -->
-    <div class="flex min-w-0 flex-1 items-center justify-center gap-3">
+    <!-- 中间：当前患者（常驻）+ 全局患者搜索
+         min-w-[180px] + overflow-hidden：顶栏是 justify-between 三段，这一段 flex-1 是唯一能被压缩的，
+         以前不加下限会被压到 0 宽，里面的 el-select 输入框溢出反过来盖住右侧按钮（点不动）。
+         现在它止步于 180px 且裁掉溢出，宁可搜索框变窄，也不许压到右边的操作按钮。 -->
+    <div class="flex min-w-[180px] flex-1 items-center justify-center gap-3 overflow-hidden">
       <!--
         当前患者常驻条：真实 HIS 的顶部永远挂着「现在给谁看病」，因为开医嘱、开药、开检查
         之前必须确认对象，这是防开错人的最后一道提示；此前选中患者的信息只在弹框里出现一次，
@@ -81,7 +86,7 @@
         </button>
       </div>
 
-      <div class="w-full min-w-[260px] max-w-[400px]">
+      <div class="w-full max-w-[400px]">
         <PatientSelect
             ref="patientSelectRef"
             :model-value="currentPatientStore.patientId"
@@ -94,8 +99,11 @@
       </div>
     </div>
 
-    <!-- 右侧：消息 + 姓名 + 角色 + 科室 + 时钟 + 设置 -->
-    <div class="flex items-center gap-4">
+    <!-- 右侧：统一待办 → 叫机器人 → 我的配送单 → 提示音 → 设备告警 → 签退 → 姓名/岗位 → 时钟 → 设置
+         gap-3：整段间距统一 12px（原来 16px，且机器人两个图标是 0 间距，一松一紧）；
+         图标按钮统一 36×36（p-2 + 20px 图标），机器人的两个也一样，间距只由父级 gap 决定，组件内不再另加
+         shrink-0：这一段是业务入口，宽度不许被中间的搜索区挤掉 -->
+    <div class="flex shrink-0 items-center gap-3">
       <!-- 消息：点击进入统一待办（列表/处置闭环都在 /todos 页，顶栏不再开抽屉） -->
       <el-badge :hidden="unreadCount === 0" :value="unreadCount" class="cursor-pointer">
         <button class="rounded-lg p-2 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
@@ -103,6 +111,9 @@
           <Bell class="h-5 w-5"/>
         </button>
       </el-badge>
+
+      <!-- 物流机器人：叫车 + 我的配送单。原先是右下角浮窗，常驻会压住分页条，改挂顶栏 -->
+      <RobotCallEntry/>
 
       <!-- 提示音开关：只控制「响不响」，不影响消息到达与红点。
            图标用喇叭（开启=喇叭+声波，静音=喇叭+斜杠），刻意不用铃铛——
@@ -447,6 +458,7 @@ import {patientGenderSymbol} from '@/lib/patientGender'
 import PatientSelect from './PatientSelect.vue'
 // 患者详情弹框走通用组件（Header / 患者管理页 / 医生站共用同一份实现与字段口径）
 import PatientDetailDialog from './PatientDetailDialog.vue'
+import RobotCallEntry from './RobotCallEntry.vue'
 import {useCurrentPatientStore} from '@/stores/currentPatient'
 
 const router = useRouter()

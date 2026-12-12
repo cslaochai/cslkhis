@@ -1,5 +1,5 @@
 <template>
-  <!-- ---------------- 签名详情弹框 ---------------- -->
+  <!-- ---------------- 签名详情弹框（纯只读证据展示；验签/作废动作在列表操作列发起） ---------------- -->
   <el-dialog v-model="visible" width="900px" top="6vh" title="签名详情与验签">
     <div v-loading="detailLoading">
       <template v-if="detail">
@@ -39,51 +39,43 @@
           <p class="mt-1 text-slate-500">留存快照：{{ detail.hasSnapshot ? '是（可独立复算，不依赖业务表）' : '否' }}</p>
         </div>
 
-        <!-- 验签：两个断言分开展示，绝不合成一个"通过/不通过"；只读审计页整块不渲染 -->
-        <div v-if="!readonly" class="mt-4 rounded-lg border border-slate-200 bg-white p-4">
-          <div v-if="!readonly" v-perm="'sign:verify:edit'" class="flex flex-wrap items-center gap-3">
-            <el-button :loading="verifying" data-testid="p5-sign-detail-verify" size="small" type="primary"
-                       @click="doVerify">执行验签
-            </el-button>
-            <span class="text-xs text-slate-500">验签结论会回写库中，列表里的「验签」列随之更新。</span>
+        <!-- 验签结果：两个断言分开展示，绝不合成一个"通过/不通过"；结果由列表操作列发起验签后传入 -->
+        <div v-if="verifyResult" class="mt-4 rounded-lg border border-slate-200 bg-white p-4"
+             data-testid="p5-sign-verify-result">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <el-tag :type="conclusionTag(verifyResult.conclusionLevel)" data-testid="p5-sign-verify-conclusion"
+                    size="small">
+              {{ verifyResult.conclusion }}
+            </el-tag>
+            <span class="text-slate-500">核查时刻 {{ text(verifyResult.checkedAt) }}</span>
           </div>
-
-          <div v-if="verifyResult" class="mt-3 space-y-2" data-testid="p5-sign-verify-result">
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-              <el-tag :type="conclusionTag(verifyResult.conclusionLevel)" data-testid="p5-sign-verify-conclusion"
-                      size="small">
-                {{ verifyResult.conclusion }}
-              </el-tag>
-              <span class="text-slate-500">核查时刻 {{ text(verifyResult.checkedAt) }}</span>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div
+                :class="verifyResult.signatureValid ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50'"
+                class="rounded border px-3 py-2 text-xs">
+              <p :class="verifyResult.signatureValid ? 'text-emerald-700' : 'text-red-700'"
+                 :data-testid="'p5-sign-verify-sigvalid'"
+                 class="font-medium">
+                ① 签名值校验：{{ verifyResult.signatureValid ? '通过' : '不通过' }}
+              </p>
+              <p class="mt-1 text-slate-600">用证书公钥验签名值。不通过 = 这份<b>证据本身</b>被换过，性质最严重。</p>
             </div>
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div
-                  :class="verifyResult.signatureValid ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50'"
-                  class="rounded border px-3 py-2 text-xs">
-                <p :class="verifyResult.signatureValid ? 'text-emerald-700' : 'text-red-700'"
-                   :data-testid="'p5-sign-verify-sigvalid'"
-                   class="font-medium">
-                  ① 签名值校验：{{ verifyResult.signatureValid ? '通过' : '不通过' }}
-                </p>
-                <p class="mt-1 text-slate-600">用证书公钥验签名值。不通过 = 这份<b>证据本身</b>被换过，性质最严重。</p>
-              </div>
-              <div
-                  :class="verifyResult.contentMatched ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'"
-                  class="rounded border px-3 py-2 text-xs">
-                <p :class="verifyResult.contentMatched ? 'text-emerald-700' : 'text-amber-700'"
-                   :data-testid="'p5-sign-verify-contentmatched'"
-                   class="font-medium">
-                  ② 内容比对：{{ verifyResult.contentMatched ? '一致' : '已变更' }}
-                </p>
-                <p class="mt-1 text-slate-600">重算当前内容摘要并与签名时摘要比对。不一致 =
-                  签名之后这份<b>病历被改过</b>。</p>
-              </div>
+            <div
+                :class="verifyResult.contentMatched ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'"
+                class="rounded border px-3 py-2 text-xs">
+              <p :class="verifyResult.contentMatched ? 'text-emerald-700' : 'text-amber-700'"
+                 :data-testid="'p5-sign-verify-contentmatched'"
+                 class="font-medium">
+                ② 内容比对：{{ verifyResult.contentMatched ? '一致' : '已变更' }}
+              </p>
+              <p class="mt-1 text-slate-600">重算当前内容摘要并与签名时摘要比对。不一致 =
+                签名之后这份<b>病历被改过</b>。</p>
             </div>
-            <div class="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-6">
-              <p>签名时摘要：<span class="break-all font-mono">{{ text(verifyResult.digestAtSign) }}</span></p>
-              <p>当前重算：<span class="break-all font-mono"
-                                data-testid="p5-sign-verify-digestnow">{{ text(verifyResult.digestNow) }}</span></p>
-            </div>
+          </div>
+          <div class="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-6">
+            <p>签名时摘要：<span class="break-all font-mono">{{ text(verifyResult.digestAtSign) }}</span></p>
+            <p>当前重算：<span class="break-all font-mono"
+                              data-testid="p5-sign-verify-digestnow">{{ text(verifyResult.digestNow) }}</span></p>
           </div>
         </div>
 
@@ -97,19 +89,7 @@
             }}</pre>
         </div>
 
-        <!-- 作废 -->
-        <div v-if="!readonly && detail.canInvalidate" v-perm="'sign:verify:edit'" class="mt-4 rounded-lg border border-red-100 bg-red-50 p-4">
-          <p class="text-xs font-medium text-red-800">作废这条签名</p>
-          <p class="mt-1 text-xs leading-5 text-red-700">
-            作废不删历史：只追加作废人 / 时间 / 理由，并解除内容锁定，文书可重新编辑后再次签名。
-          </p>
-          <el-input v-model="invalidReason" class="mt-2" data-testid="p5-sign-invalid-reason"
-                    placeholder="作废理由（必填）"/>
-          <el-button :loading="invalidating" class="mt-3" data-testid="p5-sign-invalid-submit" size="small"
-                     type="danger" @click="doInvalidate">确认作废
-          </el-button>
-        </div>
-        <div v-else-if="!readonly && detail.actionHint"
+        <div v-if="!readonly && detail.actionHint"
              class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
           {{ detail.actionHint }}
         </div>
@@ -125,16 +105,17 @@
 
 <script setup>
 import {computed, ref, watch} from 'vue';
-import {ElMessage} from 'element-plus';
-import {getSignatureDetail, invalidateSignature, verifySignature} from '@/api/signature';
+import {getSignatureDetail} from '@/api/signature';
 import {text, timeSourceTag} from '@/lib/sign';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
   // 当前查看的签名记录 id，弹框打开时按 id 自取详情
   id: {type: [String, Number], default: null},
-  // 只读模式（日志审计等纯查看入口）：不出现「执行验签」按钮、作废区块与操作提示
+  // 只读模式（日志审计等纯查看入口）：不出现动作提示
   readonly: {type: Boolean, default: false},
+  // 外部传入的本次验签结果（操作列发起验签后回传展示）；无则不渲染结果区
+  verifyResult: {type: Object, default: null},
 });
 const emit = defineEmits(['update:modelValue', 'saved']);
 
@@ -145,10 +126,6 @@ const visible = computed({
 
 const detailLoading = ref(false);
 const detail = ref(null);
-const verifyResult = ref(null);
-const verifying = ref(false);
-const invalidReason = ref('');
-const invalidating = ref(false);
 
 // 结论级别：1-通过 2-警告 3-失败
 const conclusionTag = (l) => (l === 1 ? 'success' : l === 2 ? 'warning' : 'danger');
@@ -156,52 +133,14 @@ const conclusionTag = (l) => (l === 1 ? 'success' : l === 2 ? 'warning' : 'dange
 watch(visible, async (open) => {
   if (!open || !props.id) return;
   detail.value = null;
-  verifyResult.value = null;
-  invalidReason.value = '';
   detailLoading.value = true;
   try {
     const res = await getSignatureDetail(props.id);
     detail.value = res.data;
-  } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
+  } catch (e) {
+    console.error('取签名详情失败', e);
   } finally {
     detailLoading.value = false;
   }
 });
-
-const doVerify = async () => {
-  if (!detail.value)
-    return;
-  verifying.value = true;
-  try {
-    const res = await verifySignature(detail.value.id);
-    verifyResult.value = res.data;
-    // 验签会回写核查结果，列表里的"验签"列必须跟着变，否则页面自相矛盾
-    emit('saved');
-  } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
-  } finally {
-    verifying.value = false;
-  }
-};
-
-const doInvalidate = async () => {
-  if (!detail.value)
-    return;
-  if (!invalidReason.value.trim()) {
-    ElMessage.warning('作废必须写理由 —— 事后要能回答「是谁撤了这份签名、为什么」');
-    return;
-  }
-  invalidating.value = true;
-  try {
-    await invalidateSignature(detail.value.id, invalidReason.value.trim());
-    ElMessage.success('已作废该签名（历史行保留，内容锁定已解除）');
-    visible.value = false;
-    emit('saved');
-  } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
-  } finally {
-    invalidating.value = false;
-  }
-};
 </script>
