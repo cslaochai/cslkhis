@@ -66,8 +66,7 @@
           <el-radio :value="0">停用</el-radio>
         </el-radio-group>
       </el-form-item>
-      <p class="text-xs text-slate-400">起止时间/适用科室/班别为铺底口径，不在此修改（需走 SQL）；其他字段改完即时生效，已排班次的时间快照不受影响。</p>
-    </el-form>
+      </el-form>
     <template #footer>
       <el-button v-perm="'shift:dict:edit'" :loading="saving" type="primary"
                  @click="handleSubmit">确定

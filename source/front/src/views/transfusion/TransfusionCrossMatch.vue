@@ -14,10 +14,7 @@
         <div class="text-[12px] text-slate-500">输血指征：{{ text(row.indication) }}</div>
       </div>
       <el-alert :closable="false" show-icon type="warning">
-        红细胞类按红细胞规则判 ABO 相容（A←A/O、B←B/O、AB←AB/A/B/O、O←O），
-        血浆类方向相反（A←A/AB、B←B/AB、AB←AB、O←全）；受血者 Rh 阴性时血袋必须 Rh 阴性。
-        不相容会被后端<b>直接拒绝</b>（ABO 不相容输注是致死性差错）。
-        血袋号全局唯一：一袋血只能给一个人。
+        不相容的配血会被后端直接拒绝；受血者 Rh 阴性时血袋必须 Rh 阴性；血袋号全局唯一。
       </el-alert>
       <div class="flex items-center justify-between">
         <span class="text-[12px] text-slate-500">

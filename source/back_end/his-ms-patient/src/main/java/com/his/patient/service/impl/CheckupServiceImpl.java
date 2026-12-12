@@ -119,16 +119,12 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         } else {
             sysCheckupPackageMapper.insert(p);
         }
-        // 明细整单替换（逻辑删旧行）
-        List<SysCheckupPackageItem> old = sysCheckupPackageItemMapper.selectList(
-                new LambdaQueryWrapper<SysCheckupPackageItem>().eq(SysCheckupPackageItem::getPackageId, p.getId()));
-        for (SysCheckupPackageItem o : old) {
-            if (o.getDelFlag() == null || o.getDelFlag() == 0) {
-                o.setDelFlag(1);
-                o.setUpdateBy(operatorUser.getRealName());
-                sysCheckupPackageItemMapper.updateById(o);
-            }
-        }
+        // 明细整单替换（逻辑删旧行）。
+        // 必须走 delete(wrapper)：del_flag 带 @TableLogic，updateById 生成的 SET 不会带上该列
+        // （旧写法 setDelFlag(1) + updateById 静默 0 行，旧明细仍留在世，每保存一次明细翻倍，
+        //   原价合计随之虚高，改价会被价格底线误挡）。
+        sysCheckupPackageItemMapper.delete(new LambdaQueryWrapper<SysCheckupPackageItem>()
+                .eq(SysCheckupPackageItem::getPackageId, p.getId()));
         // 明细只认项目目录：名称/编码/价格/参考范围一律按目录回填，手填值不采用
         Map<String, ItemCatalogVO> catalog = loadItemCatalog();
         BigDecimal total = BigDecimal.ZERO;

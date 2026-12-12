@@ -55,11 +55,6 @@ public interface BedCenterService {
     BedWaitStatsVO queueStats();
 
     /**
-     * 等待中的人数（角标）
-     */
-    long countWaiting();
-
-    /**
      * 床位智能匹配：把满足硬条件的候选床按档位与得分排出来。
      * <b>给候选不给最优解</b> —— 决定由现场的人做，系统负责说清"为什么是这张"。
      */
@@ -79,15 +74,9 @@ public interface BedCenterService {
      * （canReserve / canRelease / canAdmit）一并算好交给前端。
      *
      * <p><b>为什么必须选科室</b>：全院 1000+ 张床一屏画不开，画出来也没人看。
-     * 不传 deptId 时落到第一个有床科室，全院总量走 {@link #bedPool(BedPoolPageQueryDTO)} 与
-     * {@link #overview()}，职责不重叠。
+     * 不传 deptId 时落到第一个有床科室，全院总量走 {@link #bedPool(BedPoolPageQueryDTO)}，职责不重叠。
      */
     BedMapVO bedMap(BedMapQueryDTO query);
-
-    /**
-     * 全院床位总览
-     */
-    BedOverviewVO overview();
 
     /**
      * 开住院证自动入队（由 AdmissionOrderService 事后调用，同事务）

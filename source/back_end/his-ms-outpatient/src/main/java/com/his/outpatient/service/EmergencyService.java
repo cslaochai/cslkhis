@@ -21,6 +21,13 @@ public interface EmergencyService extends IService<Emergency> {
     PageResult<BizEmergencyVO> listPage(EmergencyQueryDTO queryDTO);
 
     /**
+     * 在科看板（候诊/诊治中/留观，全量不分页）。
+     * <p>看板是分诊台的实时墙，不能按页取数——分页会把第 N 页之后的患者直接从墙上抹掉，
+     * 而顶部统计卡仍按全量计数，两边当场矛盾。这里刻意不复用 {@link #listPage} 。
+     */
+    List<BizEmergencyVO> board();
+
+    /**
      * 急诊登记
      */
     boolean register(BizEmergencyUpsertDTO upsertDTO);

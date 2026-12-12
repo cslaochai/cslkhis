@@ -5,14 +5,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * chaipay 支付配置（对应 yml: pay.chaipay）。
+ * chaipay 支付配置（对应 yml: chaipay，与 alipay / wxpay / unionpay 平级）。
  *
  * <p>与 alipay 那套配置的差别在于：支付宝是直连官方网关，chaipay 在本项目里是自建的
  * 开放平台（chaipay 项目的 chaipay-ms-open 模块），所以既要配商户侧私钥，也要配平台公钥用于验签。
  */
 @Data
 @Component
-@ConfigurationProperties(prefix = "pay.chaipay")
+@ConfigurationProperties(prefix = "chaipay")
 public class ChaipayProperties {
 
     /** 总开关：关掉后发起入口直接拒绝，已发生交易的查单/关单/验签不受影响 */

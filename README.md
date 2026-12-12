@@ -268,6 +268,9 @@ SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = '库名';
 配置分三层：`application.yml`（公共）、`config/domain/his-*.yml`（领域行为片段）、
 `application-{dev,pro}.yml`（环境差异）。数据库、Redis、JWT 等敏感项走 `HIS_*` 环境变量。
 
+支付渠道（alipay / wxpay / unionpay / 自建 chaipay）按同一规则：开关、币种、出码形态放
+`config/domain/his-charge.yml`；应用身份、商户号、网关地址与密钥放 profile，`application.yml` 里不放渠道配置。
+
 ```bash
 cd source/back_end
 mvn clean package -DskipTests

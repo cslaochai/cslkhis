@@ -75,10 +75,7 @@
           <div>审方退回留痕：{{ i.drugName }} × {{ i.quantity }} —— {{ i.rejectReason }}（{{ i.auditorName }}）</div>
         </template>
       </div>
-      <div class="text-xs text-slate-400">
-        说明：排队/打标签为流程节点留痕（标签打印预留，不驱动打印机）；费用结算仍走住院摆药链，本链不重复计费。
       </div>
-    </div>
   </el-dialog>
 </template>
 

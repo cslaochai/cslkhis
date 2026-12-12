@@ -5,8 +5,7 @@
       <el-form-item label="退回原因" required>
         <el-input v-model="rejectReason" type="textarea" :rows="3" maxlength="500" placeholder="如：饮食类型与病情不符，需重评 NRS2002 后改嘱" data-testid="input-reject-reason" />
       </el-form-item>
-      <div class="form-tip">退回去的是「让开嘱医师改医嘱」，方案会停在「已退回」，食堂不会为它配餐；改完由医师重新校对派生。</div>
-    </el-form>
+      </el-form>
     <template #footer>
       <el-button type="danger" :loading="saving" data-testid="btn-do-reject" @click="doReject">确认退回 {{ ids.length }} 条</el-button>
       <el-button @click="visible = false">取消</el-button>

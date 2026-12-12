@@ -26,7 +26,7 @@
       </el-form-item>
       <el-form-item label="目录口径">
         <div class="muted" data-testid="diet-hint">
-          {{ currentDiet ? `${currentDiet.routeText} · ${currentDiet.needsMeal ? '进食堂订餐' : '不进食堂订餐'} · 默认 ${currentDiet.mealTypesText || '不订餐'}` : '选择饮食类型后由服务端带出类别、途径与默认餐次' }}
+          {{ currentDiet ? `${currentDiet.routeText} · ${currentDiet.needsMeal ? '进食堂订餐' : '不进食堂订餐'} · 默认 ${currentDiet.mealTypesText || '不订餐'}` : '未选择饮食类型' }}
         </div>
       </el-form-item>
       <el-form-item label="饮食名称">

@@ -631,9 +631,6 @@
              原先只能在护士站之外另开医技工作站，等于把医生的工作流截成两段。 -->
         <el-tab-pane v-if="!isNurse" label="检验回报" name="lab">
           <div class="mb-3 flex flex-wrap items-center gap-3">
-            <p class="text-sm text-slate-500">
-              按患者查询，含门诊与住院的历史回报；异常项由后端判定并给文案，前端不参与判读。
-            </p>
             <el-button :icon="Refresh" size="small" @click="loadLabRows">刷新回报</el-button>
           </div>
 
@@ -1170,8 +1167,6 @@
               @keyup.enter="templateQuery.pageNum = 1; loadTemplatePage()"
           />
           <el-button size="small" type="primary" @click="templateQuery.pageNum = 1; loadTemplatePage()">查询</el-button>
-          <span
-              class="text-xs text-slate-400">模板只属于你的账户，不会出现在别人的下拉里；删除只影响以后套用，已开出的医嘱不受影响。</span>
         </div>
 
         <el-table

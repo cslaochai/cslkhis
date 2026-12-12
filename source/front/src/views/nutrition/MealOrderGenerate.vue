@@ -18,14 +18,7 @@
       </el-form-item>
       <el-form-item label="覆盖重生成">
         <el-switch v-model="genForm.overwrite" data-testid="gen-overwrite"/>
-        <div class="muted hint">
-          只重生成「未配送」的餐（待配餐/已配餐先物理删再插）。已配送、已签收是既成事实，这些人整天跳过并在结果里报数。
-        </div>
       </el-form-item>
-      <div class="form-tip">
-        生成规则全在服务端：只取「执行中 + 口服 + 本人今天在院」的方案，按方案餐次拆成一日多条。
-        同一个人同一餐只有一条（唯一键 人+日期+餐次），重复点不会产生第二份饭。
-      </div>
     </el-form>
     <template #footer>
       <el-button type="primary" :loading="saving" data-testid="btn-do-generate" @click="doGenerate">生成</el-button>

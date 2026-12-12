@@ -89,6 +89,13 @@
             }}</pre>
         </div>
 
+        <div class="mt-4 flex justify-end">
+          <el-button :loading="exporting" size="small" type="primary" plain
+                     data-testid="p5-sign-detail-export" @click="doExport">
+            导出证据包
+          </el-button>
+        </div>
+
         <div v-if="!readonly && detail.actionHint"
              class="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500">
           {{ detail.actionHint }}
@@ -105,7 +112,8 @@
 
 <script setup>
 import {computed, ref, watch} from 'vue';
-import {getSignatureDetail} from '@/api/signature';
+import {ElMessage} from 'element-plus';
+import {downloadEvidencePackage, getSignatureDetail} from '@/api/signature';
 import {text, timeSourceTag} from '@/lib/sign';
 
 const props = defineProps({
@@ -126,6 +134,22 @@ const visible = computed({
 
 const detailLoading = ref(false);
 const detail = ref(null);
+const exporting = ref(false);
+
+// 导出证据包 ZIP：清单 + 快照 + 签名值 + 公钥/证书/链 + 本次核验报告，供第三方离线复算
+const doExport = async () => {
+  if (!detail.value) return;
+  exporting.value = true;
+  try {
+    await downloadEvidencePackage(detail.value.id);
+    ElMessage.success('证据包已导出');
+  } catch (e) {
+    console.error('导出证据包失败', e);
+    ElMessage.error(e?.message || '导出证据包失败');
+  } finally {
+    exporting.value = false;
+  }
+};
 
 // 结论级别：1-通过 2-警告 3-失败
 const conclusionTag = (l) => (l === 1 ? 'success' : l === 2 ? 'warning' : 'danger');

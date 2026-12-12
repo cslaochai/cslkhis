@@ -58,9 +58,6 @@
           {{ reportCode(selectedSubject.code) }} {{ selectedSubject.name }}
         </el-tag>
         <span v-else class="text-slate-400">未选代码</span>
-        <div class="mt-1.5 text-[12px] text-slate-500">
-          左边是院内科室，右边是上报口径的科室代码（CT08.00.002，A 前缀）；医保结算清单和卫统上报取这个码。
-        </div>
       </div>
 
       <el-form-item label="主科目">

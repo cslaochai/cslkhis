@@ -2210,10 +2210,6 @@
   <el-dialog v-model="voiceDialogVisible" destroy-on-close title="语音口述现病史" width="560px"
              @closed="closeVoiceDialog">
     <div class="space-y-3">
-      <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-        录下口述内容（单次最长 {{ VOICE_MAX_SECONDS }} 秒，到时自动停止），转写文本可修改后再填入。
-        转写只是语音转文字，不会补写没说到的内容；最终现病史由医生逐字确认。
-      </div>
       <div class="flex items-center gap-3">
         <el-button v-if="!voiceRecording" :disabled="voiceTranscribing" type="danger" @click="startVoiceRecord">
           开始录音
@@ -2254,10 +2250,6 @@
 
   <!-- ================= 我的待补签（本人自助补签：原因 + PIN + 审计留痕） ================= -->
   <el-dialog v-model="myPendingVisible" destroy-on-close title="我的待补签" width="880px">
-    <p class="mb-2 text-xs text-slate-500">
-      仅列出您本人书写、尚未电子签名的门诊病历、处方与检查/检验申请单。补签须填写原因并输入签名 PIN，
-      签名人只能是本人，成功与失败都会写审计日志。
-    </p>
     <el-table v-loading="myPendingLoading" :data="myPendingList" border max-height="380" size="small">
       <el-table-column label="类型" min-width="96" prop="bizTypeText"/>
       <el-table-column label="单号" min-width="150" prop="bizNo"/>

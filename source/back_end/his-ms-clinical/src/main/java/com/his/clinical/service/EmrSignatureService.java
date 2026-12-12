@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.spi.dto.SignCommandDTO;
 import com.his.clinical.dto.SignaturePageQueryDTO;
 import com.his.clinical.vo.ObjectSignatureVO;
+import com.his.clinical.vo.SignEvidencePackageVO;
 import com.his.spi.vo.SignVerifyVO;
 import com.his.clinical.vo.SignatureSummaryVO;
 import com.his.spi.vo.SignatureVO;
@@ -63,4 +64,10 @@ public interface EmrSignatureService {
      * 用于签名验签页顶部的概览卡片区。
      */
     SignatureSummaryVO summary();
+
+    /**
+     * 导出单条签名证据包（ZIP）：证据清单 manifest、被签内容快照、签名值、公钥/证书/链、本次核验报告。
+     * 供纠纷举证时交第三方离线复算，不依赖院内库。
+     */
+    SignEvidencePackageVO exportEvidencePackage(Long signId);
 }

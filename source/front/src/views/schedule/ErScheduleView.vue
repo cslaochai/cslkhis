@@ -141,11 +141,7 @@
         </el-table-column>
       </el-table>
 
-      <p class="mt-2 text-xs text-slate-400">
-        排班只落到急诊科室的医生岗位；发布态走审核闭环（登记=草稿 → 提交审核 → 科室审核人发布），
-        已发布/已变更才计在岗并出现在全院公开的「急诊值班」表。夜班班次会校验注册执业资质（is_registered）。
-      </p>
-    </div>
+      </div>
 
     <!-- 登记 / 修改（复用员工排班弹框，scope=急诊值班域） -->
     <StaffScheduleEdit v-model="editVisible" :row="editRow" :scope="SCHEDULE_SCOPE_ER" @saved="handleSaved"/>

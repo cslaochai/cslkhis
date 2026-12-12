@@ -9,6 +9,7 @@ import com.his.clinical.vo.ObjectSignatureVO;
 import com.his.clinical.vo.SignCertRevokeImpactVO;
 import com.his.clinical.vo.SignatureOptionsVO;
 import com.his.clinical.vo.SignatureSummaryVO;
+import com.his.clinical.vo.SignEvidencePackageVO;
 import com.his.common.base.PageResult;
 import com.his.common.base.Result;
 import com.his.common.utils.UserUtils;
@@ -17,11 +18,14 @@ import com.his.spi.service.SignCertFacadeService;
 import com.his.spi.vo.*;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.IOException;
+import java.io.OutputStream;
 import java.util.List;
 
 /**
@@ -56,6 +60,22 @@ public class SignatureController {
     @GetMapping("/emr/signature/getById")
     public Result<SignatureVO> getById(@RequestParam Long id) {
         return Result.success(emrSignatureService.getById(id));
+    }
+
+    /**
+     * 导出签名证据包 ZIP：证据清单 manifest、被签内容快照、签名值、公钥/叶子证书/证书链、本次核验报告。
+     * 供纠纷举证时交第三方离线复算，不依赖院内库。
+     */
+    @Operation(summary = "导出签名证据包（ZIP：清单+快照+签名值+公钥证书+核验报告）")
+    @PreAuthorize("hasAnyAuthority('sign:verify:list', 'sign:audit:list')")
+    @GetMapping("/emr/signature/evidencePackage")
+    public void evidencePackage(@RequestParam Long id, HttpServletResponse response) throws IOException {
+        SignEvidencePackageVO pkg = emrSignatureService.exportEvidencePackage(id);
+        response.setContentType("application/zip");
+        response.setHeader("Content-Disposition", "attachment; filename=\"" + pkg.fileName() + "\"");
+        try (OutputStream out = response.getOutputStream()) {
+            out.write(pkg.bytes());
+        }
     }
 
     /**

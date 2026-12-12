@@ -4,6 +4,11 @@ export function getEmergencyList(params) {
   return request.post('/emergency/list', params)
 }
 
+/** 在科看板：候诊/诊治中/留观，全量不分页（分诊台实时墙，不能用分页数据渲染） */
+export function getEmergencyBoard() {
+  return request.get('/emergency/board')
+}
+
 export function registerEmergency(data) {
   return request.post('/emergency/register', data)
 }

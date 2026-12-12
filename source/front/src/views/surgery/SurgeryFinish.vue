@@ -84,10 +84,6 @@
           <el-input v-model="finishForm.specimenSent" placeholder="无标本请写「无」，不要留空"/>
         </el-form-item>
       </el-form>
-      <el-alert :closable="false" show-icon type="warning">
-        提交即回写两份正式文书：病案首页手术明细 + record_type=5 手术记录病历（签名为主刀医师）。
-        回写失败整笔回滚，不会出现"状态已完成、首页和病历里查不到"。
-      </el-alert>
     </div>
     <template #footer>
       <el-button

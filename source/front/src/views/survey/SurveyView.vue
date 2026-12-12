@@ -52,10 +52,6 @@
           <span class="stat-value danger">{{ stat?.lowScoreCount ?? 0 }} / {{ stat?.disputedCount ?? 0 }}</span>
         </div>
       </div>
-      <div class="stat-foot text-xs text-gray-400">
-        口径：百分制 =（量表均分 − 1）/ 4 × 100；NPS =（推荐者 9-10 − 贬损者 0-6）/ 有效推荐作答 × 100；
-        作废答卷不进任何统计；过期按截止时间与当前时间现算。
-      </div>
     </el-card>
 
     <el-card shadow="never">

@@ -103,9 +103,6 @@
     </el-dialog>
 
     <el-dialog v-model="mockVisible" data-testid="exam-mock-dialog" title="模拟 DICOM 导入" width="420px">
-      <p class="mb-3 text-xs text-slate-500">
-        学习阶段不接真设备：由后端按申请单生成互不相同的灰阶测试帧，用来把「上传→列表→阅片→删除」这条链跑通。
-      </p>
       <el-form label-width="80px">
         <el-form-item label="帧数">
           <el-input-number v-model="mockFrameCount" :max="24" :min="1" data-testid="exam-mock-count"/>

@@ -56,18 +56,6 @@ public class BedWaitStatsVO {
      */
     private int maxWaitDays;
 
-    // 床位侧
-
-    private long totalBeds;
-    /** 空闲床位数 */
-    private long freeBeds;
-    /**
-     * 已被预留（锁定）的床位
-     */
-    private long lockedBeds;
-    /** 占用床位数 */
-    private long occupiedBeds;
-
     /**
      * 院内跨科调配进行中的数量
      */

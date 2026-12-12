@@ -122,10 +122,7 @@
       <el-form-item label="备注" label-width="90px">
         <el-input v-model="handover.remark" :rows="2" type="textarea"/>
       </el-form-item>
-      <div class="rounded-lg bg-slate-50 p-2 text-xs text-slate-500">
-        置「已完成」要求物品已清点且患者/家属已签字；转院、转社区必须填写去向。这些是后端硬校验。
-      </div>
-    </section>
+      </section>
   </div>
 </template>
 

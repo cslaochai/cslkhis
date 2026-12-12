@@ -104,6 +104,15 @@ pay:
   aggregated:
     alipay-qr-enabled: ${ALIPAY_QR_ENABLED:false}
 
+# 自建 chaipay 开放平台：地址、应用与商户身份、双向密钥全部走环境变量，仓库里不留生产值
+chaipay:
+  gateway-url: ${CHAIPAY_GATEWAY:http://localhost:8099/openapi/chaipay}
+  app-id: ${CHAIPAY_APP_ID:}
+  merchant-no: ${CHAIPAY_MERCHANT_NO:}
+  notify-url: ${CHAIPAY_NOTIFY_URL:}
+  app-private-key: ${CHAIPAY_APP_PRIVATE_KEY:}
+  chaipay-public-key: ${CHAIPAY_PUBLIC_KEY:}
+
 unionpay:
   app-id: ${UNIONPAY_APP_ID:}
   mer-id: ${UNIONPAY_MER_ID:}

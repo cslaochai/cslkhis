@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.inpatient.entity.BizBedAllocate;
 import com.his.inpatient.vo.BedMatchVO;
-import com.his.inpatient.vo.BedOverviewVO;
 import com.his.inpatient.vo.BedPoolVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -77,42 +76,6 @@ public interface BedCenterMapper extends BaseMapper<BizBedAllocate> {
                                           @Param("bedStatus") Integer bedStatus,
                                           @Param("bedType") String bedType,
                                           @Param("keyword") String keyword);
-
-    /**
-     * 全院床位总览：各状态床数实时 COUNT。
-     *
-     * <p>使用率的分母是「可用床」（总数 - 维修），不是总床数 —— 把维修床算进分母，
-     * 病区一报修就"使用率下降"，等于奖励不修床。
-     */
-    @Select("""
-            SELECT COUNT(*) AS totalBeds,
-                   IFNULL(SUM(CASE WHEN bed_status = 0 THEN 1 ELSE 0 END), 0) AS repairBeds,
-                   IFNULL(SUM(CASE WHEN bed_status = 1 THEN 1 ELSE 0 END), 0) AS freeBeds,
-                   IFNULL(SUM(CASE WHEN bed_status = 2 THEN 1 ELSE 0 END), 0) AS occupiedBeds,
-                   IFNULL(SUM(CASE WHEN bed_status = 3 THEN 1 ELSE 0 END), 0) AS lockedBeds
-            FROM sys_bed WHERE del_flag = 0
-            """)
-    BedOverviewVO.Summary selectHospitalSummary();
-
-    /**
-     * 科室床位排行（含空闲/预留/占用），只列有床位的科室
-     */
-    @Select("""
-            SELECT b.dept_id AS deptId,
-                   IFNULL(d.dept_name, CONCAT('科室#', b.dept_id)) AS deptName,
-                   COUNT(b.bed_id) AS totalBeds,
-                   IFNULL(SUM(CASE WHEN b.bed_status = 1 THEN 1 ELSE 0 END), 0) AS freeBeds,
-                   IFNULL(SUM(CASE WHEN b.bed_status = 2 THEN 1 ELSE 0 END), 0) AS occupiedBeds,
-                   IFNULL(SUM(CASE WHEN b.bed_status = 3 THEN 1 ELSE 0 END), 0) AS lockedBeds,
-                   (SELECT COUNT(*) FROM biz_bed_allocate al
-                     WHERE al.del_flag = 0 AND al.alloc_status = 1 AND al.own_dept_id = b.dept_id) AS lentOutBeds
-            FROM sys_bed b
-                     LEFT JOIN sys_department d ON d.id = b.dept_id AND d.del_flag = 0
-            WHERE b.del_flag = 0
-            GROUP BY b.dept_id, d.dept_name
-            ORDER BY freeBeds ASC, deptName ASC
-            """)
-    List<BedOverviewVO.DeptRow> selectDeptRows();
 
     /**
      * 科室名称（科室主键是 id，不是 dept_id —— 与床位的科室ID 的映射在这里做）

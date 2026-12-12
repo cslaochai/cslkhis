@@ -60,10 +60,6 @@ export function getBedPool(params) {
     return request.get('/patient/bedCenter/pool/listPage', {params})
 }
 
-export function getBedOverview() {
-    return request.get('/patient/bedCenter/overview')
-}
-
 // 床位调配图（一床一卡）。与护士站 /patient/inpatient/bedMap 是同一张图的两种视角：
 // 护士看"床上躺着谁、几级护理"，这里看"这张床能不能用、被谁预定了、能不能直接放人"。
 // deptId 不传时服务端落到当前账号主岗位科室（全院 1000+ 张床画不开，也不该画）。

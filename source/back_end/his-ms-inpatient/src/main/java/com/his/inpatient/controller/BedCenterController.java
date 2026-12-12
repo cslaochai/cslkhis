@@ -106,25 +106,14 @@ public class BedCenterController {
     }
 
     /**
-     * 汇总等待分布、平均等待时长与床位现状。
+     * 汇总等待分布、平均等待时长与超时分布。
      * 用于床位管理页顶部的队列概览区。
      */
-    @Operation(summary = "队列概览（等待分布/平均等待/床位现状）")
+    @Operation(summary = "队列概览（等待分布/平均等待/超时分布）")
     @GetMapping("/queue/stats")
     @PreAuthorize("hasAuthority('ipd:bedCenter:list')")
     public Result<BedWaitStatsVO> queueStats() {
         return Result.success(bedCenterService.queueStats());
-    }
-
-    /**
-     * 取当前等待中的人数。
-     * 用于床位管理页队列入口的等待人数角标提醒。
-     */
-    @Operation(summary = "等待中人数（角标）")
-    @GetMapping("/queue/countWaiting")
-    @PreAuthorize("hasAuthority('ipd:bedCenter:list')")
-    public Result<String> countWaiting() {
-        return Result.success(String.valueOf(bedCenterService.countWaiting()));
     }
 
     /**
@@ -140,7 +129,7 @@ public class BedCenterController {
 
     /**
      * 分页查全院床位及其占用者与预留去向。
-     * 用于床位管理页「全院床位」页签的查询表格，也用于安排床位时按空闲过滤选床。
+     * 用于安排床位弹窗的手动选床（按空闲过滤）。
      */
     @Operation(summary = "全院床位池（含占用者与预留去向）")
     @GetMapping("/pool/listPage")
@@ -159,17 +148,6 @@ public class BedCenterController {
     @PreAuthorize("hasAuthority('ipd:bedCenter:list')")
     public Result<BedMapVO> bedMap(@Valid BedMapQueryDTO query) {
         return Result.success(bedCenterService.bedMap(query));
-    }
-
-    /**
-     * 汇总全院床位数量、使用率并按科室排行。
-     * 用于「全院床位」页签顶部的床位总数/空闲/占用/锁定/维修汇总卡。
-     */
-    @Operation(summary = "全院床位总览与科室排行")
-    @GetMapping("/overview")
-    @PreAuthorize("hasAuthority('ipd:bedCenter:list')")
-    public Result<BedOverviewVO> overview() {
-        return Result.success(bedCenterService.overview());
     }
 
     /**

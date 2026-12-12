@@ -1,8 +1,7 @@
 <template>
   <el-dialog v-model="visible" destroy-on-close title="出院办理（出院记录 → 证明 → 带药离院）" top="4vh" width="880px">
-    <div class="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-700">
-      {{ dischargeForm.patientName }} · {{ dischargeForm.admissionNo }} —— 提交后：床位释放、入院状态置已出院、
-      病案首页回写住院天数与离院方式，并自动判定 31 日内再入院。
+    <div class="mb-3 text-sm font-medium text-slate-700">
+      {{ dischargeForm.patientName }} · {{ dischargeForm.admissionNo }}
     </div>
 
     <el-steps :active="activeStep" align-center class="mb-4" finish-status="success" simple>

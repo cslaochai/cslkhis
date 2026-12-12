@@ -229,6 +229,35 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
     }
 
+    @Override
+    public List<BizEmergencyVO> board() {
+        // 看板与统计卡必须同时点算在科人数：过期未闭环的先关掉，否则墙上有、卡上没有
+        emergencyStaleCloseJob.ensureClosed();
+        LambdaQueryWrapper<Emergency> wrapper = new LambdaQueryWrapper<>();
+        List<Long> scoped = deptScopeService.scopedDeptIds(null);
+        if (scoped != null) {
+            wrapper.in(Emergency::getDeptId, scoped);
+        }
+        // 只放「在科未闭环」：候诊1 / 诊治中2 / 留观3。已转住院、离院、死亡的记录属于当天台账，
+        // 归列表查，不许再挂在候诊墙上——那是分诊台最容易被骂的一类错
+        wrapper.in(Emergency::getEmergencyStatus,
+                        EmergencyStatusEnum.WAITING.getCode(),
+                        EmergencyStatusEnum.TREATING.getCode(),
+                        EmergencyStatusEnum.OBSERVATION.getCode())
+                // 先按状态（候诊→诊治中→留观）、再按级别升序、同级按入科时间升序（等最久的在前）
+                .orderByAsc(Emergency::getEmergencyStatus)
+                .orderByAsc(Emergency::getTriageLevel)
+                .orderByAsc(Emergency::getAdmissionTime);
+        List<Emergency> rows = this.list(wrapper);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<BizEmergencyVO> records = rows.stream().map(this::toVO).collect(Collectors.toList());
+        // 挂号单/队列/欠费/新报告标识与列表同一套补齐逻辑，看板与列表不会出现两种口径
+        fillRegistIds(records);
+        return records;
+    }
+
     /**
      * 批量补急诊号挂号单ID与分诊队列ID（供医生工作站开病历/处方关联就诊次）。
      * <p>急诊登记时同步建了 appoint_info（regist_type=急诊）与 queue，但 emergency 表不存这两个外键，

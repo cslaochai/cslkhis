@@ -9,9 +9,6 @@
       destroy-on-close
       @closed="onClosed"
   >
-    <p class="mb-3 text-xs text-slate-500">
-      本次 {{ prescriptionCount }} 张处方共用本次签名笔迹；电子签名由系统在结诊时自动完成并可验签，本签名仅作处方笺视觉落款。
-    </p>
     <div v-if="archiveSignLoaded" class="mb-2 flex items-center gap-2">
       <el-tag data-testid="rx-sign-archive-tag" effect="plain" size="small" type="success">
         {{ archiveSignImage ? '已引用员工档案签名笔迹，可直接确认或重签' : '档案未维护签名笔迹，请手写签名' }}

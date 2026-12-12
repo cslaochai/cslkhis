@@ -178,10 +178,6 @@
               提交回报并判定
             </el-button>
           </div>
-          <div class="text-xs text-gray-400 mb-2">
-            判定口径由服务端按「有组SD用 SDI → 有 TEa 用允许总误差 → 只有上下限用可接受范围」择优执行，
-            缺依据时落「未判定」，不会替你把不确定判成合格。
-          </div>
           <el-table v-loading="retLoading" :data="retRows" data-testid="eqa-return-table" size="small">
             <el-table-column label="盲样" prop="sampleNo" width="120"/>
             <el-table-column label="项目" min-width="110" prop="itemName" show-overflow-tooltip/>

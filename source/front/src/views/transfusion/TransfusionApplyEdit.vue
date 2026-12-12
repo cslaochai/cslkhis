@@ -132,13 +132,6 @@
         <el-input v-model="applyForm.remark" :rows="2" placeholder="可空" type="textarea"/>
       </el-form-item>
     </el-form>
-    <div class="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-700">
-      <el-icon class="mr-1 align-middle">
-        <Warning/>
-      </el-icon>
-      提交后血<b>尚未配</b>：血袋号与交叉配血结果由输血科在「配血」里逐袋录入。
-      血型以本次输血前鉴定为准 —— 与患者档案不一致时系统会在备注里提示，但不阻断（档案常是旧的）。
-    </div>
     <template #footer>
       <el-button v-perm="['medtech:transfusion:add','medtech:transfusion:edit']" :loading="applySubmitting"
                  data-testid="p4-tf-apply-submit" type="primary" @click="submitApply">
@@ -153,7 +146,6 @@
 // ---------------- 一、发起 / 修改用血申请 ----------------
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Warning} from '@element-plus/icons-vue';
 import {saveTransfusionApply} from '@/api/inpatientTransfusion';
 
 // row 为空 = 发起，有值 = 修改（后端是同一个 saveTransfusionApply，两侧字段与校验必须同一份）

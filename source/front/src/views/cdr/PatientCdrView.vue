@@ -462,12 +462,8 @@
           class="rounded-lg border border-amber-200 bg-white p-4 shadow-sm"
           data-testid="p5-cdr-unresolved"
       >
-        <p class="mb-1 text-sm font-medium text-amber-700">
+        <p class="mb-3 text-sm font-medium text-amber-700">
           归属不到就诊次的记录（{{ unresolved.length }} 条）
-        </p>
-        <p class="mb-3 text-xs text-slate-500">
-          这些记录指向的挂号 / 入院记录不存在，或不属于该患者 —— 单列出来便于核实，
-          不会因为它们挂不上而消失。
         </p>
         <div class="divide-y divide-slate-100">
           <div

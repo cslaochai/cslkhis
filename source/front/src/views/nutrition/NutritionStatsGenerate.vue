@@ -14,10 +14,7 @@
           <el-radio :value="2">按科室生成</el-radio>
         </el-radio-group>
       </el-form-item>
-      <div class="form-tip">
-        按科室生成时，出院人数与膳食方案数都取该科室的口径（病区归属按入院科室）。同月同范围重复生成覆盖上一次结果。
-      </div>
-    </el-form>
+      </el-form>
     <template #footer>
       <el-button type="primary" :loading="saving" data-testid="btn-do-generate" @click="doGenerate">生成</el-button>
       <el-button @click="visible = false">取消</el-button>

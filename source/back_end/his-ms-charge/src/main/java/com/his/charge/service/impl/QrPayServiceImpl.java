@@ -297,7 +297,7 @@ public class QrPayServiceImpl implements QrPayService {
             throw new BusinessException("缺少入院记录");
         }
         if (!chaipayProperties.isCashierEnabled()) {
-            throw new BusinessException("住院预交金扫码依赖财付宝收款（pay.chaipay.cashier-enabled=true），当前未启用");
+            throw new BusinessException("住院预交金扫码依赖财付宝收款（chaipay.cashier-enabled=true），当前未启用");
         }
         BigDecimal amount = NumUtil.scale(spec.amount(), AMOUNT_SCALE);
         if (amount.signum() <= 0) {

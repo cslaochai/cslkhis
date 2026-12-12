@@ -189,6 +189,11 @@ public class SignCertVO {
     private String certPem;
 
     /**
+     * CA 证书链 PEM（签发者证书，不含叶子；历史证书为空）
+     */
+    private String chainPem;
+
+    /**
      * 是否可吊销
      */
     private Boolean canRevoke;

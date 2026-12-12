@@ -2,11 +2,6 @@
   <!-- 纸质签名核验登记：医师无电子证书时的替代凭证，只登记核验事实，不改病历电子签名状态 -->
   <!-- 表单类弹框豁免「点遮罩可关」：件号与核验说明是手录，误点遮罩会直接丢输入 -->
   <el-dialog v-model="visible" :close-on-click-modal="false" title="纸质签名核验登记" width="560px">
-    <el-alert :closable="false" show-icon type="warning">
-      <template #title>
-        登记的是纸质签名核验凭证，不会把病历改成「已电子签名」。登记后归档按「纸质签名已核验」放行，纸质原件或扫描件须随病案保存。
-      </template>
-    </el-alert>
     <el-form ref="formRef" :model="form" :rules="rules" class="mt-3" label-width="100px">
       <el-form-item label="患者/病历">
           <span class="text-sm text-slate-700">

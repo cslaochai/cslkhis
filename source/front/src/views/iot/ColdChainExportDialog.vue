@@ -1,11 +1,6 @@
 <template>
   <el-dialog v-model="visible" title="导出冷链温湿度记录（GSP）" destroy-on-close width="620px">
     <div class="space-y-4">
-      <div class="text-[13px] text-gray-500 leading-6">
-        按 GSP 附录 5 口径导出：每 5 分钟一轮，含窗口平均温度、最低、最高与记录点数。
-        单台设备一天约 288 行，可直接打印归档；跨天请分段导出。
-      </div>
-
       <div class="flex items-center gap-3">
         <span class="w-[86px] text-[13px] text-gray-600 text-right">记录日期</span>
         <el-date-picker v-model="dateRange" type="daterange" value-format="YYYY-MM-DD"

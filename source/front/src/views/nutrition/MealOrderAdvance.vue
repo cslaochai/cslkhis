@@ -17,11 +17,7 @@
         <el-input v-model="advanceForm.cancelReason" type="textarea" :rows="2" maxlength="500"
                   placeholder="如：停餐 / 出院 / 拒餐 / 转科" data-testid="input-cancel-reason"/>
       </el-form-item>
-      <div class="form-tip">
-        批量是全成功或全不生效：一部分标成「已签收」另一部分报错，食堂就说不清今天到底送了几份。
-        跨状态的勾选会被服务端按状态机拒掉，请一次勾选同一状态的餐。
-      </div>
-    </el-form>
+      </el-form>
     <template #footer>
       <el-button :type="target === 4 ? 'danger' : 'primary'" :loading="saving" data-testid="btn-do-advance"
                  @click="doAdvance">确认

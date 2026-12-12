@@ -117,11 +117,6 @@
           <el-input v-model="scheduleForm.scheduleRemark" :rows="2" placeholder="可空" type="textarea"/>
         </el-form-item>
       </el-form>
-      <el-alert :closable="false" show-icon type="info">
-        同一手术间、时间区间重叠的在途手术会被后端拒绝；同一主刀/麻醉医师在同一时段
-        已排其他手术间也会被拒绝（不能分身两台）。端点相接不算冲突：上一台 10:00 结束、
-        下一台 10:00 开始是允许的。
-      </el-alert>
     </div>
     <template #footer>
       <el-button v-perm="'ipd:surgery:edit'" :loading="scheduleSubmitting" data-testid="p4-op-schedule-submit"

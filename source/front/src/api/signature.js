@@ -43,6 +43,36 @@ export function verifySignature(signId) {
     return request.post('/emr/signature/verify', {signId})
 }
 
+// 导出签名证据包 ZIP（二进制流）：原生 fetch 带 token，绕开 JSON 响应拦截器；触发浏览器下载
+export async function downloadEvidencePackage(signId) {
+    const token = localStorage.getItem('token')
+    const res = await fetch(`/api/emr/signature/evidencePackage?id=${signId}`, {
+        headers: {Authorization: token ? `Bearer ${token}` : ''}
+    })
+    if (!res.ok) {
+        let message = '导出证据包失败'
+        try {
+            const errBody = await res.json()
+            message = errBody?.message || message
+        } catch (e) {
+            // 非 JSON 错误响应，保留兜底文案
+        }
+        throw new Error(message)
+    }
+    const disposition = res.headers.get('Content-Disposition') || ''
+    const match = /filename="?([^";]+)"?/.exec(disposition)
+    const fileName = match ? match[1] : `evidence-${signId}.zip`
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = fileName
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+}
+
 // 按对象验签（含已作废签名）
 export function verifySignatureByBiz(bizType, bizId) {
     return request.post('/emr/signature/verifyByBiz', {bizType, bizId})

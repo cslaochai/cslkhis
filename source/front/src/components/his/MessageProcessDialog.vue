@@ -81,9 +81,6 @@
           </div>
         </div>
         <div class="mt-3 space-y-2 border-t pt-3">
-          <p class="text-xs text-slate-500">
-            转诊单的「确认接收 / 退回」限定开单科室或转入科室人员操作；总值班的职责是联系转入方推进并留痕。
-          </p>
           <el-button type="primary" @click="goTarget">前往{{ gotoTarget?.label || '转诊管理' }}</el-button>
         </div>
       </template>

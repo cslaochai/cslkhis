@@ -7,9 +7,6 @@
       :destroy-on-close="true"
       @close="visible = false"
   >
-    <div class="mb-2 text-xs text-gray-400">
-      一行岗位 = 以某角色在某科室执业；主岗位一人一条，登录默认落点、号源与名册都读它。
-    </div>
     <EmployeePostTable v-model="postRows" :dept-list="deptList" :role-list="roleList"/>
     <template #footer>
       <el-button v-perm="'org:employee:add'" :loading="submitLoading" type="primary" @click="handleSubmit">

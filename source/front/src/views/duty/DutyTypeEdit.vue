@@ -22,9 +22,6 @@
                    placeholder="不限（留空＝任何人都能排）" style="width: 100%">
           <el-option v-for="p in positionOptions" :key="p.value" :label="p.label" :value="p.value"/>
         </el-select>
-        <div class="mt-1 text-xs text-gray-500">
-          制度口径：医疗总值要求科室正/副主任，护理总值要求护士长 —— 排人时后端按员工档案职务校验
-        </div>
       </el-form-item>
       <el-form-item label="院领导带班层">
         <el-radio-group v-model="formData.leaderLayer">

@@ -4,10 +4,6 @@
       <div class="flex items-start justify-between gap-4">
         <div>
           <div class="head-title">超常处方公示</div>
-          <div class="head-sub">
-            依据《医院处方点评管理规范（试行）》，对点评发现的不规范处方、用药不适宜处方与超常处方进行公示；
-            医师超常处方 3 次以上且无正当理由的，予以警告并限制处方权。公示内容只增不可撤。
-          </div>
         </div>
         <el-form inline @submit.prevent class="shrink-0">
           <el-form-item label="公示日期">

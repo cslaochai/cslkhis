@@ -35,10 +35,7 @@
       <el-form-item label="备注">
         <el-input v-model="form.remark" type="textarea" :rows="2" maxlength="500"/>
       </el-form-item>
-      <div class="form-tip">
-        申请科室、申请医生、患者身份一律由服务端从入院记录与登录态推导，页面传了也不认。会诊类别固定为「营养会诊」。
-      </div>
-    </el-form>
+      </el-form>
     <template #footer>
       <el-button type="primary" :loading="saving" data-testid="btn-save-consult" @click="submitForm">保存</el-button>
       <el-button @click="visible = false">取消</el-button>

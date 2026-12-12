@@ -34,7 +34,7 @@
     </div>
 
     <div v-if="hasResult" class="text-xs text-slate-500 mb-2">
-      共 {{ suggestions.length }} 条建议、{{ blocked.length }} 条受阻；单间营业窗口 08:00~18:00（{{ result.capacityMinutesPerRoom }} 分钟），时长按手术级别预估。采纳后走既有排台校验落库。
+      共 {{ suggestions.length }} 条建议、{{ blocked.length }} 条受阻
     </div>
 
     <el-table

@@ -80,13 +80,6 @@
         <el-input v-model="followupForm.remark" :rows="2" placeholder="可空" type="textarea"/>
       </el-form-item>
     </el-form>
-    <div class="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] leading-5 text-amber-700">
-      <el-icon class="mr-1 align-middle">
-        <Warning/>
-      </el-icon>
-      保存的是<b>草稿</b>（可改可删）；「完成随访」后记录锁死。疼痛与恢复情况在完成时为必填，
-      勾选任何并发症则经过与处理必须写全 —— 闸门在服务端。
-    </div>
     <template #footer>
       <el-button v-perm="['ipd:anesthesia:add', 'ipd:anesthesia:edit']" :loading="followupSubmitting" data-testid="p134-fu-submit"
                  type="primary" @click="submitFollowup">
@@ -100,7 +93,6 @@
 <script setup>
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Warning} from '@element-plus/icons-vue';
 import {getAnesthesiaRecordListPage, saveFollowup} from '@/api/inpatientAnesthesia';
 import * as A from '@/lib/anesthesia';
 import {fmt} from '@/lib/anesthesia';

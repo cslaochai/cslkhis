@@ -90,7 +90,7 @@ const routes = [
                 path: 'emergency',
                 name: 'Emergency',
                 component: () => import('@/views/emergency/EmergencyView.vue'),
-                meta: {title: '急诊护士工作站'}
+                meta: {title: '急诊分诊工作台'}
             },
             {
                 path: 'emergency-doctor',

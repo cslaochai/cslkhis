@@ -114,9 +114,6 @@
       <div class="flex flex-wrap items-center gap-4 px-4 py-3 border-b border-gray-100">
         <span class="text-[15px] font-semibold">气体告警</span>
         <el-switch v-model="pendingOnly" size="small" active-text="只看未处理" @change="reloadEvents"/>
-        <span class="text-[12px] text-gray-400">
-          仅列压力低、减压阀故障等 2 级以上告警；压力恢复后仍需人工确认处置（检查要求「发现—处置—复核」留痕）。
-        </span>
         <el-button size="small" text class="ml-auto" @click="loadEvents()">刷新</el-button>
       </div>
       <el-table v-loading="eventLoading" :data="events" size="small" style="width: 100%">

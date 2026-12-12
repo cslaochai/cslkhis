@@ -241,8 +241,6 @@
             </el-button>
             <el-button :icon="Refresh" circle @click="loadFlowList"/>
           </div>
-          <p class="mt-2 text-xs text-slate-400">流转口径：科级初审 → 病案室复审 →
-            医务处终审（定级）。任一级可退回科室整改，整改提交后回到退回级；同一病历同时只允许一条在途。</p>
           <el-table v-loading="flowLoading" :data="flowList" class="mt-3" data-testid="g18-flow-table" size="default">
             <el-table-column label="流转单号" prop="flowNo" width="150"/>
             <el-table-column label="患者" prop="patientName" width="100"/>

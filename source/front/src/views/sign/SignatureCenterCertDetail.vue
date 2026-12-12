@@ -47,9 +47,7 @@
             data-testid="p5-sign-cert-publickey">{{
             text(certDetail.publicKey)
           }}</pre>
-        <p class="mt-2 text-xs text-slate-500">私钥以主口令加密后托管，任何接口都不会回显私钥。复制的内容可直接在 CA
-          平台「证书申请」里提交。</p>
-      </div>
+        </div>
       <div v-if="certDetail.certPem" class="mt-3 rounded-lg border border-slate-200 bg-white p-3">
         <div class="flex items-center justify-between">
           <p class="text-xs font-medium text-slate-900">证书（PEM）</p>

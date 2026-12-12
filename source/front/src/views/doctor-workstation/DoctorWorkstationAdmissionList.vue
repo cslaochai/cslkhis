@@ -67,10 +67,7 @@
       />
     </div>
 
-    <div class="mt-2 rounded bg-slate-50 p-2 text-xs text-slate-500">
-      仅「待收治」可作废，作废必须写原因并留痕；已收治的证不可作废（需处理请走退院/出院流程）。
-    </div>
-  </el-dialog>
+    </el-dialog>
 </template>
 
 <script setup>

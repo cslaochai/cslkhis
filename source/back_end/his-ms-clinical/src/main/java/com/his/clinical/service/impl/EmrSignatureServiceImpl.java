@@ -28,13 +28,23 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import cn.hutool.json.JSONUtil;
+import com.his.common.entity.CurrentUser;
+import com.his.common.utils.UserUtils;
 import com.his.spi.service.RedisSequenceService;
 import com.his.spi.service.SignCoverageService;
 import com.his.spi.service.SignableContentService;
+import com.his.spi.vo.SignCertVO;
 
 /**
  * 电子签名服务实现（his-common 通用层）。
@@ -552,6 +562,160 @@ public class EmrSignatureServiceImpl extends ServiceImpl<BizEmrSignatureMapper, 
         if (cmd.getSignerId() == null) {
             throw new BusinessException("签名人不能为空（未取到当前登录用户的员工ID）");
         }
+    }
+
+    @Override
+    public SignEvidencePackageVO exportEvidencePackage(Long signId) {
+        if (signId == null) {
+            throw new BusinessException("签名ID不能为空");
+        }
+        BizEmrSignature sig = bizEmrSignatureMapper.selectById(signId);
+        if (sig == null) {
+            throw new BusinessException("签名记录不存在");
+        }
+
+        // 本次核验：双断言独立结论，写进证据包验签报告（同时回写库里的最近核验状态）
+        SignVerifyVO verify = doVerify(sig);
+        // 证书详情：公钥/叶子证书/链/指纹；历史证书行可能已不存在
+        SignCertVO cert = sig.getCertId() == null ? null : signCertFacadeService.getCertDetail(sig.getCertId());
+
+        Map<String, Object> manifest = buildEvidenceManifest(sig, cert, verify);
+
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("manifest.json", JSONUtil.toJsonStr(manifest));
+        entries.put("content-snapshot.txt", TextUtil.hasText(sig.getContentSnapshot())
+                ? sig.getContentSnapshot() : "本条签名未留存内容快照");
+        entries.put("signature-value.base64.txt", nullToEmpty(sig.getSignValue()));
+        entries.put("public-key.pem", cert == null ? "" : nullToEmpty(cert.getPublicKey()));
+        entries.put("certificate-leaf.pem", cert == null ? "" : nullToEmpty(cert.getCertPem()));
+        entries.put("certificate-chain.pem", cert == null ? "" : nullToEmpty(cert.getChainPem()));
+        entries.put("verify-report.txt", buildVerifyReport(sig, verify));
+
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(bos, StandardCharsets.UTF_8)) {
+            for (Map.Entry<String, String> e : entries.entrySet()) {
+                zos.putNextEntry(new ZipEntry(e.getKey()));
+                zos.write(e.getValue().getBytes(StandardCharsets.UTF_8));
+                zos.closeEntry();
+            }
+        } catch (Exception e) {
+            log.error("证据包打包失败 signNo={}", sig.getSignNo(), e);
+            throw new BusinessException("证据包打包失败：" + e.getMessage());
+        }
+        return new SignEvidencePackageVO("evidence-" + sig.getSignNo() + ".zip", bos.toByteArray());
+    }
+
+    /**
+     * 证据清单 manifest：结构化元信息，供第三方解析与归档
+     */
+    private Map<String, Object> buildEvidenceManifest(BizEmrSignature sig, SignCertVO cert, SignVerifyVO verify) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        CurrentUser current = UserUtils.getCurrentUser();
+        String operator = current == null ? null
+                : (TextUtil.hasText(current.getRealName()) ? current.getRealName() : current.getUsername());
+        m.put("exportTime", TimeUtil.nowSeconds().toString());
+        m.put("exportOperator", operator);
+
+        Map<String, Object> signature = new LinkedHashMap<>();
+        signature.put("signNo", sig.getSignNo());
+        signature.put("bizType", sig.getBizType());
+        signature.put("bizTypeText", SignBizTypeEnum.getLabel(sig.getBizType()));
+        signature.put("bizId", sig.getBizId());
+        signature.put("bizNo", sig.getBizNo());
+        signature.put("patientName", sig.getPatientName());
+        signature.put("signScene", sig.getSignScene());
+        signature.put("signSceneText", SignSceneEnum.getLabel(sig.getSignScene()));
+        signature.put("chainNo", sig.getChainNo());
+        m.put("signature", signature);
+
+        Map<String, Object> signer = new LinkedHashMap<>();
+        signer.put("signerId", sig.getSignerId());
+        signer.put("signerName", sig.getSignerName());
+        signer.put("signerDeptName", sig.getSignerDeptName());
+        signer.put("signerTitle", sig.getSignerTitle());
+        m.put("signer", signer);
+
+        Map<String, Object> certInfo = new LinkedHashMap<>();
+        if (cert != null) {
+            certInfo.put("certId", cert.getId());
+            certInfo.put("certNo", cert.getCertNo());
+            certInfo.put("keyFingerprint", cert.getKeyFingerprint());
+            certInfo.put("caSerial", cert.getCaSerial());
+            certInfo.put("caSubjectDn", cert.getCaSubjectDn());
+            certInfo.put("validFrom", cert.getValidFrom() == null ? null : cert.getValidFrom().toString());
+            certInfo.put("validTo", cert.getValidTo() == null ? null : cert.getValidTo().toString());
+            certInfo.put("issuedModeText", cert.getIssuedModeText());
+            certInfo.put("hasLeafCert", TextUtil.hasText(cert.getCertPem()));
+            certInfo.put("hasChainCert", TextUtil.hasText(cert.getChainPem()));
+        } else {
+            certInfo.put("certMissing", true);
+        }
+        m.put("certificate", certInfo);
+
+        Map<String, Object> algorithm = new LinkedHashMap<>();
+        algorithm.put("signAlgo", sig.getSignAlgo());
+        algorithm.put("digestAlgo", sig.getDigestAlgo());
+        m.put("algorithm", algorithm);
+
+        Map<String, Object> content = new LinkedHashMap<>();
+        content.put("contentDigest", sig.getContentDigest());
+        content.put("hasSnapshot", TextUtil.hasText(sig.getContentSnapshot()));
+        m.put("content", content);
+
+        Map<String, Object> time = new LinkedHashMap<>();
+        time.put("signedTime", sig.getSignedTime() == null ? null : sig.getSignedTime().toString());
+        time.put("timeSource", sig.getTimeSource());
+        time.put("timeSourceText", TimeSourceEnum.getLabel(sig.getTimeSource()));
+        m.put("time", time);
+
+        Map<String, Object> status = new LinkedHashMap<>();
+        status.put("signStatus", sig.getSignStatus());
+        status.put("signStatusText", SignStatusEnum.getLabel(sig.getSignStatus()));
+        status.put("verifyStatus", sig.getVerifyStatus());
+        status.put("verifyStatusText", SignVerifyStatusEnum.getLabel(sig.getVerifyStatus()));
+        status.put("verifyTime", sig.getVerifyTime() == null ? null : sig.getVerifyTime().toString());
+        status.put("verifyCount", sig.getVerifyCount());
+        status.put("invalidReason", sig.getInvalidReason());
+        status.put("invalidTime", sig.getInvalidTime() == null ? null : sig.getInvalidTime().toString());
+        status.put("invalidByName", sig.getInvalidByName());
+        m.put("status", status);
+
+        Map<String, Object> verifyReport = new LinkedHashMap<>();
+        verifyReport.put("conclusion", verify.getConclusion());
+        verifyReport.put("conclusionLevel", verify.getConclusionLevel());
+        verifyReport.put("signatureValid", verify.getSignatureValid());
+        verifyReport.put("contentMatched", verify.getContentMatched());
+        verifyReport.put("digestAtSign", verify.getDigestAtSign());
+        verifyReport.put("digestNow", verify.getDigestNow());
+        verifyReport.put("checkedAt", verify.getCheckedAt() == null ? null : verify.getCheckedAt().toString());
+        m.put("verifyReport", verifyReport);
+        return m;
+    }
+
+    private String buildVerifyReport(BizEmrSignature sig, SignVerifyVO v) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("签名证据核验报告\n");
+        sb.append("================\n");
+        sb.append("签名编号：").append(sig.getSignNo()).append('\n');
+        sb.append("对象：").append(SignBizTypeEnum.getLabel(sig.getBizType())).append(" · ").append(sig.getBizNo()).append('\n');
+        sb.append("签名人：").append(sig.getSignerName()).append('\n');
+        sb.append("签名时刻：").append(sig.getSignedTime()).append('\n');
+        sb.append("核查时刻：").append(v.getCheckedAt()).append('\n');
+        sb.append('\n');
+        sb.append("结论：").append(v.getConclusion()).append('\n');
+        sb.append('\n');
+        sb.append("① 签名值校验：").append(Boolean.TRUE.equals(v.getSignatureValid()) ? "通过" : "不通过").append('\n');
+        sb.append("   用证书公钥验签名值；不通过 = 证据本身被换过。\n");
+        sb.append("② 内容比对：").append(Boolean.TRUE.equals(v.getContentMatched()) ? "一致" : "已变更").append('\n');
+        sb.append("   重算当前内容摘要与签名时摘要比对；不一致 = 签名后内容被改过。\n");
+        sb.append('\n');
+        sb.append("签名时摘要：").append(v.getDigestAtSign()).append('\n');
+        sb.append("当前重算：").append(v.getDigestNow()).append('\n');
+        return sb.toString();
+    }
+
+    private String nullToEmpty(String s) {
+        return s == null ? "" : s;
     }
 
     private List<BizEmrSignature> signaturesOf(Integer bizType, Long bizId) {

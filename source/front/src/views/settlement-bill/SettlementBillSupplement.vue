@@ -17,10 +17,6 @@
           </el-descriptions>
           <el-input v-model="reason" class="mt-3" data-testid="bill-supplement-reason" maxlength="100"
                     placeholder="补结算原因（选填）"/>
-          <p class="mt-2 text-xs text-slate-500">
-            确认后：医保平台按试算结果补扣个账并出正式结算单号，患者多付的差额（统筹 + 个账）按原收款流水
-            原路退回，账单回写医保结算方式，票据按「钱票同真」口径同步作废待重开。
-          </p>
         </template>
       </template>
     </div>

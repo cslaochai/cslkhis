@@ -17,10 +17,6 @@
         </div>
         <div class="mt-1 text-[12px] text-slate-500">转科原因：{{ text(row.transferReason) }}</div>
       </div>
-      <el-alert :closable="false" show-icon type="warning">
-        接收即生效：停原科室长期医嘱 → 换科室换床 → 回写转科记录病历。
-        若该床位在此期间已被占用，后端会拒绝（不会把两个患者塞进同一张床）。
-      </el-alert>
       <el-form label-width="80px">
         <el-form-item label="接收备注">
           <el-input

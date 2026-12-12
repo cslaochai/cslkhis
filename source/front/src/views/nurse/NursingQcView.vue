@@ -363,10 +363,6 @@
                   show-word-limit/>
       </div>
 
-      <p class="mb-2 text-xs text-slate-500">
-        只填「抽查例数 / 合格例数」，得分、合格率、主表六个汇总数全部由服务端按明细求和与「应得分 × 合格 ÷ 抽查」算出；
-        没填的两列留空的检查项视为本轮未查，不会提交。
-      </p>
       <el-table v-loading="catalogLoading" :data="rows" border data-testid="qc-form-items" max-height="360"
                 size="small">
         <el-table-column label="检查项目" show-overflow-tooltip width="200">

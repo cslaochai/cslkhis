@@ -1,10 +1,5 @@
 <template>
   <el-dialog v-model="visible" title="办理离职 / 退休" width="560px">
-    <el-alert :closable="false" show-icon type="warning">
-      办理后将停用该员工账号、吊销名下有效签名证书，并通知医务科备案。
-      只是暂时停用账号请走「编辑 → 账号状态」，那条路不会动证书。
-    </el-alert>
-
     <el-form ref="formRef" :model="formData" :rules="rules" class="mt-4" label-width="96px">
       <el-form-item label="员工">
         <span class="font-medium text-slate-800">{{ employee?.empName || '' }}</span>

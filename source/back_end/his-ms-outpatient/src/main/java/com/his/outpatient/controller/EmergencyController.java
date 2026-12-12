@@ -36,6 +36,13 @@ public class EmergencyController {
         return Result.success(emergencyService.listPage(queryDTO));
     }
 
+    @Operation(summary = "在科看板（候诊/诊治中/留观，全量不分页；分诊台实时墙）")
+    @GetMapping("/board")
+    @PreAuthorize("hasAuthority('opd:emergency:list')")
+    public Result<List<BizEmergencyVO>> board() {
+        return Result.success(emergencyService.board());
+    }
+
     @PreAuthorize("hasAuthority('opd:emergency:add')")
     @Operation(summary = "急诊登记")
     @PostMapping("/register")

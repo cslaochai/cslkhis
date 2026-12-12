@@ -219,12 +219,6 @@
           />
         </div>
 
-        <p class="mt-3 text-[14px] leading-relaxed text-slate-500">
-          单位只有 <span class="font-medium text-slate-700">g / mg / ug</span> 三种可比：
-          注射剂的「支」、胰岛素笔的「IU」与包装量都不等于一次给药量，所以这类规格解不出来时
-          <span class="font-medium text-slate-700">系统选择不判</span>，宁漏报也不给药师一条假超量。
-          复方制剂、一个规格里写两个含量的、按周给药的药，同样不在本表口径内。
-        </p>
       </el-tab-pane>
     </el-tabs>
 

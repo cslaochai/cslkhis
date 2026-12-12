@@ -6,9 +6,6 @@
           <h2 class="text-[18px] font-semibold text-gray-800">机器人调度</h2>
           <el-tag size="small" effect="plain">全院共享车队</el-tag>
         </div>
-        <div class="text-[12px] text-gray-500 mt-1">
-          站点用顶栏「叫机器人」发单，后端自动选车；本台做车队监控与异常改派，急送插队、常规排队
-        </div>
       </div>
 
       <div class="flex items-center gap-3">

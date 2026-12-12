@@ -644,22 +644,11 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
         vo.setAvgWaitHours(waiting.isEmpty() ? 0 : sum / waiting.size());
         vo.setMaxWaitHours(max);
 
-        BedOverviewVO.Summary summary = bedCenterMapper.selectHospitalSummary();
-        vo.setTotalBeds(summary.getTotalBeds());
-        vo.setFreeBeds(summary.getFreeBeds());
-        vo.setLockedBeds(summary.getLockedBeds());
-        vo.setOccupiedBeds(summary.getOccupiedBeds());
-
         vo.setCrossDeptCount(bedCenterMapper.selectCount(new LambdaQueryWrapper<BizBedAllocate>()
                 .eq(BizBedAllocate::getDelFlag, 0)
                 .eq(BizBedAllocate::getAllocStatus, BedAllocateStatusEnum.RESERVED.getCode())
                 .eq(BizBedAllocate::getAllocType, 2)));
         return vo;
-    }
-
-    @Override
-    public long countWaiting() {
-        return countBy(BedWaitStatusEnum.PENDING.getCode(), null);
     }
 
     // 与住院证 / 入院的联动
@@ -842,23 +831,6 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
                 : BigDecimal.valueOf(s.getOccupied()).multiply(BigDecimal.valueOf(100L))
                 .divide(BigDecimal.valueOf(usable), 1, RoundingMode.HALF_UP));
         return s;
-    }
-
-    @Override
-    public BedOverviewVO overview() {
-        BedOverviewVO vo = new BedOverviewVO();
-        BedOverviewVO.Summary summary = bedCenterMapper.selectHospitalSummary();
-        summary.setUsableBeds(summary.getTotalBeds() - summary.getRepairBeds());
-        summary.setUsageRate(summary.getUsableBeds() <= 0 ? BigDecimal.ZERO
-                : BigDecimal.valueOf(summary.getOccupiedBeds())
-                .multiply(BigDecimal.valueOf(100))
-                .divide(BigDecimal.valueOf(summary.getUsableBeds()), 1, RoundingMode.HALF_UP));
-        summary.setLentOutBeds(bedCenterMapper.selectCount(new LambdaQueryWrapper<BizBedAllocate>()
-                .eq(BizBedAllocate::getDelFlag, 0)
-                .eq(BizBedAllocate::getAllocStatus, BedAllocateStatusEnum.RESERVED.getCode())));
-        vo.setSummary(summary);
-        vo.setDeptRows(bedCenterMapper.selectDeptRows());
-        return vo;
     }
 
     @Override

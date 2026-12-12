@@ -98,10 +98,7 @@
               <el-option v-for="e in checkerOptions" :key="e.id" :label="e.empName" :value="e.id"/>
             </el-select>
             <div class="mt-1 text-xs text-rose-600" data-testid="pharm-dual-hint">
-              本处方含麻醉药品 / 第一类精神药品 / 毒性药品，调配须双人复核
-              （《医疗机构麻醉药品、第一类精神药品管理规定》第 17 条、《医疗用毒性药品管理办法》第 9 条）。
-              复核人须为在职、具有药师以上技术职称者，且不得与发药人同一人；
-              名单已下推后端按药剂师岗位过滤并排除当前登录人，后端会再按员工 ID 校验一次。
+              本处方含麻醉药品 / 第一类精神药品 / 毒性药品，调配须双人复核，复核人不得与发药人同一人。
             </div>
           </el-form-item>
 

@@ -54,9 +54,6 @@
         <el-input v-model="form.diagnosisName" data-testid="bc-form-diag" placeholder="拟诊（快照到排队单上）"/>
       </el-form-item>
     </el-form>
-    <p class="mb-2 text-xs text-slate-400">
-      保存后进入队列并按「优先级 → 登记时间」排序；门急诊所开的住院证会由系统自动入队，不需要在这里重复登记。
-    </p>
     <template #footer>
       <el-button :loading="submitting" data-testid="bc-form-submit" type="primary" @click="submitForm">保存
       </el-button>

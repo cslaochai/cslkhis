@@ -6,6 +6,13 @@ wxpay:
 unionpay:
   mock-enabled: true
 
+# 自建 chaipay 收单：开关与币种两环境同值，与 alipay / wxpay / unionpay 平级；
+# 网关地址、应用与商户身份、双向密钥随环境变，落 profile 文件
+chaipay:
+  enabled: true
+  cashier-enabled: true
+  currency: CNY
+
 pay:
   channel:
     enabled: true

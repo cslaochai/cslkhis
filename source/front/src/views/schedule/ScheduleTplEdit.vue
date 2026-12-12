@@ -138,10 +138,6 @@
           </template>
         </div>
       </template>
-      <p v-else class="mb-3 text-xs text-slate-500">
-        「{{ staffTypeText(tplFormData.staffType) }}」是<b>出勤模板</b>：生成出来的是出勤排班，
-        不放号、不需要诊室、不计门诊诊查费——这几项由后端一律置空。
-      </p>
       <el-form-item label="状态">
         <el-radio-group v-model="tplFormData.status">
           <el-radio :value="1">启用</el-radio>

@@ -69,16 +69,18 @@
           <el-radio-group v-model="queueTab" size="small" @change="reloadQueue">
             <el-radio-button value="mine">我的患者</el-radio-button>
             <el-radio-button value="pool">待派单池</el-radio-button>
+            <el-radio-button value="all">全科在科</el-radio-button>
           </el-radio-group>
           <span class="ml-auto">
-            <el-button :icon="Refresh" link size="small" data-testid="emg-doc-refresh"
-                       @click="reloadQueue">刷新</el-button>
+            <el-button :icon="Refresh" link size="small" title="刷新队列" data-testid="emg-doc-refresh"
+                       @click="reloadQueue"/>
           </span>
         </div>
         <div class="flex shrink-0 flex-wrap items-center gap-x-2 px-3 py-1.5 text-xs text-slate-500">
-          <span data-testid="emg-doc-count-mine">我的患者 <b class="text-slate-800">{{ mineCount }}</b> 人</span>
-          <span data-testid="emg-doc-count-critical">危重（I/II级）<b class="text-red-600">{{ criticalCount }}</b></span>
-          <span data-testid="emg-doc-count-pool">待派单池 <b class="text-slate-800">{{ poolCount }}</b> 人</span>
+          <span data-testid="emg-doc-count-mine">我的 <b class="text-slate-800">{{ mineCount }}</b></span>
+          <span data-testid="emg-doc-count-critical">危重 <b class="text-red-600">{{ criticalCount }}</b></span>
+          <span data-testid="emg-doc-count-pool">待派 <b class="text-slate-800">{{ poolCount }}</b></span>
+          <span data-testid="emg-doc-count-all">在科 <b class="text-slate-800">{{ allCount }}</b></span>
         </div>
         <!-- 分区 / 状态筛选（纯前端，零后端改动） -->
         <div class="shrink-0 border-t border-slate-100 px-3 py-1.5">
@@ -109,7 +111,7 @@
         </div>
         <div class="min-h-0 flex-1 overflow-y-auto">
           <div v-if="displayQueue.length === 0" class="p-8 text-center text-sm text-slate-400">
-            {{ queueTab === 'mine' ? '暂无派给我的患者' : '待派单池是空的' }}
+            {{ queueEmptyText }}
           </div>
           <div
               v-for="row in displayQueue"
@@ -166,6 +168,10 @@
               <span v-else-if="row.emergencyStatus === 2">诊治中</span>
               <span v-else-if="row.emergencyStatus === 3">留观中</span>
               <span v-if="row.assignTypeText" class="text-slate-500">{{ row.assignTypeText }}</span>
+              <!-- 全科在科视图要能分清「谁在管」：本院医生看别人接诊的患者，得先看到责任医生 -->
+              <span v-if="queueTab === 'all'" :class="row.doctorName ? 'text-slate-600' : 'font-medium text-amber-600'">
+                {{ row.doctorName || '待派单' }}
+              </span>
             </div>
             <div class="mt-0.5 truncate text-xs text-slate-500" :title="row.chiefComplaint">
               {{ row.chiefComplaint || '（未填主诉）' }}
@@ -793,7 +799,7 @@ import {msgDeeplinkOf, pickRowByDeeplink} from '@/lib/msgDeeplink';
 
 const router = useRouter();
 
-// ---------- 常量（口径与急诊护士工作站 EmergencyView 同源，不引变量避免跨页耦合）----------
+// ---------- 常量（口径与急诊分诊工作台 EmergencyView 同源，不引变量避免跨页耦合）----------
 const triageLevelMap = {
   1: {label: 'I级 濒危', color: 'bg-red-100 text-red-700 border-red-300', zone: '红区'},
   2: {label: 'II级 危重', color: 'bg-orange-100 text-orange-700 border-orange-300', zone: '红区'},
@@ -811,12 +817,17 @@ const statusMap = {
 const RX_TYPE_LABEL = {1: '西药', 2: '中成药', 3: '中药饮片'};
 
 // ---------- 队列 ----------
-const queueTab = ref('mine'); // mine=我的患者(派给我/我接诊的,未结束) pool=待派单池
+const queueTab = ref('mine'); // mine=我的患者(派给我/我接诊的,未结束) pool=待派单池 all=全科在科(急诊当日活动态)
 const queueList = ref([]);
 const mineRowsRef = ref([]);
 const poolRowsRef = ref([]);
+const allRowsRef = ref([]);
 const mineCount = ref(0);
 const poolCount = ref(0);
+const allCount = ref(0);
+/** 空态文案跟着视图说话：全科在科为空 ≠ 没派给我 */
+const queueEmptyText = computed(() => queueTab.value === 'mine' ? '暂无派给我的患者'
+    : queueTab.value === 'pool' ? '待派单池是空的' : '急诊当日无在科患者');
 const criticalCount = ref(0);
 const current = ref(null);
 let pollTimer = null;
@@ -849,9 +860,13 @@ const acceptNext = async () => {
 
 const reloadQueue = async () => {
   try {
-    const [mine, pool] = await Promise.all([
+    const [mine, pool, all] = await Promise.all([
       getEmergencyList({mineOnly: true, pageNum: 1, pageSize: 100}),
       getEmergencyList({unassignedOnly: true, pageNum: 1, pageSize: 100}),
+      // 全科在科：急诊当日活动态（候诊/诊治中/留观）全量，不按 doctor_id 收口。
+      // 急诊是共管场景——值班医生要在同一屏看到别人接诊的重患与全部留观床位，
+      // 只给「我的患者」会出现「人明明在科里，医生站却一个人都看不到」
+      getEmergencyList({pageNum: 1, pageSize: 200}),
     ]);
     // 「我的患者」= 派给我 / 我接诊的、且未结束（<4）的急诊记录。
     // 关键修复：原先硬传 emergencyStatus:1，导致「已接诊未结诊(status=2)」的患者
@@ -859,12 +874,15 @@ const reloadQueue = async () => {
     // 这里改按 doctor_id=我 取全部活动态（1 候诊 / 2 诊治中 / 3 留观），终态(>=4)不进队列。
     const mineRows = (mine.data?.records || []).filter((r) => (r.emergencyStatus ?? 1) < 4);
     const poolRows = pool.data?.records || [];
+    const allRows = (all.data?.records || []).filter((r) => (r.emergencyStatus ?? 1) < 4);
     mineRowsRef.value = mineRows;
     poolRowsRef.value = poolRows;
+    allRowsRef.value = allRows;
     mineCount.value = mineRows.length;
     poolCount.value = poolRows.length;
+    allCount.value = allRows.length;
     criticalCount.value = mineRows.filter((r) => r.triageLevel <= 2).length;
-    queueList.value = queueTab.value === 'mine' ? mineRows : poolRows;
+    queueList.value = queueTab.value === 'mine' ? mineRows : queueTab.value === 'pool' ? poolRows : allRows;
   } catch (e) { /* 错误已由全局拦截器提示 */
   }
 };
@@ -1062,19 +1080,22 @@ const route = useRoute();
 const applyMsgDeeplink = async () => {
   const link = msgDeeplinkOf(route);
   if (!link) return;
-  const all = [...mineRowsRef.value, ...poolRowsRef.value];
+  const all = [...mineRowsRef.value, ...poolRowsRef.value, ...allRowsRef.value];
   const row = pickRowByDeeplink(all, link, (r) => [r.emergencyNo, r.patientNo, r.patientId, r.id, r.registId]);
   if (!row) {
     ElMessage.warning(`未按待办定位到患者（急诊号 ${link.bizNo || link.bizId}）：可能已结诊、已转科或不在当前队列里`);
     return;
   }
-  // 患者可能在待派单池里：先把左侧 tab 切过去，选中行才看得见
+  // 患者可能在待派单池/别人名下：先把左侧 tab 切过去，选中行才看得见
   if (poolRowsRef.value.includes(row)) {
     queueTab.value = 'pool';
     queueList.value = poolRowsRef.value;
-  } else {
+  } else if (mineRowsRef.value.includes(row)) {
     queueTab.value = 'mine';
     queueList.value = mineRowsRef.value;
+  } else {
+    queueTab.value = 'all';
+    queueList.value = allRowsRef.value;
   }
   await selectPatient(row);
   ElMessage.success(`已定位到急诊患者 ${row.patientName || ''}（${row.emergencyNo || link.bizNo}）`);

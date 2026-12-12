@@ -311,7 +311,7 @@ public class ChaipayChannelServiceImpl implements ChaipayChannelService {
 
     private void assertEnabled(String action) {
         if (!properties.isEnabled()) {
-            throw new BusinessException("chaipay 支付未启用（pay.chaipay.enabled=false），拒绝" + action);
+            throw new BusinessException("chaipay 支付未启用（chaipay.enabled=false），拒绝" + action);
         }
     }
 }

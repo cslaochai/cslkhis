@@ -46,10 +46,6 @@
         <el-input v-model="orderForm.remark"/>
       </el-form-item>
     </el-form>
-    <div class="rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
-      同一挂号只能有一张有效住院证：重复开证会被拒绝，需要变更请让入院处先作废原证。
-      住院证默认 7 天有效（系统参数 <span class="font-mono">admission_order.valid_days</span>），过期后不能再收治。
-    </div>
     <template #footer>
       <el-button v-perm="'opd:doctorWorkstation:add'" :loading="orderSubmitting" type="primary" @click="submitOrder">
         开具住院证

@@ -9,9 +9,6 @@
       <span class="text-gray-400">{{ target?.bodyPart ? '（' + target.bodyPart + '）' : '' }}</span>
       　时长：{{ target?.examMinutes }}′
       <el-tag v-if="Number(target?.isEmergency) === 1" class="ml-1" size="small" type="danger">急诊</el-tag>
-      <div class="text-xs text-gray-400 mt-1">
-        冲突由服务端按「设备行 → 当日格子 → 患者当日预约」的固定加锁顺序判定，一次只暴露一个原因并点名占用者。
-      </div>
     </div>
     <div class="flex flex-wrap items-center gap-2 mb-3">
       <el-select v-model="dlg.form.deviceId" :fit-input-width="false" data-testid="book-device" filterable
