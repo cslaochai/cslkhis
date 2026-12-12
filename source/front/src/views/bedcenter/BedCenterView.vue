@@ -30,7 +30,6 @@
       <el-tabs v-model="tab">
         <!-- ==================== 页签一：等床队列 ==================== -->
         <el-tab-pane label="等床队列" name="queue">
-
           <div class="flex h-full min-h-0 flex-col p-3">
             <div class="filter-bar">
               <el-select v-model="query.waitStatus" class="!w-32" clearable data-testid="bc-q-status"
@@ -336,6 +335,9 @@
 <script setup>
 /**
  * 床位服务中心（菜单 317，sql/144）
+ *
+ * 读者定位：入院处分床员（等床 → 分床 → 办入院）为主，床位调配/住院总协看一张图。
+ * 科室护士长视角的床位占用不在本页，留在护士站与管理看板。
  *
  * 三个前置判断，决定了这一页长什么样：
  *  1. **队列不是先到先得**：服务端按「优先级 → 登记时间」排序，前端没有排序入参。

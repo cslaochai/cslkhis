@@ -48,10 +48,6 @@ export function getBedWaitStats() {
     return request.get('/patient/bedCenter/queue/stats')
 }
 
-export function countBedWaiting() {
-    return request.get('/patient/bedCenter/queue/countWaiting')
-}
-
 // ---------------- 床位池与匹配 ----------------
 
 // 床位智能匹配候选（给候选不给最优解：决定由现场做）
