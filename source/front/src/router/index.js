@@ -849,7 +849,13 @@ const routes = [
                 path: 'checkup',
                 name: 'Checkup',
                 component: () => import('@/views/checkup/CheckupView.vue'),
-                meta: {title: '体检管理'}
+                meta: {title: '体检登记'}
+            },
+            {
+                path: 'checkup-result',
+                name: 'CheckupResult',
+                component: () => import('@/views/checkup/CheckupResultView.vue'),
+                meta: {title: '体检结果'}
             },
             {
                 path: 'checkup-package',

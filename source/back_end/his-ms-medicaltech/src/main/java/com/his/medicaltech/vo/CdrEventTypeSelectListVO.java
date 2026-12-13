@@ -20,7 +20,7 @@ public class CdrEventTypeSelectListVO implements Serializable {
     @Schema(description = "事件类型名称")
     private String text;
 
-    /** 归属的节点类型码（OUTPATIENT-门诊 INPATIENT-住院 EMERGENCY-急诊 PATIENT-跨就诊） */
+    /** 归属的节点类型码（OUTPATIENT-门诊 INPATIENT-住院 EMERGENCY-急诊 PATIENT-患者级事项） */
     @Schema(description = "归属的节点类型码")
     private String nodeType;
 

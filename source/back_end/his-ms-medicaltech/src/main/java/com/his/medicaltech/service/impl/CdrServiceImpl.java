@@ -279,6 +279,8 @@ public class CdrServiceImpl implements CdrService {
 
         // 事件归位
         List<CdrEventVO> unresolved = new ArrayList<>();
+        // 患者级事项：危急值/质控/随访/转诊/公卫上报，不归属任何一次就诊，单独成组，不进脉络节点
+        List<CdrEventVO> patientEvents = new ArrayList<>();
         Set<String> unknownTypes = new LinkedHashSet<>();
         for (CdrEventRowVO r : eventRows) {
             CdrEventVO ev = toEvent(r, pid, archiveNo);
@@ -287,6 +289,10 @@ public class CdrServiceImpl implements CdrService {
             }
             String atype = ev.getAnchorType();
             Long aid = ev.getAnchorId();
+            if (ANCHOR_PATIENT.equals(atype)) {
+                patientEvents.add(ev);
+                continue;
+            }
             String key = null;
             if (aid != null) {
                 if (ANCHOR_REGIST.equals(atype)) {
@@ -295,8 +301,6 @@ public class CdrServiceImpl implements CdrService {
                     key = admNode.get(aid);
                 } else if (ANCHOR_EMERGENCY.equals(atype)) {
                     key = emgNode.get(aid);
-                } else if (ANCHOR_PATIENT.equals(atype)) {
-                    key = "P:" + pid;
                 }
             }
             if (key == null) {
@@ -304,16 +308,10 @@ public class CdrServiceImpl implements CdrService {
                 unresolved.add(ev);
                 continue;
             }
-            if (key.startsWith("P:") && !nodes.containsKey(key)) {
-                CdrVisitNodeVO node = newNode(key, CdrNodeTypeEnum.PATIENT);
-                node.setAnchorId(pid);
-                node.setTitle(node.getNodeTypeText());
-                node.setSubtitle("不属于某一次就诊的记录（危急值 / 质控 / 随访 / 转诊 / 上报）");
-                nodes.put(key, node);
-                nodeEvents.put(key, new ArrayList<>());
-            }
             nodeEvents.get(key).add(ev);
         }
+        patientEvents.sort(Comparator.comparing(CdrEventVO::getEventTime,
+                Comparator.nullsLast(Comparator.naturalOrder())).reversed());
 
         // 节点收尾：排序、计数、缺口
         List<CdrVisitNodeVO> visitList = new ArrayList<>();
@@ -424,6 +422,7 @@ public class CdrServiceImpl implements CdrService {
         vo.setPatient(pv);
         vo.setSummary(summary);
         vo.setVisits(visitList);
+        vo.setPatientEvents(patientEvents);
         vo.setUnresolvedEvents(unresolved);
         vo.setProfile(profile);
         vo.setWarnings(warnings);

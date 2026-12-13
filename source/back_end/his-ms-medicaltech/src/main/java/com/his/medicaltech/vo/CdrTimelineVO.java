@@ -20,9 +20,13 @@ public class CdrTimelineVO {
     @Schema(description = "概览")
     private CdrSummaryVO summary;
 
-    /** 就诊次节点列表（按开始时间倒序，门诊/住院/急诊+跨就诊轴） */
-    @Schema(description = "就诊次节点（按开始时间倒序）")
+    /** 就诊次节点列表（按开始时间倒序，仅门诊/住院/急诊） */
+    @Schema(description = "就诊次节点（按开始时间倒序，仅门诊/住院/急诊）")
     private List<CdrVisitNodeVO> visits;
+
+    /** 患者级事项（不归属任何一次就诊：危急值/病案质控/随访/转诊/公卫上报），与脉络分开展示 */
+    @Schema(description = "患者级事项（危急值/质控/随访/转诊/公卫上报）")
+    private List<CdrEventVO> patientEvents;
 
     /** 归属不上任何就诊次的事件（单列出来，不静默丢弃） */
     @Schema(description = "未能归属到就诊次的事件")

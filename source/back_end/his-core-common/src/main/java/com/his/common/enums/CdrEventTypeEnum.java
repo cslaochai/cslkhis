@@ -84,7 +84,7 @@ public enum CdrEventTypeEnum {
     INPATIENT_SETTLE("inpatientSettlement", "住院结算", CdrNodeTypeEnum.INPATIENT,
             BillStatusEnum::getLabel, null, null),
 
-    // 患者级（跨就诊）
+    // 患者级事项（不归属任何一次就诊）
     EMERGENCY("emergency", "急诊", CdrNodeTypeEnum.EMERGENCY, EmergencyStatusEnum::getLabel, null, null),
 
     CRITICAL_VALUE("criticalValue", "危急值", CdrNodeTypeEnum.PATIENT, CriticalValueStatusEnum::getLabel,

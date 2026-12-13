@@ -1,4 +1,4 @@
--- sys_menu  铺底数据：648 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行；2026-12-12 按 487 新增「供应链管理」目录 1 行；按 488 新增「在院患者」1 行；2026-12-13 按 491 床旁结算由护士工作站页签移入住院管理菜单 29608）
+-- sys_menu  铺底数据：649 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行；2026-12-12 按 487 新增「供应链管理」目录 1 行；按 488 新增「在院患者」1 行；2026-12-13 按 491 床旁结算由护士工作站页签移入住院管理菜单 29608；按 492 体检中心独立一级目录 + 新增「体检结果」29900）
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
@@ -120,7 +120,7 @@ VALUES
 (902, '设备管理', 800, 14, 2, '/equipment', 'equipment/EquipmentView', 'asset.equipment', 'Monitor', 'asset:equipment:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (903, '器械包追溯', 400, 9, 2, '/cssd', 'cssd/CssdView', 'asset.cssd', 'Box', 'asset:cssd:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (904, '医废交接', 400, 11, 2, '/waste', 'waste/WasteView', 'asset.waste', 'Delete', 'asset:waste:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(905, '体检登记', 700, 13, 2, '/checkup', 'checkup/CheckupView', 'patient.checkup', 'icon-tijian', 'checkup:record:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(905, '体检登记', 1400, 1, 2, '/checkup', 'checkup/CheckupView', 'patient.checkup', 'icon-tijian', 'checkup:record:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql492', '2026-12-13 12:00:00', 0, '体检登记与结果录入：1已登记→2检查中→3已完成→4已出报告', 1, 1),
 (906, 'BI 驾驶舱', 1200, 1, 2, '/bi', 'bi/BiDashboard', 'report.bi', 'icon-dashboard', 'report:bi:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (907, '医保付费', 4106, 5, 2, '/drgsim', 'drg/GroupSimView', 'report.drgsim', 'icon-suanfa', NULL, 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, '医保管理域：聚合壳（DRG / DIP 分组 + 医保结算三页签）。入口不再绑业务码，页签与模拟权限见 9071-9075；909/910 已退役为记录', 1, 1),
 (908, '绩效与成本核算', 4101, 15, 2, '/perf', 'performance/PerformanceView', 'finance.performance', 'icon-jixiao', 'report:perf:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
@@ -159,7 +159,7 @@ VALUES
 (1200, '报表统计', 0, 15, 1, '/report-group', NULL, 'reportGroup', 'Histogram', NULL, 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (1201, '运营统计报表', 1200, 2, 2, '/reports', 'reports/ReportsView', 'report.stats', 'Histogram', 'report:stats:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (1300, '远程医疗', 0, 120, 1, '/telehealth', NULL, 'telehealth', 'Connection', NULL, 0, 0, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(1400, '健康管理（体检）', 0, 130, 1, '/checkup-group', NULL, 'checkupGroup', 'CircleCheck', NULL, 0, 0, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(1400, '体检中心', 0, 90, 1, '/checkup-group', NULL, 'checkupGroup', 'CircleCheck', NULL, 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql492', '2026-12-13 12:00:00', 0, '体检业务统一入口：登记 → 结果录入 → 总检出报告；套餐与结果查询同域', 1, 1),
 (2001, '消息待办-修改', 102, 2, 3, NULL, NULL, 'portal.messages:edit', NULL, 'portal:messages:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2002, '挂号预约-新增', 201, 1, 3, NULL, NULL, 'opd.appointments:add', NULL, 'opd:appointments:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2003, '挂号预约-修改', 201, 2, 3, NULL, NULL, 'opd.appointments:edit', NULL, 'opd:appointments:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
@@ -490,7 +490,7 @@ VALUES
 (2927, '手术器械清点-三阶段登记', 2924, 2, 3, NULL, NULL, 'ipd.operationCount:edit', NULL, 'ipd:operationCount:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2928, '日间手术准入目录', 29810, 5, 2, '/day-surgery-item', 'day-surgery/DaySurgeryItemView', 'ipd.daySurgeryItem', 'Notebook', 'ipd:daySurgery:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (2929, '线上问诊', 400, 8, 2, '/online-consult', 'teleconsult/OnlineConsultView', 'ipd.onlineConsult', 'Tickets', 'ipd:teleconsult:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(2930, '体检套餐', 700, 12, 2, '/checkup-package', 'checkup/CheckupPackageView', 'checkup.checkupPackage', 'Goods', 'checkup:package:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(2930, '体检套餐', 1400, 3, 2, '/checkup-package', 'checkup/CheckupPackageView', 'checkup.checkupPackage', 'Goods', 'checkup:package:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql492', '2026-12-13 12:00:00', 0, '体检套餐主数据：定价审批生效后才可用于登记', 1, 1),
 (2931, '血液净化机位管理', 413, 43, 3, NULL, NULL, 'medtech.dialysisMachine', 'Grid', 'medtech:dialysis:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-11-20 12:07:59', 0, NULL, 1, 1),
 (2932, '器械包模板', 400, 10, 2, '/cssd-template', 'cssd/CssdTemplateView', 'asset.cssdTemplate', 'Files', 'asset:cssd:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (2933, '部门管理-新增', 1109, 1, 3, NULL, NULL, 'system.dept:add', NULL, 'org:dept:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
@@ -601,6 +601,7 @@ VALUES
 (29825, '超声报告-书写/提交', 401, 6, 3, NULL, NULL, 'medtech.ultrasound.write', NULL, 'medtech:ultrasound:write', 0, 0, 1, 1, 1, 'sql390', '2026-11-26 22:08:25', 'sql390', '2026-11-26 22:08:25', 0, '出具超声报告（超声所见 / 提示）', 0, 0),
 (29826, '超声报告-审核', 401, 7, 3, NULL, NULL, 'medtech.ultrasound.audit', NULL, 'medtech:ultrasound:audit', 0, 0, 1, 1, 1, 'sql390', '2026-11-26 22:08:25', 'sql390', '2026-11-26 22:08:25', 0, '报告审核（审核人不得为报告人本人）', 0, 0),
 (29827, '超声报告-发布', 401, 8, 3, NULL, NULL, 'medtech.ultrasound.publish', NULL, 'medtech:ultrasound:publish', 0, 0, 1, 1, 1, 'sql390', '2026-11-26 22:08:25', 'sql390', '2026-11-26 22:08:25', 0, '报告发布，链路收口', 0, 0),
+(29900, '体检结果', 1400, 2, 2, '/checkup-result', 'checkup/CheckupResultView', 'checkup.report', 'DocumentChecked', 'checkup:result:list', 0, 0, 1, 1, 1, 'sql492', '2026-12-13 12:00:00', 'sql492', '2026-12-13 12:00:00', 0, '已出报告的体检结果查询与打印（只读，写入在体检登记侧）', 0, 1),
 (8910000000000001, '输血申请', 302, 40, 2, '/inpatient-transfusion', 'module-center/TransfusionCenterView', 'inpatient.transfusion', NULL, 'medtech:transfusion:list', 0, 1, 1, 0, 1, 'admin', '2026-11-27 12:50:32', 'admin', '2026-11-27 12:50:32', 0, '医生站输血入口：开申请、看审批进度', 1, 1),
 (8910000000000002, '输血执行', 303, 40, 2, '/nurse-transfusion', 'module-center/TransfusionCenterView', 'nurse.transfusion', NULL, 'medtech:transfusion:list', 0, 1, 1, 0, 1, 'admin', '2026-11-27 12:50:32', 'admin', '2026-11-27 12:50:32', 0, '护士站输血入口：双人核对、开始/结束输注、上报反应', 1, 1),
 (8910000000000003, '输血管理-审批', 406, 20, 3, NULL, NULL, 'medtech.transfusion:audit', NULL, 'medtech:transfusion:audit', 0, 1, 1, 0, 1, 'admin', '2026-11-27 12:50:32', 'admin', '2026-11-27 12:50:32', 0, '按备血量分级的审批动作，只给医师/科主任/医务科', 1, 1),

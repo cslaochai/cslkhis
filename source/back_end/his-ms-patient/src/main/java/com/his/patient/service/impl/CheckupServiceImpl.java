@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.constant.DictTypeConst;
 import com.his.common.exception.BusinessException;
+import com.his.common.enums.CheckupAbnormalFlagEnum;
 import com.his.common.enums.CheckupItemSourceEnum;
 import com.his.spi.service.MedicalItemCatalogFacadeService;
 import com.his.spi.service.RedisSequenceService;
@@ -15,11 +16,13 @@ import com.his.spi.vo.ItemCatalogVO;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.patient.dto.CheckupDTO;
+import com.his.patient.dto.CheckupReportQueryDTO;
 import com.his.patient.entity.*;
 import com.his.common.enums.CheckupStatusEnum;
 import com.his.common.enums.CheckupPackageReviewStatusEnum;
 import com.his.patient.mapper.*;
 import com.his.patient.service.CheckupService;
+import com.his.patient.vo.CheckupReportVO;
 import com.his.patient.vo.CheckupVO;
 import com.his.common.entity.CurrentUser;
 import com.his.spi.service.DictCacheService;
@@ -476,6 +479,52 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         return page.convert(r -> toRecordVo(r, false));
     }
 
+    @Override
+    public IPage<CheckupReportVO> reportPage(CheckupReportQueryDTO dto) {
+        LambdaQueryWrapper<BizCheckupRecord> qw = new LambdaQueryWrapper<BizCheckupRecord>()
+                .eq(BizCheckupRecord::getRecordStatus, CheckupStatusEnum.REPORTED.getCode())
+                .and(TextUtil.hasText(dto.getKeyword()), w -> w
+                        .like(BizCheckupRecord::getPatientName, TextUtil.trimToEmpty(dto.getKeyword()))
+                        .or().like(BizCheckupRecord::getRecordNo, TextUtil.trimToEmpty(dto.getKeyword())))
+                .ge(dto.getDateBegin() != null, BizCheckupRecord::getCheckupDate, dto.getDateBegin())
+                .le(dto.getDateEnd() != null, BizCheckupRecord::getCheckupDate, dto.getDateEnd());
+        // 只看有异常/待查：结果明细里存在标志非 0 的行（静态子查询，不接收入参）
+        if (Boolean.TRUE.equals(dto.getAbnormalOnly())) {
+            qw.inSql(BizCheckupRecord::getId,
+                    "SELECT record_id FROM biz_checkup_result WHERE del_flag = 0 AND abnormal_flag <> 0");
+        }
+        // 受限岗位按授权科室行级收口；全院角色（data_scope=1）不收口
+        if (deptScopeService.isScoped()) {
+            qw.in(BizCheckupRecord::getDeptId, deptScopeService.allowedDeptIds());
+        }
+        qw.orderByDesc(BizCheckupRecord::getCheckupDate)
+                .orderByDesc(BizCheckupRecord::getId);
+        IPage<BizCheckupRecord> page = bizCheckupRecordMapper.selectPage(Page.of(dto.getPageNum(), dto.getPageSize()), qw);
+        List<Long> recordIds = page.getRecords().stream().map(BizCheckupRecord::getId).collect(Collectors.toList());
+        Map<Long, List<BizCheckupResult>> resultsByRecord = new HashMap<>();
+        if (!recordIds.isEmpty()) {
+            resultsByRecord = bizCheckupResultMapper.selectList(new LambdaQueryWrapper<BizCheckupResult>()
+                            .in(BizCheckupResult::getRecordId, recordIds)
+                            .eq(BizCheckupResult::getDelFlag, 0))
+                    .stream().collect(Collectors.groupingBy(BizCheckupResult::getRecordId));
+        }
+        Map<Long, List<BizCheckupResult>> grouped = resultsByRecord;
+        return page.convert(r -> toReportVo(r, grouped.getOrDefault(r.getId(), List.of())));
+    }
+
+    @Override
+    public CheckupVO.RecordVO getReport(Long recordId) {
+        BizCheckupRecord r = bizCheckupRecordMapper.selectById(recordId);
+        if (r == null || r.getDelFlag() != null && r.getDelFlag() == 1) {
+            throw new BusinessException("体检登记不存在或已删除");
+        }
+        deptScopeService.assertDeptAccessible(r.getDeptId());
+        if (r.getRecordStatus() != CheckupStatusEnum.REPORTED.getCode()) {
+            throw new BusinessException("该体检尚未出具报告");
+        }
+        return toRecordVo(r, true);
+    }
+
     public IPage<CheckupVO.RecordVO> myRecords(Long patientId, int pageNum, int pageSize) {
         if (patientId == null) {
             return Page.of(pageNum, pageSize);
@@ -682,6 +731,31 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
                             .orderByAsc(BizCheckupResult::getId))
                     .stream().map(this::toResultVo).collect(Collectors.toList()));
         }
+        return vo;
+    }
+
+    /**
+     * 体检结果列表行：项目数/异常数/待查数在内存里按该记录的结果行现算
+     */
+    private CheckupReportVO toReportVo(BizCheckupRecord r, List<BizCheckupResult> results) {
+        CheckupReportVO vo = new CheckupReportVO();
+        vo.setId(r.getId());
+        vo.setRecordNo(r.getRecordNo());
+        vo.setPatientName(r.getPatientName());
+        vo.setGender(r.getGender());
+        vo.setAge(r.getAge());
+        vo.setPersonType(r.getPersonType());
+        vo.setPackageName(r.getPackageName());
+        vo.setCheckupDate(r.getCheckupDate());
+        vo.setItemCount(results.size());
+        vo.setAbnormalCount((int) results.stream()
+                .filter(it -> Objects.equals(it.getAbnormalFlag(), CheckupAbnormalFlagEnum.ABNORMAL.getCode()))
+                .count());
+        vo.setPendingCount((int) results.stream()
+                .filter(it -> Objects.equals(it.getAbnormalFlag(), CheckupAbnormalFlagEnum.PENDING.getCode()))
+                .count());
+        vo.setDoctorName(r.getDoctorName());
+        vo.setReportTime(r.getReportTime());
         return vo;
     }
 

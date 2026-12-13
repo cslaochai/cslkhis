@@ -3,7 +3,9 @@ package com.his.patient.controller;
 import com.his.common.base.PageResult;
 import com.his.common.base.Result;
 import com.his.patient.dto.CheckupDTO;
+import com.his.patient.dto.CheckupReportQueryDTO;
 import com.his.patient.service.CheckupService;
+import com.his.patient.vo.CheckupReportVO;
 import com.his.patient.vo.CheckupVO;
 import com.his.spi.vo.ItemCatalogVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -210,5 +212,29 @@ public class CheckupController {
     public Result<Void> deleteRecord(@RequestParam Long recordId) {
         checkupService.deleteRecord(recordId);
         return Result.success("登记已删除", null);
+    }
+
+    /**
+     * 体检结果分页：只列已出报告（4）的体检单，行上带项目数与异常/待查项数。
+     * 用于「体检结果」页查询卡与结果列表。
+     */
+    @PreAuthorize("hasAuthority('checkup:result:list')")
+    @Operation(summary = "体检结果分页（仅已出报告）")
+    @PostMapping("/report/listPage")
+    public Result<PageResult<CheckupReportVO>> reportPage(@Valid @RequestBody CheckupReportQueryDTO dto) {
+        var page = checkupService.reportPage(dto);
+        return Result.success(PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(),
+                page.getRecords()));
+    }
+
+    /**
+     * 取一份已出报告的完整结果明细（只读，不推进单据状态）。
+     * 用于「体检结果」页查看/打印报告弹框。
+     */
+    @PreAuthorize("hasAuthority('checkup:result:list')")
+    @Operation(summary = "体检报告详情（只读，仅已出报告）")
+    @GetMapping("/report/getDetailById")
+    public Result<CheckupVO.RecordVO> getReport(@RequestParam Long recordId) {
+        return Result.success(checkupService.getReport(recordId));
     }
 }

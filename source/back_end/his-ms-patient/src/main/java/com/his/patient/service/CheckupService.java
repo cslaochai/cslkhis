@@ -2,6 +2,8 @@ package com.his.patient.service;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.patient.dto.CheckupDTO;
+import com.his.patient.dto.CheckupReportQueryDTO;
+import com.his.patient.vo.CheckupReportVO;
 import com.his.patient.vo.CheckupVO;
 import com.his.spi.vo.ItemCatalogVO;
 
@@ -115,4 +117,16 @@ public interface CheckupService {
      * 用于「体检管理」页详情弹框取数时顺带收口进度。
      */
     CheckupVO.RecordVO refreshFinishStatus(Long recordId);
+
+    /**
+     * 体检结果分页：只取已出报告（4）的登记，按关键字/体检日期/是否有异常筛，行上带项目数与异常数。
+     * 用于「体检结果」页查询卡与列表。
+     */
+    IPage<CheckupReportVO> reportPage(CheckupReportQueryDTO dto);
+
+    /**
+     * 读一份已出报告的完整结果明细（只读，不改单据状态）。
+     * 用于「体检结果」页查看报告弹框。
+     */
+    CheckupVO.RecordVO getReport(Long recordId);
 }

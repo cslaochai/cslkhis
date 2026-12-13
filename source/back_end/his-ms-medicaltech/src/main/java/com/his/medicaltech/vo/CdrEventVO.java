@@ -79,8 +79,8 @@ public class CdrEventVO {
     @Schema(description = "金额标签（如「金额」「实收」）")
     private String amountLabel;
 
-    /** 所属就诊次锚点类型（REGIST-挂号 ADMISSION-入院 EMERGENCY-急诊 PATIENT-跨就诊） */
-    @Schema(description = "所属就诊次锚点类型：REGIST/ADMISSION/PATIENT")
+    /** 所属就诊次锚点类型（REGIST-挂号 ADMISSION-入院 EMERGENCY-急诊 PATIENT-患者级事项） */
+    @Schema(description = "所属就诊次锚点类型：REGIST/ADMISSION/EMERGENCY/PATIENT")
     private String anchorType;
 
     /** 所属就诊次锚点ID（为空=未能归属到就诊次） */

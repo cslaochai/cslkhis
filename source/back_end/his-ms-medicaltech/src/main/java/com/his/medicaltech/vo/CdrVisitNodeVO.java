@@ -15,11 +15,11 @@ import java.util.List;
 @Schema(description = "CDR 就诊次节点")
 public class CdrVisitNodeVO {
 
-    /** 节点键（V-就诊次ID R-挂号ID A-入院ID E-急诊ID P-跨就诊轴） */
+    /** 节点键（V-就诊次ID R-挂号ID A-入院ID E-急诊ID） */
     @Schema(description = "节点键（V:就诊次ID / R:挂号ID / A:入院ID / E:急诊ID）")
     private String nodeKey;
 
-    /** 节点类型码（OUTPATIENT-门诊 INPATIENT-住院 EMERGENCY-急诊 PATIENT-跨就诊） */
+    /** 节点类型码（OUTPATIENT-门诊 INPATIENT-住院 EMERGENCY-急诊） */
     @Schema(description = "节点类型码：OUTPATIENT/INPATIENT/EMERGENCY")
     private String nodeType;
 
@@ -27,7 +27,7 @@ public class CdrVisitNodeVO {
     @Schema(description = "节点类型中文名")
     private String nodeTypeText;
 
-    /** 锚点ID（就诊次/入院/急诊的主键，跨就诊节点为患者ID） */
+    /** 锚点ID（就诊次/入院/急诊的主键） */
     @Schema(description = "锚点ID（就诊次/入院/急诊主键）")
     @JsonSerialize(using = ToStringSerializer.class)
     private Long anchorId;
@@ -40,7 +40,7 @@ public class CdrVisitNodeVO {
     @Schema(description = "节点标题，如「门诊 · 消化内科 · 张三」")
     private String title;
 
-    /** 节点副标题（住院显示病区床位，急诊显示分诊级别分区，跨就诊说明事件性质） */
+    /** 节点副标题（住院显示病区床位，急诊显示分诊级别分区） */
     @Schema(description = "节点副标题（住院显示病区床位；门诊显示挂号类型）")
     private String subtitle;
 
