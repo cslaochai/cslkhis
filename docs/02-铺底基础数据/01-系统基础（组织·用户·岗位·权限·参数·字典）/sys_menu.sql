@@ -1,4 +1,4 @@
--- sys_menu  铺底数据：646 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行）
+-- sys_menu  铺底数据：648 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行；2026-12-12 按 487 新增「供应链管理」目录 1 行；按 488 新增「在院患者」1 行）
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
@@ -17,7 +17,8 @@ VALUES
 (207, '门诊日志', 200, 10, 2, '/outpatient-log', 'outpatient-log/OutpatientLogView', 'opd.outpatientLog', 'Document', 'opd:outpatientLog:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (208, '慢病建档与长处方认定', 200, 9, 2, '/chronic-record', 'chronic/ChronicRecordView', 'opd.chronicRecord', 'Files', 'opd:chronicRecord:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (300, '住院管理', 0, 4, 1, '/ipd', NULL, 'ipd', 'Suitcase', NULL, 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(301, '入出院管理', 300, 1, 2, '/inpatient', 'inpatient/InpatientView', 'ipd.inpatient', 'Suitcase', 'ipd:inpatient:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(301, '入出院管理', 300, 1, 2, '/inpatient', 'inpatient/InpatientView', 'ipd.inpatient', 'Suitcase', 'ipd:inpatient:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, '住院处视角：住院证收治、入院登记、床位安排', 1, 1),
+(3000000000000000301, '在院患者', 300, 1, 2, '/inpatient', 'inpatient/InpatientView', 'ipd.wardPatient', 'Suitcase', 'ipd:inpatient:list', 0, 0, 1, 1, 1, 'admin', '2026-12-12 18:00:00', 'admin', '2026-12-12 18:00:00', 0, '病区护士站视角：在院患者、腕带、换床、出院办理', 1, 1),
 (302, '住院医生站', 300, 2, 2, '/inpatient-order', 'inpatient/InpatientOrderView', 'ipd.order', 'Memo', 'ipd:order:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (303, '护士工作站', 300, 3, 2, '/nurse', 'nurse/NurseView', 'ipd.nurse', 'Watch', 'ipd:nurse:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (304, '住院病历', 300, 4, 2, '/inpatient-record', 'inpatient/InpatientRecordView', 'ipd.record', 'DocumentCopy', 'ipd:record:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
@@ -70,15 +71,15 @@ VALUES
 (502, '药房发药', 500, 5, 2, '/pharmacy-window', 'pharmacy-window/PharmacyWindowView', 'pharmacy.dispensing', 'Box', 'pharmacy:dispensing:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (503, '处方审核', 500, 11, 2, '/prescription-audit', 'pharmacy-window/PrescriptionAuditView', 'pharmacy.prescriptionAudit', 'Stamp', 'pharmacy:prescriptionAudit:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (504, '麻精药品专册', 500, 9, 2, '/narcotic-register', 'pharmacy-window/NarcoticRegisterView', 'pharmacy.narcoticRegister', 'Lock', 'pharmacy:narcotic:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(505, '采购订单', 800, 10, 2, '/purchase-order', 'pharmacy/PurchaseOrderView', 'pharmacy.purchaseOrder', 'ShoppingCart', 'pharmacy:purchase:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(506, '入库单', 800, 11, 2, '/drug-inbound', 'pharmacy/DrugInboundView', 'pharmacy.drugInbound', 'Download', 'pharmacy:inbound:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(507, '供应商管理', 800, 13, 2, '/supplier', 'pharmacy/SupplierView', 'pharmacy.supplier', 'OfficeBuilding', 'asset:supplier:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(505, '药品采购订单', 29815, 1, 2, '/purchase-order', 'pharmacy/PurchaseOrderView', 'pharmacy.purchaseOrder', 'ShoppingCart', 'pharmacy:purchase:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql487', '2026-12-12 00:00:00', 0, '药品采购下单与审批；入库在「药品入库单」侧收货。biz_type 已预留耗材/设备', 1, 1),
+(506, '药品入库单', 29815, 2, 2, '/drug-inbound', 'pharmacy/DrugInboundView', 'pharmacy.drugInbound', 'Download', 'pharmacy:inbound:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql487', '2026-12-12 00:00:00', 0, '采购订单到货收货：审核后点「入库」才按药品+批号建批次并写库存流水', 1, 1),
+(507, '供应商管理', 29815, 3, 2, '/supplier', 'pharmacy/SupplierView', 'pharmacy.supplier', 'OfficeBuilding', 'asset:supplier:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql487', '2026-12-12 00:00:00', 0, '供应商主数据：经营范围（1药品 2器械设备 3耗材 4后勤物资）供各采购单按类型过滤', 1, 1),
 (508, '住院摆药', 500, 7, 2, '/ward-dispense', 'pharmacy/WardDispenseView', 'pharmacy.wardDispense', 'Box', 'pharmacy:wardDispense:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (509, '静配中心', 500, 10, 2, '/pivas', 'pharmacy/PivasView', 'pharmacy.pivas', 'Syringe', 'pharmacy:pivas:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (510, '药房盘点', 500, 4, 2, '/stocktake', 'pharmacy/StocktakeView', 'pharmacy.stocktake', 'Clipboard', 'pharmacy:stocktake:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (511, '中药代煎', 500, 8, 2, '/tcm-decoct', 'pharmacy/TcmDecoctView', 'pharmacy.tcmDecoct', 'Coffee', 'pharmacy:tcmDecoct:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (512, '药品调拨', 500, 2, 2, '/drug-transfer', 'pharmacy/DrugTransferView', 'pharmacy.drugTransfer', 'Sort', 'pharmacy:drugTransfer:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(513, '供应商退货', 800, 12, 2, '/supplier-return', 'pharmacy/SupplierReturnView', 'pharmacy.supplierReturn', 'Reply', 'pharmacy:supplierReturn:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(513, '供应商退货', 29815, 4, 2, '/supplier-return', 'pharmacy/SupplierReturnView', 'pharmacy.supplierReturn', 'Reply', 'pharmacy:supplierReturn:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql487', '2026-12-12 00:00:00', 0, '药品退给药商：先办退药（dispensing_status=2）才允许退费/退货', 1, 1),
 (514, '药品追溯码', 500, 3, 2, '/drug-trace', 'pharmacy/DrugTraceView', 'pharmacy.drugTrace', 'Ticket', 'pharmacy:drugTrace:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (515, '处方点评', 500, 12, 2, '/rx-review', 'pharmacy/RxReviewView', 'pharmacy.rxReview', 'Finished', 'pharmacy:rxReview:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (516, '处方公示', 500, 14, 2, '/rx-publicity', 'pharmacy/RxPublicityView', 'pharmacy.rxPublicity', 'View', 'pharmacy:rxPublicity:list', 0, 0, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
@@ -589,6 +590,7 @@ VALUES
 (29805, '合理用药与药事服务', 500, 60, 1, '/pharmacy-rational', NULL, 'pharmacy.groupRational', 'Notebook', NULL, 0, 0, 1, 0, 1, 'system', '2026-11-10 19:43:07', 'admin', '2026-12-02 17:22:57', 0, '药事管理分组-按药品生命周期', 0, 1),
 (29810, '手术麻醉', 0, 5, 1, '/or-group', NULL, 'orGroup', 'Scissor', NULL, 0, 0, 1, 1, 1, 'system', '2026-11-16 17:44:39', 'admin', '2026-12-02 17:22:57', 0, '围术期独立子系统：手术排期 / 器械清点 / 麻醉 / 日间手术', 0, 1),
 (29811, '营养膳食', 0, 37, 1, '/nutrition-group', NULL, 'nutritionGroup', 'Food', NULL, 0, 0, 1, 0, 1, 'system', '2026-11-16 17:44:39', 'admin', '2026-12-02 17:22:57', 0, '临床营养与配餐独立子系统：筛查 / 膳食医嘱 / 订餐 / 营养会诊 / 指标监测', 0, 1),
+(29815, '供应链管理', 0, 85, 1, '/scm', NULL, 'scm', 'ShoppingCart', NULL, 0, 0, 1, 1, 1, 'sql487', '2026-12-12 00:00:00', 'sql487', '2026-12-12 00:00:00', 0, '采购（药品/耗材/设备）与供应商主数据、入库、退货的统一入口', 0, 1),
 (29812, '在院协作', 300, 60, 1, '/ipd-collab', NULL, 'ipd.groupCollab', 'Users', NULL, 0, 0, 1, 0, 1, 'system', '2026-11-16 18:38:46', 'admin', '2026-12-02 17:22:57', 0, '住院分组-在院协作事项：会诊 / 转科 / 请假离院 / 病危重通知', 0, 1),
 (29813, '出院与终末', 300, 70, 1, '/ipd-discharge', NULL, 'ipd.groupDischarge', 'Box', NULL, 0, 0, 1, 0, 1, 'system', '2026-11-16 18:38:46', 'admin', '2026-12-02 17:22:57', 0, '住院分组-出院阶段与终末事项：出院带药 / 死亡证明与登记', 0, 1),
 (29820, '内镜工作站-执行/签到', 401, 1, 3, NULL, NULL, 'medtech.endoscopy.exec', NULL, 'medtech:endoscopy:exec', 0, 0, 1, 1, 1, 'sql390', '2026-11-26 22:08:25', 'sql390', '2026-11-26 22:08:25', 0, '签到 / 执行 / 活检送检（检查执行环节）', 0, 0),

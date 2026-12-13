@@ -138,6 +138,13 @@
                        @click="patientDialogVisible = true">
               患者全景
             </el-button>
+            <el-button
+                v-if="!isNurse && currentAdmission"
+                v-perm="'ipd:order:edit'"
+                :icon="Document"
+                data-testid="p1-discharge-assess"
+                @click="openDischargeAssess"
+            >出院评估</el-button>
             <el-button :icon="Refresh" @click="refreshAll">刷新</el-button>
           </div>
         </div>
@@ -1265,6 +1272,15 @@
       </el-dialog>
     </div>
 
+    <!-- 医生站出院评估：签评估 + 写出院记录 + 开证明；确认出院留给病区护士站 -->
+    <InpatientDischargeEdit
+        v-model="dischargeAssessVisible"
+        :row="dischargeAssessRow"
+        :employees="[]"
+        mode="assess"
+        @saved="refreshAll"
+    />
+
     <!-- 软签二次确认：医嘱开立与校对各落一次签名，由签名人本人输入 PIN -->
     <SignPinDialog ref="pinDialogRef" v-model="pinDialogVisible"/>
   </div>
@@ -1273,11 +1289,12 @@
 <script setup>
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {CircleCheck, Collection, Delete, Plus, Refresh, Search, Select, Warning,} from '@element-plus/icons-vue';
+import {CircleCheck, Collection, Delete, Document, Plus, Refresh, Search, Select, Warning,} from '@element-plus/icons-vue';
 import {getMyDeptInpatientListPage} from '@/api/inpatient';
 import {getPatientFullDetail} from '@/api/patient';
 import {getInspectionRecordListPage, getLaboratoryDetail, getLaboratoryRecordListPage} from '@/api/medicaltech';
 import PatientDetailDialog from '@/components/his/PatientDetailDialog.vue';
+import InpatientDischargeEdit from '@/views/inpatient/InpatientDischargeEdit.vue';
 import SignPinDialog from '@/components/his/SignPinDialog.vue';
 import {getDrugSelectList, getInspectionSelectList, getLaboratorySelectList, getUserInfo} from '@/api/system';
 import {patientAgeText, patientGenderText} from '@/lib/patientGender';
@@ -1335,6 +1352,20 @@ const measureWorkspace = () => {
 const admissions = ref([]);
 const admissionId = ref('');
 const currentAdmission = ref(null);
+const dischargeAssessVisible = ref(false);
+const dischargeAssessRow = ref(null);
+const openDischargeAssess = () => {
+  const a = currentAdmission.value;
+  if (!a)
+    return;
+  dischargeAssessRow.value = {
+    id: a.admissionId,
+    admissionId: a.admissionId,
+    patientName: a.patientName,
+    admissionNo: a.admissionNo,
+  };
+  dischargeAssessVisible.value = true;
+};
 const admissionKeyword = ref('');
 const admissionLoading = ref(false);
 const admissionTotal = ref(0);

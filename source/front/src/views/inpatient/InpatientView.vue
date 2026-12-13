@@ -1,22 +1,22 @@
 <template>
   <div class="space-y-6">
-    <!-- 头部：住院处/病区护士站共用；医生只保留患者查看与病案首页 -->
-    <div class="flex items-start justify-between gap-4">
+    <!-- 头部：住院处与病区护士站分视角；嵌入护士站时不再重复页头 -->
+    <div v-if="!embedded" class="flex items-start justify-between gap-4">
       <div>
-        <h2 class="text-lg font-semibold text-slate-800">住院患者</h2>
+        <h2 class="text-lg font-semibold text-slate-800">{{ isWardMode ? '在院患者' : '入院办理' }}</h2>
         <p class="mt-1 text-xs text-slate-500">
-          {{ canWardOperate
-            ? '住院处与病区护士站使用：住院证收治、入院登记、在院患者、换床与出院办理'
-            : '医生查看在院患者与病案首页，并完成出院评估签名' }}
+          {{ isWardMode
+            ? '病区护士站使用：在院患者、费用核对、腕带、换床与出院办理'
+            : '住院处使用：住院证收治、入院登记与床位安排；临床出院由病区护士站办理' }}
         </p>
       </div>
-      <el-button v-if="canWardOperate" v-perm="'ipd:inpatient:add'" :icon="Plus" type="primary" @click="openAdmit">
+      <el-button v-if="canAdmission" v-perm="'ipd:inpatient:add'" :icon="Plus" type="primary" @click="openAdmit">
         入院登记
       </el-button>
     </div>
 
     <!-- 统计卡片：数值全部来自后端（床位口径为 sys_bed 实时统计） -->
-    <div class="grid grid-cols-2 gap-4" :class="canWardOperate ? 'lg:grid-cols-5' : 'lg:grid-cols-4'">
+    <div class="grid grid-cols-2 gap-4" :class="canAdmission ? 'lg:grid-cols-5' : 'lg:grid-cols-4'">
       <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div class="flex items-center gap-3">
           <div class="rounded-lg bg-blue-50 p-2.5">
@@ -71,7 +71,7 @@
           </div>
         </div>
       </div>
-      <div v-if="canWardOperate" class="rounded-lg border border-amber-200 bg-amber-50/40 p-4 shadow-sm">
+      <div v-if="canAdmission" class="rounded-lg border border-amber-200 bg-amber-50/40 p-4 shadow-sm">
         <div class="flex items-center gap-3">
           <div class="rounded-lg bg-amber-100 p-2.5">
             <el-icon class="h-5 w-5 text-amber-700">
@@ -86,8 +86,8 @@
       </div>
     </div>
 
-    <!-- ================= 待收治（住院证）：门诊 → 住院这条桥的落点（仅住院处/护士站） ================= -->
-    <div v-if="canWardOperate" class="rounded-lg border border-amber-200 bg-white shadow-sm">
+    <!-- ================= 待收治（住院证）：门诊 → 住院这条桥的落点（住院处视角） ================= -->
+    <div v-if="canAdmission" class="rounded-lg border border-amber-200 bg-white shadow-sm">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-amber-100 bg-amber-50/50 px-4 py-3">
         <div class="flex items-center gap-2">
           <el-icon class="text-amber-700">
@@ -273,7 +273,7 @@
         <el-table-column label="主管医生" width="100">
           <template #default="{ row }">{{ row.doctorName || '' }}</template>
         </el-table-column>
-        <el-table-column align="center" label="病案首页" width="100">
+        <el-table-column v-if="canWardOperate" align="center" label="病案首页" width="100">
           <template #default="{ row }">
             <el-tag v-if="row.summaryStatus" :type="summaryStatusMap[row.summaryStatus]?.type || 'info'" effect="plain"
                     size="small">
@@ -282,10 +282,10 @@
             <span v-else class="text-xs text-slate-400">未生成</span>
           </template>
         </el-table-column>
-        <el-table-column align="right" label="总费用" width="110">
+        <el-table-column v-if="canWardOperate" align="right" label="总费用" width="110">
           <template #default="{ row }">{{ money(row.totalAmount) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="320">
+        <el-table-column label="操作" :width="canWardOperate ? 320 : 80">
           <template #default="{ row }">
             <el-button :icon="View" link size="small" type="primary" @click="openDetail(row)">详情</el-button>
             <!-- 费用：护士站代收预交金 + 向患者解释日清单。口径见 docs/00-开发文档/109 -->
@@ -300,7 +300,7 @@
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
-            <el-button v-perm="'ipd:inpatient:edit'" :icon="Document" link size="small" type="primary"
+            <el-button v-if="canWardOperate" v-perm="'ipd:inpatient:edit'" :icon="Document" link size="small" type="primary"
                        @click="openSummary(row)">病案首页
             </el-button>
             <el-button
@@ -320,11 +320,12 @@
             >换床
             </el-button>
             <el-button
+                v-if="canWardOperate"
                 v-perm="'ipd:inpatient:edit'"
                 :disabled="row.admitStatus !== 1" :icon="Check" link size="small"
                 type="danger"
                 @click="confirmDischargeFromList(row)"
-            >{{ canWardOperate ? '出院' : '出院评估' }}
+            >出院
             </el-button>
           </template>
         </el-table-column>
@@ -414,9 +415,23 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {admitWayMap, money, orderStatusMap, summaryStatusMap, textOf} from '@/lib/inpatient';
 // 性别文案统一走 lib/patientGender：0 是历史脏码值，渲染成「未知(0)」而不是"女"
 const genderText = (g) => patientGenderText(g);
-// 住院处/病区护士站口径：可办入院（护士、护士长）或系统管理员；医生只有查看与病案首页
+// 住院处/病区护士站口径：
+// - auto：护士/护士长进来是病区视角，管理员进来是入院办理视角
+// - admission：只做住院证收治/入院登记，不碰临床出院
+// - ward：只做本病区在院患者/腕带/换床/出院
+const props = defineProps({
+  mode: {type: String, default: 'auto'},
+  embedded: {type: Boolean, default: false},
+});
 const currentRole = localStorage.getItem('currentRole') || '';
-const canWardOperate = computed(() => currentRole === '10012' || hasPerm('ipd:inpatient:add'));
+const isWardMode = computed(() =>
+  props.mode === 'ward' || (props.mode === 'auto' && ['10014', '10021'].includes(currentRole))
+);
+const canAdmission = computed(() =>
+  !isWardMode.value && (currentRole === '10012' || hasPerm('ipd:inpatient:add'))
+);
+// 病区操作（腕带/换床/出院）只属于护士站；住院处只办入院，不碰临床出院
+const canWardOperate = computed(() => isWardMode.value);
 // ------------------------------------------------------------------
 // 列表
 // ------------------------------------------------------------------

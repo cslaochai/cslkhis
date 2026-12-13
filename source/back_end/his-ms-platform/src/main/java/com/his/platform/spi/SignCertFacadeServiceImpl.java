@@ -3,6 +3,12 @@ package com.his.platform.spi;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.his.common.entity.CurrentUser;
+import com.his.common.exception.BusinessException;
+import com.his.common.util.TextUtil;
+import com.his.common.util.TimeUtil;
+import com.his.common.utils.UserUtils;
 import com.his.platform.config.SignProperties;
 import com.his.platform.entity.SysSignCert;
 import com.his.platform.mapper.SysSignCertMapper;
@@ -22,9 +28,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 /**
  * SignCertFacadeService 在 his-sign 侧的实现：运行时签名/验签代理内部能力，
@@ -40,6 +52,8 @@ public class SignCertFacadeServiceImpl implements SignCertFacadeService {
     private final SysSignCertMapper sysSignCertMapper;
 
     private final SignProperties signProperties;
+
+    private final ObjectMapper objectMapper;
 
     // ---------- 运行时：证书取用 / 私钥 / 签名运算（代理内部能力） ----------
 
@@ -259,5 +273,167 @@ public class SignCertFacadeServiceImpl implements SignCertFacadeService {
     @Override
     public SignCaStatusVO caStatus() {
         return signCertService.caStatus();
+    }
+
+    // ---------- 证书信任材料包 ----------
+
+    /** 信任锚缺口固定说明：本地导出覆盖不到、需持证 CA / 外部服务另行出具的事项 */
+    private static final String TRUST_GAPS = """
+            信任锚缺口说明
+            ================
+            本包由院内系统导出，仅作为举证材料；以下事项不在本包范围内，需由持证 CA / 外部服务另行出具：
+            1. 外部受信根背书：本包链终点为本地 CA 自签根，不在第三方公共信任库，不能仅凭本包认定身份受信。
+            2. CA 持证资质：需由持证电子认证服务机构提供资质证明。
+            3. 证书实时状态：需经 OCSP/CRL 查询签名当时及当前是否被吊销；本包仅记录台账状态。
+            4. 可信时间戳：签名时刻取自院内本机时钟，非 TSA 权威时间戳；若接入 TSA，时间令牌需另行附上。
+            """;
+
+    @Override
+    public SignCertPackageVO exportTrustPackage(Long certId) {
+        if (certId == null) {
+            throw new BusinessException("证书ID不能为空");
+        }
+        SignCertVO cert = getCertDetail(certId);
+        List<SignCaApplyRecordVO> applies = listCaApplies(certId);
+        SignCertChainCheckVO chainCheck = verifyCertChain(certId);
+
+        Map<String, Object> manifest = buildTrustManifest(cert, applies, chainCheck);
+
+        Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("manifest.json", toJson(manifest));
+        entries.put("certificate-leaf.pem", nullToEmpty(cert.getCertPem()));
+        entries.put("certificate-chain.pem", nullToEmpty(cert.getChainPem()));
+        entries.put("public-key.pem", nullToEmpty(cert.getPublicKey()));
+        entries.put("ca-issuance-record.json", toJson(applyRecordsOf(applies)));
+        entries.put("cert-status.txt", buildCertStatusReport(cert));
+        entries.put("cert-chain-report.txt", buildChainReport(chainCheck));
+        entries.put("trust-gaps.txt", TRUST_GAPS);
+
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (ZipOutputStream zos = new ZipOutputStream(bos, StandardCharsets.UTF_8)) {
+            for (Map.Entry<String, String> e : entries.entrySet()) {
+                zos.putNextEntry(new ZipEntry(e.getKey()));
+                zos.write(e.getValue().getBytes(StandardCharsets.UTF_8));
+                zos.closeEntry();
+            }
+        } catch (Exception e) {
+            log.error("证书信任包打包失败 certNo={}", cert.getCertNo(), e);
+            throw new BusinessException("证书信任包打包失败：" + e.getMessage());
+        }
+        return new SignCertPackageVO("cert-trust-" + cert.getCertNo() + ".zip", bos.toByteArray());
+    }
+
+    /** 证据清单 manifest：证书身份、签发信息、链校验结论与缺口引用 */
+    private Map<String, Object> buildTrustManifest(SignCertVO cert, List<SignCaApplyRecordVO> applies,
+                                                  SignCertChainCheckVO chainCheck) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        CurrentUser current = UserUtils.getCurrentUser();
+        String operator = current == null ? null
+                : (TextUtil.hasText(current.getRealName()) ? current.getRealName() : current.getUsername());
+        m.put("exportTime", TimeUtil.nowSeconds().toString());
+        m.put("exportOperator", operator);
+
+        Map<String, Object> certificate = new LinkedHashMap<>();
+        certificate.put("certNo", cert.getCertNo());
+        certificate.put("empId", cert.getEmpId());
+        certificate.put("empName", cert.getEmpName());
+        certificate.put("empCode", cert.getEmpCode());
+        certificate.put("deptName", cert.getDeptName());
+        certificate.put("keyAlgo", cert.getKeyAlgo());
+        certificate.put("digestAlgo", cert.getDigestAlgo());
+        certificate.put("signAlgo", cert.getSignAlgo());
+        certificate.put("keyFingerprint", cert.getKeyFingerprint());
+        certificate.put("caSerial", cert.getCaSerial());
+        certificate.put("caSubjectDn", cert.getCaSubjectDn());
+        certificate.put("issuedModeText", cert.getIssuedModeText());
+        certificate.put("certStatusText", cert.getCertStatusText());
+        certificate.put("validFrom", str(cert.getValidFrom()));
+        certificate.put("validTo", str(cert.getValidTo()));
+        certificate.put("revokeReason", cert.getRevokeReason());
+        certificate.put("revokeTime", str(cert.getRevokeTime()));
+        certificate.put("revokeByName", cert.getRevokeByName());
+        m.put("certificate", certificate);
+
+        Map<String, Object> issuer = new LinkedHashMap<>();
+        String caIssuer = applies.isEmpty() ? null : applies.get(0).getCaIssuer();
+        issuer.put("caIssuer", caIssuer);
+        m.put("issuer", issuer);
+
+        Map<String, Object> chain = new LinkedHashMap<>();
+        chain.put("chainPresent", chainCheck.getChainPresent());
+        chain.put("chainValid", chainCheck.getChainValid());
+        chain.put("message", chainCheck.getMessage());
+        m.put("chain", chain);
+
+        m.put("note", "信任锚缺口见 trust-gaps.txt；本包不含私钥。");
+        return m;
+    }
+
+    /** 申请流水转可序列化 Map：时间统一转字符串，避免 LocalDateTime 直接进 JSON */
+    private List<Map<String, Object>> applyRecordsOf(List<SignCaApplyRecordVO> applies) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (SignCaApplyRecordVO a : applies) {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("applySeq", a.getApplySeq());
+            row.put("applyNo", a.getApplyNo());
+            row.put("applyStatus", a.getApplyStatus());
+            row.put("applyStatusText", a.getApplyStatusText());
+            row.put("caIssuer", a.getCaIssuer());
+            row.put("caMessage", a.getCaMessage());
+            row.put("submittedAt", str(a.getSubmittedAt()));
+            row.put("reviewedAt", str(a.getReviewedAt()));
+            row.put("issuedAt", str(a.getIssuedAt()));
+            row.put("boundAt", str(a.getBoundAt()));
+            row.put("operatorName", a.getOperatorName());
+            out.add(row);
+        }
+        return out;
+    }
+
+    private String buildCertStatusReport(SignCertVO cert) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("证书状态材料\n");
+        sb.append("================\n");
+        sb.append("证书编号：").append(nullToEmpty(cert.getCertNo())).append('\n');
+        sb.append("持有人：").append(nullToEmpty(cert.getEmpName()))
+                .append(cert.getEmpCode() == null ? "" : "（工号 " + cert.getEmpCode() + "）")
+                .append(cert.getDeptName() == null ? "" : " · " + cert.getDeptName()).append('\n');
+        sb.append("密钥算法：").append(nullToEmpty(cert.getKeyAlgo())).append('\n');
+        sb.append("公钥指纹：").append(nullToEmpty(cert.getKeyFingerprint())).append('\n');
+        sb.append("CA 序列号：").append(nullToEmpty(cert.getCaSerial())).append('\n');
+        sb.append("主体 DN：").append(nullToEmpty(cert.getCaSubjectDn())).append('\n');
+        sb.append("签发方式：").append(nullToEmpty(cert.getIssuedModeText())).append('\n');
+        sb.append("状态：").append(nullToEmpty(cert.getCertStatusText())).append('\n');
+        sb.append("有效期：").append(str(cert.getValidFrom())).append(" ~ ").append(str(cert.getValidTo())).append('\n');
+        sb.append("吊销原因：").append(nullToEmpty(cert.getRevokeReason())).append('\n');
+        sb.append("吊销时间：").append(str(cert.getRevokeTime())).append('\n');
+        sb.append("吊销操作人：").append(nullToEmpty(cert.getRevokeByName())).append('\n');
+        return sb.toString();
+    }
+
+    private String buildChainReport(SignCertChainCheckVO c) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("证书链校验报告\n");
+        sb.append("================\n");
+        sb.append("链是否留存：").append(Boolean.TRUE.equals(c.getChainPresent()) ? "是" : "否").append('\n');
+        sb.append("链是否自洽：").append(Boolean.TRUE.equals(c.getChainValid()) ? "是" : "否").append('\n');
+        sb.append("结论：").append(nullToEmpty(c.getMessage())).append('\n');
+        return sb.toString();
+    }
+
+    private String toJson(Object obj) {
+        try {
+            return objectMapper.writeValueAsString(obj);
+        } catch (Exception e) {
+            throw new BusinessException("信任包清单序列化失败：" + e.getMessage());
+        }
+    }
+
+    private String str(LocalDateTime time) {
+        return time == null ? null : time.toString();
+    }
+
+    private String nullToEmpty(String s) {
+        return s == null ? "" : s;
     }
 }

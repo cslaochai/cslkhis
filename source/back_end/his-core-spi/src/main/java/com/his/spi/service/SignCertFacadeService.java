@@ -214,4 +214,10 @@ public interface SignCertFacadeService {
      * CA 模式状态：证书签发走线下人工（模式、是否就绪、行为提示）。
      */
     SignCaStatusVO caStatus();
+
+    /**
+     * 导出证书信任材料包 ZIP：叶子证书、签发链、公钥、CA 签发记录、证书状态与链校验结论、信任锚缺口说明。
+     * 供第三方离线复算证书链与身份绑定，不含私钥。
+     */
+    SignCertPackageVO exportTrustPackage(Long certId);
 }

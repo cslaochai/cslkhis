@@ -43,14 +43,14 @@ export function verifySignature(signId) {
     return request.post('/emr/signature/verify', {signId})
 }
 
-// 导出签名证据包 ZIP（二进制流）：原生 fetch 带 token，绕开 JSON 响应拦截器；触发浏览器下载
-export async function downloadEvidencePackage(signId) {
+// 二进制 ZIP 下载：原生 fetch 带 token，绕开 JSON 响应拦截器；从 Content-Disposition 取文件名
+async function downloadZip(url, fallbackName) {
     const token = localStorage.getItem('token')
-    const res = await fetch(`/api/emr/signature/evidencePackage?id=${signId}`, {
+    const res = await fetch(url, {
         headers: {Authorization: token ? `Bearer ${token}` : ''}
     })
     if (!res.ok) {
-        let message = '导出证据包失败'
+        let message = '导出失败'
         try {
             const errBody = await res.json()
             message = errBody?.message || message
@@ -61,16 +61,26 @@ export async function downloadEvidencePackage(signId) {
     }
     const disposition = res.headers.get('Content-Disposition') || ''
     const match = /filename="?([^";]+)"?/.exec(disposition)
-    const fileName = match ? match[1] : `evidence-${signId}.zip`
+    const fileName = match ? match[1] : fallbackName
     const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
+    const urlObj = URL.createObjectURL(blob)
     const a = document.createElement('a')
-    a.href = url
+    a.href = urlObj
     a.download = fileName
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
-    URL.revokeObjectURL(url)
+    URL.revokeObjectURL(urlObj)
+}
+
+// 导出签名证据包 ZIP（二进制流）：清单 + 快照 + 签名值 + 公钥/证书/链 + 本次核验报告，供第三方离线复算
+export async function downloadEvidencePackage(signId) {
+    await downloadZip(`/api/emr/signature/evidencePackage?id=${signId}`, `evidence-${signId}.zip`)
+}
+
+// 导出证书信任材料包 ZIP：叶子证书、签发链、公钥、CA 签发记录、证书状态、链校验报告与缺口说明
+export async function downloadCertTrustPackage(certId) {
+    await downloadZip(`/api/emr/signCert/trustPackage?id=${certId}`, `cert-trust-${certId}.zip`)
 }
 
 // 按对象验签（含已作废签名）

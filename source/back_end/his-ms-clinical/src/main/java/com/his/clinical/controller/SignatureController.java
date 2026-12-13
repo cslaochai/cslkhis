@@ -201,6 +201,22 @@ public class SignatureController {
     }
 
     /**
+     * 证书信任材料包 ZIP：叶子证书、签发链、公钥、CA 签发记录、证书状态、链校验报告与信任锚缺口说明。
+     * 供第三方离线复算证书链与身份绑定，不含私钥。
+     */
+    @Operation(summary = "导出证书信任材料包（ZIP：证书/链/公钥/签发记录/状态/链校验报告）")
+    @PreAuthorize("hasAnyAuthority('sign:cert:list', 'org:employee:list')")
+    @GetMapping("/emr/signCert/trustPackage")
+    public void signCertTrustPackage(@RequestParam Long id, HttpServletResponse response) throws IOException {
+        SignCertPackageVO pkg = signCertFacadeService.exportTrustPackage(id);
+        response.setContentType("application/zip");
+        response.setHeader("Content-Disposition", "attachment; filename=\"" + pkg.fileName() + "\"");
+        try (OutputStream out = response.getOutputStream()) {
+            out.write(pkg.bytes());
+        }
+    }
+
+    /**
      * 证书台账分页（按持有人、状态、签发方式与关键字过滤）。
      */
     @Operation(summary = "签名证书台账分页")

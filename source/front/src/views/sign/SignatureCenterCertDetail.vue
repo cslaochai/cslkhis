@@ -58,6 +58,13 @@
             data-testid="p5-sign-cert-certpem">{{ certDetail.certPem }}</pre>
         <p class="mt-2 text-xs text-slate-500">CA 签发回填的证书本体（含签发链）；本区块仅展示证书，不含私钥。</p>
       </div>
+
+      <div class="mt-4 flex justify-end">
+        <el-button :loading="exporting" size="small" type="primary" plain
+                   data-testid="p5-sign-cert-trust-export" @click="doExport">
+          导出证书信任包
+        </el-button>
+      </div>
     </template>
   </el-dialog>
 </template>
@@ -65,7 +72,7 @@
 <script setup>
 import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {getSignCertDetail} from '@/api/signature';
+import {downloadCertTrustPackage, getSignCertDetail} from '@/api/signature';
 import {num, text} from '@/lib/sign';
 
 const props = defineProps({
@@ -81,6 +88,22 @@ const visible = computed({
 });
 
 const certDetail = ref(null);
+const exporting = ref(false);
+
+// 导出证书信任包 ZIP：证书/链/公钥/签发记录/状态/链校验报告/缺口说明，供第三方离线复算
+const doExport = async () => {
+  if (!certDetail.value) return;
+  exporting.value = true;
+  try {
+    await downloadCertTrustPackage(certDetail.value.id);
+    ElMessage.success('证书信任包已导出');
+  } catch (e) {
+    console.error('导出证书信任包失败', e);
+    ElMessage.error(e?.message || '导出证书信任包失败');
+  } finally {
+    exporting.value = false;
+  }
+};
 
 watch(visible, async (open) => {
   if (!open || !props.id) return;

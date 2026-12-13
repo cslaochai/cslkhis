@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" destroy-on-close title="出院办理（出院记录 → 证明 → 带药离院）" top="4vh" width="880px">
+  <el-dialog v-model="visible" destroy-on-close :title="isAssessOnly ? '出院评估与出院记录' : '出院办理（出院记录 → 证明 → 带药离院）'" top="4vh" width="880px">
     <div class="mb-3 text-sm font-medium text-slate-700">
       {{ dischargeForm.patientName }} · {{ dischargeForm.admissionNo }}
     </div>
@@ -7,7 +7,7 @@
     <el-steps :active="activeStep" align-center class="mb-4" finish-status="success" simple>
       <el-step title="出院记录" :description="recordSigned ? '已签名' : '可出院后24h内补录'"/>
       <el-step title="证明（按需）" description="诊断证明 / 休息证明；交接单内部保存"/>
-      <el-step title="带药与离院" description="出院带药 / 离院方式 / 结算状态"/>
+      <el-step v-if="!isAssessOnly" title="带药与离院" description="出院带药 / 离院方式 / 结算状态"/>
     </el-steps>
 
     <!-- 第一步：出院记录（病历文书 type=7/8，签名后才是出院依据） -->
@@ -180,7 +180,8 @@
     <template #footer>
       <span v-if="!recordSigned" class="mr-3 text-xs text-amber-600">出院记录待补录（出院后 24 小时内）</span>
       <el-button v-if="activeStep > 0" @click="activeStep--">上一步</el-button>
-      <el-button v-if="activeStep < 2" type="primary" @click="nextStep">下一步</el-button>
+      <el-button v-if="activeStep < (isAssessOnly ? 1 : 2)" type="primary" @click="nextStep">下一步</el-button>
+      <el-button v-else-if="isAssessOnly" type="primary" @click="visible = false">完成</el-button>
       <el-button v-else v-perm="'ipd:inpatient:edit'" :disabled="notSettled" :loading="dischargeLoading"
                  type="primary" @click="submitDischarge">
         确认出院
@@ -213,8 +214,11 @@ const props = defineProps({
   row: {type: Object, default: null},
   // 医生名册由主页面加载一次（入院登记弹框共用），以 prop 传下来
   employees: {type: Array, default: () => []},
+  // full=护士站完整出院办理；assess=医生站出院评估与文书，不给「确认出院」
+  mode: {type: String, default: 'full'},
 });
 const emit = defineEmits(['update:modelValue', 'saved']);
+const isAssessOnly = computed(() => props.mode === 'assess');
 
 const visible = computed({
   get: () => props.modelValue,
@@ -359,8 +363,11 @@ watch(visible, (open) => {
     patientName: row.patientName || '',
     admissionNo: row.admissionNo,
   });
-  loadSettleState(row.admissionId);
-  loadNursingCheck(row.admissionId);
+  // 医生站只做评估与文书：结算状态、护理核查属于护士站出院办理，不查也不提示
+  if (!isAssessOnly.value) {
+    loadSettleState(row.admissionId);
+    loadNursingCheck(row.admissionId);
+  }
   loadAdmission();
   loadHospital();
 });
