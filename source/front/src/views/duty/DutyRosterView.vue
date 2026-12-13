@@ -261,7 +261,7 @@
     <DutyRosterEdit v-model="dialogVisible" :duty-kind="dutyKind" :row="editRow" @saved="loadData"/>
 
     <!-- 临时换班 -->
-    <DutyRosterSubstituteEdit v-model="subDialogVisible" :row="subRow" @saved="loadData"/>
+    <DutyRosterSubstituteEdit v-model="subDialogVisible" :duty-kind="dutyKind" :row="subRow" @saved="loadData"/>
   </div>
 </template>
 

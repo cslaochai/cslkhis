@@ -13,7 +13,7 @@
         <el-form-item label="接班人（总接班，逐条可再指定别的接续医生）" required>
           <el-select v-model="hoForm.takeEmpId" class="!w-full" data-testid="emg-ho-taker"
                      filterable placeholder="选择接班医生">
-            <el-option v-for="t in takers" :key="t.empId" :label="t.empName" :value="t.empId">
+            <el-option v-for="t in takers" :key="t.empId" :label="staffOptionLabel(t.empName, t.deptName)" :value="t.empId">
               <span>{{ t.empName }}</span>
               <span class="float-right text-xs text-slate-400">{{ t.deptName }} · {{ t.sourceText }}</span>
             </el-option>
@@ -83,7 +83,7 @@
         <template #default="{ row }">
           <el-select v-model="hoRows[String(row.emergencyId)].takeDoctorId" class="!w-full"
                      clearable filterable placeholder="默认接班人">
-            <el-option v-for="t in takers" :key="t.empId" :label="t.empName" :value="t.empId"/>
+            <el-option v-for="t in takers" :key="t.empId" :label="staffOptionLabel(t.empName, t.deptName)" :value="t.empId"/>
           </el-select>
         </template>
       </el-table-column>
@@ -128,6 +128,7 @@ import {
   getEmergencyHandoverTakeList,
   saveEmergencyHandover
 } from '@/api/emergency';
+import {staffOptionLabel} from '@/lib/staffLabel';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

@@ -12,13 +12,13 @@
       <el-form-item label="洗手护士">
         <el-select v-model="form.instrumentNurseId" class="!w-full" clearable filterable
                    placeholder="器械护士">
-          <el-option v-for="e in employees" :key="e.id" :label="e.empName || e.id" :value="String(e.id)"/>
+          <el-option v-for="e in employees" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)" :value="String(e.id)"/>
         </el-select>
       </el-form-item>
       <el-form-item label="巡回护士">
         <el-select v-model="form.circulateNurseId" class="!w-full" clearable filterable
                    placeholder="巡回护士">
-          <el-option v-for="e in employees" :key="e.id" :label="e.empName || e.id" :value="String(e.id)"/>
+          <el-option v-for="e in employees" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)" :value="String(e.id)"/>
         </el-select>
       </el-form-item>
       <el-form-item label="清点清单">
@@ -48,6 +48,7 @@ import {ElMessage} from 'element-plus';
 import {Warning} from '@element-plus/icons-vue';
 import {createOperationCount} from '@/api/operationCount';
 import {applyLabel} from '@/lib/operationCount';
+import {staffOptionLabel} from '@/lib/staffLabel';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

@@ -90,9 +90,10 @@ public class ChargeNurseRelationServiceImpl
         if (nurse == null) {
             throw new BusinessException("所选护士不存在或已删除");
         }
-        // 必须是护理：把医生/收费员指派成责任护士，护理执行责任落错人
-        if (nurse.getEmpType() == null || nurse.getEmpType() != StaffTypeEnum.NURSE.getCode()) {
-            throw new BusinessException("责任护士只能指派给护理岗位（该员工岗位类别不是护理）");
+        // 必须是护理岗：把医生/收费员/管理员指派成责任护士，护理执行责任落错人。
+        // 判岗位表（sys_employee_post → sys_role.staff_type），不看 emp_type 档案冗余分类。
+        if (!systemFacadeService.hasStaffType(nurse.getId(), StaffTypeEnum.NURSE.getCode())) {
+            throw new BusinessException("责任护士只能指派给护理岗位（该员工当前没有护理岗位）");
         }
 
         LocalDateTime effective = parseTime(dto.getEffectiveTime());

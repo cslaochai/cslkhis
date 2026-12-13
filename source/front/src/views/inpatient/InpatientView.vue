@@ -4,11 +4,6 @@
     <div v-if="!embedded" class="flex items-start justify-between gap-4">
       <div>
         <h2 class="text-lg font-semibold text-slate-800">{{ isWardMode ? '在院患者' : '入院办理' }}</h2>
-        <p class="mt-1 text-xs text-slate-500">
-          {{ isWardMode
-            ? '病区护士站使用：在院患者、费用核对、腕带、换床与出院办理'
-            : '住院处使用：住院证收治、入院登记与床位安排；临床出院由病区护士站办理' }}
-        </p>
       </div>
       <el-button v-if="canAdmission" v-perm="'ipd:inpatient:add'" :icon="Plus" type="primary" @click="openAdmit">
         入院登记
@@ -410,6 +405,7 @@ import InpatientWristband from '@/components/his/InpatientWristband.vue';
 import InpatientPrepayEdit from './InpatientPrepayEdit.vue';
 import InpatientDailyBill from './InpatientDailyBill.vue';
 import {hasPerm} from '@/lib/perm';
+import {STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 import {getEmployeeList} from '@/api/system';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {admitWayMap, money, orderStatusMap, summaryStatusMap, textOf} from '@/lib/inpatient';
@@ -485,8 +481,12 @@ const loadWards = async () => {
 };
 const loadEmployees = async () => {
   try {
-    const res = await getEmployeeList({});
-    employees.value = (res.data || []).map((e) => ({id: String(e.id), empName: e.empName}));
+    const res = await getEmployeeList({staffType: STAFF_TYPE_DOCTOR, status: 1});
+    employees.value = (res.data || []).map((e) => ({
+      id: String(e.id),
+      empName: e.empName,
+      deptName: e.deptName || ''
+    }));
   } catch { /* 忽略 */
   }
 };

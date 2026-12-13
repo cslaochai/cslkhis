@@ -128,6 +128,7 @@ import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {getTransfusionCheckItems, startTransfusion} from '@/api/inpatientTransfusion';
 import {getEmployeeList} from '@/api/system';
+import {STAFF_TYPE_NURSE} from '@/lib/staffLabel';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -147,7 +148,7 @@ const employees = ref([]);
 const checkItemOptions = ref([]);
 const loadEmployees = async () => {
   try {
-    const res = await getEmployeeList({});
+    const res = await getEmployeeList({staffType: STAFF_TYPE_NURSE, status: 1});
     employees.value = (res.data || []);
   } catch (error) {
     console.error('加载员工失败:', error);

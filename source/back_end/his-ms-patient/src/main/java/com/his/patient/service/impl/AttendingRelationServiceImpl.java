@@ -89,9 +89,10 @@ public class AttendingRelationServiceImpl
         if (doctor == null) {
             throw new BusinessException("所选医生不存在或已删除");
         }
-        // 必须是医生：把护士/收费员指派成主管医生，页面上能存，出事了追责对象就是错的
-        if (doctor.getEmpType() == null || doctor.getEmpType() != StaffTypeEnum.DOCTOR.getCode()) {
-            throw new BusinessException("管床关系只能指派给医生（该员工岗位类别不是医生）");
+        // 必须是医生岗：把护士/收费员/管理员指派成主管医师，页面上能存，出事了追责对象就是错的。
+        // 判岗位表（sys_employee_post → sys_role.staff_type），不看 emp_type 档案冗余分类。
+        if (!systemFacadeService.hasStaffType(doctor.getId(), StaffTypeEnum.DOCTOR.getCode())) {
+            throw new BusinessException("管床关系只能指派给医生（该员工当前没有医生岗位）");
         }
 
         Integer relationType = dto.getRelationType() == null

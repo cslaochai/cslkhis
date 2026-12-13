@@ -26,10 +26,9 @@
             <div><span class="text-slate-400">入院时间</span>：{{ detail.admission?.admitTime || '' }}</div>
             <div><span class="text-slate-400">出院时间</span>：{{ detail.admission?.dischargeTime || '' }}</div>
             <div><span class="text-slate-400">住院天数</span>：{{ detail.admission?.inpatientDays ?? 0 }} 天</div>
-            <div><span class="text-slate-400">主管医生</span>：{{ detail.admission?.doctorName || '' }}</div>
-            <div><span class="text-slate-400">医保卡号</span>：{{ detail.admission?.medicalInsuranceNo || '' }}</div>
-            <div class="col-span-2"><span class="text-slate-400">医保核验</span>：{{
-                detail.admission?.insuranceCheckMsg || ''
+            <div class="col-span-2"><span class="text-slate-400">主管医生</span>：{{ detail.admission?.doctorName || '' }}</div>
+            <div class="col-span-3"><span class="text-slate-400">医保核验</span>：{{
+                insuranceText(detail.admission?.insuranceCheckMsg)
               }}
             </div>
             <div class="col-span-3"><span class="text-slate-400">入院诊断</span>：{{
@@ -43,9 +42,9 @@
           <el-tab-pane label="管床团队" name="team">
             <div class="dialog-scroll">
             <div class="mb-3 flex items-center gap-2">
-              <span class="font-semibold text-slate-800">主管医生</span>
+              <span class="font-semibold text-slate-800">主管医师</span>
               <el-button v-if="detail.admission?.admitStatus === 1" size="small" type="primary" plain
-                         @click="openBind">指派 / 转交主管医生</el-button>
+                         @click="openBind">变更主管医师</el-button>
             </div>
             <el-table :data="attendingList" border size="small">
               <el-table-column label="角色" width="100">
@@ -73,7 +72,7 @@
               </el-table-column>
             </el-table>
             <p v-if="!attendingList.length" class="py-4 text-center text-xs text-slate-400">
-              尚未指派主管医生
+              尚未指定主管医师
             </p>
             </div>
           </el-tab-pane>
@@ -83,7 +82,7 @@
             <div class="mb-3 flex items-center gap-2">
               <span class="font-semibold text-slate-800">责任护士</span>
               <el-button v-if="detail.admission?.admitStatus === 1" size="small" type="primary" plain
-                         @click="openNurseBind">指派 / 转交责任护士</el-button>
+                         @click="openNurseBind">变更责任护士</el-button>
             </div>
             <el-table :data="nurseList" border size="small">
               <el-table-column label="护士" prop="nurseName" min-width="100"/>
@@ -108,7 +107,7 @@
               </el-table-column>
             </el-table>
             <p v-if="!nurseList.length" class="py-4 text-center text-xs text-slate-400">
-              尚未指派责任护士
+              尚未指定责任护士
             </p>
             </div>
           </el-tab-pane>
@@ -209,7 +208,7 @@
       </template>
     </div>
 
-    <el-dialog v-model="bindVisible" title="指派 / 转交管床医生" width="520px" append-to-body>
+    <el-dialog v-model="bindVisible" title="变更主管医师" width="520px" append-to-body>
       <el-form :model="bindForm" label-width="90px">
         <el-form-item label="角色">
           <el-radio-group v-model="bindForm.relationType">
@@ -219,10 +218,10 @@
           </el-radio-group>
         </el-form-item>
         <el-form-item label="医生">
-          <el-select v-model="bindForm.employeeId" filterable placeholder="搜索姓名 / 工号选人"
-                     style="width: 100%">
+          <el-select v-model="bindForm.employeeId" filterable placeholder="搜索姓名或科室"
+                     :fit-input-width="false" style="width: 100%">
             <el-option v-for="e in doctorOptions" :key="e.id"
-                       :label="`${e.empName}（${e.empCode || '无工号'}）${e.deptName ? '·' + e.deptName : ''}`"
+                       :label="staffOptionLabel(e.empName, e.deptName)"
                        :value="e.id"/>
           </el-select>
         </el-form-item>
@@ -241,13 +240,13 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="nurseBindVisible" title="指派 / 转交责任护士" width="520px" append-to-body>
+    <el-dialog v-model="nurseBindVisible" title="变更责任护士" width="520px" append-to-body>
       <el-form :model="nurseBindForm" label-width="90px">
         <el-form-item label="护士">
-          <el-select v-model="nurseBindForm.nurseId" filterable placeholder="搜索姓名 / 工号选人"
-                     style="width: 100%">
+          <el-select v-model="nurseBindForm.nurseId" filterable placeholder="搜索姓名或科室"
+                     :fit-input-width="false" style="width: 100%">
             <el-option v-for="n in nurseOptions" :key="n.id"
-                       :label="`${n.empName}（${n.empCode || '无工号'}）${n.deptName ? '·' + n.deptName : ''}`"
+                       :label="staffOptionLabel(n.empName, n.deptName)"
                        :value="n.id"/>
           </el-select>
         </el-form-item>
@@ -285,6 +284,7 @@ import {
 } from '@/api/inpatient';
 import {getEmployeeList} from '@/api/system';
 import {patientGenderText} from '@/lib/patientGender';
+import {staffOptionLabel, STAFF_TYPE_DOCTOR, STAFF_TYPE_NURSE} from '@/lib/staffLabel';
 import {
   admitConditionMap,
   admitWayMap,
@@ -313,6 +313,8 @@ const detail = ref(null);
 const activeTab = ref('team');
 // 性别文案统一走 lib/patientGender：0 是历史脏码值，渲染成「未知(0)」而不是"女"
 const genderText = (g) => patientGenderText(g);
+// 就医登记号（mdtrt_id）只用于医保结算，不在临床详情里展示；历史数据拼进文案的也一并剥掉
+const insuranceText = (msg) => (msg || '').replace(/（mdtrt_id=[^）]*）/g, '');
 
 // ===== 主管医生管床关系 =====
 const attendingList = ref([]);
@@ -339,7 +341,7 @@ const loadAttending = async () => {
 const loadDoctors = async () => {
   if (doctorOptions.value.length) return;
   try {
-    const res = await getEmployeeList({empType: 1});
+    const res = await getEmployeeList({staffType: STAFF_TYPE_DOCTOR, status: 1});
     doctorOptions.value = res.data || [];
   } catch (e) {
     /* 全局拦截器已提示 */
@@ -422,7 +424,7 @@ const loadNurse = async () => {
 const loadNurses = async () => {
   if (nurseOptions.value.length) return;
   try {
-    const res = await getEmployeeList({empType: 2});
+    const res = await getEmployeeList({staffType: STAFF_TYPE_NURSE, status: 1});
     nurseOptions.value = res.data || [];
   } catch (e) {
     /* 全局拦截器已提示 */

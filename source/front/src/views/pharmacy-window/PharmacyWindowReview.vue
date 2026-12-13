@@ -95,7 +95,7 @@
                 filterable
                 placeholder="请选择在场复核药师"
             >
-              <el-option v-for="e in checkerOptions" :key="e.id" :label="e.empName" :value="e.id"/>
+              <el-option v-for="e in checkerOptions" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)" :value="e.id"/>
             </el-select>
             <div class="mt-1 text-xs text-rose-600" data-testid="pharm-dual-hint">
               本处方含麻醉药品 / 第一类精神药品 / 毒性药品，调配须双人复核，复核人不得与发药人同一人。
@@ -161,6 +161,7 @@ import {ElMessage} from 'element-plus';
 import {dispense, dispenseByPrescription} from '@/api/dispensing';
 import {precheckNarcotic} from '@/api/narcotic';
 import {getEmployeeList} from '@/api/system';
+import {STAFF_TYPE_PHARMACY, staffOptionLabel} from '@/lib/staffLabel';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -193,10 +194,10 @@ async function loadCheckerOptions() {
   if (checkerOptions.value.length)
     return;
   try {
-    // empType=4（药剂师）**下推后端**，不在前端对全量员工切片 ——
-    // 法条要求复核人"具有药师以上技术职称"，护士/收费员不能当麻精复核人。
+    // 按岗位类别（药学岗位）下推后端，不在前端对全量员工切片 ——
+    // 法条要求复核人"具有药师以上技术职称"，护士/收费员/管理员不能当麻精复核人。
     // 前端这层只是省得药师选错人；后端 resolveAndAssertChecker 仍按员工ID 再判一次。
-    const res = await getEmployeeList({empType: 4});
+    const res = await getEmployeeList({staffType: STAFF_TYPE_PHARMACY, status: 1});
     const list = res.data?.records || res.data || [];
     // 同一人不能给自己复核：登录时把 realName 写进了 localStorage，用它做前端软过滤
     // （/auth/info 不带 employeeId，前端拿不到自己的员工ID，所以只能按姓名滤）

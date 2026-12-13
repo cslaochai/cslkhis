@@ -10,7 +10,7 @@
         <el-form-item label="核对人" required>
           <el-select v-model="form.nurseId" class="!w-full" data-testid="g15-count-nurse" filterable
                      placeholder="选择核对人（清点必须留名）">
-            <el-option v-for="e in employees" :key="e.id" :label="e.empName || e.id" :value="String(e.id)"/>
+            <el-option v-for="e in employees" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)" :value="String(e.id)"/>
           </el-select>
         </el-form-item>
       </el-form>
@@ -60,6 +60,7 @@ import {ElMessage} from 'element-plus';
 import {countOperationPhase} from '@/api/operationCount';
 import {countPhaseText} from '@/lib/anesthesia';
 import {text} from '@/lib/operationCount';
+import {staffOptionLabel} from '@/lib/staffLabel';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

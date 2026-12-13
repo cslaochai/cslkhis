@@ -8,7 +8,7 @@ import lombok.Data;
  * 仿真实验室门诊花名册（只读）：科室 → 出诊医生/诊室 → 分诊护士账号。
  *
  * <p>供 cssimlab 启动时拉取真实岗位名册建会话，不再在仿真侧维护一份平行账号矩阵。
- * 一行 = 一个科室的一个出诊单元；triageUsername 按科室挂在该行上。
+ * 一行 = 一位可出诊医生（带本科室首个诊室）；triageUsername 按科室挂在每行上。
  */
 @Data
 public class SimClinicRosterVO {

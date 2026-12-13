@@ -301,9 +301,10 @@
             <el-button link type="info" size="small" @click="batchForm.employeeIds = []">清空</el-button>
           </div>
           <el-select v-model="batchForm.employeeIds" multiple filterable collapse-tags collapse-tags-tooltip
-                     class="w-full" data-testid="ns-batch-nurses" placeholder="勾选要统一铺班的护士">
+                     class="w-full" data-testid="ns-batch-nurses" placeholder="勾选要统一铺班的护士"
+                     :fit-input-width="false">
             <el-option v-for="n in (matrix?.nurses || [])" :key="n.employeeId"
-                       :label="`${n.nurseName}（${n.empCode}）`" :value="String(n.employeeId)"/>
+                       :label="staffOptionLabel(n.nurseName, n.deptName)" :value="String(n.employeeId)"/>
           </el-select>
         </el-form-item>
         <el-form-item label="备注（统一说明，可空）">
@@ -362,6 +363,7 @@ import {hasPerm} from '@/lib/perm';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {batchDays} from '@/lib/scheduleDate';
 import {publishStatusTagType} from '@/lib/publishStatus';
+import {staffOptionLabel} from '@/lib/staffLabel';
 import {
   canFileWeek,
   canRejectFileWeek,

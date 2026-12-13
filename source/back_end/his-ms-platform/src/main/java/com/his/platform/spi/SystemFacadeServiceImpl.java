@@ -138,6 +138,22 @@ public class SystemFacadeServiceImpl implements SystemFacadeService {
     }
 
     @Override
+    public boolean hasStaffType(Long employeeId, Integer staffType) {
+        if (employeeId == null || staffType == null) {
+            return false;
+        }
+        Long count = sysEmployeePostMapper.selectCount(new LambdaQueryWrapper<SysEmployeePost>()
+                .eq(SysEmployeePost::getEmployeeId, employeeId)
+                .inSql(SysEmployeePost::getRoleId,
+                        "SELECT id FROM sys_role WHERE staff_type = " + staffType + " AND del_flag = 0")
+                .and(w -> w.isNull(SysEmployeePost::getEffectiveDate)
+                        .or().le(SysEmployeePost::getEffectiveDate, LocalDate.now()))
+                .and(w -> w.isNull(SysEmployeePost::getExpireDate)
+                        .or().ge(SysEmployeePost::getExpireDate, LocalDate.now())));
+        return count != null && count > 0;
+    }
+
+    @Override
     public List<EmployeeBriefVO> listEmployeesByIds(Collection<Long> employeeIds) {
         if (employeeIds == null || employeeIds.isEmpty()) {
             return List.of();

@@ -26,7 +26,8 @@
         <el-form-item label="医生">
           <el-select v-model="searchForm.doctorId" :fit-input-width="false" class="!w-40" clearable
                      filterable placeholder="全部医生">
-            <el-option v-for="e in doctorOptions" :key="e.id" :label="e.empName" :value="String(e.id)"/>
+            <el-option v-for="e in doctorOptions" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)"
+                       :value="String(e.id)"/>
           </el-select>
         </el-form-item>
         <el-form-item label="关键词">
@@ -203,6 +204,7 @@ import {patientGenderText} from '@/lib/patientGender';
 import {recordStatusTagType, recordStatusText} from '@/lib/recordStatus';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {staffOptionLabel, STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 
 const router = useRouter();
 // ========== 列表 ==========
@@ -262,7 +264,7 @@ const dateShortcuts = [
 const doctorOptions = ref([]);
 const loadOptions = async () => {
   try {
-    const e = await getEmployeeList({});
+    const e = await getEmployeeList({staffType: STAFF_TYPE_DOCTOR, status: 1});
     doctorOptions.value = e.data || [];
   } catch (err) {
     console.error('加载科室/医生下拉失败:', err);

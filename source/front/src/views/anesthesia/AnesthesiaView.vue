@@ -460,7 +460,7 @@
     <AnesthesiaVisitEdit v-model="visitVisible" :applies="applies" @saved="loadVisits"/>
 
     <!-- 入 PACU -->
-    <AnesthesiaPacuEnter v-model="enterVisible" :employees="employees" @saved="reloadPacuAll"/>
+    <AnesthesiaPacuEnter v-model="enterVisible" :nurses="nurses" @saved="reloadPacuAll"/>
 
     <!-- Aldrete 评分 -->
     <AnesthesiaPacuScore v-model="scoreVisible" :row="scoreTarget" @saved="loadPacus"/>
@@ -496,6 +496,7 @@ import {
 } from '@/api/inpatientAnesthesia';
 import {getOperationApplyListPage} from '@/api/inpatientOperation';
 import {getEmployeeList} from '@/api/system';
+import {STAFF_TYPE_NURSE} from '@/lib/staffLabel';
 import AnesthesiaRecordAdd from './AnesthesiaRecordAdd.vue';
 import AnesthesiaRecordEdit from './AnesthesiaRecordEdit.vue';
 import AnesthesiaVitalSignAdd from './AnesthesiaVitalSignAdd.vue';
@@ -512,6 +513,7 @@ import {OPERATION_ANESTHETIST_ROLE_CODE} from '@/lib/operationSchedule';
 
 const applies = ref([]);
 const employees = ref([]);
+const nurses = ref([]);
 const loadBaseData = async () => {
   try {
     const res = await getOperationApplyListPage({pageNum: 1, pageSize: 200});
@@ -526,6 +528,13 @@ const loadBaseData = async () => {
     employees.value = (res.data || []);
   } catch (e) {
     console.error('加载员工失败:', e);
+  }
+  try {
+    // PACU 复苏护士：按护理岗位类别收口，避免把麻醉医师/管理员选进护士位
+    const res = await getEmployeeList({staffType: STAFF_TYPE_NURSE, status: 1});
+    nurses.value = (res.data || []);
+  } catch (e) {
+    console.error('加载护士失败:', e);
   }
 };
 // ---------------- 统计 ----------------

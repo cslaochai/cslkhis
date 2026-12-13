@@ -219,7 +219,8 @@ const searchForm = reactive({
   deptId: null,
   empType: null,
   status: null,
-  employmentStatus: null,
+  // 默认只看在职：离职/退休的员工留在档案里可查，但不应混在日常名单第一屏
+  employmentStatus: 1,
   title: '',
   position: '',
   education: '',
@@ -322,7 +323,7 @@ const handleReset = () => {
   searchForm.deptId = null
   searchForm.empType = null
   searchForm.status = null
-  searchForm.employmentStatus = null
+  searchForm.employmentStatus = 1
   searchForm.title = ''
   searchForm.position = ''
   searchForm.education = ''

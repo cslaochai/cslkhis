@@ -213,6 +213,13 @@ const routes = [
                 meta: {title: '导诊服务台'}
             },
             {path: 'nurse', name: 'Nurse', component: () => import('@/views/nurse/NurseView.vue')},
+            // 床旁结算：住院管理下的独立菜单（sys_menu 29608），不再作为护士工作站的内部页签
+            {
+                path: 'bedside-settlement',
+                name: 'BedsideSettlement',
+                component: () => import('@/views/inpatient/BedsideSettlementView.vue'),
+                meta: {title: '床旁结算'}
+            },
             // 护士长手册：病区级管理视角聚合页（sys_menu 8920614350000000001，护理管理 330 下 sort 1）
             {
                 path: 'nurse-lead',

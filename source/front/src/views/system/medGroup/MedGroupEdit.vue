@@ -18,7 +18,7 @@
       <el-form-item label="主诊医师" prop="leaderId">
         <el-select v-model="formData.leaderId" class="!w-full" clearable filterable
                    placeholder="医疗组长 / 主诊医师">
-          <el-option v-for="e in leaderOptions" :key="e.id" :label="e.empName" :value="e.id"/>
+          <el-option v-for="e in leaderOptions" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)" :value="e.id"/>
         </el-select>
       </el-form-item>
       <el-form-item label="排序号" prop="sortOrder">
@@ -47,6 +47,7 @@ import {computed, reactive, ref, watch} from 'vue'
 import {ElMessage} from 'element-plus'
 import {getEmployeeList, getMedGroupDetail, saveMedGroup} from '@/api/system'
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue'
+import {STAFF_TYPE_DOCTOR, staffOptionLabel} from '@/lib/staffLabel'
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -94,9 +95,9 @@ const resetForm = () => {
 const loadLeaders = async (deptId) => {
   leaderOptions.value = []
   try {
-    const res = await getEmployeeList(deptId ? {deptId} : {})
+    const res = await getEmployeeList({staffType: STAFF_TYPE_DOCTOR, status: 1, ...(deptId ? {deptId} : {})})
     const list = res.data || []
-    leaderOptions.value = list.map(e => ({id: e.id, empName: e.empName || e.id}))
+    leaderOptions.value = list.map(e => ({id: e.id, empName: e.empName || e.id, deptName: e.deptName || ''}))
   } catch (error) {
     console.error('加载医师候选失败', error)
   }

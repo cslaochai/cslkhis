@@ -4,6 +4,9 @@
  *    展示映射：tag 色、各状态动作。页面禁止另写映射副本。
  */
 
+/** 病案编码员角色编码（sys_role.role_code，分配编码员候选人唯一口径） */
+export const CODER_ROLE_CODE = '10025'
+
 /** 状态 → el-tag type（1待编码 2已提交 3已完成 4已退修） */
 export const CODE_TASK_STATUS_TAG = {
   1: 'warning',

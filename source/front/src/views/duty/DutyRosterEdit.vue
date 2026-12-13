@@ -122,6 +122,7 @@ import {dutyRosterUpsert} from '@/api/dutyRoster'
 import {getDutyTypeList} from '@/api/dutyType'
 import {getDutyPostSelectList} from '@/api/dutyPost'
 import {dutyKindScope, useEmployeeSearch} from '@/lib/dutyRoster'
+import {STAFF_TYPE_DOCTOR} from '@/lib/staffLabel'
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -210,7 +211,9 @@ const onTypeChange = async () => {
   }
 }
 
-const {empOptions, empLoading, searchEmployee} = useEmployeeSearch()
+const {empOptions, empLoading, searchEmployee} = useEmployeeSearch(
+  () => (props.dutyKind === 'clinical' ? {staffType: STAFF_TYPE_DOCTOR} : {}),
+)
 
 // 选了点位：班次与班内角色都由点位带出（后端以点位为权威），页面上这两个单选就锁住，
 // 免得排班员手选一个跟点位打架的值还以为生效了。

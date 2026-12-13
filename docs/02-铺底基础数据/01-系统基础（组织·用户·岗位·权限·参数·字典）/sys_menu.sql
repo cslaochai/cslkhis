@@ -1,4 +1,4 @@
--- sys_menu  铺底数据：648 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行；2026-12-12 按 487 新增「供应链管理」目录 1 行；按 488 新增「在院患者」1 行）
+-- sys_menu  铺底数据：648 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行；2026-12-12 按 487 新增「供应链管理」目录 1 行；按 488 新增「在院患者」1 行；2026-12-13 按 491 床旁结算由护士工作站页签移入住院管理菜单 29608）
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
@@ -540,10 +540,10 @@ VALUES
 (29393, '班次字典-删除', 2939, 3, 3, NULL, NULL, 'org.shiftDict:delete', NULL, 'shift:dict:delete', 0, 1, 1, 0, 1, 'admin', '2026-10-19 18:01:31', 'admin', '2026-10-19 18:01:31', 0, '逻辑删班次（界面当前只给停用，未接该动作）', 1, 1),
 (29603, '员工排班-审核发布', 2935, 4, 3, NULL, NULL, 'org.staffSchedule:audit', NULL, 'staff:schedule:audit', 0, 1, 1, 0, 1, 'admin', '2026-10-20 10:27:30', 'admin', '2026-10-20 10:27:30', 0, '全院岗位排班：待审核→已发布 / 驳回（科室指定审核人）', 1, 1),
 (29604, '门诊排班审核', 2945, 10, 2, '/schedule-approve', 'views/schedule/ScheduleApproveView.vue', 'org.scheduleApprove', 'Stamp', NULL, 0, 0, 1, 1, 1, 'admin', '2026-10-20 10:27:30', 'admin', '2026-12-02 17:22:57', 0, '待我审批：全院岗位排班的待审聚合（逐条/批量审核发布与驳回）', 1, 1),
-(29605, '急诊值班', 2945, 5, 2, '/er-duty', 'views/schedule/ErDutyView.vue', 'org.erDuty', 'FirstAidKit', 'schedule:erDuty:view', 0, 1, 1, 1, 1, 'admin', '2026-10-20 10:54:39', 'admin', '2026-12-02 17:22:57', 0, '急诊值班表（公开只读）：急诊三科当天已发布医生值班，全院可查', 1, 1),
+(29605, '急诊值班表', 100, 4, 2, '/er-duty', 'views/schedule/ErDutyView.vue', 'org.erDuty', 'FirstAidKit', 'schedule:erDuty:view', 0, 1, 1, 1, 1, 'admin', '2026-10-20 10:54:39', 'admin', '2026-12-13 00:00:00', 0, '急诊值班表（公开只读）：急诊三科当天已发布医生值班，全院可查；挂门户（消费侧信息），不随排班值守中心（生产侧）', 1, 1),
 (29606, '急诊医生工作站', 200, 6, 2, '/emergency-doctor', 'emergency/EmergencyDoctorView', 'opd.emergencyDoctor', 'Monitor', 'opd:emergencyDoctor:list', NULL, NULL, 1, 1, 1, 'admin', '2026-10-23 19:20:43', 'admin', '2026-12-02 17:22:57', 0, NULL, 0, 1),
 (29607, '急诊医生工作站-接诊转归', 200, 12, 3, NULL, NULL, 'opd.emergencyDoctor:edit', NULL, 'opd:emergencyDoctor:edit', NULL, NULL, 1, 0, 1, 'admin', '2026-10-23 19:20:43', 'admin', '2026-12-02 17:22:57', 0, NULL, 0, 1),
-(29608, '护士工作站-床旁结算', 303, 1, 3, NULL, NULL, 'nur:bedside:settle', NULL, 'nur:bedside:settle', NULL, NULL, 1, 0, 1, 'admin', '2026-10-24 16:32:49', 'admin', '2026-10-24 16:32:49', 0, NULL, 0, 0),
+(29608, '床旁结算', 300, 14, 2, '/bedside-settlement', 'inpatient/BedsideSettlementView', 'ipd.bedsideSettle', 'Wallet', 'nur:bedside:settle', 0, 0, 1, 1, 1, 'admin', '2026-10-24 16:32:49', 'sql491', '2026-12-13 10:00:00', 0, '病区护士按床号对本病区在院患者办出院结算与聚合码收款；原为护士工作站内部页签，现独立为住院管理菜单（页面权限沿用 nur:bedside:settle，后端 /charge/bedside 同一码）', 0, 0),
 (29609, '排班历史查询', 2945, 15, 2, '/schedule-history', 'views/schedule/ScheduleHistoryView.vue', 'org:scheduleHistory', 'Document', 'schedule:history:list', 0, 0, 1, 1, 1, 'admin', '2026-10-25 12:27:47', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (29610, '护理排班-备案', 331, 5, 3, '', '', 'nursing.schedule:file', '', 'nursing:schedule:file', 0, 1, 1, 1, 1, 'sql295', '2026-10-25 16:30:34', 'sql295', '2026-10-25 16:30:34', 0, '护理部对护理片区已发布周次的备案与退回（不阻塞在岗生效）', 1, 1),
 (29611, '急诊排班', 2945, 4, 2, '/er-schedule', 'views/schedule/ErScheduleView.vue', 'org:erSchedule', 'Calendar', 'staff:schedule:list', 0, 0, 1, 1, 1, 'admin', '2026-10-25 21:48:15', 'admin', '2026-12-02 17:22:57', 0, NULL, 0, 1),

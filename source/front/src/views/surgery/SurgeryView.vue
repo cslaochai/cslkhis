@@ -640,7 +640,6 @@ const fmt = (v) => (v ? String(v).replace('T', ' ') : '');
 const text = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
 // ---------------- 基础数据 ----------------
 const admissions = ref([]);
-const employees = ref([]);
 const rooms = ref([]);
 // 排台三类人力候选（各按岗位收口，见 loadBaseData）
 const surgeonOptions = ref([]);
@@ -654,18 +653,12 @@ const loadBaseData = async () => {
   } catch (error) {
     console.error('加载在院患者失败:', error);
   }
-  try {
-    const res = await getEmployeeList({});
-    employees.value = (res.data || []);
-  } catch (error) {
-    console.error('加载员工失败:', error);
-  }
   // 排台三类人力候选各按岗位收口，不再让「麻醉医师」下拉出全院 535 人（含行政、药房、病房护士）：
   // 主刀 = 岗位类别 1（医生）；麻醉医师 = 角色 10041；巡回/器械护士 = 角色 10042。
   // 角色编码见 lib/operationSchedule.js，与增量 SQL 298 一一对应。
   try {
     const [surgeonRes, anesthRes, nurseRes] = await Promise.all([
-      getEmployeeList({staffType: OPERATION_SURGEON_STAFF_TYPE}),
+      getEmployeeList({staffType: OPERATION_SURGEON_STAFF_TYPE, status: 1}),
       getEmployeeList({roleCode: OPERATION_ANESTHETIST_ROLE_CODE}),
       getEmployeeList({roleCode: OPERATION_THEATRE_NURSE_ROLE_CODE}),
     ]);

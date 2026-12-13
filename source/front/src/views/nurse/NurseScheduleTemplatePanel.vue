@@ -245,8 +245,8 @@
           <el-table-column label="护士" min-width="160">
             <template #default="{ row }">
               <el-select v-model="row.employeeId" filterable placeholder="选择护士" :loading="nurseLoading"
-                         @change="(v) => onItemNurseChange(row, v)">
-                <el-option v-for="n in nurses" :key="n.employeeId" :label="`${n.nurseName}（${n.empCode || ''}）`" :value="n.employeeId"/>
+                         :fit-input-width="false" @change="(v) => onItemNurseChange(row, v)">
+                <el-option v-for="n in nurses" :key="n.employeeId" :label="staffOptionLabel(n.nurseName, n.deptName)" :value="n.employeeId"/>
               </el-select>
             </template>
           </el-table-column>
@@ -383,6 +383,7 @@ import {ElMessage, ElMessageBox} from 'element-plus'
 import {Plus, Search, MagicStick} from '@element-plus/icons-vue'
 import {PAGE_SIZES, DEFAULT_PAGE_SIZE} from '@/lib/pagination'
 import {PERM_ADD, PERM_EDIT, PERM_DELETE, loadNurseUnitOptions} from '@/lib/nurseSchedule'
+import {staffOptionLabel} from '@/lib/staffLabel'
 import {
   getTemplateStats, pageTemplates, getTemplateDetail, upsertTemplate, deleteTemplate,
   updateTemplateStatus, listTemplateRules, upsertTemplateRule, deleteTemplateRule,

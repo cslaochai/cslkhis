@@ -57,6 +57,7 @@ import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {assignHandover} from '@/api/emr';
 import {getEmployeeList} from '@/api/system';
+import {STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 
 const props = defineProps({
   // v-model 控制显隐
@@ -86,10 +87,18 @@ const form = reactive({
   remark: '',
 });
 
+// 承接人只有两类：上级医师（医生岗）与病案质控员（role_code 10026）；
+// 护士、收费员、系统管理员不能承接病历代补。
+const QC_ROLE_CODE = '10026';
 const loadReceivers = async () => {
   try {
-    const res = await getEmployeeList({status: 1, pageNum: 1, pageSize: 200});
-    receiverOptions.value = res.data?.records || res.data || [];
+    const [doctorRes, qcRes] = await Promise.all([
+      getEmployeeList({staffType: STAFF_TYPE_DOCTOR, status: 1}),
+      getEmployeeList({roleCode: QC_ROLE_CODE, status: 1}),
+    ]);
+    const merged = new Map();
+    [...(doctorRes.data || []), ...(qcRes.data || [])].forEach((e) => merged.set(String(e.id), e));
+    receiverOptions.value = [...merged.values()];
   } catch (error) {
     console.error('加载承接人列表失败:', error);
   }

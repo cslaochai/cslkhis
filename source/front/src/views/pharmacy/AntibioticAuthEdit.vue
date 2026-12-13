@@ -81,6 +81,7 @@ import { ElMessage } from 'element-plus'
 import { ANTIBIOTIC_LEVEL } from '@/lib/antibiotic'
 import { upsertAntibioticAuth } from '@/api/antibiotic'
 import { getEmployeeList } from '@/api/system'
+import { STAFF_TYPE_DOCTOR } from '@/lib/staffLabel'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -101,7 +102,7 @@ const authForm = reactive({
 async function searchDoctors(keyword) {
   doctorLoading.value = true
   try {
-    const res = await getEmployeeList({empType: 1, status: 1, empName: keyword || ''})
+    const res = await getEmployeeList({staffType: STAFF_TYPE_DOCTOR, status: 1, empName: keyword || ''})
     doctorOptions.value = (res?.data || []).map(e => ({
       id: e.id, doctorName: e.empName, deptName: e.deptName, title: e.title
     }))

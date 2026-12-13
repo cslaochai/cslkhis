@@ -10,19 +10,19 @@
       </el-form-item>
       <el-form-item label="入院医生" required>
         <el-select v-model="admitForm.admitDoctorId" :fit-input-width="false" class="!w-full" data-testid="bc-admit-doctor"
-                   filterable placeholder="选择医生">
-          <el-option v-for="e in employees" :key="e.id" :label="e.empName" :value="e.id"/>
+                   filterable placeholder="搜索姓名或科室">
+          <el-option v-for="e in employees" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)" :value="e.id"/>
         </el-select>
       </el-form-item>
       <el-form-item v-if="!row?.admissionOrderId" label="入院途径" required>
-        <el-select v-model="admitForm.admitWay" class="!w-full" data-testid="bc-admit-way" placeholder="病案首页必填">
+        <el-select v-model="admitForm.admitWay" class="!w-full" data-testid="bc-admit-way" placeholder="请选择">
           <el-option :value="2" label="急诊"/>
           <el-option :value="3" label="转院"/>
           <el-option :value="4" label="其他"/>
         </el-select>
       </el-form-item>
       <el-form-item v-else label="入院途径">
-        <span class="text-sm text-slate-500">门诊（按来源住院证自动确定）</span>
+        <span class="text-sm text-slate-700">门诊</span>
       </el-form-item>
       <el-form-item label="备注">
         <el-input v-model="admitForm.remark" data-testid="bc-admit-remark"/>
@@ -44,6 +44,7 @@ import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {getEmployeeList} from '@/api/system';
 import {admitBedWait} from '@/api/bedCenter';
+import {staffOptionLabel, STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 
 const props = defineProps({
   // v-model 控制显隐
@@ -66,7 +67,7 @@ const loadEmployees = async () => {
   if (employees.value.length)
     return;
   try {
-    const res = await getEmployeeList({empType: 1});
+    const res = await getEmployeeList({staffType: STAFF_TYPE_DOCTOR, status: 1});
     if (res.code === 200)
       employees.value = res.data?.records || res.data || [];
   } catch {

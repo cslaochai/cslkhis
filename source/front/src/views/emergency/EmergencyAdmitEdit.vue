@@ -21,8 +21,10 @@
           </el-select>
         </el-form-item>
         <el-form-item label="入院医生" required>
-          <el-select v-model="admitForm.admitDoctorId" class="!w-full" filterable placeholder="选择医生">
-            <el-option v-for="e in employees" :key="e.id" :label="e.empName" :value="e.id"/>
+          <el-select v-model="admitForm.admitDoctorId" class="!w-full" filterable placeholder="搜索姓名或科室"
+                      :fit-input-width="false">
+            <el-option v-for="e in employees" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)"
+                       :value="e.id"/>
           </el-select>
         </el-form-item>
       </div>
@@ -43,6 +45,7 @@ import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {admitEmergency} from '@/api/emergency';
 import {getEmployeeList} from '@/api/system';
+import {staffOptionLabel, STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -70,8 +73,12 @@ const admitForm = ref({
 
 const loadEmployeesForAdmit = async () => {
   try {
-    const res = await getEmployeeList({});
-    employees.value = (res.data || []).map((e) => ({id: String(e.id), empName: e.empName}));
+    const res = await getEmployeeList({staffType: STAFF_TYPE_DOCTOR, status: 1});
+    employees.value = (res.data?.records || res.data || []).map((e) => ({
+      id: String(e.id),
+      empName: e.empName,
+      deptName: e.deptName || ''
+    }));
   } catch {
     employees.value = [];
   }

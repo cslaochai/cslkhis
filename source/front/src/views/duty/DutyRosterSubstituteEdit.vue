@@ -44,10 +44,12 @@ import {computed, reactive, ref, watch} from 'vue'
 import {ElMessage} from 'element-plus'
 import {dutySubstitute} from '@/api/dutyRoster'
 import {useEmployeeSearch} from '@/lib/dutyRoster'
+import {STAFF_TYPE_DOCTOR} from '@/lib/staffLabel'
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
   row: {type: Object, default: null},
+  dutyKind: {type: String, default: 'admin'},
 })
 const emit = defineEmits(['update:modelValue', 'saved'])
 
@@ -66,7 +68,9 @@ const subRules = {
 }
 
 // 员工下拉（远程搜索：全院员工上千人，一次性拉全量会卡死下拉）
-const {empOptions, empLoading, searchEmployee} = useEmployeeSearch()
+const {empOptions, empLoading, searchEmployee} = useEmployeeSearch(
+  () => (props.dutyKind === 'clinical' ? {staffType: STAFF_TYPE_DOCTOR} : {}),
+)
 
 watch(visible, async (open) => {
   if (!open) return

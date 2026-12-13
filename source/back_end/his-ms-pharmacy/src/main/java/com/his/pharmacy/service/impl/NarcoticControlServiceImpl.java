@@ -7,6 +7,7 @@ import com.his.common.base.PageResult;
 import com.his.common.enums.AmpouleStatusEnum;
 import com.his.common.enums.NarcoticViolationLevelEnum;
 import com.his.common.enums.SpecialDrugFlagEnum;
+import com.his.common.enums.StaffTypeEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
@@ -420,10 +421,11 @@ public class NarcoticControlServiceImpl extends ServiceImpl<NarcoticRegisterMapp
                     row.getDrugName(), checkerId));
         }
         // 姓名由服务端反查：前端传的姓名不采信。
-        // 查不到 = 该员工不存在 / 已停用 / **不是药剂师岗位**（三选一，都该拒）。
+        // 查不到 = 该员工不存在 / 已停用 / **不是药学岗位**（三选一，都该拒）。
+        // 判岗位表（sys_role.staff_type），不看 emp_type：管理员可能被档案标成药剂师。
         EmployeeBriefVO emp = systemFacade.findEmployee(checkerId);
         if (emp == null || !Integer.valueOf(1).equals(emp.getStatus())
-                || !Integer.valueOf(4).equals(emp.getEmpType())) {
+                || !systemFacade.hasStaffType(checkerId, StaffTypeEnum.PHARMACY.getCode())) {
             throw new BusinessException("复核人无效（ID：" + checkerId
                     + "）—— 复核人须为在职且具有药师以上技术职称（药剂师岗位）的员工，请重新选择");
         }

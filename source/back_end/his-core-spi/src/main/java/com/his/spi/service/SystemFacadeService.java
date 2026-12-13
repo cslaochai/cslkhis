@@ -70,6 +70,19 @@ public interface SystemFacadeService {
     EmployeeBriefVO findEmployee(Long employeeId);
 
     /**
+     * 该员工是否存在「当前生效」的岗位，且岗位角色的岗位类别为指定值。
+     *
+     * <p>判的是 {@code sys_employee_post → sys_role.staff_type}，不是
+     * {@code sys_employee.emp_type} 档案冗余分类：管理员、营养师、排班员都可能被标成 1-医生。
+     * 管床/责任护士这类「岗位必须对口」的写入用它做兜底校验。
+     *
+     * @param employeeId 员工ID
+     * @param staffType  岗位类别（见 {@code StaffTypeEnum}）
+     * @return 员工为空、类别为空、无岗位或类别不符均返回 false
+     */
+    boolean hasStaffType(Long employeeId, Integer staffType);
+
+    /**
      * 批量取员工摘要，用于排班与留痕列表把员工ID翻译成姓名。
      *
      * @param employeeIds 员工ID集合（空集合直接返回空列表，不发查询）

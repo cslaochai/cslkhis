@@ -692,10 +692,11 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
         if (required == null || required == 0) {
             return;
         }
-        if (!Objects.equals(required, emp.getEmpType())) {
+        // 判岗位表（sys_employee_post → sys_role.staff_type），不看 emp_type 档案冗余分类：
+        // 管理员档案上常被标成「医生」，按 emp_type 判会让它顶临床医师值班位。
+        if (!systemFacadeService.hasStaffType(emp.getId(), required)) {
             throw new BusinessException("点位「" + post.getPostName() + "」要求"
-                    + StaffTypeEnum.getLabel(required) + "岗，而「" + emp.getEmpName() + "」是"
-                    + StaffTypeEnum.getLabel(emp.getEmpType()) + "岗，排上去这个位没人能顶");
+                    + StaffTypeEnum.getLabel(required) + "岗，而「" + emp.getEmpName() + "」当前没有对应岗位，排上去这个位没人能顶");
         }
     }
 

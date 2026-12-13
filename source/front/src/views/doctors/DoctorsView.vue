@@ -108,6 +108,7 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import {getDictLabelByValue} from '@/lib/doctors'
 import {patientGenderText} from '@/lib/patientGender'
+import {STAFF_TYPE_DOCTOR} from '@/lib/staffLabel'
 
 const loading = ref(false)
 const searchForm = ref({
@@ -156,7 +157,7 @@ const loadData = async () => {
   try {
     const res = await getEmployeeList({
       ...searchForm.value,
-      empType: 1,
+      staffType: STAFF_TYPE_DOCTOR,
       pageNum: pagination.value.pageNum,
       pageSize: pagination.value.pageSize,
     })

@@ -102,8 +102,10 @@
               />
             </el-form-item>
             <el-form-item label="出院医生">
-              <el-select v-model="dischargeForm.dischargeDoctorId" class="!w-full" clearable placeholder="选择医生">
-                <el-option v-for="e in employees" :key="e.id" :label="e.empName" :value="e.id"/>
+              <el-select v-model="dischargeForm.dischargeDoctorId" class="!w-full" clearable filterable
+                         placeholder="搜索姓名或科室" :fit-input-width="false">
+                <el-option v-for="e in employees" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)"
+                           :value="e.id"/>
               </el-select>
             </el-form-item>
             <el-form-item label="出院诊断">
@@ -203,6 +205,7 @@ import {getHospitalConfig} from '@/api/system';
 import {printDischargeDrugs} from '@/lib/dischargePrint';
 import {dischargeWayMap} from '@/lib/inpatient';
 import {hasPerm} from '@/lib/perm';
+import {staffOptionLabel} from '@/lib/staffLabel';
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue';
 import InpatientDischargeRecord from '@/components/his/InpatientDischargeRecord.vue';
 import InpatientDischargeDocs from '@/components/his/InpatientDischargeDocs.vue';

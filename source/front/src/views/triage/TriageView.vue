@@ -12,9 +12,9 @@
       />
       <DeptTreeSelect v-model="deptId" mode="LEAF" width="150px" placeholder="诊区" @change="onDeptChange"/>
 
-      <el-select v-model="doctorId" clearable filterable placeholder="医生" style="width: 140px"
+      <el-select v-model="doctorId" clearable filterable placeholder="医生" style="width: 140px" :fit-input-width="false"
                  @change="pagination.pageNum = 1; loadList()">
-        <el-option v-for="e in doctors" :key="e.id" :label="e.empName" :value="String(e.id)"/>
+        <el-option v-for="e in doctors" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)" :value="String(e.id)"/>
       </el-select>
       <el-input v-model="keyword" clearable placeholder="姓名/患者号/就诊号/排队号" style="width: 220px"
                 @keyup.enter="pagination.pageNum = 1; loadList()">
@@ -484,8 +484,9 @@
       <div class="space-y-3">
         <div>
           <label class="mb-1 block text-xs text-slate-500">目标医生 <span class="text-red-500">*</span></label>
-          <el-select v-model="reassignForm.doctorId" filterable placeholder="选择医生" style="width: 100%">
-            <el-option v-for="e in doctors" :key="e.id" :label="e.empName" :value="String(e.id)"/>
+          <el-select v-model="reassignForm.doctorId" filterable placeholder="选择医生" style="width: 100%"
+                     :fit-input-width="false">
+            <el-option v-for="e in doctors" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)" :value="String(e.id)"/>
           </el-select>
         </div>
         <div>
@@ -553,6 +554,7 @@ import {QUEUE_STATUS, REGIST_TYPE, statusOf} from '@/lib/statusColor';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {shortQueueNo} from '@/lib/utils';
 import {patientGenderText} from '@/lib/patientGender';
+import {staffOptionLabel, STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 import {useRoute} from 'vue-router';
 import {msgDeeplinkOf, pickRowByDeeplink} from '@/lib/msgDeeplink';
 
@@ -693,11 +695,11 @@ const onDeptChange = async () => {
 };
 const loadDoctors = async () => {
   try {
-    const params = {empType: 1, pageSize: 200};
+    const params = {staffType: STAFF_TYPE_DOCTOR, pageSize: 200};
     if (deptId.value)
       params.deptId = deptId.value;
     const res = await getEmployeeList(params);
-    doctors.value = res.data?.records || [];
+    doctors.value = res.data?.records || res.data || [];
   } catch (error) {
     console.error('加载医生失败:', error);
   }

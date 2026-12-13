@@ -190,6 +190,7 @@ import {getEmployeeList} from '@/api/system';
 import {applyLabel, text} from '@/lib/operationCount';
 import OperationCountAdd from './OperationCountAdd.vue';
 import OperationCountPhaseEdit from './OperationCountPhaseEdit.vue';
+import {STAFF_TYPE_NURSE} from '@/lib/staffLabel';
 
 // ==================== 台次清单 ====================
 const todayStr = () => {
@@ -358,7 +359,7 @@ const reload = async () => {
 onMounted(async () => {
   await loadApplies();
   try {
-    const res = await getEmployeeList({});
+    const res = await getEmployeeList({staffType: STAFF_TYPE_NURSE, status: 1});
     employees.value = (res.data || []);
   } catch (e) {
     console.error('加载员工失败:', e);

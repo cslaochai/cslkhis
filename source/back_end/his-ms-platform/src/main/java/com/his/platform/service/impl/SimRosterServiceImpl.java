@@ -7,7 +7,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -25,11 +24,9 @@ public class SimRosterServiceImpl implements SimRosterService {
                 .collect(Collectors.toMap(SimClinicRosterVO::getDeptId,
                         SimClinicRosterVO::getTriageUsername, (first, second) -> first));
 
-        Map<Long, SimClinicRosterVO> roster = new LinkedHashMap<>();
-        for (SimClinicRosterVO row : doctorRows) {
-            roster.putIfAbsent(row.getDeptId(), row);
-        }
-        List<SimClinicRosterVO> result = new ArrayList<>(roster.values());
+        // 一行一位医生：仿真侧按科室把行收成 clinics（医生×诊室×号源），
+        // 早先按科室只留首行，结果每个科永远只有一位医生出诊。
+        List<SimClinicRosterVO> result = new ArrayList<>(doctorRows);
         result.forEach(row -> row.setTriageUsername(triageByDept.get(row.getDeptId())));
         return result;
     }

@@ -65,6 +65,7 @@ import {getAvailableSchedule, updateRegistration} from '@/api/appoint';
 import {getEmployeeList} from '@/api/system';
 import {VISIT_TYPE} from '@/lib/dict';
 import {isPaidRescheduleCandidate, isRegistPaid, scheduleFeeCents} from '@/lib/appointments';
+import {STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -120,7 +121,7 @@ watch(visible, (open) => {
 });
 const loadEmployeeList = async (deptId) => {
   try {
-    const res = await getEmployeeList({empType: 1, deptId});
+    const res = await getEmployeeList({staffType: STAFF_TYPE_DOCTOR, deptId, status: 1});
     employeeList.value = res.data?.records || res.data || [];
   } catch (e) {
     employeeList.value = [];
@@ -131,7 +132,7 @@ const handleEditDeptChange = async (deptId) => {
   editForm.value.scheduleId = null;
   editSchedules.value = [];
   try {
-    const res = await getEmployeeList({empType: 1, deptId});
+    const res = await getEmployeeList({staffType: STAFF_TYPE_DOCTOR, deptId, status: 1});
     employeeList.value = res.data?.records || res.data || [];
   } catch (e) {
     employeeList.value = [];

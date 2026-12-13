@@ -12,10 +12,6 @@
         （挂号号 {{ admitFromOrder.registNo || '' }}）
       </div>
       <div>拟收治：{{ admitFromOrder.applyDeptName || '' }} · 拟诊：{{ admitFromOrder.diagnosisName || '' }}</div>
-      <div class="mt-1 text-slate-500">
-        入院途径由证决定（门诊转住院），患者与拟诊已锁定；入院处选病区与入院医生即可（床位可留空，后分床）。
-        如实际收治科室与拟收治不同，系统会记为「调科」。
-      </div>
     </div>
     <el-form :model="admitForm" label-width="110px">
       <el-form-item label="患者" required>
@@ -50,12 +46,12 @@
           <el-select v-model="admitForm.admitWay" :disabled="!!admitFromOrder" class="!w-full">
             <el-option v-for="(label, code) in admitWayMap" :key="code" :label="label" :value="Number(code)"/>
           </el-select>
-          <p v-if="admitFromOrder" class="mt-1 text-xs text-amber-600">有住院证 =
-            门诊转住院，途径固定为「门诊」，不允许手填</p>
         </el-form-item>
         <el-form-item label="入院医生" required>
-          <el-select v-model="admitForm.admitDoctorId" class="!w-full" placeholder="选择医生">
-            <el-option v-for="e in employees" :key="e.id" :label="e.empName" :value="e.id"/>
+          <el-select v-model="admitForm.admitDoctorId" class="!w-full" filterable placeholder="搜索姓名或科室"
+                     :fit-input-width="false">
+            <el-option v-for="e in employees" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)"
+                       :value="e.id"/>
           </el-select>
         </el-form-item>
         <el-form-item label="入院时间">
@@ -99,6 +95,7 @@ import {admitInpatient, getInpatientBedList} from '@/api/inpatient';
 import {searchIcd10} from '@/api/system';
 import PatientSelect from '@/components/his/PatientSelect.vue';
 import {admitWayMap} from '@/lib/inpatient';
+import {staffOptionLabel} from '@/lib/staffLabel';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

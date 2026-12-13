@@ -10,7 +10,7 @@ import java.util.List;
 public interface SimRosterService {
 
     /**
-     * 门诊科室花名册：每科一个出诊医生单元，挂本科室分诊护士账号。
+     * 门诊科室花名册：每科返回本科室全部在职医生（一人一行，带首个诊室），挂本科室分诊护士账号。
      */
     List<SimClinicRosterVO> clinicRoster();
 }

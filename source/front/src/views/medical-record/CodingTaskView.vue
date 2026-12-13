@@ -132,7 +132,8 @@
       </div>
       <el-select v-model="assignCoderId" :fit-input-width="false" data-testid="ct-assign-coder" filterable
                  placeholder="选择编码员（在职员工）" style="width: 100%">
-        <el-option v-for="e in employeeOptions" :key="e.id" :label="`${e.empName || e.name}（${e.empCode || e.id}）`"
+        <el-option v-for="e in employeeOptions" :key="e.id"
+                   :label="staffOptionLabel(e.empName || e.name, e.deptName)"
                    :value="String(e.id)"/>
       </el-select>
       <template #footer>
@@ -203,9 +204,10 @@ import {
 import {getDictDataMapList, getEmployeeList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
-import {CODE_TASK_ACTIONS, statusTagType} from '@/lib/codeTask';
+import {CODE_TASK_ACTIONS, CODER_ROLE_CODE, statusTagType} from '@/lib/codeTask';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {staffOptionLabel} from '@/lib/staffLabel';
 import CodingTaskSubmitEdit from './CodingTaskSubmitEdit.vue';
 import CodingTaskDetail from './CodingTaskDetail.vue';
 
@@ -287,12 +289,12 @@ const runSync = async () => {
   }
 };
 // ------------------------------------------------------------------
-// 编码员下拉（在职员工）
+// 编码员下拉（病案编码员岗位，在职）
 // ------------------------------------------------------------------
 const employeeOptions = ref([]);
 const loadEmployees = async () => {
   try {
-    const res = await getEmployeeList({});
+    const res = await getEmployeeList({roleCode: CODER_ROLE_CODE, status: 1});
     if (res.code === 200)
       employeeOptions.value = res.data || [];
   } catch (e) {

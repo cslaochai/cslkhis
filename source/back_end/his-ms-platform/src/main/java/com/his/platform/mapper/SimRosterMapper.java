@@ -13,8 +13,8 @@ import java.util.List;
 public interface SimRosterMapper {
 
     /**
-     * 门诊科室下持 10013（医生）岗位且有登录账号的员工，连带本科室诊室。
-     * 行按科室、员工、诊室排序，服务层每科取首行作为一个出诊单元。
+     * 门诊科室下持 10013（医生）岗位且在职、有登录账号的员工，每人一行，连带本科室首个诊室。
+     * 一行 = 一位可出诊医生；诊室只取启用诊室里 id 最小的那个，避免「医生×诊室」把花名册翻几倍。
      */
     @Select("""
             SELECT p.dept_id AS deptId, d.dept_name AS deptName,
@@ -23,12 +23,16 @@ public interface SimRosterMapper {
             FROM sys_employee_post p
             JOIN sys_user u ON u.emp_id = p.employee_id AND u.status = 1 AND u.del_flag = 0
             JOIN sys_employee e ON e.id = p.employee_id AND e.status = 1 AND e.del_flag = 0
+                AND e.employment_status = 1
             JOIN sys_role ro ON ro.id = p.role_id AND ro.role_code = '10013'
             JOIN sys_department d ON d.id = p.dept_id AND d.node_type = '2' AND d.status = 1
                 AND d.del_flag = 0 AND FIND_IN_SET('1', d.dept_type)
-            LEFT JOIN sys_clinic_room r ON r.dept_id = p.dept_id AND r.status = 1 AND r.del_flag = 0
+            LEFT JOIN sys_clinic_room r ON r.id = (
+                SELECT r2.id FROM sys_clinic_room r2
+                WHERE r2.dept_id = p.dept_id AND r2.status = 1 AND r2.del_flag = 0
+                ORDER BY r2.id LIMIT 1)
             WHERE e.dept_id = p.dept_id
-            ORDER BY p.dept_id, p.employee_id, r.id
+            ORDER BY p.dept_id, p.employee_id
             """)
     List<SimClinicRosterVO> listDoctorClinics();
 

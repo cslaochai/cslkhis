@@ -13,13 +13,15 @@ export const DUTY_KINDS = [
 export const dutyKindScope = (kind) => (DUTY_KINDS.find((k) => k.value === kind) || DUTY_KINDS[0]).scope
 
 // 员工下拉（远程搜索：全院员工上千人，一次性拉全量会卡死下拉）
-export const useEmployeeSearch = () => {
+// getExtra：按上下文追加过滤条件（科室医师值班只出医生），搜索时现算，避免弹框先开后建。
+export const useEmployeeSearch = (getExtra) => {
   const empOptions = ref([])
   const empLoading = ref(false)
   const searchEmployee = async (keyword) => {
     empLoading.value = true
     try {
-      const res = await getEmployeeList({empName: keyword || '', pageSize: 50})
+      const extra = typeof getExtra === 'function' ? (getExtra() || {}) : (getExtra || {})
+      const res = await getEmployeeList({empName: keyword || '', pageSize: 50, ...extra})
       const list = res?.data || []
       empOptions.value = list.map((e) => ({
         id: e.id,
