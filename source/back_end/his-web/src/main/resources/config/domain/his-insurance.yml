@@ -37,7 +37,8 @@ his:
         - { code: "2401", name: 入院办理, path: /gateway/2401, stage: 住院, used: true, note: 建医保就医登记号 mdtrt_id }
         - { code: "2402", name: 出院办理, path: /gateway/2402, stage: 住院, used: true, note: 出院登记 }
         - { code: "3101", name: 明细审核事前分析服务, path: /gateway/3101, stage: 审核, used: true, note: 2206/2303 预结算前送审明细，命中风险只告警不拦结算 }
-        - { code: "3201", name: 医药机构费用结算对总账, path: /gateway/3201, stage: 对账, used: true, note: 日对账按 bill_date 拉 3201，回执 billlist 与本地清单比差 }
+        - { code: "3201", name: 医药机构费用结算对总账, path: /gateway/3201, stage: 对账, used: true, note: 日对账取总账笔数与金额，与 3202 明细合计互校 }
+        - { code: "3202", name: 医药机构费用结算对明细账, path: /gateway/3202, stage: 对账, used: true, note: 日对账逐笔明细，与 3201 总账合计互校 }
         - { code: "4101", name: 医疗保障基金结算清单信息上传, path: /gateway/4101, stage: 报盘, used: true, note: 结算清单报盘 }
         - { code: "4102", name: 医疗保障基金结算清单状态修改, path: /gateway/4102, stage: 报盘, used: true, note: 清单撤回；早期误用 4103，已纠正 }
         - { code: "5301", name: 人员慢特病备案查询, path: /gateway/5301, stage: 待遇, used: true, note: 门诊慢特病待遇判定 }

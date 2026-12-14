@@ -1,4 +1,4 @@
--- sys_menu  铺底数据：649 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行；2026-12-12 按 487 新增「供应链管理」目录 1 行；按 488 新增「在院患者」1 行；2026-12-13 按 491 床旁结算由护士工作站页签移入住院管理菜单 29608；按 492 体检中心独立一级目录；按 493 登记与结果二合一（撤「体检结果」29900）并新增「体检价格定价」29901）
+-- sys_menu  铺底数据：649 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行；2026-12-12 按 487 新增「供应链管理」目录 1 行；按 488 新增「在院患者」1 行；2026-12-13 按 491 床旁结算由护士工作站页签移入住院管理菜单 29608；按 492 体检中心独立一级目录；按 493 登记与结果二合一（撤「体检结果」29900）并新增「体检价格定价」29901；2026-12-14 按 495 患者中心只留档案类：双向转诊→住院管理 312、满意度评价/工单受理→医疗质量与病案 616/1136、患者常见问题/白话词典→系统管理 1130/1133）
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
@@ -29,7 +29,7 @@ VALUES
 (309, '麻醉工作站', 29810, 3, 2, '/anesthesia', 'anesthesia/AnesthesiaView', 'ipd.anesthesia', 'Aim', 'ipd:anesthesia:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (310, '出院带药', 300, 12, 2, '/discharge-drug', 'dischargedrug/DischargeDrugView', 'inpatient.dischargeDrug', 'Box', 'inpatient:dischargeDrug:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (311, '随访回访', 700, 6, 2, '/followup', 'followup/FollowupView', 'inpatient.followup', 'Phone', 'inpatient:followup:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(312, '双向转诊', 700, 7, 2, '/referral', 'referral/ReferralView', 'inpatient.referral', 'Position', 'inpatient:referral:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(312, '双向转诊', 300, 19, 2, '/referral', 'referral/ReferralView', 'inpatient.referral', 'Position', 'inpatient:referral:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (313, '欠费管控', 4101, 8, 2, '/arrears-control', 'arrears/ArrearsControlView', 'charge.arrearsControl', 'Warning', 'charge:arrearsControl:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (314, 'ICU 专科监护', 300, 6, 2, '/icu', 'icu/IcuView', 'ipd.icu', 'HeartPulse', 'ipd:icu:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (315, '远程会诊', 400, 7, 2, '/teleconsult', 'teleconsult/TeleConsultView', 'ipd.teleconsult', 'Connection', 'ipd:teleconsult:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
@@ -99,7 +99,7 @@ VALUES
 (613, '公卫上报', 29700, 10, 2, '/public-health-center', 'module-center/PublicHealthCenterView', 'emr.infectiousReport', 'Warning', 'emr:infectiousReport:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (614, '院感监测', 29700, 9, 2, '/infection-monitor', 'infection-monitor/InfectionMonitorView', 'emr.infectionMonitor', 'DataBoard', 'emr:infectionMonitor:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (615, '医疗纠纷与投诉', 610, 50, 3, NULL, NULL, 'qc.dispute', 'WarningFilled', 'qc:dispute:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-11-20 12:07:59', 0, NULL, 1, 1),
-(616, '满意度评价', 700, 8, 2, '/survey', 'survey/SurveyView', 'qc.survey', 'Star', 'qc:survey:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(616, '满意度评价', 29700, 11, 2, '/survey', 'survey/SurveyView', 'qc.survey', 'Star', 'qc:survey:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (617, '手卫生依从性', 29700, 65, 2, '/hand-hygiene', 'infection-monitor/HandHygieneView', 'emr.handHygiene', 'Aim', 'emr:infectionMonitor:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql410', '2026-11-27 13:54:13', 1, NULL, 1, 1),
 (618, '公卫上报-其他上报', 613, 30, 3, NULL, NULL, 'emr.publicHealth', 'Notification', 'emr:publicHealth:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-11-20 12:07:59', 0, NULL, 1, 1),
 (700, '患者中心', 0, 13, 1, '/patient-center', NULL, 'patientCenter', 'User', NULL, 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
@@ -148,13 +148,13 @@ VALUES
 (1107, '合理用药知识库', 500, 18, 2, '/system/drugKnowledge', 'system/DrugKnowledgeView', 'system.drugKnowledge', 'Notebook', 'system:drugKnowledge:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (1108, '日志审计', 1100, 4, 2, '/system/log', 'system/LogView', 'system.log', 'Document', 'system:log:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (1109, '部门管理', 1100, 5, 2, '/system/dept', 'system/dept/DeptView', 'system.dept', 'Share', 'org:dept:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
-(1130, '患者常见问题', 700, 9, 2, '/system/patientFaq', 'system/faq/FaqView', 'patient.faq', 'Notebook', 'patient:faq:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(1130, '患者常见问题', 1100, 48, 2, '/system/patientFaq', 'system/faq/FaqView', 'patient.faq', 'Notebook', 'patient:faq:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (1131, '新增或修改', 1130, 1, 3, '', '', 'patient.faq.upsert', '', 'patient:faq:upsert', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (1132, '删除', 1130, 2, 3, '', '', 'patient.faq.delete', '', 'patient:faq:delete', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
-(1133, '检验项目白话词典', 700, 10, 2, '/system/labPlain', 'system/faq/LabPlainItemView', 'lab.plain', 'Reading', 'lab:plain:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(1133, '检验项目白话词典', 1100, 49, 2, '/system/labPlain', 'system/faq/LabPlainItemView', 'lab.plain', 'Reading', 'lab:plain:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (1134, '新增或修改', 1133, 1, 3, '', '', 'lab.plain.upsert', '', 'lab:plain:upsert', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (1135, '删除', 1133, 2, 3, '', '', 'lab.plain.delete', '', 'lab:plain:delete', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
-(1136, '工单受理', 700, 11, 2, '/system/serviceTicket', 'system/service/ServiceTicketView', 'service.ticket', 'Service', 'service:ticket:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(1136, '工单受理', 29700, 12, 2, '/system/serviceTicket', 'system/service/ServiceTicketView', 'service.ticket', 'Service', 'service:ticket:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (1137, '受理与处理', 1136, 1, 3, '', '', 'service.ticket.handle', '', 'service:ticket:handle', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (1200, '报表统计', 0, 15, 1, '/report-group', NULL, 'reportGroup', 'Histogram', NULL, 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (1201, '运营统计报表', 1200, 2, 2, '/reports', 'reports/ReportsView', 'report.stats', 'Histogram', 'report:stats:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),

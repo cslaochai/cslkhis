@@ -292,6 +292,21 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         throw new BusinessException("流程推进超过 " + MAX_STEPS + " 步仍未结束，请检查是否存在环");
     }
 
+    /**
+     * 审批通过后的推进：审批节点本身已经处理完，从它的 PAS 出口继续往后走。
+     * <p>不能直接复用 {@link #advance}——那里把传入节点当"还没处理"，遇到审批节点会再建一次待办，
+     * 表现为"点了通过，单据还是待审批，待办里又多一条同样的"。
+     */
+    private void advanceAfterApproval(FlowInstance instance, FlowNode approvedNode, Long operatorId, String operatorName) {
+        FlowNode next = passTarget(instance, approvedNode);
+        if (next == null) {
+            throw new BusinessException("流程配置不完整：审批节点「" + approvedNode.getNodeName() + "」没有通过出口");
+        }
+        move(instance, approvedNode, next);
+        // 从这里开始，后续节点都是"尚未处理"，交回常规推进
+        advance(instance, next, operatorId, operatorName);
+    }
+
     private FlowNode passTarget(FlowInstance instance, FlowNode node) {
         FlowSkip skip = firstSkip(instance.getDefinitionId(), node.getNodeCode(), FlowSkipTypeEnum.PASS.getCode());
         return skip == null ? null : nodeByCode(instance.getDefinitionId(), skip.getNextNodeCode());
@@ -519,7 +534,7 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
 
         int passed = countTasks(task.getInstanceId(), task.getNodeCode(), FlowTaskStatusEnum.PASS);
         if (passed >= requiredPassCount(task, node)) {
-            advance(instance, node, operatorId(user), user.getRealName());
+            advanceAfterApproval(instance, node, operatorId(user), user.getRealName());
         }
     }
 

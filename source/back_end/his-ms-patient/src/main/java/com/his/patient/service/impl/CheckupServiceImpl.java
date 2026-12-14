@@ -762,6 +762,12 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
      * 体检登记列表行：项目数/异常数/待查数在内存里按该记录的结果行现算
      */
     private CheckupVO.RecordVO fillResultCounts(CheckupVO.RecordVO vo, List<BizCheckupResult> results) {
+        // 组数 = 套餐项目数：检验组合拆单项后行数会变多，列表要同时给出「几组 / 几项」
+        vo.setGroupCount((int) results.stream()
+                .map(it -> TextUtil.hasText(it.getGroupName()) ? it.getGroupName() : it.getItemName())
+                .filter(Objects::nonNull)
+                .distinct()
+                .count());
         vo.setItemCount(results.size());
         vo.setAbnormalCount((int) results.stream()
                 .filter(it -> Objects.equals(it.getAbnormalFlag(), CheckupAbnormalFlagEnum.ABNORMAL.getCode()))

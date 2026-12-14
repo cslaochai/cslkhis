@@ -297,10 +297,8 @@ const doPrint = () => window.print();
   font-weight: 600;
 }
 
-/* 弹框内部滚动：不让内容把整页撑出浏览器滚动条 */
+/* 弹框内容随报告自然撑高，滚动交给整页（不在框里再套一层纵向滚动条） */
 .report-scroll {
-  max-height: calc(88vh - 170px);
-  overflow-y: auto;
   padding-right: 4px;
 }
 
@@ -338,13 +336,34 @@ const doPrint = () => window.print();
 
 <!-- 打印预览与打印样式：非 scoped，@media print 需要命中 body 下的 dialog teleport 节点 -->
 <style>
+/* 报告弹框：body 不设 max-height，长报告由浏览器整页滚动，框内不再出现纵向滚动条 */
+.checkup-report-dialog {
+  margin-bottom: 4vh;
+  /* EP 默认 overflow:hidden 会让弹框自己成为滚动容器，吸底页脚失效；放开后由外层 overlay 滚动 */
+  overflow: visible;
+}
+
+.checkup-report-dialog .el-dialog__body {
+  max-height: none;
+  overflow: visible;
+}
+
+/* 长报告滚到中段时，打印/关闭仍留手边（页脚吸在外层滚动区底部） */
+.checkup-report-dialog .el-dialog__footer,
+.checkup-print-dialog .el-dialog__footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: #fff;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
 .checkup-print-dialog .el-dialog__body {
   padding-top: 8px;
 }
 
 .preview-scroll {
-  max-height: calc(88vh - 150px);
-  overflow: auto;
+  overflow: visible;
   background: #f3f4f6;
   padding: 12px;
   display: flex;

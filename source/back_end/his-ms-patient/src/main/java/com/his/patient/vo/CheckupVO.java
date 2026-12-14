@@ -148,7 +148,11 @@ public class CheckupVO {
         private String doctorName;
         private LocalDateTime reportTime;
         /**
-         * 项目数（结果明细行数）
+         * 套餐项目数（报告分组数，一个套餐项目一组）
+         */
+        private Integer groupCount;
+        /**
+         * 项目数（结果明细行数，检验组合已拆到单项）
          */
         private Integer itemCount;
         /**

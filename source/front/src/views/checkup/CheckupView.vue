@@ -49,8 +49,12 @@
         <el-table-column label="套餐" min-width="150" prop="packageName" show-overflow-tooltip/>
         <el-table-column align="right" label="金额(元)" prop="totalAmount" width="90"/>
         <el-table-column label="体检日期" prop="checkupDate" width="105"/>
-        <el-table-column align="center" label="项目" prop="itemCount" width="70">
-          <template #default="{ row }">{{ row.itemCount ?? 0 }}</template>
+        <el-table-column align="center" label="项目" width="112">
+          <template #default="{ row }">
+            <span v-if="row.groupCount != null" class="text-gray-700">{{ row.groupCount }} 组</span>
+            <span v-if="row.groupCount != null" class="text-gray-400"> / </span>
+            <span>{{ row.itemCount ?? 0 }} 项</span>
+          </template>
         </el-table-column>
         <el-table-column align="center" label="异常/待查" width="95">
           <template #default="{ row }">
