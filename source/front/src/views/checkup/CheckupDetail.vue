@@ -1,8 +1,8 @@
 <template>
   <!-- 结果明细弹窗 -->
   <el-dialog v-model="visible" :title="`结果明细 - ${detail?.patientName || ''}（${detail?.recordNo || ''}）`"
-             width="860px">
-    <div v-if="detail" data-testid="checkup-result-panel">
+             top="4vh" width="860px">
+    <div v-if="detail" class="detail-scroll" data-testid="checkup-result-panel">
       <p class="text-sm text-gray-500 mb-2">
         状态：
         <el-tag :type="statusTag(detail.recordStatus)" size="small">{{ statusText(detail.recordStatus) }}</el-tag>
@@ -134,4 +134,27 @@ const saveOne = async (row) => {
   }
 };
 </script>
+
+<style scoped>
+/* 结果明细在弹框内滚动：滚动条挂在弹框上，页面本身不滚 */
+.detail-scroll {
+  /* 顶距 4vh + 标题 + 页脚要压在一屏内，遮罩层才不会被撑出第二条滚动条 */
+  max-height: calc(92vh - 170px);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.detail-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.detail-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+.detail-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+</style>
 

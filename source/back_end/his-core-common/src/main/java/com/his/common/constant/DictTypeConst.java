@@ -255,6 +255,16 @@ public interface DictTypeConst {
     public static final String OPERATION_LEVEL = "his_operation_level";
 
     /**
+     * 男性专属手术部位词（性别—术式矛盾校验用）：前列腺、睾丸、包皮等只可能出现在男性手术名称中的部位
+     */
+    public static final String OP_GENDER_MALE_ONLY = "his_op_gender_male_only";
+
+    /**
+     * 女性专属手术部位词（性别—术式矛盾校验用）：子宫、卵巢、剖宫产等只可能出现在女性手术名称中的部位
+     */
+    public static final String OP_GENDER_FEMALE_ONLY = "his_op_gender_female_only";
+
+    /**
      * 操作日志业务类型
      */
     public static final String OPER_BUSINESS_TYPE = "his_oper_business_type";

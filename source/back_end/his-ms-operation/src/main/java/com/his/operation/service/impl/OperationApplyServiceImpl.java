@@ -26,6 +26,7 @@ import com.his.operation.mapper.SysOperationRoomMapper;
 import com.his.operation.service.OperationApplyService;
 import com.his.operation.support.AnesthesiaCalcs;
 import com.his.operation.support.OperationCheckItems;
+import com.his.operation.support.OperationGenderRule;
 import com.his.operation.support.SafetyCheckItems;
 import com.his.operation.vo.OperationApplyVO;
 import com.his.operation.vo.OperationScheduleMatrixVO;
@@ -93,6 +94,8 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     private final BizOperationSafetyCheckMapper bizOperationSafetyCheckMapper;
 
     private final DictCacheService dictCacheService;
+
+    private final OperationGenderRule operationGenderRule;
 
     private final DeptScopeService deptScopeService;
 
@@ -640,6 +643,13 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         PatientMasterVO patient = patientFacadeService.getPatient(admission.getPatientId());
         if (patient == null) {
             throw new BusinessException("患者不存在");
+        }
+        // 性别—术式矛盾拦截：男性专属术式（前列腺/包皮/睾丸等）不能挂到女性患者，女性专属术式同理，
+        // 与病历质控 L01「性别与诊断矛盾」同类；性别未知时不判，避免码值不可信时误拦
+        String genderConflict = operationGenderRule.conflictWord(patient.getGender(), dto.getPlannedOperationName());
+        if (genderConflict != null) {
+            throw new BusinessException(operationGenderRule.conflictMessage(
+                    patient.getGender(), dto.getPlannedOperationName(), genderConflict));
         }
 
         int isMain = dto.getIsMain();

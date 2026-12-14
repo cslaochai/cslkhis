@@ -1,5 +1,6 @@
 <template>
-  <el-dialog v-model="visible" :close-on-click-modal="true" :title="`体检报告 - ${detail?.patientName || ''}（${detail?.recordNo || ''}）`"
+  <el-dialog v-model="visible" :close-on-click-modal="true"
+             :title="`体检报告 - ${detail?.patientName || ''}（${detail?.recordNo || ''}）`"
              class="checkup-report-dialog" data-testid="checkup-report-dialog" top="4vh" width="min(1180px, 94vw)">
     <div v-if="detail" class="report-scroll" data-testid="checkup-report-panel">
       <!-- 报告头：受检人 + 套餐 + 报告归属 -->
@@ -297,9 +298,25 @@ const doPrint = () => window.print();
   font-weight: 600;
 }
 
-/* 弹框内容随报告自然撑高，滚动交给整页（不在框里再套一层纵向滚动条） */
+/* 报告内容在弹框内滚动：滚动条挂在弹框右侧，页面本身不滚 */
 .report-scroll {
-  padding-right: 4px;
+  /* 弹框高 = 4vh 顶距 + 标题 + 内容 + 页脚，留出边距后不超出视口 */
+  max-height: calc(93vh - 130px);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.report-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.report-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 4px;
+}
+
+.report-scroll::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .report-group {
@@ -336,26 +353,10 @@ const doPrint = () => window.print();
 
 <!-- 打印预览与打印样式：非 scoped，@media print 需要命中 body 下的 dialog teleport 节点 -->
 <style>
-/* 报告弹框：body 不设 max-height，长报告由浏览器整页滚动，框内不再出现纵向滚动条 */
+/* 报告弹框：高度由内容上限收住，滚动发生在弹框内容区，页面保持锁定不滚 */
 .checkup-report-dialog {
-  margin-bottom: 4vh;
-  /* EP 默认 overflow:hidden 会让弹框自己成为滚动容器，吸底页脚失效；放开后由外层 overlay 滚动 */
-  overflow: visible;
-}
-
-.checkup-report-dialog .el-dialog__body {
-  max-height: none;
-  overflow: visible;
-}
-
-/* 长报告滚到中段时，打印/关闭仍留手边（页脚吸在外层滚动区底部） */
-.checkup-report-dialog .el-dialog__footer,
-.checkup-print-dialog .el-dialog__footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
-  background: #fff;
-  border-top: 1px solid var(--el-border-color-lighter);
+  /* 顶距 4vh + 标题 + 内容上限 + 页脚要压在一屏内，遮罩层才不会被撑出第二条滚动条 */
+  margin-bottom: 0;
 }
 
 .checkup-print-dialog .el-dialog__body {
@@ -363,7 +364,8 @@ const doPrint = () => window.print();
 }
 
 .preview-scroll {
-  overflow: visible;
+  max-height: calc(92vh - 150px);
+  overflow: auto;
   background: #f3f4f6;
   padding: 12px;
   display: flex;

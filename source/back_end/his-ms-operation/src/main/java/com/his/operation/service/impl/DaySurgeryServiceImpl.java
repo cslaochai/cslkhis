@@ -22,6 +22,7 @@ import com.his.operation.mapper.BizDaySurgeryApplyMapper;
 import com.his.operation.mapper.BizDaySurgeryFollowMapper;
 import com.his.operation.mapper.BizDaySurgeryItemMapper;
 import com.his.operation.service.DaySurgeryService;
+import com.his.operation.support.OperationGenderRule;
 import com.his.operation.vo.*;
 import com.his.spi.service.PatientFacadeService;
 import com.his.spi.vo.PatientMasterVO;
@@ -65,6 +66,8 @@ public class DaySurgeryServiceImpl extends ServiceImpl<BizDaySurgeryApplyMapper,
     private final EmployeeTechAuthFacadeService employeeTechAuthService;
 
     private final DeptScopeService deptScopeService;
+
+    private final OperationGenderRule operationGenderRule;
 
     private static LocalDate parseDate(String v) {
         String s = TextUtil.trimToNull(v);
@@ -190,6 +193,12 @@ public class DaySurgeryServiceImpl extends ServiceImpl<BizDaySurgeryApplyMapper,
             throw new BusinessException("术式「" + item.getItemName() + "」已停用，不可新预约日间手术");
         }
         PatientMasterVO patient = requirePatient(dto.getPatientId());
+        // 性别—术式矛盾兜底：与手术申请同一套规则，男性专属术式不挂女性患者，反之亦然
+        String dayGenderConflict = operationGenderRule.conflictWord(patient.getGender(), item.getItemName());
+        if (dayGenderConflict != null) {
+            throw new BusinessException(operationGenderRule.conflictMessage(
+                    patient.getGender(), item.getItemName(), dayGenderConflict));
+        }
         BizDaySurgeryApply entity;
         boolean isNew = dto.getId() == null;
         if (isNew) {
