@@ -28,6 +28,15 @@
 
     <!-- 分组渲染：今日就诊排最前（后端已按「我的今日 → 今日其他科室 → 其余」排序）。
          option 内容只写一份，靠 v-for over groups 复用。 -->
+    <!-- 直达回显：外部只给了 ID（如 `/cdr?patientId=xxx`）时，搜索结果集里没有这条患者，
+         el-select 会退化成 placeholder。调用方把已取到的患者明文经 selectedPatient 传入，
+         这里作为一条静态 option 注入，保证框内回显「姓名 (患者号)」。 -->
+    <el-option
+        v-if="staticOption"
+        :label="`${staticOption.patientName} (${staticOption.patientNo})`"
+        :value="staticOption.id"
+    />
+
     <el-option-group
         v-for="g in groupedResults"
         :key="g.key"
@@ -143,6 +152,8 @@ const props = defineProps({
   pageSize: {type: Number, default: 10},
   width: {type: String, default: '100%'},
   searchIcon: {type: Boolean, default: false},
+  /** 直达回显用的已选患者明文 `{id, patientName, patientNo}`；搜索结果集已含该患者时不重复注入 */
+  selectedPatient: {type: Object, default: null},
 })
 
 const emit = defineEmits(['update:modelValue', 'select', 'clear'])
@@ -153,14 +164,26 @@ const loading = ref(false)
 const keyword = ref('')
 
 /**
+ * 直达回显的静态已选项：仅当外部传了 selectedPatient、id 与当前选中一致、且不在搜索结果集里时，
+ * 才注入一条独立 option，避免与下拉结果重复渲染。
+ */
+const staticOption = computed(() => {
+  const sp = props.selectedPatient
+  if (!sp || sp.id == null) return null
+  if (String(sp.id) !== String(selectedId.value)) return null
+  if (results.value.some((p) => String(p.id) === String(selectedId.value))) return null
+  return sp
+})
+
+/**
  * 外部直接赋值时的回显：下拉选项来自「搜索关键字」的结果集。若调用方只给了 ID
  * （典型场景：从患者详情弹框跳 `/cdr?patientId=xxx`，或上游页面回填），选项里没有
- * 这条记录时不再按 ID 反查明文主档接口——该接口只开放给主档维护岗；无选项时 el-select
- * 退化显示 ID，与接口失败兜底一致。
+ * 这条记录时，由调用方把已取到的患者明文经 selectedPatient 传入做静态回显；
+ * 不在此按 ID 反查主档接口——该接口只开放给主档维护岗。
  */
 const syncLabel = (id) => {
   if (!id) return
-  // 选项集已含该患者则无需处理；未搜索过的 ID 不发请求反查
+  // 静态回显由 staticOption 处理；选项集已含该患者则无需处理
 }
 
 // 双向同步

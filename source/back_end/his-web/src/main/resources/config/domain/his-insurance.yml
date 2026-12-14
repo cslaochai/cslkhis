@@ -21,22 +21,23 @@ his:
       interfaces:
         - { code: "1101", name: 人员基本信息获取, path: /gateway/1101, stage: 参保核验, used: true, note: 挂号/入院/结算前查参保身份与参保地 }
         - { code: "2001", name: 人员待遇享受检查, path: /gateway/2001, stage: 参保核验, used: true, note: 按医疗类别查待遇与异地备案 }
-        - { code: "2201", name: 门诊挂号, path: /gateway/2201, stage: 门诊, used: false, note: 局端已实现，HIS 挂号链路待接 }
-        - { code: "2203", name: 门诊就诊信息上传, path: /gateway/2203, stage: 门诊, used: true, note: 主诉、诊断、接诊医师 }
-        - { code: "2204", name: 门诊费用明细上传, path: /gateway/2204, stage: 门诊, used: true, note: 处方与收费明细 }
-        - { code: "2205", name: 门诊费用明细撤销, path: /gateway/2205, stage: 门诊, used: false, note: 明细退费待接 }
+        - { code: "2201", name: 门诊挂号, path: /gateway/2201, stage: 门诊, used: true, note: 挂号出账前调，取 mdtrt_id 落挂号单与账单 }
+        - { code: "2202", name: 门诊挂号撤销, path: /gateway/2202, stage: 门诊, used: true, note: 退号时撤登记，排在 2208/2205 之后 }
+        - { code: "2203", name: 门诊就诊信息上传, path: /gateway/2203, stage: 门诊, used: true, note: 医师叫号接诊时上送科室/医生，诊断随病历补传 }
+        - { code: "2204", name: 门诊费用明细上传, path: /gateway/2204, stage: 门诊, used: true, note: 门诊正式结算成功后按 mdtrt_id 补传 }
+        - { code: "2205", name: 门诊费用明细撤销, path: /gateway/2205, stage: 门诊, used: true, note: 门诊退费成功后按 mdtrt_id 撤明细；退号时随撤销链一起发 }
         - { code: "2206", name: 门诊预结算, path: /gateway/2206, stage: 门诊, used: true, note: 收费前试算 }
         - { code: "2207", name: 门诊结算, path: /gateway/2207, stage: 门诊, used: true, note: 正式结算、落基金账 }
         - { code: "2208", name: 门诊结算撤销, path: /gateway/2208, stage: 门诊, used: true, note: 实时结算冲正，与 4102 报盘撤回区分 }
-        - { code: "2301", name: 住院费用明细上传, path: /gateway/2301, stage: 住院, used: true, note: 医嘱执行明细 }
-        - { code: "2302", name: 住院费用明细撤销, path: /gateway/2302, stage: 住院, used: false, note: 明细冲销待接 }
+        - { code: "2301", name: 住院费用明细上传, path: /gateway/2301, stage: 住院, used: true, note: 住院结算成功后按 mdtrt_id 补传 }
+        - { code: "2302", name: 住院费用明细撤销, path: /gateway/2302, stage: 住院, used: true, note: 住院退费成功后按 mdtrt_id 撤明细 }
         - { code: "2303", name: 住院预结算, path: /gateway/2303, stage: 住院, used: true, note: 出院前试算 }
         - { code: "2304", name: 住院结算, path: /gateway/2304, stage: 住院, used: true, note: 正式结算 }
-        - { code: "2305", name: 住院结算撤销, path: /gateway/2305, stage: 住院, used: false, note: 结算冲正待接 }
+        - { code: "2305", name: 住院结算撤销, path: /gateway/2305, stage: 住院, used: true, note: 住院整单退费先撤结算，再撤 2302 明细 }
         - { code: "2401", name: 入院办理, path: /gateway/2401, stage: 住院, used: true, note: 建医保就医登记号 mdtrt_id }
         - { code: "2402", name: 出院办理, path: /gateway/2402, stage: 住院, used: true, note: 出院登记 }
-        - { code: "3101", name: 明细审核事前分析服务, path: /gateway/3101, stage: 审核, used: false, note: 收费前合规校验待接 }
-        - { code: "3201", name: 医药机构费用结算对总账, path: /gateway/3201, stage: 对账, used: false, note: 现走 /gateway/dayBill 运维取数，规范交易待切换 }
+        - { code: "3101", name: 明细审核事前分析服务, path: /gateway/3101, stage: 审核, used: true, note: 2206/2303 预结算前送审明细，命中风险只告警不拦结算 }
+        - { code: "3201", name: 医药机构费用结算对总账, path: /gateway/3201, stage: 对账, used: true, note: 日对账按 bill_date 拉 3201，回执 billlist 与本地清单比差 }
         - { code: "4101", name: 医疗保障基金结算清单信息上传, path: /gateway/4101, stage: 报盘, used: true, note: 结算清单报盘 }
         - { code: "4102", name: 医疗保障基金结算清单状态修改, path: /gateway/4102, stage: 报盘, used: true, note: 清单撤回；早期误用 4103，已纠正 }
         - { code: "5301", name: 人员慢特病备案查询, path: /gateway/5301, stage: 待遇, used: true, note: 门诊慢特病待遇判定 }

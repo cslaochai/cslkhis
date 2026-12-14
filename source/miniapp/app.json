@@ -26,7 +26,8 @@
     "pages/bill/bill",
     "pages/survey/survey",
     "pages/invoice/invoice",
-    "pages/checkup/checkup"
+    "pages/checkup/checkup",
+    "pages/consult/consult"
   ],
   "window": {
     "backgroundTextStyle": "light",

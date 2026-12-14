@@ -12,6 +12,11 @@ import lombok.EqualsAndHashCode;
 public class PurchaseOrderPageQueryDTO extends PageParam {
 
     /**
+     * 业务类型（1-药品 3-设备；不传=全部）。前端按类型页签传值，一单只装一种类型
+     */
+    private Integer bizType;
+
+    /**
      * 订单号（模糊）
      */
     private String orderNo;

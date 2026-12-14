@@ -48,6 +48,18 @@ export const DETAIL_STATUS = {
   CANCELLED: 3, // 已取消
 }
 
+/** 采购订单业务类型（码值见后端 PurchaseBizTypeEnum；一单只装一种类型） */
+export const BIZ_TYPE = {
+  DRUG: 1,        // 药品
+  CONSUMABLE: 2,  // 耗材
+  EQUIPMENT: 3,   // 设备
+}
+
+/** 是否设备采购单（设备不走入库单，验收即建台账） */
+export function isEquipmentOrder(order) {
+  return !!order && Number(order.bizType) === BIZ_TYPE.EQUIPMENT
+}
+
 // ==================== 采购订单判定 ====================
 
 /** 可编辑：待审批 / 已驳回（已通过要先驳回才能改；已入库不可改） */
@@ -55,11 +67,6 @@ export function canEditOrder(order) {
   if (!order) return false
   const s = Number(order.approvalStatus)
   return s === APPROVAL_STATUS.PENDING || s === APPROVAL_STATUS.REJECTED
-}
-
-/** 可审批：只有待审批 */
-export function canAuditOrder(order) {
-  return !!order && Number(order.approvalStatus) === APPROVAL_STATUS.PENDING
 }
 
 /** 可生成入库单：审批通过 且 尚未入库 */
@@ -97,6 +104,60 @@ export function approvalTagType(status) {
   if (n === APPROVAL_STATUS.REJECTED) return 'danger'
   if (n === APPROVAL_STATUS.PENDING) return 'warning'
   return 'info'
+}
+
+// ==================== 设备采购判定（验收即建台账，没有入库单） ====================
+
+/**
+ * 设备验收进度文案：由明细 received_qty / quantity 派生，**不是订单表的列**。
+ * 与药品的 orderInboundText 并列，两条链各有各的到货事实源（设备进台账、药品进入库单）。
+ */
+export function equipmentAcceptText(order) {
+  if (!order) return ''
+  const total = Number(order.equipTotalQty || 0)
+  const received = Number(order.equipReceivedQty || 0)
+  if (!total) return '无明细'
+  if (received <= 0) return '待验收'
+  if (received >= total) return '已验收'
+  return `已验收 ${received}/${total}`
+}
+
+/** 设备验收进度标签色 */
+export function equipmentAcceptTagType(order) {
+  if (!order) return 'info'
+  const total = Number(order.equipTotalQty || 0)
+  const received = Number(order.equipReceivedQty || 0)
+  if (!total) return 'info'
+  if (received >= total) return 'success'
+  if (received > 0) return 'warning'
+  return 'info'
+}
+
+/** 可验收：设备单 + 审批通过 + 还有未验收台数 */
+export function canAcceptEquipment(order) {
+  return isEquipmentOrder(order)
+    && Number(order.approvalStatus) === APPROVAL_STATUS.APPROVED
+    && Number(order.equipReceivedQty || 0) < Number(order.equipTotalQty || 0)
+}
+
+/**
+ * 可改单：待审批/已驳回；设备单再加一条「一台都没验收过」
+ * （已建台账的明细行不能被替换，否则台账的 purchase_detail_id 指向不存在的行）
+ */
+export function canEditAnyOrder(order) {
+  if (!canEditOrder(order)) return false
+  if (isEquipmentOrder(order)) return Number(order.equipReceivedQty || 0) === 0
+  return true
+}
+
+/** 收货状态展示：设备单看验收进度，药品单看入库单 */
+export function receiptText(order) {
+  return isEquipmentOrder(order) ? equipmentAcceptText(order) : orderInboundText(order)
+}
+
+/** 收货状态标签色：设备单看验收进度，药品单看入库单 */
+export function receiptTagType(order) {
+  return isEquipmentOrder(order) ? equipmentAcceptTagType(order) : orderInboundTagType(order)
 }
 
 // ==================== 入库单判定 ====================

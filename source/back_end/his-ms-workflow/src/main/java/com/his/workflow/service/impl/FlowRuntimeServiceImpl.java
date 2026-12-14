@@ -17,9 +17,11 @@ import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.common.utils.UserUtils;
 import com.his.spi.dto.FlowAiNodeRequestDTO;
+import com.his.spi.dto.FlowFinishedDTO;
 import com.his.spi.dto.FlowIntentOptionDTO;
 import com.his.spi.dto.FlowIntentRouteRequestDTO;
 import com.his.spi.service.FlowAiGatewayService;
+import com.his.spi.service.FlowResultHandler;
 import com.his.spi.vo.FlowAiNodeResultVO;
 import com.his.spi.vo.FlowIntentRouteResultVO;
 import com.his.workflow.dto.FlowDispatchDTO;
@@ -103,6 +105,13 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
     private final FlowConditionEvaluator conditionEvaluator;
 
     private final FlowAiGatewayService flowAiGatewayService;
+
+    /**
+     * 流程结束的业务回调：按 bizType 分发。
+     * <p>多实现收集是仓库既有形态（同 WorkbenchMetricService），
+     * 方向为「工作流 → 业务」，实现方只依赖本模块 mapper，不构成 Bean 环。
+     */
+    private final List<FlowResultHandler> flowResultHandlers;
 
     // ---------------------------------------------------------------- 启动与分发
 
@@ -339,6 +348,38 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         instance.setUpdateTime(LocalDateTime.now());
         insertHis(instance, null, currentNode(instance), status.getCode(),
                 operatorId, operatorName, message);
+        notifyBusiness(instance, status, operatorId, operatorName, message);
+    }
+
+    /**
+     * 流程进入终态后回传业务模块。只回调 APPROVED / REJECTED；
+     * CANCELED 是业务侧自己发起的终止，不需要回写。
+     * <p>回调与审批在同一事务：回写失败则整笔审批回滚，不会出现「流程批了、单据还停在待审批」。
+     */
+    private void notifyBusiness(FlowInstance instance, FlowInstanceStatusEnum status,
+                                Long operatorId, String operatorName, String message) {
+        if (status != FlowInstanceStatusEnum.APPROVED && status != FlowInstanceStatusEnum.REJECTED) {
+            return;
+        }
+        if (!TextUtil.hasText(instance.getBizType()) || !TextUtil.hasText(instance.getBusinessId())) {
+            return;
+        }
+        FlowFinishedDTO result = new FlowFinishedDTO();
+        result.setFlowCode(instance.getFlowCode());
+        result.setBizType(instance.getBizType());
+        result.setBusinessId(instance.getBusinessId());
+        result.setFlowStatus(status.getCode());
+        result.setOperatorId(operatorId);
+        result.setOperatorName(operatorName);
+        result.setMessage(message);
+        for (FlowResultHandler handler : flowResultHandlers) {
+            if (!instance.getBizType().equals(handler.bizType())) {
+                continue;
+            }
+            log.info("[流程回调] flowCode={} bizType={} businessId={} status={}",
+                    instance.getFlowCode(), instance.getBizType(), instance.getBusinessId(), status.getCode());
+            handler.onFinished(result);
+        }
     }
 
     private FlowNode currentNode(FlowInstance instance) {
@@ -462,11 +503,16 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         FlowTask task = mustPendingTask(dto.getTaskId());
         CurrentUser user = requireUser();
         assertCanHandle(task, user);
+        FlowInstance instance = mustRunningInstance(task.getInstanceId());
+        // 内控：发起人不能审批自己发起的实例。放在引擎层而不是业务层，
+        // 是因为审批动作发生在「统一待办」，业务页面拦不住。
+        if (Objects.equals(instance.getStartedByUserId(), operatorId(user))) {
+            throw new BusinessException("不能审批自己发起的流程，请交由他人审批");
+        }
         if (taskMapper.passTask(task.getId(), operatorId(user), user.getRealName()) == 0) {
             throw new BusinessException("待办已被处理，请刷新");
         }
 
-        FlowInstance instance = mustRunningInstance(task.getInstanceId());
         FlowNode node = mustNode(task.getDefinitionId(), task.getNodeCode());
         insertHis(instance, task, node, "PASS", operatorId(user), user.getRealName(),
                 TextUtil.cut(dto.getMessage(), 200, ""));
@@ -483,10 +529,13 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         FlowTask task = mustPendingTask(dto.getTaskId());
         CurrentUser user = requireUser();
         assertCanHandle(task, user);
+        FlowInstance instance = mustRunningInstance(task.getInstanceId());
+        if (Objects.equals(instance.getStartedByUserId(), operatorId(user))) {
+            throw new BusinessException("不能审批自己发起的流程，请交由他人审批");
+        }
         if (taskMapper.rejectTask(task.getId(), operatorId(user), user.getRealName()) == 0) {
             throw new BusinessException("待办已被处理，请刷新");
         }
-        FlowInstance instance = mustRunningInstance(task.getInstanceId());
         taskMapper.cancelPendingByInstance(instance.getId());
         FlowNode node = mustNode(task.getDefinitionId(), task.getNodeCode());
         insertHis(instance, task, node, "REJECT", operatorId(user), user.getRealName(),
@@ -499,6 +548,8 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         }
         instance.setFlowStatus(FlowInstanceStatusEnum.REJECTED.getCode());
         instance.setActivityStatus(0);
+        notifyBusiness(instance, FlowInstanceStatusEnum.REJECTED, operatorId(user), user.getRealName(),
+                dto.getMessage());
     }
 
     @Override
@@ -517,6 +568,27 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         }
         instance.setFlowStatus(FlowInstanceStatusEnum.CANCELED.getCode());
         instance.setActivityStatus(0);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void cancelRunningByBusiness(String flowCode, String businessId, String reason) {
+        if (!TextUtil.hasText(flowCode) || !TextUtil.hasText(businessId)) {
+            return;
+        }
+        List<FlowInstance> running = instanceMapper.selectList(new LambdaQueryWrapper<FlowInstance>()
+                .eq(FlowInstance::getFlowCode, flowCode)
+                .eq(FlowInstance::getBusinessId, businessId)
+                .eq(FlowInstance::getActivityStatus, 1));
+        for (FlowInstance instance : running) {
+            taskMapper.cancelPendingByInstance(instance.getId());
+            insertHis(instance, null, currentNode(instance), "CANCELED", null, null,
+                    TextUtil.cut(reason, 200, "业务侧终止"));
+            if (instanceMapper.finish(instance.getId(), FlowInstanceStatusEnum.CANCELED.getCode()) > 0) {
+                instance.setFlowStatus(FlowInstanceStatusEnum.CANCELED.getCode());
+                instance.setActivityStatus(0);
+            }
+        }
     }
 
     private FlowTask mustPendingTask(Long taskId) {

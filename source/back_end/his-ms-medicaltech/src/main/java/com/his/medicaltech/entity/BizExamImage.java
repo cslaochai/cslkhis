@@ -79,7 +79,7 @@ public class BizExamImage extends BaseEntity {
     private String fileName;
 
     /**
-     * 相对访问路径（uploads/examImage/yyyyMMdd/xxx.png，前端拼 /api/）
+     * 相对访问路径（uploads/exam_image/yyyyMMdd/xxx.png，前端拼 /api/）
      */
     private String fileUrl;
 

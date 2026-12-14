@@ -67,27 +67,12 @@
         <el-table-column label="备注" min-width="120" prop="remark" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || '' }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="260">
+        <el-table-column fixed="right" label="操作" width="130">
           <template #default="{ row }">
             <el-button link size="small" @click.stop="openDetail(row)">详情</el-button>
             <!-- 待审核期间价格与明细锁定，不摆编辑入口（后端同口径拦截） -->
             <el-button v-if="Number(row.reviewStatus) !== 1" v-perm="'checkup:package:add'" link size="small"
                        type="primary" @click.stop="openEdit(row)">编辑
-            </el-button>
-            <!-- 草稿 / 已驳回 → 提交审核：提交人（物价口） -->
-            <el-button v-if="Number(row.reviewStatus) === 0 || Number(row.reviewStatus) === 3"
-                       v-perm="'checkup:package:submit'" link size="small" type="primary"
-                       @click.stop="submitReview(row)">提交审核
-            </el-button>
-            <!-- 待审核 → 提交人可撤回；审批人可放行/驳回 -->
-            <el-button v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:submit'" link size="small"
-                       @click.stop="withdrawReview(row)">撤回
-            </el-button>
-            <el-button v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:approve'" link size="small"
-                       type="success" @click.stop="approve(row)">通过
-            </el-button>
-            <el-button v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:approve'" link size="small"
-                       type="danger" @click.stop="reject(row)">驳回
             </el-button>
             <el-button v-if="row.effective === true" v-perm="'checkup:package:edit'" link size="small" type="warning"
                        @click.stop="disable(row)">停用
@@ -131,13 +116,12 @@
  * 4. 所有 ID 都是字符串（雪花ID），不要 Number() 转换。
  * 5. 定价走审核状态机（sql/458）：草稿(0) →提交→ 待审核(1) →通过→ 已生效(2) / 驳回(3)。
  *    只有「已生效 + 启用」的套餐进体检登记下拉；待审核期间价格与明细锁定，改价保存后回草稿需重新审批。
- *    提交/撤回用 checkup:package:submit（物价口），通过/驳回用 checkup:package:approve（审批岗）。
+ *    审批动作（提交/撤回/通过/驳回）在「体检价格定价」29901（sql/493），本页只管套餐构成与启停。
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Plus, Refresh, Search} from '@element-plus/icons-vue';
-import {checkupPackageDisable, checkupPackageListPage, approveCheckupPackage, rejectCheckupPackage,
-  submitCheckupPackageReview, withdrawCheckupPackageReview} from '@/api/checkup';
+import {checkupPackageDisable, checkupPackageListPage} from '@/api/checkup';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import CheckupPackageEdit from './CheckupPackageEdit.vue';
@@ -239,85 +223,7 @@ const disable = async (row) => {
     
   }
 };
-// ---------------- 定价审核流转（草稿→待审核→已生效/已驳回） ----------------
-const submitReview = async (row) => {
-  try {
-    await ElMessageBox.confirm(
-      `提交后「${row.packageName}」的价格与明细会锁定，审批通过前不能用于体检登记。确认提交审核？`,
-      '提交审核', {type: 'info'});
-  } catch {
-    return;
-  }
-  try {
-    const res = await submitCheckupPackageReview(row.id);
-    if (res.code === 200) {
-      ElMessage.success('已提交审核');
-      loadList();
-    }
-  } catch (e) {
-    console.error(e);
-  }
-};
-const withdrawReview = async (row) => {
-  try {
-    await ElMessageBox.confirm(
-      '撤回后套餐回到草稿，可继续修改；撤回只有提交人本人可以操作。确认撤回？',
-      '撤回审核', {type: 'warning'});
-  } catch {
-    return;
-  }
-  try {
-    const res = await withdrawCheckupPackageReview(row.id);
-    if (res.code === 200) {
-      ElMessage.success('已撤回，回到草稿');
-      loadList();
-    }
-  } catch (e) {
-    console.error(e);
-  }
-};
-const approve = async (row) => {
-  try {
-    await ElMessageBox.confirm(
-      `通过后「${row.packageName}」立即生效，并进入体检登记套餐下拉。确认审批通过？`,
-      '审批通过', {type: 'success'});
-  } catch {
-    return;
-  }
-  try {
-    const res = await approveCheckupPackage({id: row.id});
-    if (res.code === 200) {
-      ElMessage.success('已审批通过，套餐生效');
-      loadList();
-    }
-  } catch (e) {
-    console.error(e);
-  }
-};
-const reject = async (row) => {
-  let input;
-  try {
-    input = await ElMessageBox.prompt(
-      `驳回「${row.packageName}」的定价申请，请填写驳回意见（必填，会留痕在套餐上）`,
-      '审批驳回',
-      {
-        inputType: 'textarea',
-        inputPlaceholder: '例如：折扣率低于院内底价，请补充成本测算后重报',
-        inputValidator: (v) => (v && v.trim() ? true : '驳回意见不能为空'),
-      });
-  } catch {
-    return;
-  }
-  try {
-    const res = await rejectCheckupPackage({id: row.id, opinion: input.value.trim()});
-    if (res.code === 200) {
-      ElMessage.success('已驳回，退回建价人修改');
-      loadList();
-    }
-  } catch (e) {
-    console.error(e);
-  }
-};
+// 定价审批（提交/撤回/通过/驳回）已收口到同目录「体检价格定价」29901（sql/493），本页只管套餐构成与启停
 onMounted(() => {
   loadList();
 });

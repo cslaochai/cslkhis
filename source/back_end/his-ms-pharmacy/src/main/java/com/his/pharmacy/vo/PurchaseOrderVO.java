@@ -22,6 +22,18 @@ public class PurchaseOrderVO {
     /** 采购订单号 */
     private String orderNo;
 
+    /** 业务类型（1-药品 2-耗材 3-设备，码值见 PurchaseBizTypeEnum） */
+    private Integer bizType;
+
+    /** 首行物品名（药品名/设备名；列表里一眼看出这单买的是什么） */
+    private String firstItemName;
+
+    /** 设备单已验收台数（仅 bizType=3 有意义；药品单恒 0） */
+    private Integer equipReceivedQty;
+
+    /** 设备单采购台数（仅 bizType=3 有意义） */
+    private Integer equipTotalQty;
+
     /** 供应商ID */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long supplierId;
@@ -75,6 +87,9 @@ public class PurchaseOrderVO {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime updateTime;
 
-    /** 采购明细（仅详情接口填充） */
+    /** 采购明细（仅详情接口填充；bizType=1 药品） */
     private List<PurchaseOrderDetailVO> items;
+
+    /** 设备采购明细（仅详情接口填充；bizType=3） */
+    private List<PurchaseOrderEquipmentItemVO> equipmentItems;
 }

@@ -143,6 +143,12 @@ public class AppointInfo extends BaseEntity {
     private String medicalInsuranceNo;
 
     /**
+     * 医保就医登记号 mdtrt_id：挂号时经 2201 门诊挂号从医保端取回，
+     * 门诊明细 2204、预结算 2206、结算 2207 都用它关联本次就诊。自费号为空。
+     */
+    private String mdtrtId;
+
+    /**
      * 挂号状态（1-待签到 2-候诊中 3-就诊中 4-已完成 5-已取消 6-已过号）
      */
     private Integer registStatus;

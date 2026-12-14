@@ -1,0 +1,29 @@
+<view class="page">
+  <view class="intro">有问题可以直接问，我会用大白话回答。涉及诊断和用药的，请到门诊当面看。</view>
+
+  <scroll-view class="msgs" scroll-y scroll-with-animation scroll-into-view="{{anchor}}">
+    <block wx:if="{{messages.length}}">
+      <view wx:for="{{messages}}" wx:key="index" id="m{{index}}" class="row {{item.role === 'q' ? 'row-q' : 'row-a'}}">
+        <view class="bubble {{item.role === 'q' ? 'bubble-q' : 'bubble-a'}}">{{item.content}}</view>
+      </view>
+      <view wx:if="{{sending}}" class="row row-a">
+        <view class="bubble bubble-a">正在想…</view>
+      </view>
+    </block>
+
+    <view wx:else class="hot">
+      <view class="hot-title">可以这样问</view>
+      <view wx:for="{{hotQuestions}}" wx:key="*this" class="hot-item" data-text="{{item}}" bindtap="onHotTap">
+        {{item}}
+      </view>
+    </view>
+  </scroll-view>
+
+  <view class="bottom">
+    <textarea class="input" value="{{text}}" placeholder="输入要咨询的问题，最多 500 字" maxlength="500"
+              auto-height bindinput="onInput"/>
+    <button class="send" loading="{{sending}}" disabled="{{sending}}" bindtap="send">发送</button>
+  </view>
+
+  <view class="foot" bindtap="goChat">常见问题 / 留言 / 医院电话</view>
+</view>

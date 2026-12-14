@@ -28,6 +28,7 @@ import com.his.charge.entity.BizInsuranceSettlement;
 import com.his.charge.entity.BizSettlementBill;
 import com.his.charge.entity.BizSettlementBillItem;
 import com.his.common.enums.InpatientSettleStatusEnum;
+import com.his.common.exception.BusinessException;
 import com.his.common.support.TitleTierMapping;
 import com.his.charge.mapper.BizInsuranceSettlementMapper;
 import com.his.charge.mapper.BizSettlementBillItemMapper;
@@ -478,6 +479,35 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
 
         BigDecimal baseFee = NumUtil.orZero(command.getBaseFee());
         BigDecimal surchargeFee = NumUtil.orZero(command.getSurchargeFee());
+
+        // 医保号先做 2201 门诊挂号登记：mdtrt_id 由医保端下发，2204/2206/2207 都靠它关联本次就诊。
+        // 登记失败不拦挂号（号已经挂上、患者要往下走），本单降级自费出账并留提示，窗口可事后补登。
+        String mdtrtId = null;
+        String registWarning = null;
+        if (command.getSettlementMode() != null && command.getSettlementMode() == 2) {
+            InsuranceChannelService.RegistRequest registReq = new InsuranceChannelService.RegistRequest();
+            registReq.setTradeNo("REG-" + command.getRegistNo());
+            registReq.setRegistNo(command.getRegistNo());
+            registReq.setIdCard(command.getIdCard());
+            registReq.setInsuranceNo(command.getInsuranceNo());
+            registReq.setPsnName(command.getPatientName());
+            registReq.setVisitTime(command.getVisitDate() == null ? LocalDateTime.now()
+                    : command.getVisitDate().atStartOfDay());
+            registReq.setDeptName(command.getDeptName());
+            registReq.setDrName(command.getDoctorName());
+            registReq.setMedType("11");
+            InsuranceChannelService.RegistResult regist = insuranceChannelService.outpatientRegist(registReq);
+            if (regist != null && regist.isOk()) {
+                mdtrtId = regist.getMdtrtId();
+                log.info("[挂号费] 2201 门诊挂号登记成功 registNo={} mdtrtId={}", command.getRegistNo(), mdtrtId);
+            } else {
+                registWarning = "医保挂号登记失败（" + TextUtil.cut(regist == null ? "无响应" : regist.getErrMsg(), 120)
+                        + "），本单按自费出账，可到收费窗口补医保";
+                log.warn("[挂号费] 2201 门诊挂号登记失败，本单降级自费 registNo={} err={}",
+                        command.getRegistNo(), regist == null ? "无响应" : regist.getErrMsg());
+            }
+        }
+
         List<FeeBookDTO> books = new ArrayList<>(2);
         if (baseFee.signum() > 0) {
             // 诊查费按丙类：湘医保发〔2025〕58号 支付分类=丙类，医保不报、100% 自付，不进职工门诊统筹。
@@ -505,19 +535,25 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
         settleDTO.setFeeIds(feeIds);
         settleDTO.setBillType(BillTypeEnum.REGISTRATION.getCode());
         // 本单结算方式（1-全自费 2-医保联网）由挂号单透传：医保患者挂号走联网，但诊查费丙类、只扣个账
-        settleDTO.setSettlementMode(command.getSettlementMode());
+        // 2201 没登成，说明医保端没有本次门诊就诊：这单不能按联网收，直接按自费（settlement_mode=1）
+        settleDTO.setSettlementMode(mdtrtId == null ? 1 : command.getSettlementMode());
         // 部分免收（只免挂号费、诊查费照收）时账单仍要缴，但备注里必须留「免了哪一项、依据哪条策略」
         settleDTO.setRemark(TextUtil.hasText(command.getWaiveReason()) ? command.getWaiveReason() : null);
         BizSettlementBill bill = settlementBillService.settle(settleDTO);
         log.info("[挂号费] 记账出账完成 registNo={} 账单={} 应缴 ¥{}",
                 command.getRegistNo(), bill.getBillNo(), bill.getPayableAmount().toPlainString());
+        // 2201 取回的就医登记号落到账单头：2206/2207 组报文时从这里取，别再查一遍挂号单
+        if (mdtrtId != null) {
+            bill.setInsuranceMdtrtId(mdtrtId);
+            bizSettlementBillMapper.updateById(bill);
+        }
 
         // 医保患者（settlementMode=2）：挂号时自动调 2207，只扣医保个账，统筹恒 0（诊查费丙类）。
         // 资金类交易不做自动重发：2207 当场扣个账，超时重发有重复扣费风险，只单次上送；
         // 结果未知由 formalSettle 内部先冲正确认，仍失败则账单降级自费（settlementMode=1、splits=0），
         // 患者先全额付，后续医保恢复后操作员在窗口做「医保补结算」（冲正自费账→重走2206+2207→退多收）。
         // 账单不回滚——号要挂上、患者要走完付款流程，不能让他在窗口干等医保恢复。
-        String insuranceWarning = null;
+        String insuranceWarning = registWarning;
         if (bill.getSettlementMode() != null && bill.getSettlementMode() == 2) {
             Exception lastErr = null;
             try {
@@ -564,6 +600,8 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
 
         BillBriefVO vo = toBrief(bill);
         vo.setInsuranceWarning(insuranceWarning);
+        // 挂号单侧要落这个号：门诊叫号、明细上传、退号冲正都按它找医保端那条就诊记录
+        vo.setMdtrtId(mdtrtId);
         return vo;
     }
 
@@ -581,6 +619,67 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
                     command.getBillId(), command.getOperator());
         }
         return closed;
+    }
+
+    @Override
+    public void cancelInsuranceOnRegist(Long billId, String mdtrtId, String idCard, String reason) {
+        if (!TextUtil.hasText(mdtrtId)) {
+            // 自费号：医保端从未登记过这次就诊，无需撤销
+            return;
+        }
+        String billNo = null;
+        if (billId != null) {
+            BizSettlementBill bill = bizSettlementBillMapper.selectById(billId);
+            billNo = bill == null ? null : bill.getBillNo();
+        }
+        String suffix = billNo == null ? mdtrtId : billNo;
+        String why = TextUtil.hasText(reason) ? reason : "退号";
+
+        // 1) 2208 冲正已扣的个账。没走过 2207 的单，医保端回「原结算流水不存在」，这属于正常放松
+        if (billNo != null) {
+            InsuranceChannelService.Receipt rev = insuranceChannelService.cancelRealtimeSettle(
+                    billNo + "-2207", suffix + "-2208", why);
+            boolean benign = rev != null && !rev.isSuccess() && rev.getErrMsg() != null
+                    && rev.getErrMsg().contains("不存在");
+            if (rev == null || (!rev.isSuccess() && !benign)) {
+                // 冲正通道不通 = 医保侧可能仍扣着钱，退号必须停下，否则退现金 + 医保扣款 = 双收
+                throw new BusinessException("医保结算冲正失败，暂不能退号："
+                        + TextUtil.cut(rev == null ? "无响应" : rev.getErrMsg(), 160));
+            }
+        }
+        // 2) 2205 撤销门诊明细：明细不撤，医保端会留「有费用没结算」的孤儿记录
+        InsuranceChannelService.Receipt detailRev = insuranceChannelService.cancelDetail("11", mdtrtId, suffix + "-2205", why);
+        if (detailRev == null || !detailRev.isSuccess()) {
+            log.warn("[退号] 2205 明细撤销未成功（登记仍撤）mdtrt_id={} err={}", mdtrtId,
+                    detailRev == null ? "无响应" : detailRev.getErrMsg());
+        }
+        // 3) 2202 撤销挂号登记：失败必须抛出，否则医保端一直挂着这次就诊
+        InsuranceChannelService.Receipt registRev = insuranceChannelService.cancelRegist(
+                mdtrtId, idCard, suffix + "-2202", why);
+        if (registRev == null || !registRev.isSuccess()) {
+            throw new BusinessException("医保挂号撤销失败，暂不能退号："
+                    + TextUtil.cut(registRev == null ? "无响应" : registRev.getErrMsg(), 160));
+        }
+        log.info("[退号] 医保撤销链完成 billNo={} mdtrt_id={}（2208→2205→2202）", billNo, mdtrtId);
+    }
+
+    @Override
+    public void uploadOutpatientVisit(String mdtrtId, String idCard, String deptName, String drName, String diagCode) {
+        if (!TextUtil.hasText(mdtrtId)) {
+            // 自费号：医保端没有登记，2203 无处可传
+            return;
+        }
+        try {
+            InsuranceChannelService.Receipt receipt = insuranceChannelService.uploadVisit(
+                    mdtrtId, idCard, deptName, drName, diagCode, null, "VISIT-" + mdtrtId);
+            if (receipt == null || !receipt.isSuccess()) {
+                log.warn("[接诊] 2203 就诊信息上传未成功 mdtrt_id={} err={}", mdtrtId,
+                        receipt == null ? "无响应" : receipt.getErrMsg());
+            }
+        } catch (Exception e) {
+            // 医生已经在看病人：报文失败不能让叫号回滚
+            log.warn("[接诊] 2203 就诊信息上传异常 mdtrt_id={} err={}", mdtrtId, e.getMessage());
+        }
     }
 
     // ---------- 挂号试算（收费预估） ----------

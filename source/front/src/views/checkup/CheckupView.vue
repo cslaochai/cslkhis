@@ -1,6 +1,6 @@
 <template>
   <div>
-    <!-- 体检登记（「体检套餐」页签已拆为独立菜单 2930，sql/185） -->
+    <!-- 体检登记（登记 + 结果二合一，sql/493；备案「体检套餐」2930 与「体检价格定价」29901 同属体检中心） -->
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
       <div class="flex items-start justify-between gap-4">
         <el-form :model="query" inline @submit.prevent>
@@ -13,6 +13,12 @@
                        style="width: 130px">
               <el-option v-for="d in statusDict" :key="d.dictValue" :label="d.dictLabel"
                          :value="Number(d.dictValue)"/>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="只看异常">
+            <el-select v-model="query.abnormalOnly" :fit-input-width="false" style="width: 110px">
+              <el-option label="全部" :value="-1"/>
+              <el-option label="有异常" :value="1"/>
             </el-select>
           </el-form-item>
           <el-form-item>
@@ -31,7 +37,7 @@
 
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="checkup-table" stripe>
-        <el-table-column label="体检编号" prop="recordNo" width="210"/>
+        <el-table-column label="体检编号" prop="recordNo" width="200"/>
         <el-table-column label="体检人" prop="patientName" width="100"/>
         <el-table-column label="性别" prop="gender" width="60">
           <template #default="{ row }">{{ ({1: '男', 2: '女', 9: '未知'})[row.gender] || '' }}</template>
@@ -43,20 +49,36 @@
         <el-table-column label="套餐" min-width="150" prop="packageName" show-overflow-tooltip/>
         <el-table-column align="right" label="金额(元)" prop="totalAmount" width="90"/>
         <el-table-column label="体检日期" prop="checkupDate" width="105"/>
+        <el-table-column align="center" label="项目" prop="itemCount" width="70">
+          <template #default="{ row }">{{ row.itemCount ?? 0 }}</template>
+        </el-table-column>
+        <el-table-column align="center" label="异常/待查" width="95">
+          <template #default="{ row }">
+            <span v-if="!row.abnormalCount && !row.pendingCount" class="text-gray-400">—</span>
+            <span v-else class="font-medium text-red-600">{{ row.abnormalCount || 0 }} / {{ row.pendingCount || 0 }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="状态" prop="recordStatus" width="95">
           <template #default="{ row }">
             <el-tag :type="statusTag(row.recordStatus)">{{ statusText(row.recordStatus) }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="报告时间" width="140">
+          <template #default="{ row }">{{ fmtReportTime(row.reportTime) }}</template>
+        </el-table-column>
         <el-table-column fixed="right" label="操作" width="185">
           <template #default="{ row }">
-            <el-button v-perm="'checkup:result:save'" link size="small" type="primary" @click="openDetail(row)">结果
+            <el-button v-if="row.recordStatus === 4" v-perm="'checkup:record:list'" data-testid="checkup-report-btn"
+                       link size="small" type="primary" @click="openReport(row)">查看报告
+            </el-button>
+            <el-button v-else v-perm="'checkup:record:list'" link size="small" type="primary" @click="openDetail(row)">
+              {{ canEditResult ? '结果' : '查看' }}
             </el-button>
             <el-button v-if="row.recordStatus === 1" v-perm="'checkup:record:edit'" link size="small" type="warning"
                        @click="startOne(row)">开始体检
             </el-button>
-            <el-button v-if="row.recordStatus === 3" v-perm="'checkup:record:edit'" link size="small" type="success"
-                       @click="openConclude(row)">总检
+            <el-button v-if="row.recordStatus === 3" v-perm="'checkup:record:conclude'" link size="small"
+                       type="success" @click="openConclude(row)">总检
             </el-button>
             <el-button v-if="row.recordStatus === 1" v-perm="'checkup:record:delete'" link size="small" type="danger"
                        @click="deleteOne(row)">删除
@@ -79,19 +101,23 @@
 
     <!-- 总检弹窗 -->
     <CheckupConcludeEdit v-model="concludeVisible" :row="concludeRow" @saved="loadList"/>
+
+    <!-- 只读报告弹窗（已出报告才显示入口） -->
+    <CheckupReportDetail v-model="reportVisible" :id="reportId" :row="reportRow"/>
   </div>
 </template>
 
 <script setup>
 /**
- * 体检登记（G23，菜单 905，挂「体检中心」一级目录 1400，sql/492）
+ * 体检登记（菜单 905，挂「体检中心」一级目录 1400；sql/492 归位、sql/493 登记与结果二合一）
  *
- * 体检套餐是同目录的独立菜单 2930「体检套餐」（sql/185，含套餐新增/编辑/停用维护）；
- * 本页登记弹窗的套餐下拉照旧走 checkupPackageListPage（仅启用）—— 数据流不断。
+ * 登记与结果合并为一张列表：行上直接带项目数、异常/待查项数，已出报告（4）的行只保留「查看报告」，
+ * 未出报告的行照旧显示「结果/开始体检/总检/删除」——不再单开「体检结果」页。
+ * 同目录另有「体检套餐」2930 与「体检价格定价」29901。
  * 登记状态机：1 已登记 → 2 检查中 → 3 已完成 → 4 已出报告（终态禁改禁删）。
  * 登记时按套餐项目预生成结果空行；出报告要求全部明细已录 + 总检结论必填。
  */
-import {onMounted, reactive, ref} from 'vue';
+import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Refresh, Search} from '@element-plus/icons-vue';
 import {
@@ -103,17 +129,21 @@ import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
 import {checkupStatusTag as statusTag} from '@/lib/checkup';
+import {hasPerm} from '@/lib/perm';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import CheckupAdd from './CheckupAdd.vue';
 import CheckupDetail from './CheckupDetail.vue';
 import CheckupConcludeEdit from './CheckupConcludeEdit.vue';
+import CheckupReportDetail from './CheckupReportDetail.vue';
 // ---------------- 字典 ----------------
 const statusDict = ref([]);
 const personDict = ref([]);
 const flagDict = ref([]);
 const statusText = (v) => dictLabelText(statusDict.value, v);
 const personText = (v) => dictLabelText(personDict.value, v);
+/** 只有能录结果的岗位看到「结果」入口，其余（系统管理员/院领导等）只读「查看」 */
+const canEditResult = computed(() => hasPerm('checkup:result:save'));
 const loadDicts = async () => {
   try {
     const res = await getDictDataMapList(`${DICT_TYPE.CHECKUP_RECORD_STATUS},${DICT_TYPE.CHECKUP_PERSON_TYPE},${DICT_TYPE.CHECKUP_RESULT_FLAG}`);
@@ -128,7 +158,13 @@ const loadDicts = async () => {
 const loading = ref(false);
 const rows = ref([]);
 const total = ref(0);
-const query = reactive({keyword: '', recordStatus: null, pageNum: 1, pageSize: DEFAULT_PAGE_SIZE});
+const query = reactive({
+  keyword: '',
+  recordStatus: null,
+  abnormalOnly: -1,
+  pageNum: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+});
 // 两卡式列表页：表格只设最大高度，超高内部滚动（口径参照 views/system/user/UserView.vue）
 const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight();
 const loadList = async () => {
@@ -137,6 +173,8 @@ const loadList = async () => {
     const res = await checkupRecordListPage({
       keyword: query.keyword.trim() || undefined,
       recordStatus: query.recordStatus ?? undefined,
+      // 哨兵 -1 = 全部，发请求前映射回契约值
+      abnormalOnly: query.abnormalOnly === 1 ? true : undefined,
       pageNum: query.pageNum, pageSize: query.pageSize,
     });
     rows.value = res?.data?.records || [];
@@ -150,9 +188,12 @@ const loadList = async () => {
 const reset = () => {
   query.keyword = '';
   query.recordStatus = null;
+  query.abnormalOnly = -1;
   query.pageNum = 1;
   loadList();
 };
+// 后端 LocalDateTime 直出 ISO，列表只展示到分钟
+const fmtReportTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '—');
 // ---------------- 弹框开关（表单逻辑在子组件内） ----------------
 const createVisible = ref(false);
 const openCreate = () => {
@@ -171,6 +212,14 @@ const concludeRow = ref(null);
 const openConclude = (row) => {
   concludeRow.value = row;
   concludeVisible.value = true;
+};
+const reportVisible = ref(false);
+const reportId = ref(null);
+const reportRow = ref(null);
+const openReport = (row) => {
+  reportId.value = row.id;
+  reportRow.value = row;
+  reportVisible.value = true;
 };
 // ---------------- 行操作 ----------------
 const startOne = async (row) => {

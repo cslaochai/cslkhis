@@ -13,16 +13,15 @@ import com.his.spi.service.MedicalItemCatalogFacadeService;
 import com.his.spi.service.RedisSequenceService;
 import com.his.spi.service.TreatmentItemCatalogFacadeService;
 import com.his.spi.vo.ItemCatalogVO;
+import com.his.spi.vo.LabItemDetailVO;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.patient.dto.CheckupDTO;
-import com.his.patient.dto.CheckupReportQueryDTO;
 import com.his.patient.entity.*;
 import com.his.common.enums.CheckupStatusEnum;
 import com.his.common.enums.CheckupPackageReviewStatusEnum;
 import com.his.patient.mapper.*;
 import com.his.patient.service.CheckupService;
-import com.his.patient.vo.CheckupReportVO;
 import com.his.patient.vo.CheckupVO;
 import com.his.common.entity.CurrentUser;
 import com.his.spi.service.DictCacheService;
@@ -445,20 +444,63 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         if (items.isEmpty()) {
             throw new BusinessException("套餐没有可用项目，请先维护套餐明细");
         }
+        // 检验组合展开到单项：血常规 15 项、肝功能九项 9 项……报告与结果录入都按单项走；
+        // 组合没有维护明细（尿常规、空腹血糖等）时按「组合即单项」生成一行
+        Map<Long, List<LabItemDetailVO>> labDetails = loadLabDetails(items);
         for (SysCheckupPackageItem item : items) {
+            List<LabItemDetailVO> details = Objects.equals(CheckupItemSourceEnum.LABORATORY.getCode(), item.getItemSource())
+                    ? labDetails.getOrDefault(item.getItemId(), List.of())
+                    : List.of();
+            if (!details.isEmpty()) {
+                for (LabItemDetailVO d : details) {
+                    BizCheckupResult res = new BizCheckupResult();
+                    res.setRecordId(r.getId());
+                    res.setItemSource(item.getItemSource());
+                    res.setItemId(item.getItemId());
+                    res.setItemCode(d.getItemCode());
+                    res.setItemName(d.getItemName());
+                    res.setGroupName(item.getItemName());
+                    res.setItemType(item.getItemType());
+                    res.setRefStandard(d.getReferenceRange());
+                    res.setUnit(d.getUnit());
+                    res.setAbnormalFlag(0);
+                    res.setCreateBy(operatorUser.getRealName());
+                    bizCheckupResultMapper.insert(res);
+                }
+                continue;
+            }
             BizCheckupResult res = new BizCheckupResult();
             res.setRecordId(r.getId());
             res.setItemSource(item.getItemSource());
             res.setItemId(item.getItemId());
             res.setItemCode(item.getItemCode());
             res.setItemName(item.getItemName());
+            res.setGroupName(item.getItemName());
             res.setItemType(item.getItemType());
             res.setRefStandard(item.getRefStandard());
+            res.setUnit(null);
             res.setAbnormalFlag(0);
             res.setCreateBy(operatorUser.getRealName());
             bizCheckupResultMapper.insert(res);
         }
         return toRecordVo(r, false);
+    }
+
+    /**
+     * 一次取齐套餐里全部检验组合的单项明细（按组合ID分组）；无检验项时不发请求。
+     */
+    private Map<Long, List<LabItemDetailVO>> loadLabDetails(List<SysCheckupPackageItem> items) {
+        List<Long> labIds = items.stream()
+                .filter(it -> Objects.equals(CheckupItemSourceEnum.LABORATORY.getCode(), it.getItemSource()))
+                .map(SysCheckupPackageItem::getItemId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .collect(Collectors.toList());
+        if (labIds.isEmpty()) {
+            return Map.of();
+        }
+        return medicalItemCatalogFacadeService.listLaboratoryDetails(labIds).stream()
+                .collect(Collectors.groupingBy(LabItemDetailVO::getLaboratoryItemId));
     }
 
     public IPage<CheckupVO.RecordVO> recordPage(CheckupDTO.RecordQuery dto) {
@@ -469,25 +511,6 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
                 .eq(dto.getRecordStatus() != null, BizCheckupRecord::getRecordStatus, dto.getRecordStatus())
                 .eq(dto.getPersonType() != null, BizCheckupRecord::getPersonType, dto.getPersonType())
                 .eq(dto.getCheckupDate() != null, BizCheckupRecord::getCheckupDate, dto.getCheckupDate());
-        // 受限岗位按授权科室行级收口；全院角色（data_scope=1）不收口
-        if (deptScopeService.isScoped()) {
-            qw.in(BizCheckupRecord::getDeptId, deptScopeService.allowedDeptIds());
-        }
-        qw.orderByDesc(BizCheckupRecord::getCheckupDate)
-                .orderByDesc(BizCheckupRecord::getId);
-        IPage<BizCheckupRecord> page = bizCheckupRecordMapper.selectPage(Page.of(dto.getPageNum(), dto.getPageSize()), qw);
-        return page.convert(r -> toRecordVo(r, false));
-    }
-
-    @Override
-    public IPage<CheckupReportVO> reportPage(CheckupReportQueryDTO dto) {
-        LambdaQueryWrapper<BizCheckupRecord> qw = new LambdaQueryWrapper<BizCheckupRecord>()
-                .eq(BizCheckupRecord::getRecordStatus, CheckupStatusEnum.REPORTED.getCode())
-                .and(TextUtil.hasText(dto.getKeyword()), w -> w
-                        .like(BizCheckupRecord::getPatientName, TextUtil.trimToEmpty(dto.getKeyword()))
-                        .or().like(BizCheckupRecord::getRecordNo, TextUtil.trimToEmpty(dto.getKeyword())))
-                .ge(dto.getDateBegin() != null, BizCheckupRecord::getCheckupDate, dto.getDateBegin())
-                .le(dto.getDateEnd() != null, BizCheckupRecord::getCheckupDate, dto.getDateEnd());
         // 只看有异常/待查：结果明细里存在标志非 0 的行（静态子查询，不接收入参）
         if (Boolean.TRUE.equals(dto.getAbnormalOnly())) {
             qw.inSql(BizCheckupRecord::getId,
@@ -500,6 +523,7 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         qw.orderByDesc(BizCheckupRecord::getCheckupDate)
                 .orderByDesc(BizCheckupRecord::getId);
         IPage<BizCheckupRecord> page = bizCheckupRecordMapper.selectPage(Page.of(dto.getPageNum(), dto.getPageSize()), qw);
+        // 列表行上的项目数/异常数/待查数按明细现算：已出报告的记录用来决定「查看报告」是否带异常标记
         List<Long> recordIds = page.getRecords().stream().map(BizCheckupRecord::getId).collect(Collectors.toList());
         Map<Long, List<BizCheckupResult>> resultsByRecord = new HashMap<>();
         if (!recordIds.isEmpty()) {
@@ -509,7 +533,7 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
                     .stream().collect(Collectors.groupingBy(BizCheckupResult::getRecordId));
         }
         Map<Long, List<BizCheckupResult>> grouped = resultsByRecord;
-        return page.convert(r -> toReportVo(r, grouped.getOrDefault(r.getId(), List.of())));
+        return page.convert(r -> fillResultCounts(toRecordVo(r, false), grouped.getOrDefault(r.getId(), List.of())));
     }
 
     @Override
@@ -735,18 +759,9 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
     }
 
     /**
-     * 体检结果列表行：项目数/异常数/待查数在内存里按该记录的结果行现算
+     * 体检登记列表行：项目数/异常数/待查数在内存里按该记录的结果行现算
      */
-    private CheckupReportVO toReportVo(BizCheckupRecord r, List<BizCheckupResult> results) {
-        CheckupReportVO vo = new CheckupReportVO();
-        vo.setId(r.getId());
-        vo.setRecordNo(r.getRecordNo());
-        vo.setPatientName(r.getPatientName());
-        vo.setGender(r.getGender());
-        vo.setAge(r.getAge());
-        vo.setPersonType(r.getPersonType());
-        vo.setPackageName(r.getPackageName());
-        vo.setCheckupDate(r.getCheckupDate());
+    private CheckupVO.RecordVO fillResultCounts(CheckupVO.RecordVO vo, List<BizCheckupResult> results) {
         vo.setItemCount(results.size());
         vo.setAbnormalCount((int) results.stream()
                 .filter(it -> Objects.equals(it.getAbnormalFlag(), CheckupAbnormalFlagEnum.ABNORMAL.getCode()))
@@ -754,8 +769,6 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         vo.setPendingCount((int) results.stream()
                 .filter(it -> Objects.equals(it.getAbnormalFlag(), CheckupAbnormalFlagEnum.PENDING.getCode()))
                 .count());
-        vo.setDoctorName(r.getDoctorName());
-        vo.setReportTime(r.getReportTime());
         return vo;
     }
 
@@ -766,8 +779,10 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         vo.setItemId(res.getItemId());
         vo.setItemCode(res.getItemCode());
         vo.setItemName(res.getItemName());
+        vo.setGroupName(res.getGroupName());
         vo.setItemType(res.getItemType());
         vo.setRefStandard(res.getRefStandard());
+        vo.setUnit(res.getUnit());
         vo.setResultValue(res.getResultValue());
         vo.setAbnormalFlag(res.getAbnormalFlag());
         vo.setSummaryText(res.getSummaryText());
@@ -804,3 +819,5 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         return toRecordVo(r, true);
     }
 }
+
+

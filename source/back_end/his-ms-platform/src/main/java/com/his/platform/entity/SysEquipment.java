@@ -54,6 +54,11 @@ public class SysEquipment extends BaseEntity {
     private String model;
 
     /**
+     * 设备序列号（一机一号，采购验收时录入；手建档可空）
+     */
+    private String serialNo;
+
+    /**
      * 供应商ID（复用全院 sys_supplier；同一家公司既供药品也供设备）
      */
     private Long supplierId;
@@ -71,6 +76,15 @@ public class SysEquipment extends BaseEntity {
      */
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private BigDecimal purchasePrice;
+
+    /**
+     * 来源采购订单ID（采购验收生成台账时写入，手工建档为空）—— 台账反查单据的唯一线索
+     */
+    private Long purchaseOrderId;
+    /**
+     * 来源采购明细ID
+     */
+    private Long purchaseDetailId;
 
     /**
      * 状态（字典 his_equipment_status）:1-在用 2-停用 3-维修中 4-报废

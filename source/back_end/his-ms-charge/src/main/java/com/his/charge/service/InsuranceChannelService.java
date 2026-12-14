@@ -52,6 +52,43 @@ public interface InsuranceChannelService {
     TreatyStatus checkTreaty(String insuranceNo, String idCard, String medType, String diseCode);
 
     /**
+     * 门诊挂号（国标 2201）：向医保局端登记本次门诊就诊，取回就医登记号 mdtrt_id。
+     *
+     * <p>为什么必须有这一步：2204 门诊明细、2206 预结算、2207 结算里的 mdtrt_id 是关联本次就诊的键，
+     * 由 2201 下发。不发 2201 就只能把门诊报文的 mdtrt_id 留空，医保端稽核时对不上人。
+     *
+     * <p>失败不阻断挂号：患者号已经挂上，登记失败按自费出账，由窗口事后补登（与住院 2401 同口径）。
+     */
+    RegistResult outpatientRegist(RegistRequest request);
+
+    /**
+     * 挂号撤销（国标 2202）：退号时把医保端那条门诊就医登记撤掉。
+     *
+     * <p>顺序要求：先 2208 冲正已结算的个账、再 2202 撤登记；登记撤了再冲正会找不到原单。
+     * 撤销失败必须让退号失败——登记还在医保端，等于患者名下挂着一次不存在的就诊。
+     */
+    Receipt cancelRegist(String mdtrtId, String certno, String tradeNo, String reason);
+
+    /**
+     * 费用明细撤销：门诊 2205、住院 2302。退费时把已上传的明细从医保端撤掉，
+     * 否则医保端明细与结算金额对不上，稽核会判「多记费用」。
+     *
+     * @param medType 11-门诊（2205） 21-住院（2302）
+     */
+    Receipt cancelDetail(String medType, String mdtrtId, String tradeNo, String reason);
+
+    /**
+     * 门诊就诊信息上传（国标 2203）：医师叫号接诊时把本次就诊的诊断、科室、接诊医生补报医保端。
+     *
+     * <p>真实业务里 2203 在接诊后、开单收费前上送：医保端要靠它把 mdtrt_id 与诊断绑定，
+     * 2206 预结算才按诊断算待遇（有无门诊慢特病、是否限制定点），稽核也按诊断核对费用合理性。
+     *
+     * <p>失败不阻断接诊：医生已经在看病人了，事后补传即可，只记告警。
+     */
+    Receipt uploadVisit(String mdtrtId, String certno, String deptName, String drName,
+                        String diagCode, String diagName, String tradeNo);
+
+    /**
      * 入院办理（国标 2401）：向医保局端登记本次住院，取回就医登记号 mdtrt_id。
      *
      * <p>mdtrt_id 是后续 2301 明细上传、2303 预结算、2304 结算的关联键，真实 HIS 必须落库。
@@ -105,6 +142,45 @@ public interface InsuranceChannelService {
      * </ul>
      */
     Receipt cancelRealtimeSettle(String origTradeNo, String tradeNo, String reason);
+
+    /**
+     * 住院结算撤销（国标 2305）：住院已结算单据整单退费时必须先撤结算，再撤明细（2302）。
+     *
+     * <p>与门诊 2208 同构，区别只在报文编号与业务口径：住院结算是一段住院期间的总账，
+     * 不撤结算就撤明细，医保端会判「结算金额与明细不符」。
+     */
+    Receipt cancelInpatientSettle(String origTradeNo, String tradeNo, String reason);
+
+    /**
+     * 明细审核事前分析（国标 3101）：结算前把待结算明细送医保端规则库过一遍。
+     *
+     * <p>真实医保把「目录外项目、超限价、限适应症、重复收费」这类规则放在局端，
+     * 医院在收费前调 3101 拿风险提示（result=1 表示有命中），窗口据此提示患者或改单。
+     *
+     * <p>本端只取条数与首条提示，作为 warnMsg 回给调用方；失败不阻断结算——
+     * 事前审核是「建议」，医保结算才是资金事实。
+     */
+    Receipt precheck(String medType, String mdtrtId, String certno, String patientName, List<FeeItem> items);
+
+    /**
+     * 医药机构费用结算对总账（国标 3201）：按账期日取医保端汇总（笔数 + 总额 + 统筹）。
+     *
+     * <p>3201 是「总账」、3202 是「明细」，日对账两个都要：先用 3201 确认医保端这一天认多少笔多少钱，
+     * 再用 3202 逐笔勾对。只拉明细不比总账，会漏掉「医保端整批少一天」这种系统性问题。
+     */
+    RemoteDaySum dayBillSum(LocalDate billDate);
+
+    /**
+     * 3201 总账回执：一天一行汇总。
+     */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class RemoteDaySum implements Serializable {
+        private Integer count;
+        private BigDecimal totalAmount;
+        private BigDecimal insurancePay;
+    }
 
     @Data
     @NoArgsConstructor
@@ -211,6 +287,48 @@ public interface InsuranceChannelService {
         private String errMsg;
     }
 
+    /**
+     * 门诊挂号（2201）入参：身份 + 就诊信息，够医保端建一条门诊就医登记。
+     */
+    @Data
+    @NoArgsConstructor
+    public static class RegistRequest implements Serializable {
+        /**
+         * HIS 侧挂号流水号（唯一，医保端按它幂等）
+         */
+        private String tradeNo;
+        private String registNo;
+        /**
+         * 身份证号：医保实名核验金标准，为空时 2201 必然失败
+         */
+        private String idCard;
+        private String insuranceNo;
+        private String psnName;
+        /**
+         * 就诊时间（挂号对应的就诊日，不是建单时间）
+         */
+        private LocalDateTime visitTime;
+        private String deptName;
+        private String drName;
+        /**
+         * 医疗类别：11-普通门诊 14-门诊慢特病
+         */
+        private String medType;
+    }
+
+    /**
+     * 门诊挂号（2201）结果：mdtrtId 是医保端下发的就医登记号，为空表示登记失败。
+     */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class RegistResult implements Serializable {
+        private boolean ok;
+        private String mdtrtId;
+        private String psnNo;
+        private String errMsg;
+    }
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
@@ -231,8 +349,22 @@ public interface InsuranceChannelService {
 
     @Data
     @NoArgsConstructor
-    @AllArgsConstructor
     public static class Receipt implements Serializable {
+        /**
+         * 四参快捷构造：老调用点不关心 warnMsg，保持签名稳定
+         */
+        public Receipt(boolean success, String receiptNo, String replyPayload, String errMsg) {
+            this(success, receiptNo, replyPayload, errMsg, null);
+        }
+
+        public Receipt(boolean success, String receiptNo, String replyPayload, String errMsg, String warnMsg) {
+            this.success = success;
+            this.receiptNo = receiptNo;
+            this.replyPayload = replyPayload;
+            this.errMsg = errMsg;
+            this.warnMsg = warnMsg;
+        }
+
         private boolean success;
         /**
          * 医保端回执编号
@@ -246,6 +378,10 @@ public interface InsuranceChannelService {
          * 失败原因（success=false 时有值）
          */
         private String errMsg;
+        /**
+         * 提示信息（success=true 时也可能有值）：如 3101 事前审核命中的风险条数
+         */
+        private String warnMsg;
     }
 
     @Data

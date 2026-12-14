@@ -1924,6 +1924,19 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                 signPrescriptionsOfRecord(bizMedicalRecord, pin);
             }
 
+            // 13c. 结诊 = 处方定稿提交：草稿(1) → 已提交待审方(2)。
+            //      不推进状态的话，药房审方/发药、处方查询、处方公示按「已提交」过滤时
+            //      一张都看不到——患者明明开了药，界面上却像"没写处方"。
+            //      无签结诊（signSkipped）同样提交，签名走事后补签，不改变处方的业务状态。
+            bizPrescriptionMapper.update(null,
+                    new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<BizPrescription>()
+                            .eq(BizPrescription::getRecordId, recordId)
+                            .eq(BizPrescription::getPrescriptionStatus,
+                                    PrescriptionStatusEnum.DRAFT.getCode())
+                            .set(BizPrescription::getPrescriptionStatus,
+                                    PrescriptionStatusEnum.SUBMITTED.getCode())
+                            .set(BizPrescription::getSubmitTime, LocalDateTime.now()));
+
             // 14. 事务提交后异步收尾：规则质控 + 引导单 PDF + 处方签 PDF。
             //     这三件事原来同步堵在结诊事务里（iText 加载 simsun 字体 + 规则引擎全量跑 + 两次写盘），
             //     医生点结诊要等好几秒。它们都是事后产物，不该在关键路径上。

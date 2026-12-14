@@ -1,43 +1,61 @@
 -- ============================================================
 -- 492 病区医护包床配置（医疗组 / 责任护士）
 -- 说明：管床医师与责任护士的事实仍在 biz_attending_relation / biz_charge_nurse_relation
---       （admission 级、带时效）。本文件只补「配置层」——哪几张床默认归哪个医疗组、
+--       （admission 级、带时效）。本文件补「配置层」——哪几张床默认归哪个医疗组、
 --       归哪个责任护士，用于入院分床/换床时自动带出，之后再按患者手工改写。
+--
+-- 医疗组复用既有 sys_med_group（医疗组/主诊组，主诊医师列 leader_id），不另建同义表；
+-- 只补本模块需要的名称快照、病区归属与删除标志。
 -- 删除口径：三张表唯一键都不含 del_flag，删除一律物理删，不做软删（软删行会继续占键位）。
 -- ============================================================
 
 -- ----------------------------
--- sys_med_group  医疗组（主诊医师负责制）
+-- sys_med_group 补列（幂等：列已存在则跳过）
 -- ----------------------------
-CREATE TABLE `sys_med_group` (
-  `id` bigint NOT NULL COMMENT '主键ID（雪花）',
-  `group_code` varchar(32) NOT NULL COMMENT '医疗组编码',
-  `group_name` varchar(64) NOT NULL COMMENT '医疗组名称',
-  `dept_id` bigint NOT NULL COMMENT '科室ID',
-  `dept_name` varchar(100) NOT NULL COMMENT '科室名称（快照）',
-  `ward_id` bigint NOT NULL DEFAULT '0' COMMENT '病区ID（0=跨病区收治）',
-  `ward_name` varchar(64) NOT NULL DEFAULT '' COMMENT '病区名称（快照）',
-  `chief_doctor_id` bigint NOT NULL COMMENT '主诊医师ID（员工ID）',
-  `chief_doctor_name` varchar(50) NOT NULL COMMENT '主诊医师姓名（快照）',
-  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-启用 0-停用）',
-  `create_by` varchar(64) NOT NULL COMMENT '创建人',
-  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
-  `update_by` varchar(64) NOT NULL COMMENT '更新人',
-  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
-  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
-  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
-  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
-  `remark` varchar(500) COMMENT '备注',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_med_group_code` (`group_code`),
-  KEY `idx_med_group_ward` (`ward_id`,`status`),
-  KEY `idx_med_group_dept` (`dept_id`,`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='医疗组（主诊医师负责制）';
+SET @ddl := IF((SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_med_group' AND COLUMN_NAME = 'dept_name') = 0,
+  'ALTER TABLE `sys_med_group` ADD COLUMN `dept_name` varchar(100) NOT NULL DEFAULT '''' COMMENT ''科室名称（快照）'' AFTER `dept_id`',
+  'DO 0');
+PREPARE s FROM @ddl;
+EXECUTE s;
+DEALLOCATE PREPARE s;
+
+SET @ddl := IF((SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_med_group' AND COLUMN_NAME = 'ward_id') = 0,
+  'ALTER TABLE `sys_med_group` ADD COLUMN `ward_id` bigint NOT NULL DEFAULT 0 COMMENT ''病区ID（0=跨病区收治）'' AFTER `dept_name`',
+  'DO 0');
+PREPARE s FROM @ddl;
+EXECUTE s;
+DEALLOCATE PREPARE s;
+
+SET @ddl := IF((SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_med_group' AND COLUMN_NAME = 'ward_name') = 0,
+  'ALTER TABLE `sys_med_group` ADD COLUMN `ward_name` varchar(64) NOT NULL DEFAULT '''' COMMENT ''病区名称（快照）'' AFTER `ward_id`',
+  'DO 0');
+PREPARE s FROM @ddl;
+EXECUTE s;
+DEALLOCATE PREPARE s;
+
+SET @ddl := IF((SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_med_group' AND COLUMN_NAME = 'leader_name') = 0,
+  'ALTER TABLE `sys_med_group` ADD COLUMN `leader_name` varchar(50) NOT NULL DEFAULT '''' COMMENT ''主诊医师姓名（快照）'' AFTER `leader_id`',
+  'DO 0');
+PREPARE s FROM @ddl;
+EXECUTE s;
+DEALLOCATE PREPARE s;
+
+SET @ddl := IF((SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'sys_med_group' AND COLUMN_NAME = 'del_flag') = 0,
+  'ALTER TABLE `sys_med_group` ADD COLUMN `del_flag` tinyint NOT NULL DEFAULT 0 COMMENT ''删除标志（0-正常 1-删除）'' AFTER `update_by_id`',
+  'DO 0');
+PREPARE s FROM @ddl;
+EXECUTE s;
+DEALLOCATE PREPARE s;
 
 -- ----------------------------
 -- sys_med_group_bed  医疗组包干床位
 -- ----------------------------
-CREATE TABLE `sys_med_group_bed` (
+CREATE TABLE IF NOT EXISTS `sys_med_group_bed` (
   `id` bigint NOT NULL COMMENT '主键ID（雪花）',
   `group_id` bigint NOT NULL COMMENT '医疗组ID（sys_med_group.id）',
   `ward_id` bigint NOT NULL COMMENT '病区ID',
@@ -62,7 +80,7 @@ CREATE TABLE `sys_med_group_bed` (
 -- ----------------------------
 -- sys_ward_nurse_bed  责任护士包干床位
 -- ----------------------------
-CREATE TABLE `sys_ward_nurse_bed` (
+CREATE TABLE IF NOT EXISTS `sys_ward_nurse_bed` (
   `id` bigint NOT NULL COMMENT '主键ID（雪花）',
   `ward_id` bigint NOT NULL COMMENT '病区ID',
   `bed_id` bigint NOT NULL COMMENT '床位ID',

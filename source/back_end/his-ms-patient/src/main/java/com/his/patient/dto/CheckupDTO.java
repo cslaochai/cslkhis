@@ -170,6 +170,10 @@ public class CheckupDTO {
         @AllowedValues(values = {"1", "2"}, message = "人员类型取值不合法")
         private Integer personType;
         private LocalDate checkupDate;
+        /**
+         * 只看有异常/待查的登记
+         */
+        private Boolean abnormalOnly;
     }
 
     /**

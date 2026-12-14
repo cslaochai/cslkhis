@@ -3,11 +3,14 @@ package com.his.medicaltech.spi;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.his.common.enums.CheckupItemSourceEnum;
 import com.his.medicaltech.entity.SysInspectionItem;
+import com.his.medicaltech.entity.SysLaboratoryItemDetail;
 import com.his.medicaltech.entity.SysLaboratoryItem;
 import com.his.medicaltech.mapper.SysInspectionItemMapper;
+import com.his.medicaltech.mapper.SysLaboratoryItemDetailMapper;
 import com.his.medicaltech.mapper.SysLaboratoryItemMapper;
 import com.his.spi.service.MedicalItemCatalogFacadeService;
 import com.his.spi.vo.ItemCatalogVO;
+import com.his.spi.vo.LabItemDetailVO;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
@@ -28,6 +31,33 @@ public class MedicalItemCatalogFacadeServiceImpl implements MedicalItemCatalogFa
     private final SysLaboratoryItemMapper sysLaboratoryItemMapper;
 
     private final SysInspectionItemMapper sysInspectionItemMapper;
+
+    private final SysLaboratoryItemDetailMapper sysLaboratoryItemDetailMapper;
+
+    @Override
+    public List<LabItemDetailVO> listLaboratoryDetails(List<Long> laboratoryItemIds) {
+        if (laboratoryItemIds == null || laboratoryItemIds.isEmpty()) {
+            return List.of();
+        }
+        List<SysLaboratoryItemDetail> rows = sysLaboratoryItemDetailMapper.selectList(
+                new LambdaQueryWrapper<SysLaboratoryItemDetail>()
+                        .in(SysLaboratoryItemDetail::getLaboratoryItemId, laboratoryItemIds)
+                        .eq(SysLaboratoryItemDetail::getDelFlag, 0)
+                        .orderByAsc(SysLaboratoryItemDetail::getLaboratoryItemId)
+                        .orderByAsc(SysLaboratoryItemDetail::getSortOrder));
+        List<LabItemDetailVO> out = new ArrayList<>(rows.size());
+        for (SysLaboratoryItemDetail r : rows) {
+            LabItemDetailVO vo = new LabItemDetailVO();
+            vo.setLaboratoryItemId(r.getLaboratoryItemId());
+            vo.setItemCode(r.getItemCode());
+            vo.setItemName(r.getItemName());
+            vo.setUnit(r.getUnit());
+            vo.setReferenceRange(r.getReferenceRange());
+            vo.setSortOrder(r.getSortOrder());
+            out.add(vo);
+        }
+        return out;
+    }
 
     @Override
     public List<ItemCatalogVO> listItems(Integer itemSource, String keyword) {
@@ -96,3 +126,4 @@ public class MedicalItemCatalogFacadeServiceImpl implements MedicalItemCatalogFa
         return StringUtils.left(referenceValue, REF_STANDARD_MAX_LENGTH);
     }
 }
+

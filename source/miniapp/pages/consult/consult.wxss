@@ -1,0 +1,135 @@
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f7f8fa;
+  padding: 24rpx 24rpx 220rpx;
+  box-sizing: border-box;
+}
+
+.intro {
+  background: #e8f4fd;
+  color: #2b6cb0;
+  font-size: 24rpx;
+  line-height: 36rpx;
+  padding: 18rpx 22rpx;
+  border-radius: 12rpx;
+}
+
+.msgs {
+  flex: 1;
+  margin-top: 20rpx;
+  max-height: 62vh;
+}
+
+.row {
+  display: flex;
+  margin-bottom: 20rpx;
+}
+
+.row-q {
+  justify-content: flex-end;
+}
+
+.row-a {
+  justify-content: flex-start;
+}
+
+.bubble {
+  max-width: 80%;
+  padding: 18rpx 22rpx;
+  border-radius: 14rpx;
+  font-size: 28rpx;
+  line-height: 44rpx;
+  word-break: break-all;
+}
+
+.bubble-q {
+  background: #2b6cb0;
+  color: #fff;
+}
+
+.bubble-a {
+  background: #fff;
+  color: #333;
+  border: 1rpx solid #eceff4;
+}
+
+.hot {
+  background: #fff;
+  border-radius: 14rpx;
+  padding: 24rpx;
+  border: 1rpx solid #eceff4;
+}
+
+.hot-title {
+  font-size: 26rpx;
+  color: #888;
+  margin-bottom: 16rpx;
+}
+
+.hot-item {
+  font-size: 28rpx;
+  color: #2b6cb0;
+  padding: 18rpx 0;
+  border-bottom: 1rpx solid #f2f4f8;
+}
+
+.hot-item:last-child {
+  border-bottom: none;
+}
+
+.bottom {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 88rpx;
+  display: flex;
+  align-items: flex-end;
+  gap: 16rpx;
+  padding: 16rpx 24rpx;
+  background: #fff;
+  border-top: 1rpx solid #eceff4;
+}
+
+.input {
+  flex: 1;
+  min-height: 72rpx;
+  max-height: 200rpx;
+  padding: 16rpx 20rpx;
+  background: #f5f7fa;
+  border-radius: 12rpx;
+  font-size: 28rpx;
+  line-height: 40rpx;
+}
+
+.send {
+  width: 140rpx;
+  height: 72rpx;
+  line-height: 72rpx;
+  font-size: 28rpx;
+  color: #fff;
+  background: #2b6cb0;
+  border-radius: 12rpx;
+  padding: 0;
+  margin: 0;
+}
+
+.send[disabled] {
+  background: #9db8d2;
+  color: #fff;
+}
+
+.foot {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 88rpx;
+  line-height: 88rpx;
+  text-align: center;
+  font-size: 26rpx;
+  color: #888;
+  background: #fff;
+  border-top: 1rpx solid #f2f4f8;
+}

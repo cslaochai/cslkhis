@@ -285,6 +285,13 @@ export const checkupApi = {
   detail: (patientId, recordId) => get('/miniapp/checkup/detail', { patientId, recordId })
 }
 
+// ========== 智能问答（/miniapp/consult PATIENT 鉴权） ==========
+// 走工作流 PATIENT_CONSULT：意图识别 → 报告解读 / 挂号指引 / 通用回答。
+// 流程编码由后端固定，客户端只发一句话。
+export const consultApi = {
+  ask: (text) => post('/miniapp/consult/ask', { text, patientId: getPatientId() || undefined })
+}
+
 // ========== 通用：带患者ID 的便捷封装 ==========
 export function withPatientId() {
   return getPatientId()

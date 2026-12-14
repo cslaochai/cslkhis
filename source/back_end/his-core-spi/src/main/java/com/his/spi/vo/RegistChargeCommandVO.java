@@ -4,6 +4,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 /**
  * 挂号费出账命令：挂号成功后交给收费域写记账行的事实载体。
@@ -79,4 +80,19 @@ public class RegistChargeCommandVO {
      * 由挂号单按费别+医保号现算透传；医保患者挂号走 2207 只扣个账，统筹恒 0。
      */
     private Integer settlementMode;
+
+    /**
+     * 患者身份证号：2201 门诊挂号报文的实名凭据（医保端按 certno 认人），为空则挂号登记必失败
+     */
+    private String idCard;
+
+    /**
+     * 医保卡号/参保号（psn_no）
+     */
+    private String insuranceNo;
+
+    /**
+     * 就诊日期：2201 报文的 adm_time 取它，不是建单时间——预约挂号可能提前几天
+     */
+    private LocalDate visitDate;
 }

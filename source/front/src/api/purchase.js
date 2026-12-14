@@ -49,9 +49,14 @@ export function upsertPurchaseOrder(data) {
   return request.post('/purchase/upsert', data)
 }
 
-/** 审批（approvalStatus: 1-通过 2-驳回；驳回必须填原因） */
-export function auditPurchaseOrder(data) {
-  return request.post('/purchase/audit', data)
+/** 新增/修改设备采购订单（含设备明细；设备按台采购） */
+export function upsertEquipmentPurchaseOrder(data) {
+  return request.post('/purchase/equipmentUpsert', data)
+}
+
+/** 设备验收：按序列号逐台建设备台账（一台一行） */
+export function acceptEquipment(data) {
+  return request.post('/purchase/acceptEquipment', data)
 }
 
 /** 由采购订单生成入库单（不动库存） */

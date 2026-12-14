@@ -5,7 +5,7 @@ import request from './request'
  *
  * 影像挂在**申请单**上（bizType 1-检查 2-检验 + applyId），不是挂在报告上：
  * 技师是「先拍片、后写报告」，挂报告会让刚上传的图在出报告前看不见。
- * fileUrl 是相对路径（uploads/examImage/…），必须拼 /api/ 前缀才是浏览器可访问地址
+ * fileUrl 是相对路径（uploads/exam_image/…），必须拼 /api/ 前缀才是浏览器可访问地址
  * （后端 context-path=/api，静态资源映射在 /uploads/**）。
  */
 

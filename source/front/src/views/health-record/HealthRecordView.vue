@@ -4,7 +4,11 @@
     <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <div class="flex flex-wrap items-center gap-3">
         <span class="text-sm font-medium text-slate-600">选择患者</span>
-        <PatientSelect v-model="patientId" width="380px"/>
+        <PatientSelect
+            v-model="patientId"
+            :selected-patient="profile ? { id: patientId, patientName: profile.patientName, patientNo: profile.patientNo } : null"
+            width="380px"
+        />
         <el-button :icon="Refresh" @click="reload">刷新</el-button>
         <div v-if="profile" class="ml-auto flex items-center gap-3 text-sm text-slate-600">
           <span class="font-medium text-slate-800">{{ profile.patientName }}</span>

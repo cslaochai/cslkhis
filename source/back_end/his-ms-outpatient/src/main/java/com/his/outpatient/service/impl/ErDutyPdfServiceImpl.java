@@ -19,7 +19,7 @@ import java.util.List;
 
 /**
  * 急诊值班表 PDF：openpdf 渲染（与报告单同栈，simsun 中文字体），
- * 按日期落盘 uploads/erDutyPdf/yyyyMMdd/erDuty_{date}.pdf，浏览器可经 /api/uploads/** 直链打开/打印。
+ * 按日期落盘 uploads/er_duty_pdf/yyyyMMdd/er_duty_{date}.pdf，浏览器可经 /api/uploads/** 直链打开/打印。
  * 已存在则复用（用户要求：有就直接打印，没有才生成再打印），不重复落盘。
  */
 @Slf4j
@@ -38,8 +38,8 @@ public class ErDutyPdfServiceImpl implements ErDutyPdfService {
             date = LocalDate.now();
         }
         String dateDir = date.format(COMPACT);
-        String fileName = "erDuty_" + date + ".pdf";
-        String relativePath = "uploads/erDutyPdf/" + dateDir + "/" + fileName;
+        String fileName = "er_duty_" + date + ".pdf";
+        String relativePath = "uploads/er_duty_pdf/" + dateDir + "/" + fileName;
         java.nio.file.Path file = uploadProperties.file(relativePath).toPath();
 
         boolean existed = Files.exists(file);

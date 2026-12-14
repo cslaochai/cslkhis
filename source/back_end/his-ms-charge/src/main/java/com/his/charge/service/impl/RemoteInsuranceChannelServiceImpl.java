@@ -113,21 +113,87 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
 
     @Override
     public List<RemoteSettlement> queryDayBill(LocalDate billDate) {
-        List<DayBillItem> items;
+        // 逐笔明细走 3202（医药机构费用结算对明细），字段与医保端结算台账一一对应
+        InsReply<Map> reply;
         try {
-            items = insuranceGatewayClient.getForList(paths.getDayBill(), billDate, DayBillItem.class);
+            reply = insuranceGatewayClient.post(channel.pathOf("3202"),
+                    Map.of("begn_date", billDate.toString(), "end_date", billDate.toString()), Map.class);
         } catch (TransportException e) {
-            // 对账必须让使用方感知平台不可用，不能静默返回空（空会被误判成“本地多出差笔”）
+            // 对账必须让使用方感知平台不可用，不能静默返回空（空会被误判成"本地多出差笔"）
             throw new BusinessException("医保平台对账接口不可用：" + e.getMessage());
-        } catch (ReplyException e) {
+        } catch (ReplyException | IllegalArgumentException e) {
             throw new BusinessException("医保平台对账结果解析失败：" + e.getMessage());
         }
-        List<RemoteSettlement> list = new ArrayList<>(items.size());
-        for (DayBillItem item : items) {
-            list.add(new RemoteSettlement(item.tradeNo(), item.settlementNo(),
-                    item.totalAmount(), item.insurancePay(), item.receiptNo()));
+        if (!reply.accepted() || reply.data() == null) {
+            throw new BusinessException("医保平台对账失败：" + failReason(reply, "3202 无有效回执"));
+        }
+        return settlementsOf(reply.data());
+    }
+
+    @Override
+    public RemoteDaySum dayBillSum(LocalDate billDate) {
+        // 总账走 3201：一天一行（笔数 + 总额 + 统筹），与 3202 明细合计互为校验
+        InsReply<Map> reply;
+        try {
+            reply = insuranceGatewayClient.post(channel.pathOf("3201"),
+                    Map.of("bill_date", billDate.toString()), Map.class);
+        } catch (TransportException e) {
+            throw new BusinessException("医保平台对总账接口不可用：" + e.getMessage());
+        } catch (ReplyException | IllegalArgumentException e) {
+            throw new BusinessException("医保平台对总账结果解析失败：" + e.getMessage());
+        }
+        if (!reply.accepted() || reply.data() == null) {
+            throw new BusinessException("医保平台对总账失败：" + failReason(reply, "3201 无有效回执"));
+        }
+        Object rows = reply.data().get("billlist");
+        if (rows instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> m) {
+            return new RemoteDaySum(intOf(m.get("cnt")), decOf(m.get("total_amount")), decOf(m.get("insurance_pay")));
+        }
+        return new RemoteDaySum(0, java.math.BigDecimal.ZERO, java.math.BigDecimal.ZERO);
+    }
+
+    /**
+     * 回执 billlist[] → 本地对账行。
+     */
+    private List<RemoteSettlement> settlementsOf(Map data) {
+        Object rows = data.get("billlist");
+        List<RemoteSettlement> list = new ArrayList<>();
+        if (rows instanceof List<?> billlist) {
+            for (Object row : billlist) {
+                if (!(row instanceof Map<?, ?> m)) {
+                    continue;
+                }
+                list.add(new RemoteSettlement(textOf(m.get("trade_no")), textOf(m.get("settlement_no")),
+                        decOf(m.get("total_amount")), decOf(m.get("insurance_pay")), textOf(m.get("receipt_no"))));
+            }
         }
         return list;
+    }
+
+    private Integer intOf(Object v) {
+        if (v == null) {
+            return 0;
+        }
+        try {
+            return Integer.valueOf(String.valueOf(v).split("\\.")[0]);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private String textOf(Object v) {
+        return v == null ? null : String.valueOf(v);
+    }
+
+    private java.math.BigDecimal decOf(Object v) {
+        if (v == null) {
+            return null;
+        }
+        try {
+            return new java.math.BigDecimal(String.valueOf(v));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     @Override
@@ -243,6 +309,164 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
     @Override
     public SettleSplit formalSettle(SettleRequest request) {
         return callSettle(isInpatient(request) ? channel.pathOf("2304") : channel.pathOf("2207"), request);
+    }
+
+    @Override
+    public RegistResult outpatientRegist(RegistRequest request) {
+        // 2201 门诊挂号：登记本次门诊就诊，把医保端下发的 mdtrt_id 交给后续 2204/2206/2207 关联
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tradeNo", TextUtil.hasText(request.getTradeNo())
+                ? request.getTradeNo()
+                : "REG-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")));
+        payload.put("regist_no", request.getRegistNo());
+        payload.put("certno", request.getIdCard());
+        payload.put("psn_no", request.getInsuranceNo());
+        payload.put("psn_name", request.getPsnName());
+        payload.put("med_type", TextUtil.hasText(request.getMedType()) ? request.getMedType() : "11");
+        payload.put("adm_time", request.getVisitTime() == null ? null : request.getVisitTime().format(DateFormats.DATETIME));
+        payload.put("dept_name", request.getDeptName());
+        payload.put("dr_name", request.getDrName());
+        try {
+            InsReply<Map> reply = insuranceGatewayClient.post(channel.pathOf("2201"), payload, Map.class);
+            Map data = reply.data();
+            if (!reply.accepted() || data == null || !Objects.equals(0, num(data.get("infcode")))) {
+                String err = data == null ? failReason(reply, "门诊挂号失败") : String.valueOf(data.get("errMsg"));
+                return new RegistResult(false, null, null, err);
+            }
+            Object mdtrtId = data.get("mdtrt_id");
+            String id = mdtrtId == null ? null : mdtrtId.toString().trim();
+            boolean valid = TextUtil.hasText(id) && !"-".equals(id);
+            return new RegistResult(valid, valid ? id : null,
+                    data.get("psn_no") == null ? null : String.valueOf(data.get("psn_no")),
+                    valid ? null : "医保端未返回就医登记号");
+        } catch (Exception e) {
+            return new RegistResult(false, null, null, "门诊挂号失败：" + e.getMessage());
+        }
+    }
+
+    @Override
+    public Receipt cancelRegist(String mdtrtId, String certno, String tradeNo, String reason) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tradeNo", TextUtil.hasText(tradeNo) ? tradeNo : "CXREG-" + mdtrtId);
+        payload.put("mdtrt_id", mdtrtId);
+        payload.put("certno", certno);
+        payload.put("reason", reason);
+        return postReceipt(channel.pathOf("2202"), payload, "挂号撤销");
+    }
+
+    @Override
+    public Receipt cancelDetail(String medType, String mdtrtId, String tradeNo, String reason) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tradeNo", TextUtil.hasText(tradeNo) ? tradeNo : "CXDTL-" + mdtrtId);
+        payload.put("mdtrt_id", mdtrtId);
+        payload.put("reason", reason);
+        String code = "21".equals(medType) ? "2302" : "2205";
+        return postReceipt(channel.pathOf(code), payload, "明细撤销");
+    }
+
+    /**
+     * 2203 门诊就诊信息上传：接诊即补诊断/科室/医生，医保端按 mdtrt_id 更新就诊记录。
+     */
+    @Override
+    public Receipt uploadVisit(String mdtrtId, String certno, String deptName, String drName,
+                               String diagCode, String diagName, String tradeNo) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tradeNo", TextUtil.hasText(tradeNo) ? tradeNo : "VISIT-" + mdtrtId);
+        payload.put("mdtrt_id", mdtrtId);
+        payload.put("certno", certno);
+        payload.put("med_type", "11");
+        payload.put("dept_name", deptName);
+        payload.put("dr_name", drName);
+        payload.put("diag_code", diagCode);
+        payload.put("diag_name", diagName);
+        payload.put("adm_time", LocalDateTime.now().format(DateFormats.DATETIME));
+        return postReceipt(channel.pathOf("2203"), payload, "就诊信息上传");
+    }
+
+    /**
+     * 3101 明细审核事前分析：把待结算明细送局端规则库，回命中条数与首条提示。
+     */
+    @Override
+    public Receipt precheck(String medType, String mdtrtId, String certno, String patientName, List<FeeItem> items) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tradeNo", "AUD" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS")));
+        payload.put("mdtrt_id", mdtrtId);
+        payload.put("med_type", TextUtil.hasText(medType) ? medType : "11");
+        payload.put("certno", certno);
+        payload.put("psn_name", patientName);
+        List<Map<String, Object>> feedetail = new ArrayList<>();
+        if (items != null) {
+            for (FeeItem item : items) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("med_list_codg", item.getYbCode());
+                row.put("med_list_name", item.getName());
+                row.put("price", item.getPrice());
+                row.put("qty", item.getQty() == null ? 1 : item.getQty());
+                feedetail.add(row);
+            }
+        }
+        payload.put("feedetail", feedetail);
+        try {
+            InsReply<Map> reply = insuranceGatewayClient.post(channel.pathOf("3101"), payload, Map.class);
+            Map data = reply.data();
+            boolean ok = reply.accepted() && data != null && Objects.equals(0, num(data.get("infcode")));
+            if (!ok) {
+                return new Receipt(false, null, null,
+                        data == null ? failReason(reply, "事前审核失败") : String.valueOf(data.get("errMsg")), null);
+            }
+            Object cnt = data.get("vola_cnt");
+            int hits = cnt == null ? 0 : Integer.parseInt(String.valueOf(cnt));
+            String warn = hits == 0 ? null : "事前审核命中 " + hits + " 条：" + firstViolation(data);
+            Receipt receipt = new Receipt(true, null, reply.rawBusiness(), null, warn);
+            return receipt;
+        } catch (Exception e) {
+            return new Receipt(false, null, null, "事前审核失败：" + e.getMessage(), null);
+        }
+    }
+
+    /**
+     * 取首条违规提示（volainfo[0].prompt_text），没有就回命中条数。
+     */
+    private String firstViolation(Map data) {
+        Object info = data.get("volainfo");
+        if (info instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> first) {
+            Object text = first.get("prompt_text");
+            if (text == null) {
+                text = first.get("rule_name");
+            }
+            if (text != null) {
+                return String.valueOf(text);
+            }
+        }
+        return String.valueOf(data.get("vola_cnt"));
+    }
+
+    /**
+     * 过程类撤销报文（2202/2205/2302）统一发送：医保端只回 infcode，不涉及资金。
+     */
+    private Receipt postReceipt(String path, Map<String, Object> payload, String action) {
+        try {
+            InsReply<Map> reply = insuranceGatewayClient.post(path, payload, Map.class);
+            Map data = reply.data();
+            boolean ok = reply.accepted() && data != null && Objects.equals(0, num(data.get("infcode")));
+            String receiptNo = data == null ? null : String.valueOf(data.getOrDefault("mdtrt_id", payload.get("mdtrt_id")));
+            String err = ok ? null : (data == null ? failReason(reply, action + "失败")
+                    : String.valueOf(data.get("errMsg")));
+            if (!ok) {
+                log.warn("[{}] {} 失败 mdtrt_id={} err={}", action, path, payload.get("mdtrt_id"), err);
+            }
+            Receipt receipt = new Receipt();
+            receipt.setSuccess(ok);
+            receipt.setReceiptNo(receiptNo);
+            receipt.setErrMsg(err);
+            return receipt;
+        } catch (Exception e) {
+            log.warn("[{}] {} 异常 mdtrt_id={} err={}", action, path, payload.get("mdtrt_id"), e.getMessage());
+            Receipt receipt = new Receipt();
+            receipt.setSuccess(false);
+            receipt.setErrMsg(action + "失败：" + e.getMessage());
+            return receipt;
+        }
     }
 
     @Override
@@ -383,12 +607,24 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
 
     @Override
     public Receipt cancelRealtimeSettle(String origTradeNo, String tradeNo, String reason) {
-        CancelInput input = new CancelInput(MSG_TYPE_CANCEL, tradeNo, origTradeNo,
+        return cancelSettleByCode("2208", origTradeNo, tradeNo, reason);
+    }
+
+    @Override
+    public Receipt cancelInpatientSettle(String origTradeNo, String tradeNo, String reason) {
+        return cancelSettleByCode("2305", origTradeNo, tradeNo, reason);
+    }
+
+    /**
+     * 结算撤销（门诊 2208 / 住院 2305）共用一套收发：报文结构相同，只有交易码不同。
+     */
+    private Receipt cancelSettleByCode(String msgType, String origTradeNo, String tradeNo, String reason) {
+        CancelInput input = new CancelInput(msgType, tradeNo, origTradeNo,
                 reason == null ? "HIS 不确定态自动冲正" : reason,
                 LocalDateTime.now().format(DateFormats.DATETIME));
         InsReply<ReceiptData> reply;
         try {
-            reply = insuranceGatewayClient.post(channel.pathOf(MSG_TYPE_CANCEL), input, ReceiptData.class);
+            reply = insuranceGatewayClient.post(channel.pathOf(msgType), input, ReceiptData.class);
         } catch (TransportException e) {
             return new Receipt(false, null, null, "医保平台连接失败：" + e.getMessage());
         } catch (ReplyException | IllegalArgumentException e) {

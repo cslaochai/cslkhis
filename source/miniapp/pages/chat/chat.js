@@ -31,6 +31,7 @@ Page({
     submitting: false,
 
     serviceCards: [
+      { id: 0, name: '智能问答', icon: '/images/icons/robot.svg', bg: '#e8f4fd', key: 'consult', page: '/pages/consult/consult' },
       { id: 1, name: '智能导诊', icon: '/images/icons/robot.svg', bg: '#e8f4fd', key: 'triage', page: '/pages/triage/triage' },
       { id: 2, name: '报告查询', icon: '/images/icons/filetext.svg', bg: '#e8f5e9', key: 'report', page: '/pages/report/report' },
       { id: 3, name: '门诊缴费', icon: '/images/icons/payment.svg', bg: '#fef3e2', key: 'payment', page: '/pages/payment/payment' },

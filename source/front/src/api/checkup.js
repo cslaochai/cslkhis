@@ -82,12 +82,7 @@ export function checkupRecordDelete(recordId) {
   return request.post('/patient/checkup/record/deleteById', null, { params: { recordId } })
 }
 
-// 体检结果分页（只列已出报告的体检单，行上带项目数与异常/待查项数）
-export function checkupReportListPage(data) {
-  return request.post('/patient/checkup/report/listPage', data)
-}
-
-// 体检报告详情（只读，仅已出报告）
+// 体检报告详情（只读，仅已出报告；入口在体检登记列表，sql/493 二合一）
 export function getCheckupReport(recordId) {
   return request.get('/patient/checkup/report/getDetailById', { params: { recordId } })
 }

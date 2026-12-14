@@ -5,7 +5,7 @@
       destroy-on-close
       title="患者详情"
       top="6vh"
-      width="960px"
+      width="1120px"
   >
     <!-- patient-detail-shell / patient-detail-fixed 两个类配合全局 style.css 把高度链接通：
          shell 吃掉 body 剩余高度，fixed 的部分（身份卡/概览/警告）固定不压缩，
@@ -171,9 +171,9 @@
                 </h4>
                 <div
                     class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-slate-200 p-3 text-sm lg:grid-cols-4">
-                  <div v-for="item in group.items" :key="item.label" class="flex items-center gap-1">
+                  <div v-for="item in group.items" :key="item.label" class="flex min-w-0 items-center gap-1">
                     <span class="shrink-0 text-slate-400">{{ item.label }}：</span>
-                    <span class="break-all font-medium text-slate-700">{{ item.value }}</span>
+                    <span class="break-words font-medium text-slate-700">{{ item.value }}</span>
                     <button
                         v-if="item.copy"
                         :title="'复制' + item.label"
@@ -195,9 +195,7 @@
 
         <!-- ============ 健康档案（临床内容，按岗位收敛） ============ -->
         <el-tab-pane v-if="canViewClinical" label="健康档案" name="profile">
-          <!-- 这一 tab 只读。改档案去 /health-record（六组需要完整界面，塞进弹框必然长成第二套实现） -->
-          <div class="mb-2 flex items-center gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-2">
-            <span class="text-xs text-slate-500">此处只读。增删改请到健康档案页，六组共用同一份明细。</span>
+          <div class="mb-2 flex justify-end">
             <el-button :icon="FirstAidKit" link size="small" type="primary" @click="openHealthRecord">
               去维护
             </el-button>
@@ -375,6 +373,47 @@
             </template>
             <div v-else-if="cdrFailed && !cdrLoading" class="py-14 text-center text-sm text-slate-400">
               就诊脉络加载失败
+              <el-button class="ml-2" link type="primary" @click="reloadAll">重新加载</el-button>
+            </div>
+          </div>
+        </el-tab-pane>
+
+        <!-- ============ 患者级事项（挂在患者本人，不归属就诊次；权限口径同就诊脉络） ============ -->
+        <el-tab-pane v-if="canViewClinical" name="patient">
+          <template #label>
+            患者级事项
+            <span v-if="cdr" class="text-slate-400">（{{ patientEvents.length }}）</span>
+          </template>
+          <div v-loading="cdrLoading" class="dialog-scroll py-2 pr-1">
+            <template v-if="cdr">
+              <el-empty v-if="!patientEvents.length" description="暂无患者级事项" />
+              <div v-else class="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                <div
+                    v-for="e in patientEvents"
+                    :key="e.eventType + '#' + e.sourceId"
+                    class="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2"
+                >
+                  <span class="w-24 shrink-0 font-mono text-xs text-slate-400">
+                    {{ timeToMinute(e.eventTime).substring(5) }}
+                  </span>
+                  <el-tag :type="eventTag(e.eventType)" class="shrink-0" effect="plain" size="small">
+                    {{ e.eventTypeText || e.eventType }}
+                  </el-tag>
+                  <span class="min-w-[220px] flex-1">
+                    <span class="text-sm font-medium text-slate-700">{{ freeText(e.title) }}</span>
+                    <span v-if="e.summary" class="ml-2 text-xs text-slate-500">{{ e.summary }}</span>
+                  </span>
+                  <span class="flex items-center gap-2 text-xs text-slate-500">
+                    <span v-if="e.secondaryText">{{ e.secondaryLabel || '' }}{{ e.secondaryText }}</span>
+                    <span v-if="e.deptName">{{ e.deptName }}</span>
+                    <span v-if="e.operatorName">{{ e.operatorName }}</span>
+                    <el-tag v-if="e.statusText" effect="plain" size="small">{{ e.statusText }}</el-tag>
+                  </span>
+                </div>
+              </div>
+            </template>
+            <div v-else-if="cdrFailed && !cdrLoading" class="py-14 text-center text-sm text-slate-400">
+              患者级事项加载失败
               <el-button class="ml-2" link type="primary" @click="reloadAll">重新加载</el-button>
             </div>
           </div>
@@ -614,6 +653,9 @@ const profileHasAny = computed(() => profileGroups.value.some((g) => Number(g.co
 /* ---------- 就诊脉络 ---------- */
 const visits = computed(() => cdr.value?.visits || [])
 const unresolvedEvents = computed(() => cdr.value?.unresolvedEvents || [])
+
+/* ---------- 患者级事项（危急值/质控/随访/转诊/公卫上报，挂在患者本人、不归属任何一次就诊） ---------- */
+const patientEvents = computed(() => cdr.value?.patientEvents || [])
 
 // 事件类型筛选选项：从真实数据里聚合，不依赖额外接口，也不会出现「筛了必然为空」的假选项
 const eventTypeOptions = computed(() => {

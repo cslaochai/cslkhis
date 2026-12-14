@@ -2,9 +2,16 @@
   <div>
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
       <div class="flex items-center justify-between mb-3">
-        <h2 class="text-lg font-semibold text-slate-800">采购订单</h2>
-        <el-button v-perm="'pharmacy:purchase:add'" :icon="Plus" data-testid="order-add-btn" type="primary"
-                   @click="openCreate">新建采购订单
+        <div class="flex items-center gap-3">
+          <h2 class="text-lg font-semibold text-slate-800">采购订单</h2>
+          <!-- 一个入口、按类型切换：药品走药房口径，设备走设备科口径（权限也分开，见下方 hasPerm） -->
+          <el-radio-group v-if="visibleTypes.length > 1" v-model="bizType" size="small" @change="onTypeChange">
+            <el-radio-button v-for="t in visibleTypes" :key="t.value" :value="t.value">{{ t.label }}</el-radio-button>
+          </el-radio-group>
+        </div>
+        <el-button :icon="Plus" data-testid="order-add-btn" type="primary"
+                   v-perm="isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:add'"
+                   @click="openCreate">{{ isEquipmentTab ? '新建设备采购单' : '新建药品采购单' }}
         </el-button>
       </div>
 
@@ -39,7 +46,7 @@
             <el-option :value="2" label="已驳回"/>
           </el-select>
         </el-form-item>
-        <el-form-item label="收货状态">
+        <el-form-item v-if="!isEquipmentTab" label="收货状态">
           <el-select v-model="query.inboundDone" :fit-input-width="false" clearable placeholder="收货状态"
                      style="width: 130px">
             <el-option :value="false" label="未入库"/>
@@ -67,42 +74,46 @@
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="order-table" stripe>
         <el-table-column label="订单号" prop="orderNo" width="150"/>
-        <el-table-column label="供应商" min-width="160" prop="supplierName" show-overflow-tooltip/>
+        <el-table-column :label="isEquipmentTab ? '设备（首行）' : '药品（首行）'" min-width="160"
+                         prop="firstItemName" show-overflow-tooltip/>
+        <el-table-column label="供应商" min-width="140" prop="supplierName" show-overflow-tooltip/>
         <el-table-column label="下单时间" prop="orderTime" width="160"/>
         <el-table-column align="right" label="金额" width="110">
           <template #default="{ row }">{{ formatMoney(row.totalAmount) }}</template>
         </el-table-column>
-        <el-table-column align="center" label="明细" width="90">
-          <template #default="{ row }">{{ row.itemCount }} 项 / {{ row.totalQuantity }}</template>
-        </el-table-column>
-        <el-table-column align="center" label="审批" width="90">
+        <el-table-column align="center" :label="isEquipmentTab ? '台数' : '明细'" width="90">
           <template #default="{ row }">
-            <el-tag :type="approvalTagType(row.approvalStatus)">{{ approvalText(row.approvalStatus) }}</el-tag>
+            {{ isEquipmentTab ? `${row.equipTotalQty || 0} 台` : `${row.itemCount} 项 / ${row.totalQuantity}` }}
           </template>
         </el-table-column>
-        <el-table-column align="center" label="收货" width="90">
+        <el-table-column align="center" label="审批" width="100">
           <template #default="{ row }">
-            <el-tag :type="orderInboundTagType(row)">{{ orderInboundText(row) }}</el-tag>
+            <!-- 审批动作不在本页：下单即发起工作流，审批人从「统一待办」处理 -->
+            <el-tooltip :content="approvalHint" :disabled="Number(row.approvalStatus) !== 0" placement="top">
+              <el-tag :type="approvalTagType(row.approvalStatus)">{{ approvalText(row.approvalStatus) }}</el-tag>
+            </el-tooltip>
+          </template>
+        </el-table-column>
+        <el-table-column align="center" :label="isEquipmentTab ? '验收' : '收货'" width="110">
+          <template #default="{ row }">
+            <el-tag :type="receiptTagType(row)">{{ receiptText(row) }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="创建人" prop="createBy" width="90"/>
-        <el-table-column fixed="right" label="操作" width="300">
+        <el-table-column fixed="right" label="操作" width="320">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button v-if="canEditOrder(row)" v-perm="'pharmacy:purchase:edit'" :icon="Edit" link type="primary"
+            <el-button v-if="canEditAnyOrder(row)" :icon="Edit" link type="primary"
+                       v-perm="isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:edit'"
                        @click="openEdit(row)">编辑
             </el-button>
-            <el-button v-if="canAuditOrder(row)" v-perm="'pharmacy:purchase:edit'" link type="success"
-                       @click="audit(row, true)">通过
+            <el-button v-if="canAcceptEquipment(row)" link type="warning" v-perm="'asset:equipment:add'"
+                       @click="openAccept(row)">验收</el-button>
+            <el-button v-if="!isEquipmentOrder(row) && canGenerateInbound(row)" link type="warning"
+                       v-perm="'pharmacy:purchase:edit'" @click="genInbound(row)">生成入库单
             </el-button>
-            <el-button v-if="canAuditOrder(row)" v-perm="'pharmacy:purchase:edit'" link type="danger"
-                       @click="audit(row, false)">驳回
-            </el-button>
-            <el-button v-if="canGenerateInbound(row)" v-perm="'pharmacy:purchase:edit'" link type="warning"
-                       @click="genInbound(row)">生成入库单
-            </el-button>
-            <el-button v-if="canDeleteOrder(row)" v-perm="'pharmacy:purchase:delete'" :icon="Delete" link type="danger"
-                       @click="remove(row)">删除
+            <el-button v-if="canDeleteOrder(row)" :icon="Delete" link type="danger"
+                       v-perm="deletePerm" @click="remove(row)">删除
             </el-button>
           </template>
         </el-table-column>
@@ -121,51 +132,67 @@
       </div>
     </el-card>
 
-    <!-- 新建/编辑弹窗 -->
-    <PurchaseOrderEdit v-model="dialogVisible" :order-id="editingId" :supplier-options="supplierOptions"
-                       @saved="loadList"/>
+    <!-- 新建/编辑弹窗：药品与设备两套明细结构，组件分开（单头共用） -->
+    <PurchaseOrderEdit v-if="!isEquipmentTab" v-model="dialogVisible" :order-id="editingId"
+                       :supplier-options="supplierOptions" @saved="loadList"/>
+    <PurchaseOrderEquipmentEdit v-else v-model="dialogVisible" :category-dict="categoryDict"
+                                :order-id="editingId" :supplier-options="supplierOptions" @saved="loadList"/>
+
+    <!-- 设备验收：按序列号逐台建台账 -->
+    <PurchaseOrderEquipmentAccept v-model="acceptVisible" :order="acceptOrder" @done="loadList"/>
 
     <!-- 详情抽屉 -->
-    <PurchaseOrderDetail v-model="drawerVisible" :order-id="detailId" :approval-dict="approvalDict"/>
+    <PurchaseOrderDetail v-model="drawerVisible" :approval-dict="approvalDict" :category-dict="categoryDict"
+                        :order-id="detailId"/>
   </div>
 </template>
 
 <script setup>
 /**
- * 采购订单（G9）
+ * 采购订单（G9）—— 供应链管理下的「一个入口、按类型切换」
  *
- * 金额口径：明细 amount = 数量 × 单价、单头总额 = Σ明细 —— 全部服务端重算，
- * 前端传的金额后端不采信；前端展示价 × 数量只是给操作人看的预估。
+ * 药品与设备共用一张单头表（biz_purchase_order.biz_type 区分），明细分表：
+ *   药品 → biz_purchase_order_detail（批号/生产日期/效期）
+ *   设备 → biz_purchase_order_detail_equipment（类别/台数/序列号验收/保修）
+ * 所以页面也是「一个菜单 + 类型页签」，而不是两套菜单两套页面。
  *
- * 收货状态**不是订单表的列**：inboundDone / inboundNo 由入库单派生
- * （未入库 → 有入库单未完成「入库中」→ 已入库）。语义判定单点 lib/purchase.js。
+ * 到货口径两条链（各自的事实源，都不落订单表）：
+ *   药品：inboundDone / inboundNo 由入库单派生（未入库 → 入库中 → 已入库）
+ *   设备：equipReceivedQty / equipTotalQty 由明细已验收台数派生（待验收 → 部分验收 → 已验收）
+ * 语义判定单点 lib/purchase.js。
  *
- * 审批文案走字典 his_purchase_approval_status；命中不了渲染「未知(n)」。
+ * 权限分类型：药房看药品页签（pharmacy:purchase:*），设备科看设备页签（asset:equipment:*）；
+ * 两个码都没有的用户页签不显示，避免点开就被 403 挡住。
  */
-import {onMounted, reactive, ref} from 'vue';
+import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Delete, Edit, Plus, Refresh, Search, View} from '@element-plus/icons-vue';
 import {
-  auditPurchaseOrder,
   deletePurchaseOrder,
   generateInbound,
   getPurchaseOrderList,
+  getSupplierSelectList,
 } from '@/api/purchase';
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
 import {dictLabelText, formatMoney} from '@/lib/utils';
 import {
   approvalTagType,
-  canAuditOrder,
+  BIZ_TYPE,
+  canAcceptEquipment,
   canDeleteOrder,
-  canEditOrder,
+  canEditAnyOrder,
   canGenerateInbound,
-  orderInboundTagType,
-  orderInboundText,
+  isEquipmentOrder,
+  receiptTagType,
+  receiptText,
 } from '@/lib/purchase';
+import {hasPerm} from '@/lib/perm';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import PurchaseOrderEdit from './PurchaseOrderEdit.vue';
+import PurchaseOrderEquipmentEdit from './PurchaseOrderEquipmentEdit.vue';
+import PurchaseOrderEquipmentAccept from './PurchaseOrderEquipmentAccept.vue';
 import PurchaseOrderDetail from './PurchaseOrderDetail.vue';
 
 const loading = ref(false);
@@ -184,30 +211,51 @@ const query = reactive({
 const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight();
 const approvalDict = ref([]);
 const approvalText = (v) => dictLabelText(approvalDict.value, v);
+// 待审批的单据去「统一待办」处理：本页只读状态，不再提供通过/驳回按钮
+const approvalHint = '下单即发起工作流：科主任审批，金额 5 万以上加院领导；审批人在「统一待办」处理';
+// 设备类别字典（设备新增/编辑弹窗用，随页面加载一次下传，不在子组件各拉一遍）
+const categoryDict = ref([]);
+
+// ==================== 类型页签 ====================
+const ALL_TYPES = [
+  {value: BIZ_TYPE.DRUG, label: '药品采购', perm: 'pharmacy:purchase:list'},
+  {value: BIZ_TYPE.EQUIPMENT, label: '设备采购', perm: 'asset:equipment:list'},
+];
+const visibleTypes = computed(() => ALL_TYPES.filter((t) => hasPerm(t.perm)));
+const preferredType = () => (hasPerm('pharmacy:purchase:list') ? BIZ_TYPE.DRUG : BIZ_TYPE.EQUIPMENT);
+const bizType = ref(preferredType());
+const isEquipmentTab = computed(() => Number(bizType.value) === BIZ_TYPE.EQUIPMENT);
+// 按钮权限也跟着页签走：药房用 pharmacy:purchase:*，设备科用 asset:equipment:add
+const deletePerm = computed(() => (isEquipmentTab.value ? 'asset:equipment:add' : 'pharmacy:purchase:delete'));
+
 const loadDicts = async () => {
   try {
-    const res = await getDictDataMapList(DICT_TYPE.PURCHASE_APPROVAL_STATUS);
-    approvalDict.value = res?.data?.[DICT_TYPE.PURCHASE_APPROVAL_STATUS] || [];
+    const res = await getDictDataMapList(`${DICT_TYPE.PURCHASE_APPROVAL_STATUS},his_equipment_category`);
+    const map = res?.data || {};
+    approvalDict.value = map[DICT_TYPE.PURCHASE_APPROVAL_STATUS] || [];
+    categoryDict.value = map.his_equipment_category || [];
   } catch (e) {
-    console.error('加载审批状态字典失败', e);
+    console.error('加载字典失败', e);
   }
 };
-// 供应商下拉（只含启用）
+
+// 供应商下拉（只含启用）：药品页签取经营范围含「药品」的，设备页签取「器械设备」的
 const supplierOptions = ref([]);
 const loadSuppliers = async () => {
   try {
-    const {getSupplierSelectList} = await import('@/api/purchase');
-    const res = await getSupplierSelectList();
+    const res = await getSupplierSelectList(isEquipmentTab.value ? 2 : 1);
     if (res.code === 200)
       supplierOptions.value = res.data || [];
   } catch (e) {
     console.error('加载供应商下拉失败', e);
   }
 };
+
 const loadList = async () => {
   loading.value = true;
   try {
     const res = await getPurchaseOrderList({
+      bizType: bizType.value,
       orderNo: query.orderNo?.trim() || undefined,
       supplierId: query.supplierId || undefined,
       approvalStatus: query.approvalStatus ?? undefined,
@@ -224,12 +272,20 @@ const loadList = async () => {
       ElMessage.error(res.message || '加载采购订单失败');
     }
   } catch (e) {
-    
     console.error(e);
   } finally {
     loading.value = false;
   }
 };
+
+const onTypeChange = () => {
+  query.pageNum = 1;
+  query.supplierId = null;
+  query.inboundDone = null;
+  loadSuppliers();
+  loadList();
+};
+
 const resetQuery = () => {
   query.orderNo = '';
   query.supplierId = null;
@@ -239,7 +295,8 @@ const resetQuery = () => {
   query.pageNum = 1;
   loadList();
 };
-// ==================== 新建/编辑（子组件 PurchaseOrderEdit） ====================
+
+// ==================== 新建/编辑（子组件） ====================
 const dialogVisible = ref(false);
 const editingId = ref(null);
 const openCreate = () => {
@@ -250,42 +307,16 @@ const openEdit = (row) => {
   editingId.value = row.orderId;
   dialogVisible.value = true;
 };
-// ==================== 审批 / 生成入库单 / 删除 ====================
-const audit = async (row, pass) => {
-  let remark = '';
-  if (!pass) {
-    try {
-      const r = await ElMessageBox.prompt('驳回必须填写原因', `驳回订单 ${row.orderNo}`, {
-        confirmButtonText: '确认驳回',
-        cancelButtonText: '取消',
-        inputPlaceholder: '驳回原因（必填）',
-        inputValidator: (v) => (v && v.trim() ? true : '驳回原因不能为空'),
-      });
-      remark = r.value.trim();
-    } catch {
-      return;
-    }
-  } else {
-    try {
-      await ElMessageBox.confirm(`确认通过订单 ${row.orderNo} 的审批？`, '审批确认', {type: 'warning'});
-    } catch {
-      return;
-    }
-  }
-  try {
-    const res = await auditPurchaseOrder({
-      orderId: row.orderId,
-      approvalStatus: pass ? 1 : 2,
-      remark: remark || undefined
-    });
-    if (res.code === 200) {
-      ElMessage.success(pass ? '已通过' : '已驳回');
-      loadList();
-    } 
-  } catch (e) {
-    console.error(e);
-  }
+
+// ==================== 验收（设备） ====================
+const acceptVisible = ref(false);
+const acceptOrder = ref(null);
+const openAccept = (row) => {
+  acceptOrder.value = row;
+  acceptVisible.value = true;
 };
+
+// ==================== 生成入库单 / 删除 ====================
 const genInbound = async (row) => {
   try {
     await ElMessageBox.confirm(`将按订单 ${row.orderNo} 的明细生成入库单（生成后到「入库单」页审核并入库）。确认？`, '生成入库单', {
@@ -301,11 +332,12 @@ const genInbound = async (row) => {
     if (res.code === 200) {
       ElMessage.success(`入库单 ${res.data?.inboundNo || ''} 已生成`);
       loadList();
-    } 
+    }
   } catch (e) {
     console.error(e);
   }
 };
+
 const remove = async (row) => {
   try {
     await ElMessageBox.confirm(`确定删除订单 ${row.orderNo}？`, '删除确认', {type: 'warning'});
@@ -317,11 +349,12 @@ const remove = async (row) => {
     if (res.code === 200) {
       ElMessage.success('已删除');
       loadList();
-    } 
+    }
   } catch (e) {
     console.error(e);
   }
 };
+
 // ==================== 详情抽屉（子组件 PurchaseOrderDetail） ====================
 const drawerVisible = ref(false);
 const detailId = ref(null);
@@ -329,6 +362,7 @@ const openDetail = (row) => {
   detailId.value = row.orderId;
   drawerVisible.value = true;
 };
+
 onMounted(() => {
   loadDicts();
   loadSuppliers();

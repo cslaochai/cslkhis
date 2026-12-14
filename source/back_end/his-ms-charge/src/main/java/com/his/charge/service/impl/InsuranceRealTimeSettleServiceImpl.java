@@ -66,6 +66,14 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         List<BizSettlementBillItem> items = billItemMapper.selectByBill(billId);
         PatientBriefVO patient = patientFacadeService.findPatient(bill.getPatientId());
         InsuranceChannelService.SettleRequest req = buildRequest(bill, items, patient, bill.getBillNo() + tradeSuffix(bill, "2303", "2206"));
+        // 先过 3101 事前审核再算钱：局端规则库会回「目录外/超限价」等风险提示，
+        // 窗口据此提示患者；审核是建议，命中不拦结算，否则合规告警会卡死急诊收费。
+        InsuranceChannelService.Receipt audit = insuranceChannelService.precheck(
+                bill.getEncounterType() != null && bill.getEncounterType() == 2 ? "21" : "11",
+                req.getMdtrtId(), req.getIdCard(), req.getPatientName(), req.getItems());
+        if (audit != null && TextUtil.hasText(audit.getWarnMsg())) {
+            log.warn("[事前审核] 账单 {} {}", bill.getBillNo(), audit.getWarnMsg());
+        }
         InsuranceChannelService.SettleSplit split = insuranceChannelService.preSettle(req);
         if (split == null || split.getInfcode() == null || split.getInfcode() != 0) {
             throw new BusinessException("医保预结算失败：" + TextUtil.cut(split == null ? "无响应" : split.getErrMsg(), 200));
@@ -104,6 +112,10 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
             }
             throw new BusinessException("医保正式结算失败：" + TextUtil.cut(split == null ? "无响应" : split.getErrMsg(), 200));
         }
+        // 结算成功即把费用明细补传医保端（门诊 2204 / 住院 2301）：真实医保要求先上传明细再结算，
+        // 这里 HIS 是「先出账、后医保结算」，明细只能在结算这一刻补报；
+        // 失败不阻断结算（医保款已扣、患者已在窗口等），只留告警等夜间补传。
+        uploadDetailQuietly(bill, items, patient, req);
         if (NumUtil.orZero(split.getPersonalAccount()).signum() <= 0) {
             // 个账为 0 说明这单不需要刷个账（全统筹或全自付），不落个账流水，只回写 splits
             log.info("[医保正式结算] 账单 {} 个账为 0（{}），只回写 splits 不落个账流水", bill.getBillNo(),
@@ -146,13 +158,25 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         req.setIdCard(patient == null ? null : patient.getIdCard());
         req.setInsuranceNo(patient == null ? null : patient.getMedicalInsuranceNo());
         req.setPatientName(bill.getPatientName());
-        // 住院结算（2303/2304）必须带 2401 下发的就医登记号关联本次就诊；门诊不带
+        // 住院结算（2303/2304）带 2401 下发的登记号；门诊结算带 2201 挂号下发的登记号。
+        // 门诊号为空说明挂号时没在医保端登记，本单已按自费出账，不该走到这里。
         if (bill.getEncounterType() != null && bill.getEncounterType() == 2) {
             AdmissionBriefVO admission = inpatientFacadeService.findAdmission(bill.getEncounterId());
             if (admission != null) {
                 req.setMdtrtId(admission.getMdtrtId());
             }
+        } else {
+            req.setMdtrtId(bill.getInsuranceMdtrtId());
         }
+        List<InsuranceChannelService.FeeItem> feeItems = toFeeItems(items);
+        req.setItems(feeItems);
+        return req;
+    }
+
+    /**
+     * 账单行 → 医保明细项（2204/2301 与 2206/2207 共用一套映射，避免两处口径漂移）。
+     */
+    private List<InsuranceChannelService.FeeItem> toFeeItems(List<BizSettlementBillItem> items) {
         List<InsuranceChannelService.FeeItem> feeItems = new ArrayList<>(items.size());
         for (BizSettlementBillItem row : items) {
             InsuranceChannelService.FeeItem fi = new InsuranceChannelService.FeeItem();
@@ -163,8 +187,34 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
             fi.setQty(row.getQuantity() == null ? null : row.getQuantity().intValue());
             feeItems.add(fi);
         }
-        req.setItems(feeItems);
-        return req;
+        return feeItems;
+    }
+
+    /**
+     * 补传费用明细（门诊 2204 / 住院 2301）。
+     *
+     * <p>只有带医保就医登记号才上传：没有号医保端无处挂账，传过去也是废报文。
+     * 异常一律吞掉——明细补传失败是数据质量问题，不能让已经扣完个账的结算回滚。
+     */
+    private void uploadDetailQuietly(BizSettlementBill bill, List<BizSettlementBillItem> items,
+                                     PatientBriefVO patient, InsuranceChannelService.SettleRequest req) {
+        String mdtrtId = req.getMdtrtId();
+        if (!TextUtil.hasText(mdtrtId) || items.isEmpty()) {
+            log.info("[明细上传] 账单 {} 无医保就医登记号，跳过明细上传", bill.getBillNo());
+            return;
+        }
+        String medType = bill.getEncounterType() != null && bill.getEncounterType() == 2 ? "21" : "11";
+        try {
+            boolean ok = insuranceChannelService.uploadDetail(medType, mdtrtId,
+                    patient == null ? null : patient.getIdCard(), toFeeItems(items));
+            if (ok) {
+                log.info("[明细上传] 账单 {} mdtrt_id={} 上传 {} 条明细成功", bill.getBillNo(), mdtrtId, items.size());
+            } else {
+                log.warn("[明细上传] 账单 {} mdtrt_id={} 上传失败，已结算不受影响，待夜间补传", bill.getBillNo(), mdtrtId);
+            }
+        } catch (Exception e) {
+            log.warn("[明细上传] 账单 {} 上传异常（不阻断结算）：{}", bill.getBillNo(), e.getMessage());
+        }
     }
 
     /**

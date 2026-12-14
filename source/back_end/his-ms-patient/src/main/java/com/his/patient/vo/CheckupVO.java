@@ -148,6 +148,18 @@ public class CheckupVO {
         private String doctorName;
         private LocalDateTime reportTime;
         /**
+         * 项目数（结果明细行数）
+         */
+        private Integer itemCount;
+        /**
+         * 异常项目数
+         */
+        private Integer abnormalCount;
+        /**
+         * 待查项目数
+         */
+        private Integer pendingCount;
+        /**
          * 备注
          */
         private String remark;
@@ -179,10 +191,18 @@ public class CheckupVO {
          */
         private String itemName;
         /**
+         * 组合/项目组名称（血常规、肝功能九项等）
+         */
+        private String groupName;
+        /**
          * 项目类型
          */
         private Integer itemType;
         private String refStandard;
+        /**
+         * 计量单位
+         */
+        private String unit;
         private String resultValue;
         private Integer abnormalFlag;
         private String summaryText;

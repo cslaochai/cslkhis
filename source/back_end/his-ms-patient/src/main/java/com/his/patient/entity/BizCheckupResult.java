@@ -45,6 +45,11 @@ public class BizCheckupResult extends BaseEntity {
     private String itemName;
 
     /**
+     * 组合/项目组名称（血常规、肝功能九项等；检查与一般检查等于项目名）
+     */
+    private String groupName;
+
+    /**
      * 项目类别（1-检验 2-检查 3-一般）
      */
     private Integer itemType;
@@ -53,6 +58,11 @@ public class BizCheckupResult extends BaseEntity {
      * 参考范围
      */
     private String refStandard;
+
+    /**
+     * 计量单位
+     */
+    private String unit;
 
     /**
      * 结果值/所见

@@ -600,6 +600,20 @@ public class InsuranceSettlementServiceImpl
                 .in(BizInsuranceSettlement::getSettlementStatus, reportedStatuses()));
         // 医保侧口径：走网关拉当日账单（Mock 实现取报文台账中回执成功且未被撤销的上传记录）
         List<InsuranceChannelService.RemoteSettlement> remotes = insuranceChannelService.queryDayBill(billDate);
+        // 总账（3201）与明细（3202）互校：医保端总账笔数/金额应与明细合计一致，
+        // 不一致说明医保端整批数据有问题（补传未入账、批量撤销），先记差异再逐笔勾对。
+        InsuranceChannelService.RemoteDaySum sum = insuranceChannelService.dayBillSum(billDate);
+        List<ReconcileResultVO.Diff> sumDiffs = new ArrayList<>();
+        java.math.BigDecimal detailTotal = remotes.stream()
+                .map(InsuranceChannelService.RemoteSettlement::getTotalAmount)
+                .filter(java.util.Objects::nonNull)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        if (sum.getCount() != remotes.size()
+                || (sum.getTotalAmount() != null && sum.getTotalAmount().compareTo(detailTotal) != 0)) {
+            sumDiffs.add(new ReconcileResultVO.Diff("总账(3201)", null,
+                    "医保端总账与明细不符：总账 " + sum.getCount() + " 笔 / ¥" + NumUtil.plain(sum.getTotalAmount()),
+                    detailTotal, sum.getTotalAmount()));
+        }
 
         ReconcileResultVO vo = new ReconcileResultVO();
         vo.setBillDate(billDate.toString());
@@ -621,7 +635,7 @@ public class InsuranceSettlementServiceImpl
 
         Map<String, InsuranceChannelService.RemoteSettlement> remoteByNo = remotes.stream()
                 .collect(Collectors.toMap(InsuranceChannelService.RemoteSettlement::getSettlementNo, Function.identity(), (a, b) -> a));
-        List<ReconcileResultVO.Diff> diffs = new ArrayList<>();
+        List<ReconcileResultVO.Diff> diffs = new ArrayList<>(sumDiffs);
         for (BizInsuranceSettlement local : locals) {
             InsuranceChannelService.RemoteSettlement remote = remoteByNo.remove(local.getSettlementNo());
             if (remote == null) {

@@ -38,6 +38,12 @@ public interface FlowRuntimeService {
      */
     void withdraw(Long instanceId);
 
+    /**
+     * 终止业务单据在跑的同编码流程实例（业务侧改单重提、单据删除时用）。
+     * <p>与 {@link #withdraw} 的区别：这是内部调用，不做发起人校验；没有在跑实例时静默返回。
+     */
+    void cancelRunningByBusiness(String flowCode, String businessId, String reason);
+
     FlowInstanceVO getInstance(Long id);
 
     List<FlowHistoryVO> listHistory(Long instanceId);

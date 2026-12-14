@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 public class ReportPdfFileVO {
 
     /**
-     * PDF 相对路径（uploads/reportPdf/yyyyMMdd/{recordNo}.pdf）
+     * PDF 相对路径（uploads/report_pdf/yyyyMMdd/{recordNo}.pdf）
      */
     private String relativePath;
 

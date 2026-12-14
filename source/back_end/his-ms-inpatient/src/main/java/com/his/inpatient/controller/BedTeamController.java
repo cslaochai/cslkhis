@@ -73,7 +73,7 @@ public class BedTeamController {
     @PreAuthorize("hasAuthority('ipd:bedTeam:edit')")
     public Result<Void> groupDelete(@RequestParam Long id) {
         bedTeamService.deleteGroup(id);
-        return Result.success("医疗组已删除");
+        return Result.<Void>success("医疗组已删除", null);
     }
 
     /**
@@ -94,7 +94,7 @@ public class BedTeamController {
     @PreAuthorize("hasAuthority('ipd:bedTeam:edit')")
     public Result<Void> nurseUpsert(@RequestBody @Valid NurseBedUpsertDTO dto) {
         bedTeamService.upsertNurseBed(dto);
-        return Result.success("责任护士已保存");
+        return Result.<Void>success("责任护士已保存", null);
     }
 
     /**
@@ -106,6 +106,6 @@ public class BedTeamController {
     public Result<Void> nurseDelete(@RequestParam Long wardId, @RequestParam Long bedId,
                                     @RequestParam Integer shift) {
         bedTeamService.clearNurseBed(wardId, bedId, shift);
-        return Result.success("已解除");
+        return Result.<Void>success("已解除", null);
     }
 }

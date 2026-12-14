@@ -61,15 +61,15 @@ public class SysMedGroup implements Serializable {
     private String wardName;
 
     /**
-     * 主诊医师ID（员工ID）
+     * 主诊医师ID（员工ID，对应列 leader_id）
      */
     @JsonSerialize(using = ToStringSerializer.class)
-    private Long chiefDoctorId;
+    private Long leaderId;
 
     /**
-     * 主诊医师姓名（快照）
+     * 主诊医师姓名（快照，对应列 leader_name）
      */
-    private String chiefDoctorName;
+    private String leaderName;
 
     /**
      * 状态（1-启用 0-停用）

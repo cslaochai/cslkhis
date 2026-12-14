@@ -294,6 +294,12 @@ const routes = [
                 meta: {title: '床位管理'}
             },
             {
+                path: 'bed-center-team',
+                name: 'BedCenterTeam',
+                component: () => import('@/views/bedcenter/BedTeamConfigView.vue'),
+                meta: {title: '医护包床'}
+            },
+            {
                 path: 'death-certificate',
                 name: 'DeathCertificate',
                 component: () => import('@/views/death/DeathCertificateView.vue'),
@@ -852,16 +858,16 @@ const routes = [
                 meta: {title: '体检登记'}
             },
             {
-                path: 'checkup-result',
-                name: 'CheckupResult',
-                component: () => import('@/views/checkup/CheckupResultView.vue'),
-                meta: {title: '体检结果'}
-            },
-            {
                 path: 'checkup-package',
                 name: 'CheckupPackage',
                 component: () => import('@/views/checkup/CheckupPackageView.vue'),
                 meta: {title: '体检套餐'}
+            },
+            {
+                path: 'checkup-pricing',
+                name: 'CheckupPricing',
+                component: () => import('@/views/checkup/CheckupPricingView.vue'),
+                meta: {title: '体检价格定价'}
             },
             {
                 path: 'bi',

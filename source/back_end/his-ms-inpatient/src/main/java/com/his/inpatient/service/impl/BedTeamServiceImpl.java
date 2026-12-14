@@ -18,7 +18,7 @@ import com.his.inpatient.entity.SysWardNurseBed;
 import com.his.inpatient.mapper.BedTeamMapper;
 import com.his.inpatient.mapper.SysBedMapper;
 import com.his.inpatient.mapper.SysMedGroupBedMapper;
-import com.his.inpatient.mapper.SysMedGroupMapper;
+import com.his.inpatient.mapper.BedTeamMedGroupMapper;
 import com.his.inpatient.mapper.SysWardNurseBedMapper;
 import com.his.inpatient.service.BedTeamService;
 import com.his.inpatient.vo.BedTeamDefaultVO;
@@ -43,7 +43,7 @@ import java.util.Objects;
  */
 @Service
 @RequiredArgsConstructor
-public class BedTeamServiceImpl extends ServiceImpl<SysMedGroupMapper, SysMedGroup> implements BedTeamService {
+public class BedTeamServiceImpl extends ServiceImpl<BedTeamMedGroupMapper, SysMedGroup> implements BedTeamService {
 
     private final BedTeamMapper bedTeamMapper;
     private final SysMedGroupBedMapper sysMedGroupBedMapper;
@@ -66,7 +66,7 @@ public class BedTeamServiceImpl extends ServiceImpl<SysMedGroupMapper, SysMedGro
     public MedGroupVO groupDetail(Long id) {
         MedGroupVO vo = bedTeamMapper.selectGroupDetail(id);
         if (vo == null) {
-            throw new BusinessException("医疗组不存在或已删除");
+            throw new BusinessException(400, "医疗组不存在或已删除");
         }
         deptScopeService.assertDeptAccessible(vo.getDeptId());
         vo.setStatusText(EnableStatusEnum.getLabel(vo.getStatus()));
@@ -79,16 +79,16 @@ public class BedTeamServiceImpl extends ServiceImpl<SysMedGroupMapper, SysMedGro
     public Long upsertGroup(MedGroupUpsertDTO dto) {
         DeptBriefVO dept = systemFacadeService.findDepartment(dto.getDeptId());
         if (dept == null) {
-            throw new BusinessException("科室不存在或已删除");
+            throw new BusinessException(400, "科室不存在或已删除");
         }
         deptScopeService.assertDeptAccessible(dto.getDeptId());
         EmployeeBriefVO doctor = systemFacadeService.findEmployee(dto.getChiefDoctorId());
         if (doctor == null) {
-            throw new BusinessException("所选主诊医师不存在或已删除");
+            throw new BusinessException(400, "所选主诊医师不存在或已删除");
         }
         // 主诊医师必须是医生岗：把护士/收费员挂成主诊医师，病历签发与三级查房的口径就全错了
         if (!systemFacadeService.hasStaffType(doctor.getId(), StaffTypeEnum.DOCTOR.getCode())) {
-            throw new BusinessException("主诊医师只能选医生（该员工当前没有医生岗位）");
+            throw new BusinessException(400, "主诊医师只能选医生（该员工当前没有医生岗位）");
         }
 
         Long wardId = dto.getWardId() == null ? 0L : dto.getWardId();
@@ -96,7 +96,7 @@ public class BedTeamServiceImpl extends ServiceImpl<SysMedGroupMapper, SysMedGro
         if (wardId != 0L) {
             WardVO ward = sysBedMapper.selectWardById(wardId);
             if (ward == null) {
-                throw new BusinessException("病区不存在或已删除");
+                throw new BusinessException(400, "病区不存在或已删除");
             }
             wardName = ward.getWardName();
         }
@@ -105,7 +105,7 @@ public class BedTeamServiceImpl extends ServiceImpl<SysMedGroupMapper, SysMedGro
                 .eq(SysMedGroup::getGroupCode, dto.getGroupCode())
                 .ne(dto.getId() != null, SysMedGroup::getId, dto.getId()));
         if (dup != null && dup > 0) {
-            throw new BusinessException("医疗组编码已存在");
+            throw new BusinessException(400, "医疗组编码已存在");
         }
 
         SysMedGroup group;
@@ -116,7 +116,7 @@ public class BedTeamServiceImpl extends ServiceImpl<SysMedGroupMapper, SysMedGro
         } else {
             group = getById(dto.getId());
             if (group == null) {
-                throw new BusinessException("医疗组不存在或已删除");
+                throw new BusinessException(400, "医疗组不存在或已删除");
             }
             fillGroup(group, dto, dept, doctor, wardId, wardName);
             updateById(group);
@@ -128,11 +128,11 @@ public class BedTeamServiceImpl extends ServiceImpl<SysMedGroupMapper, SysMedGro
             for (Long bedId : dto.getBedIds()) {
                 SysBed bed = sysBedMapper.selectById(bedId);
                 if (bed == null) {
-                    throw new BusinessException("床位不存在或已删除：" + bedId);
+                    throw new BusinessException(400, "床位不存在或已删除：" + bedId);
                 }
                 // 指定了病区的组只能包本病区的床；wardId=0 的跨病区组不受限
                 if (wardId != 0L && !Objects.equals(wardId, bed.getWardId())) {
-                    throw new BusinessException("床位「" + bed.getBedNo() + "」不属于该医疗组所在病区");
+                    throw new BusinessException(400, "床位「" + bed.getBedNo() + "」不属于该医疗组所在病区");
                 }
                 // 一张床同一时刻只归一个组：先清掉可能被别组占用的关系（唯一键 uk_med_group_bed）
                 sysMedGroupBedMapper.purgeByBed(bed.getWardId(), bedId);
@@ -154,7 +154,7 @@ public class BedTeamServiceImpl extends ServiceImpl<SysMedGroupMapper, SysMedGro
     public void deleteGroup(Long id) {
         SysMedGroup group = getById(id);
         if (group == null) {
-            throw new BusinessException("医疗组不存在或已删除");
+            throw new BusinessException(400, "医疗组不存在或已删除");
         }
         deptScopeService.assertDeptAccessible(group.getDeptId());
         // 唯一键不含 del_flag → 物理删，软删的行会继续占着编码键位与床位键位
@@ -172,14 +172,14 @@ public class BedTeamServiceImpl extends ServiceImpl<SysMedGroupMapper, SysMedGro
     public void upsertNurseBed(NurseBedUpsertDTO dto) {
         WardVO ward = sysBedMapper.selectWardById(dto.getWardId());
         if (ward == null) {
-            throw new BusinessException("病区不存在或已删除");
+            throw new BusinessException(400, "病区不存在或已删除");
         }
         EmployeeBriefVO nurse = systemFacadeService.findEmployee(dto.getNurseId());
         if (nurse == null) {
-            throw new BusinessException("所选责任护士不存在或已删除");
+            throw new BusinessException(400, "所选责任护士不存在或已删除");
         }
         if (!systemFacadeService.hasStaffType(nurse.getId(), StaffTypeEnum.NURSE.getCode())) {
-            throw new BusinessException("责任护士只能选护理岗（该员工当前没有护理岗位）");
+            throw new BusinessException(400, "责任护士只能选护理岗（该员工当前没有护理岗位）");
         }
         int shift = dto.getShift() == null ? 0 : dto.getShift();
 
@@ -187,10 +187,10 @@ public class BedTeamServiceImpl extends ServiceImpl<SysMedGroupMapper, SysMedGro
         for (Long bedId : bedIds) {
             SysBed bed = sysBedMapper.selectById(bedId);
             if (bed == null) {
-                throw new BusinessException("床位不存在或已删除：" + bedId);
+                throw new BusinessException(400, "床位不存在或已删除：" + bedId);
             }
             if (!Objects.equals(dto.getWardId(), bed.getWardId())) {
-                throw new BusinessException("床位「" + bed.getBedNo() + "」不属于所选病区");
+                throw new BusinessException(400, "床位「" + bed.getBedNo() + "」不属于所选病区");
             }
             // 同一张床同一班次只留一个责任护士：先清后插（唯一键 uk_nurse_bed_shift 不含 del_flag）
             sysWardNurseBedMapper.purgeByBedShift(dto.getWardId(), bedId, shift);
@@ -245,8 +245,8 @@ public class BedTeamServiceImpl extends ServiceImpl<SysMedGroupMapper, SysMedGro
         group.setDeptName(dept.getDeptName());
         group.setWardId(wardId);
         group.setWardName(wardName);
-        group.setChiefDoctorId(doctor.getId());
-        group.setChiefDoctorName(doctor.getEmpName());
+        group.setLeaderId(doctor.getId());
+        group.setLeaderName(doctor.getEmpName());
         group.setStatus(dto.getStatus() == null ? EnableStatusEnum.ENABLED.getCode() : dto.getStatus());
         group.setRemark(dto.getRemark());
     }

@@ -91,6 +91,13 @@ public class BizSettlementBill extends BaseEntity {
     private String insuranceType;
 
     /**
+     * 医保就医登记号 mdtrt_id：门诊由 2201 门诊挂号下发，住院由 2401 入院办理下发。
+     * 2204/2301 明细、2206/2303 预结算、2207/2304 结算都靠它与医保端对上本次就诊；
+     * 为空说明本次未在医保端登记，结算走自费。
+     */
+    private String insuranceMdtrtId;
+
+    /**
      * 医保统筹支付：后付给医保局的钱，不进本院现金清点，日结单列一栏与报盘对账。
      */
     private BigDecimal poolAmount;

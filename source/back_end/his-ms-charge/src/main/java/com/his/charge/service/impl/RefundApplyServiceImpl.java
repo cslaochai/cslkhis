@@ -28,6 +28,7 @@ import com.his.spi.service.RedisSequenceService;
 import com.his.common.entity.CurrentUser;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,6 +43,7 @@ import java.util.stream.Collectors;
 /**
  * 退费申请服务实现（审批台账，不是资金事实）。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RefundApplyServiceImpl extends ServiceImpl<BizRefundApplyMapper, BizRefundApply> implements RefundApplyService {
@@ -78,6 +80,7 @@ public class RefundApplyServiceImpl extends ServiceImpl<BizRefundApplyMapper, Bi
      * 申请明细行（圈选结果）：发起时落、执行时读、详情出参带
      */
     private final BizRefundApplyItemMapper bizRefundApplyItemMapper;
+    private final InsuranceChannelService insuranceChannelService;
 
     private static String describeLines(List<RefundableLineVO> lines) {
         return lines.stream()
@@ -436,6 +439,9 @@ public class RefundApplyServiceImpl extends ServiceImpl<BizRefundApplyMapper, Bi
             actualRefund = sumAmount(targets);
         }
         paymentService.refund(dto);
+        // 退费成功即撤销医保端明细（门诊 2205 / 住院 2302）：钱退了、明细还挂在医保端，
+        // 稽核会判「多记费用」。失败只告警——钱已经退了，不能因为报文撤不掉再让患者跑一趟。
+        cancelInsuranceDetail(apply, dto.getReason());
 
         apply.setApplyStatus(RefundApplyStatusEnum.REFUNDED.getCode());
         // 实退以选中的记账行为准（发起之后可能又有别的退费执行过，前缀和会重新算）
@@ -443,6 +449,46 @@ public class RefundApplyServiceImpl extends ServiceImpl<BizRefundApplyMapper, Bi
         apply.setRefundBy(operatorUser.getRealName());
         apply.setRefundTime(LocalDateTime.now());
         return this.updateById(apply);
+    }
+
+    /**
+     * 退费后撤销医保端费用明细：门诊 2205、住院 2302。
+     *
+     * <p>按就诊批次撤（一次就诊的明细整批撤），不是按单条费用撤——本仿真没有回传医保端明细行号，
+     * 拿 mdtrt_id 撤能保证医保端不留孤儿明细；真要按条撤，得先把 2204 回执里的明细 ID 落库。
+     */
+    private void cancelInsuranceDetail(BizRefundApply apply, String reason) {
+        if (apply.getBillId() == null) {
+            return;
+        }
+        BizSettlementBill bill = settlementBillService.getById(apply.getBillId());
+        if (bill == null || !TextUtil.hasText(bill.getInsuranceMdtrtId())) {
+            return;
+        }
+        String medType = bill.getEncounterType() != null && bill.getEncounterType() == 2 ? "21" : "11";
+        try {
+            // 住院整单退费先撤结算（2305）：住院是一段期间的总账，结算不撤就撤明细，医保端对不上账
+            if ("21".equals(medType)) {
+                InsuranceChannelService.Receipt settleRev = insuranceChannelService.cancelInpatientSettle(
+                        bill.getBillNo() + "-2304", bill.getBillNo() + "-2305",
+                        TextUtil.hasText(reason) ? reason : "住院退费");
+                boolean benign = settleRev != null && !settleRev.isSuccess() && settleRev.getErrMsg() != null
+                        && settleRev.getErrMsg().contains("不存在");
+                if (settleRev == null || (!settleRev.isSuccess() && !benign)) {
+                    log.warn("[退费] 2305 住院结算撤销未成功 billNo={} err={}", bill.getBillNo(),
+                            settleRev == null ? "无响应" : settleRev.getErrMsg());
+                }
+            }
+            InsuranceChannelService.Receipt receipt = insuranceChannelService.cancelDetail(
+                    medType, bill.getInsuranceMdtrtId(), bill.getBillNo() + "-" + ("21".equals(medType) ? "2302" : "2205"),
+                    TextUtil.hasText(reason) ? reason : "退费");
+            if (receipt == null || !receipt.isSuccess()) {
+                log.warn("[退费] 明细撤销未成功 billNo={} mdtrt_id={} err={}", bill.getBillNo(),
+                        bill.getInsuranceMdtrtId(), receipt == null ? "无响应" : receipt.getErrMsg());
+            }
+        } catch (Exception e) {
+            log.warn("[退费] 明细撤销异常（不阻断退费） billNo={} err={}", bill.getBillNo(), e.getMessage());
+        }
     }
 
     private BizRefundApply requireApply(Long applyId) {

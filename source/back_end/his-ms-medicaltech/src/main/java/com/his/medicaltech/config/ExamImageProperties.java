@@ -38,5 +38,5 @@ public class ExamImageProperties {
     /**
      * 仅允许删除本目录下的文件
      */
-    private String uploadRootRel = "uploads/examImage";
+    private String uploadRootRel = "uploads/exam_image";
 }

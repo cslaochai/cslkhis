@@ -7,6 +7,7 @@
           <p class="mb-1 text-xs text-slate-500">患者</p>
           <PatientSelect
               v-model="query.patientId"
+              :selected-patient="patient ? { id: query.patientId, patientName: patient.patientName, patientNo: patient.patientNo } : null"
               placeholder="搜索患者：姓名、患者号、手机号、身份证号"
               @select="onSelectPatient"
           />
@@ -20,7 +21,7 @@
               data-testid="p5-cdr-filter-type"
               placeholder="全部类型"
           >
-            <el-option v-for="d in eventDict" :key="d.code" :label="d.text" :value="d.code"/>
+            <el-option v-for="d in visitEventDict" :key="d.code" :label="d.text" :value="d.code"/>
           </el-select>
         </div>
         <div>
@@ -324,6 +325,10 @@
         </div>
       </div>
 
+      <!-- 脉络 / 患者级事项 双页签：脉络只看门诊/住院/急诊链路；患者级事项独立成组 -->
+      <el-tabs v-model="activeTab">
+        <el-tab-pane label="就诊脉络" name="visits">
+
       <!-- 时间轴 -->
       <div
           v-loading="loading"
@@ -346,7 +351,6 @@
               v-for="(v, vi) in visits"
               :key="v.nodeKey"
               :color="nodeColor(v.nodeType)"
-              :hollow="v.nodeType === 'PATIENT'"
               placement="top"
               size="large"
           >
@@ -498,6 +502,50 @@
           </el-tag>
         </div>
       </div>
+        </el-tab-pane>
+
+        <!-- 患者级事项：危急值/质控/随访/转诊/公卫上报，不归属任何一次就诊 -->
+        <el-tab-pane :label="`患者级事项（${patientEvents.length}）`" name="patient">
+          <div
+              class="rounded-lg border border-slate-200 bg-white shadow-sm"
+              data-testid="p5-cdr-patient-events"
+          >
+            <el-empty v-if="!patientEvents.length" description="暂无患者级事项" />
+            <div v-else class="divide-y divide-slate-100">
+              <div
+                  v-for="(e, ei) in patientEvents"
+                  :key="e.eventType + '#' + e.sourceId"
+                  :data-testid="`p5-cdr-patient-event-${ei}`"
+                  class="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-2 hover:bg-white"
+              >
+                <span class="w-24 shrink-0 font-mono text-xs text-slate-400">
+                  {{ eventTime(e.eventTime).substring(5) }}
+                </span>
+                <el-tag :type="eventTag(e.eventType)" class="shrink-0" effect="plain" size="small">
+                  {{ e.eventTypeText }}
+                </el-tag>
+                <span class="min-w-[220px] flex-1">
+                  <span class="text-sm text-slate-800">{{ e.title }}</span>
+                  <span v-if="e.summary" class="ml-2 text-xs text-slate-500">{{ e.summary }}</span>
+                </span>
+                <span class="flex items-center gap-2 text-xs text-slate-500">
+                  <span v-if="e.secondaryText">{{ e.secondaryLabel }}：{{ e.secondaryText }}</span>
+                  <span v-if="e.deptName">{{ e.deptName }}</span>
+                  <span v-if="e.operatorName">{{ e.operatorName }}</span>
+                  <el-tag v-if="e.statusText" effect="plain" size="small">{{ e.statusText }}</el-tag>
+                  <span
+                      v-if="e.ownerArchiveNo"
+                      :title="`该记录挂在被并档案 ${e.ownerArchiveNo} 下`"
+                      class="text-amber-600"
+                  >
+                    来源档案 {{ e.ownerArchiveNo }}
+                  </span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </el-tab-pane>
+      </el-tabs>
     </template>
   </div>
 </template>
@@ -511,9 +559,10 @@
  * 有没有该有的文书缺失、有没有单据悬空。
  *
  * 三条必须写在页面上的口径（否则使用者会误读）：
- *   - 时间轴的骨架是**就诊次**，不是某张表；
+ *   - 时间轴的骨架是**就诊次**，不是某张表；脉络只含门诊/住院/急诊；
  *   - 缺口（gaps）是"病历该有的东西没有"，是**提示**不是报错；
- *   - 归属不到就诊次的记录会单列出来，不会被悄悄丢掉。
+ *   - 归属不到就诊次的记录会单列出来，不会被悄悄丢掉；
+ *   - 危急值/质控/随访/转诊/公卫上报属于患者级事项，在独立页签，不混进就诊链路。
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
@@ -602,6 +651,11 @@ const patient = computed(() => data.value?.patient || null);
 const summary = computed(() => data.value?.summary || null);
 const unresolved = computed(() => data.value?.unresolvedEvents || []);
 const profile = computed(() => (data.value?.profile || []).filter((g) => g.count > 0));
+// 患者级事项（危急值/质控/随访/转诊/公卫上报）：独立成组，不进就诊脉络
+const patientEvents = computed(() => data.value?.patientEvents || []);
+// 脉络下拉只列门诊/住院/急诊事件；患者级事项在独立页签，不参与脉络筛选
+const visitEventDict = computed(() => eventDict.value.filter((d) => d.nodeType !== 'PATIENT'));
+const activeTab = ref('visits');
 /* ---------- 临床摘要（画像条） ---------- */
 const allergyList = computed(() => clinical.value?.allergies || []);
 const chronicTags = computed(() => clinical.value?.chronicTags || []);

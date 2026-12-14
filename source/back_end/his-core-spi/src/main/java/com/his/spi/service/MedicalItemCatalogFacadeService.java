@@ -1,6 +1,7 @@
 package com.his.spi.service;
 
 import com.his.spi.vo.ItemCatalogVO;
+import com.his.spi.vo.LabItemDetailVO;
 
 import java.util.List;
 
@@ -19,4 +20,15 @@ public interface MedicalItemCatalogFacadeService {
      * @return 启用状态的项目目录项；两类都为空时返回空列表
      */
     List<ItemCatalogVO> listItems(Integer itemSource, String keyword);
+
+    /**
+     * 按检验组合ID批量取单项明细（血常规 15 项、肝功能九项 9 项…）。
+     *
+     * <p>体检登记预生成结果行与报告按组合展开都用它；没有维护明细的组合返回空，
+     * 调用方按「组合即单项」处理。</p>
+     *
+     * @param laboratoryItemIds 检验组合ID集合（sys_laboratory_item.id）
+     * @return 单项明细，按组合ID + 组合内顺序排列
+     */
+    List<LabItemDetailVO> listLaboratoryDetails(List<Long> laboratoryItemIds);
 }

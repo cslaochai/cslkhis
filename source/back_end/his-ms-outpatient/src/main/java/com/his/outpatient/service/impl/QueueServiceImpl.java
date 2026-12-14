@@ -21,6 +21,7 @@ import com.his.outpatient.service.QueueService;
 import com.his.outpatient.service.DoctorStatusCacheService;
 import com.his.outpatient.trigger.DayEndSettleTrigger;
 import com.his.outpatient.vo.*;
+import com.his.spi.vo.PatientMasterVO;
 import com.his.spi.vo.PatientQueueVO;
 import com.his.spi.vo.BillBriefVO;
 import com.his.common.base.PageResult;
@@ -426,11 +427,36 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
         if (queue.getRegistId() == null) {
             return;
         }
-        appointInfoMapper.update(null, new LambdaUpdateWrapper<AppointInfo>()
+        int hit = appointInfoMapper.update(null, new LambdaUpdateWrapper<AppointInfo>()
                 .eq(AppointInfo::getId, queue.getRegistId())
                 .in(AppointInfo::getRegistStatus,
                         AppointStatusEnum.REGISTERED.getCode(), AppointStatusEnum.CHECKED_IN.getCode())
                 .set(AppointInfo::getRegistStatus, AppointStatusEnum.ACCEPTED.getCode()));
+        if (hit == 0) {
+            // 已接诊/回诊：2203 早在第一次叫号时传过，不再重复上送
+            return;
+        }
+        uploadVisitInfo(queue);
+    }
+
+    /**
+     * 叫号接诊时上送 2203 门诊就诊信息（mdtrt_id + 科室 + 医生），失败只告警。
+     *
+     * <p>叫号这一刻诊断还没出来（医生正要接诊），按国标先传就诊事实，
+     * 诊断由 2203 允许后补——不拦接诊，是对「已在诊室的患者」的底线保护。
+     */
+    private void uploadVisitInfo(Queue queue) {
+        AppointInfo regist = appointInfoMapper.selectById(queue.getRegistId());
+        if (regist == null || !TextUtil.hasText(regist.getMdtrtId())) {
+            return;
+        }
+        String idCard = null;
+        if (regist.getPatientId() != null) {
+            PatientMasterVO patient = patientFacadeService.getPatient(regist.getPatientId());
+            idCard = patient == null ? null : patient.getIdCard();
+        }
+        chargeFacadeService.uploadOutpatientVisit(regist.getMdtrtId(), idCard,
+                queue.getDeptName(), queue.getDoctorName(), null);
     }
 
     @Override

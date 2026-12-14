@@ -63,7 +63,7 @@ public class DischargeArchiveServiceImpl implements DischargeArchiveService {
         String admissionNo = TextUtil.hasText(admission.getAdmissionNo())
                 ? admission.getAdmissionNo() : String.valueOf(dto.getAdmissionId());
         String day = LocalDate.now().format(DAY);
-        String relativeDir = "uploads/dischargeArchive/" + admissionNo + "/" + day;
+        String relativeDir = "uploads/discharge_archive/" + admissionNo + "/" + day;
         File dir = uploadProperties.mkdirsOf(relativeDir);
 
         String baseName = safeName(dto.getTitle()) + "_" + LocalDateTime.now().format(STAMP);

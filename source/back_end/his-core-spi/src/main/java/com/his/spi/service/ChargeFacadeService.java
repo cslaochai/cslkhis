@@ -286,6 +286,32 @@ public interface ChargeFacadeService {
      */
     boolean cancelRegistCharge(CancelCommandVO command);
 
+    /**
+     * 退号时的医保撤销链（在退费之前调用）：2208 冲正已结算个账 → 2205 撤销门诊明细 → 2202 撤销挂号登记。
+     *
+     * <p>顺序不能乱：登记撤了再冲正会找不到原单；明细不撤，医保端会留下「有费用没结算」的孤儿明细。
+     * 通道失败直接抛异常让退号回滚——医保端还挂着这次就诊，纸面退号只会让下一笔交易串号。
+     *
+     * @param billId   挂号费账单 id（取 insurance_mdtrt_id 与已结算状态）
+     * @param mdtrtId  挂号时 2201 下发的就医登记号
+     * @param idCard   参保人身份证（2202 报文实名凭据）
+     */
+    void cancelInsuranceOnRegist(Long billId, String mdtrtId, String idCard, String reason);
+
+    /**
+     * 接诊时上传门诊就诊信息（2203）：把诊断、接诊科室、接诊医生报医保端。
+     *
+     * <p>不传的后果：医保端只有一条「挂了号」的登记，没有诊断，2206 预结算按无诊断兜底，
+     * 门诊慢特病等待遇算不出来，稽核也判「就诊信息不完整」。
+     *
+     * <p>失败只告警不拦接诊（医生已经在看病人），由后台补传兜底。
+     *
+     * @param mdtrtId  2201 下发的就医登记号，为空表示自费号，直接跳过
+     * @param idCard   参保人身份证
+     * @param diagCode 诊断编码（ICD-10，可空）
+     */
+    void uploadOutpatientVisit(String mdtrtId, String idCard, String deptName, String drName, String diagCode);
+
     // ---------- 挂号试算（收费预估） ----------
 
     /**

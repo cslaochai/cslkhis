@@ -413,10 +413,13 @@ CREATE TABLE `sys_equipment` (
   `dept_name` varchar(100) COMMENT '使用科室名称',
   `brand` varchar(100) COMMENT '品牌',
   `model` varchar(100) COMMENT '型号',
+  `serial_no` varchar(64) DEFAULT NULL COMMENT '设备序列号（一机一号）',
   `supplier_id` bigint COMMENT '供应商ID',
   `supplier_name` varchar(128) COMMENT '供应商名称（快照）',
   `purchase_date` date COMMENT '购置日期',
   `purchase_price` decimal(14,2) COMMENT '购置价格(元)',
+  `purchase_order_id` bigint DEFAULT NULL COMMENT '来源采购订单ID（采购验收生成时写入）',
+  `purchase_detail_id` bigint DEFAULT NULL COMMENT '来源采购明细ID',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-在用 2-停用 3-维修中 4-报废）',
   `rentable` tinyint NOT NULL DEFAULT '0' COMMENT '是否进入共享池（0-否 1-是）',
   `maintain_cycle_days` int COMMENT '维保周期(天)',
@@ -430,7 +433,8 @@ CREATE TABLE `sys_equipment` (
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_equipment_code` (`equipment_code`)
+  UNIQUE KEY `uk_equipment_code` (`equipment_code`),
+  KEY `idx_purchase_order` (`purchase_order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='医疗设备台账';
 
 -- ----------------------------

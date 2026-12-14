@@ -348,7 +348,7 @@ public class ReportPdfServiceImpl implements ReportPdfService {
     // ==================== 文件签名与落盘 ====================
 
     /**
-     * 对 PDF 字节做 SHA-256，用审核医师（当前登录人）证书签名，落盘 uploads/reportPdf/yyyyMMdd/{recordNo}.pdf。
+     * 对 PDF 字节做 SHA-256，用审核医师（当前登录人）证书签名，落盘 uploads/report_pdf/yyyyMMdd/{recordNo}.pdf。
      */
     private ReportPdfFileVO signAndStore(String recordNo, byte[] pdfBytes, String pin) throws Exception {
         CurrentUser user = UserUtils.getCurrentUser();
@@ -364,8 +364,8 @@ public class ReportPdfServiceImpl implements ReportPdfService {
 
         String dateDir = LocalDate.now().format(com.his.common.util.DateFormats.COMPACT_DATE);
         String fileName = recordNo + ".pdf";
-        String relativePath = "uploads/reportPdf/" + dateDir + "/" + fileName;
-        File dir = uploadProperties.mkdirsOf("uploads/reportPdf/" + dateDir);
+        String relativePath = "uploads/report_pdf/" + dateDir + "/" + fileName;
+        File dir = uploadProperties.mkdirsOf("uploads/report_pdf/" + dateDir);
         Files.write(new File(dir, fileName).toPath(), pdfBytes);
 
         signCertFacadeService.markCertUsed(cert.getId(), LocalDateTime.now());

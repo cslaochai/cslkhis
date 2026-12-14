@@ -275,7 +275,7 @@ public class ExamImageServiceImpl extends ServiceImpl<BizExamImageMapper, BizExa
     }
 
     /**
-     * 落盘并返回相对访问路径（uploads/examImage/yyyyMMdd/xxx.png）。
+     * 落盘并返回相对访问路径（uploads/exam_image/yyyyMMdd/xxx.png）。
      *
      * <p>文件名一律服务端生成：用户传什么名字只作为展示用的 file_name 存着，
      * 参与拼路径就等于把 "../../application.yml" 交给请求方（AGENTS 的目录穿越口子）。

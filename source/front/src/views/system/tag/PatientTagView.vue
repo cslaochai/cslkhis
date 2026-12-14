@@ -57,9 +57,11 @@
           </template>
         </el-table-column>
         <el-table-column label="创建时间" prop="createTime" width="200"/>
-        <el-table-column fixed="right" label="操作" width="150">
+        <el-table-column fixed="right" label="操作" width="170">
           <template #default="{ row }">
-            <el-button :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
+            <el-button :icon="View" link type="primary" @click="handleDetail(row)">详情</el-button>
+            <el-button v-perm="'patient:tag:add'" :icon="Edit" link type="primary" @click="handleEdit(row)">编辑
+            </el-button>
             <el-button v-perm="'patient:tag:delete'" :icon="Delete" link type="danger" @click="handleDelete(row)">删除
             </el-button>
           </template>
@@ -84,16 +86,19 @@
 
   <!-- 新增/编辑对话框 -->
   <PatientTagEdit v-model="dialogVisible" :row="dialogRow" @saved="loadData"/>
+  <!-- 只读详情对话框 -->
+  <PatientTagDetail v-model="detailVisible" :row="detailRow"/>
 </template>
 
 <script setup>
 import {onMounted, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Delete, Edit, Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Delete, Edit, Plus, Refresh, Search, View} from '@element-plus/icons-vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import {deletePatientTag, getPatientTagList} from '@/api/system';
 import PatientTagEdit from '@/views/system/tag/PatientTagEdit.vue';
+import PatientTagDetail from '@/views/system/tag/PatientTagDetail.vue';
 
 const loading = ref(false);
 const searchForm = ref({
@@ -110,6 +115,9 @@ const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight();
 // 新增/编辑：row 为空走新增，有值走修改（表单逻辑全在 PatientTagEdit 内）
 const dialogVisible = ref(false);
 const dialogRow = ref(null);
+// 只读详情：行数据已带全部展示字段，直接渲染
+const detailVisible = ref(false);
+const detailRow = ref(null);
 const handleSearch = () => {
   pagination.value.pageNum = 1;
   loadData();
@@ -142,6 +150,10 @@ const handleAdd = () => {
 const handleEdit = (row) => {
   dialogRow.value = row;
   dialogVisible.value = true;
+};
+const handleDetail = (row) => {
+  detailRow.value = row;
+  detailVisible.value = true;
 };
 const handleDelete = async (row) => {
   try {

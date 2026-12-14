@@ -41,6 +41,7 @@ import com.his.spi.vo.InsuredVerifyVO;
 import com.his.inpatient.mapper.*;
 import com.his.inpatient.service.DeathCertificateService;
 import com.his.inpatient.service.DischargeAssessmentService;
+import com.his.inpatient.service.BedTeamService;
 import com.his.inpatient.service.InpatientService;
 import com.his.inpatient.support.SummaryOperationSeq;
 import com.his.inpatient.vo.*;
@@ -54,7 +55,10 @@ import com.his.spi.service.DictCacheService;
 import com.his.spi.service.SysMessageService;
 import com.his.spi.service.SystemFacadeService;
 import com.his.spi.service.MedicalTechFacadeService;
+import com.his.spi.service.AdmissionTeamBindFacadeService;
+import com.his.spi.dto.AdmissionTeamBindDTO;
 import com.his.spi.vo.EmployeeBriefVO;
+import com.his.spi.vo.DeptBriefVO;
 import com.his.spi.vo.AiReportVO;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
@@ -118,6 +122,10 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
     private final BizInpatientRecordMapper bizInpatientRecordMapper;
 
     private final BizDischargeHandoverMapper bizDischargeHandoverMapper;
+
+    private final BedTeamService bedTeamService;
+
+    private final AdmissionTeamBindFacadeService admissionTeamBindFacadeService;
 
     /**
      * 出院记录门闩：默认开。出院前必须有已签名的出院记录（死亡病例为死亡记录）。
@@ -549,6 +557,8 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
 
         occupyBed(bed, dto.getPatientId(), dto.getWardId());
         createSummaryDraft(admission, patient, ward, bed);
+        // 分床即按病区包床配置带出管床医师与责任护士（配置层 → 患者级关系）
+        autoBindTeam(admission, bed, admitTime);
 
         // 收治回填必须放在最后：入院记录真的落库了，才把证置为已收治。
         // 顺序反了会出现"证说已收治、但入院记录不存在"的孤儿状态。
@@ -657,7 +667,47 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         if (!Objects.equals(oldWardId, newBed.getWardId())) {
             sysBedMapper.syncWardOccupied(oldWardId);
         }
+        // 待床患者这次才分到床：按包床配置带出医护。普通换床不改责任 —— 病人跟组走，换床不换医生
+        if (oldBedId == null || oldBedId == 0L) {
+            autoBindTeam(admission, newBed, LocalDateTime.now());
+        }
         log.info("换床成功 admissionId={} bedId {} -> {}", dto.getAdmissionId(), oldBedId, dto.getNewBedId());
+    }
+
+    /**
+     * 按病区包床配置带出管床团队（配置层 → 患者级关系）。
+     * 配置层只是默认值，人工在住院详情改过的归属由端口侧「已有有效关系不覆盖」保护。
+     */
+    private void autoBindTeam(BizAdmission admission, SysBed bed, LocalDateTime effective) {
+        if (admission == null || bed == null) {
+            return;
+        }
+        try {
+            BedTeamDefaultVO team = bedTeamService.resolveDefaultTeam(bed.getBedId());
+            if (team == null) {
+                return;
+            }
+            AdmissionTeamBindDTO bind = new AdmissionTeamBindDTO();
+            bind.setAdmissionId(admission.getAdmissionId());
+            bind.setPatientId(admission.getPatientId());
+            bind.setDeptId(admission.getDeptId());
+            DeptBriefVO dept = admission.getDeptId() == null ? null
+                    : systemFacadeService.findDepartment(admission.getDeptId());
+            bind.setDeptName(dept == null ? "" : dept.getDeptName());
+            bind.setWardId(admission.getWardId());
+            bind.setBedId(bed.getBedId());
+            // 入院弹框里人工选的入院医生即主管医师；没选才退回配置层主诊医师
+            bind.setAttendingDoctorId(admission.getAdmitDoctorId() != null && admission.getAdmitDoctorId() != 0L
+                    ? admission.getAdmitDoctorId() : team.getDoctorId());
+            bind.setChiefDoctorId(team.getDoctorId());
+            bind.setChargeNurseId(team.getNurseId());
+            bind.setEffectiveTime(effective == null ? LocalDateTime.now() : effective);
+            bind.setRemark("分床自动带出（病区包床配置：" + (team.getGroupName() == null ? "未分组" : team.getGroupName()) + "）");
+            admissionTeamBindFacadeService.autoBindTeam(bind);
+        } catch (Exception e) {
+            // 配置层出错不能把入院/分床整笔回滚：人已经住进来了
+            log.warn("[入院登记] 自动带出管床团队失败 admissionId={}", admission.getAdmissionId(), e);
+        }
     }
 
     // 病案首页

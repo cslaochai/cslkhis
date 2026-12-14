@@ -43,6 +43,9 @@ public class BizPurchaseOrder implements Serializable {
     /** 采购订单号（CG+yyyyMMdd+4位序号，唯一） */
     private String orderNo;
 
+    /** 业务类型（1-药品 2-耗材 3-设备，码值见 PurchaseBizTypeEnum）；一单只装一种类型 */
+    private Integer bizType;
+
     /** 供应商ID */
     private Long supplierId;
 

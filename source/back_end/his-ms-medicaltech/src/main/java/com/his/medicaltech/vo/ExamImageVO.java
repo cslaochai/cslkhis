@@ -83,7 +83,7 @@ public class ExamImageVO {
     private String fileName;
 
     /**
-     * 相对路径（uploads/examImage/…），前端拼 /api/ 前缀访问
+     * 相对路径（uploads/exam_image/…），前端拼 /api/ 前缀访问
      */
     private String fileUrl;
 

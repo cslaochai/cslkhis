@@ -30,8 +30,8 @@ public interface BedTeamMapper {
                    g.dept_name     AS deptName,
                    g.ward_id       AS wardId,
                    g.ward_name     AS wardName,
-                   g.chief_doctor_id   AS chiefDoctorId,
-                   g.chief_doctor_name AS chiefDoctorName,
+                   g.leader_id   AS chiefDoctorId,
+                   g.leader_name AS chiefDoctorName,
                    g.status        AS status,
                    g.remark        AS remark,
                    (SELECT COUNT(1) FROM sys_med_group_bed b
@@ -50,7 +50,7 @@ public interface BedTeamMapper {
              <if test="q.keyword != null and q.keyword != ''">
                AND (g.group_code LIKE CONCAT('%', #{q.keyword}, '%')
                     OR g.group_name LIKE CONCAT('%', #{q.keyword}, '%')
-                    OR g.chief_doctor_name LIKE CONCAT('%', #{q.keyword}, '%'))
+                    OR g.leader_name LIKE CONCAT('%', #{q.keyword}, '%'))
              </if>
              ORDER BY g.ward_id, g.group_code
             </script>
@@ -68,8 +68,8 @@ public interface BedTeamMapper {
                    g.dept_name     AS deptName,
                    g.ward_id       AS wardId,
                    g.ward_name     AS wardName,
-                   g.chief_doctor_id   AS chiefDoctorId,
-                   g.chief_doctor_name AS chiefDoctorName,
+                   g.leader_id   AS chiefDoctorId,
+                   g.leader_name AS chiefDoctorName,
                    g.status        AS status,
                    g.remark        AS remark
               FROM sys_med_group g
@@ -97,8 +97,8 @@ public interface BedTeamMapper {
                    b.bed_status  AS bedStatus,
                    mg.id             AS groupId,
                    mg.group_name     AS groupName,
-                   mg.chief_doctor_id   AS chiefDoctorId,
-                   mg.chief_doctor_name AS chiefDoctorName,
+                   mg.leader_id   AS chiefDoctorId,
+                   mg.leader_name AS chiefDoctorName,
                    n0.nurse_id   AS nurseId,
                    n0.nurse_name AS nurseName,
                    n1.nurse_id   AS dayNurseId,
@@ -134,7 +134,7 @@ public interface BedTeamMapper {
      */
     @Select("""
             SELECT mg.id AS groupId, mg.group_name AS groupName,
-                   mg.chief_doctor_id AS doctorId, mg.chief_doctor_name AS doctorName
+                   mg.leader_id AS doctorId, mg.leader_name AS doctorName
               FROM sys_med_group_bed mgb
               JOIN sys_med_group mg ON mg.id = mgb.group_id AND mg.del_flag = 0 AND mg.status = 1
              WHERE mgb.bed_id = #{bedId} AND mgb.del_flag = 0 AND mgb.status = 1

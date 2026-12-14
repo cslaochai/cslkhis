@@ -9,17 +9,26 @@
         <span class="ml-3">套餐：{{ detail.packageName }}（¥{{ detail.totalAmount }}）</span>
       </p>
       <el-table :data="detail.results || []" border size="small">
-        <el-table-column label="项目" prop="itemName" width="150"/>
-        <el-table-column label="参考范围" prop="refStandard" show-overflow-tooltip width="160"/>
+        <el-table-column label="组合 / 项目" min-width="190">
+          <template #default="{ row }">
+            <div class="text-xs text-gray-500">{{ row.groupName || '—' }}</div>
+            <div>{{ row.itemName }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="参考范围" width="180">
+          <template #default="{ row }">
+            {{ row.refStandard || '—' }}<span v-if="row.unit" class="text-gray-400">（{{ row.unit }}）</span>
+          </template>
+        </el-table-column>
         <el-table-column label="结果值" min-width="170">
           <template #default="{ row }">
-            <el-input v-model="row.resultValue" :data-testid="`checkup-result-input-${row.id}`" :disabled="detail.recordStatus === 4"
+            <el-input v-model="row.resultValue" :data-testid="`checkup-result-input-${row.id}`" :disabled="!canEdit"
                       size="small"/>
           </template>
         </el-table-column>
         <el-table-column label="标志" width="100">
           <template #default="{ row }">
-            <el-select v-model="row.abnormalFlag" :disabled="detail.recordStatus === 4" :fit-input-width="false"
+            <el-select v-model="row.abnormalFlag" :disabled="!canEdit" :fit-input-width="false"
                        size="small">
               <el-option v-for="d in flagDict" :key="d.dictValue" :label="d.dictLabel"
                          :value="Number(d.dictValue)"/>
@@ -28,12 +37,12 @@
         </el-table-column>
         <el-table-column label="小结" min-width="140">
           <template #default="{ row }">
-            <el-input v-model="row.summaryText" :disabled="detail.recordStatus === 4" size="small"/>
+            <el-input v-model="row.summaryText" :disabled="!canEdit" size="small"/>
           </template>
         </el-table-column>
         <el-table-column label="医师" width="90">
           <template #default="{ row }">
-            <el-input v-model="row.checkerName" :disabled="detail.recordStatus === 4" size="small"/>
+            <el-input v-model="row.checkerName" :disabled="!canEdit" size="small"/>
           </template>
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="80">
@@ -48,8 +57,8 @@
       </el-table>
     </div>
     <template #footer>
-      <el-button v-if="detail?.recordStatus === 3" v-perm="'checkup:record:edit'" data-testid="checkup-conclude-btn"
-                 type="primary"
+      <el-button v-if="detail?.recordStatus === 3 && canConclude" v-perm="'checkup:record:conclude'"
+                 data-testid="checkup-conclude-btn" type="primary"
                  @click="emit('conclude', detail)">总检出报告
       </el-button>
       <el-button @click="visible = false">关闭</el-button>
@@ -68,6 +77,7 @@ import {ElMessage} from 'element-plus';
 import {checkupResultSave, getCheckupRecord} from '@/api/checkup';
 import {dictLabelText} from '@/lib/utils';
 import {checkupFlagTag as flagTag, checkupStatusTag as statusTag} from '@/lib/checkup';
+import {hasPerm} from '@/lib/perm';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -87,6 +97,11 @@ const statusText = (v) => dictLabelText(props.statusDict, v);
 const flagText = (v) => dictLabelText(props.flagDict, v);
 
 const detail = ref(null);
+
+/** 结果录入权：无此权限（系统管理员、院领导、前台等）弹窗一律只读 */
+const canEdit = computed(() => props.modelValue && detail.value?.recordStatus !== 4 && hasPerm('checkup:result:save'));
+/** 总检入口：临床结论只认 checkup:record:conclude */
+const canConclude = computed(() => hasPerm('checkup:record:conclude'));
 
 watch(
   () => props.modelValue,
@@ -119,3 +134,4 @@ const saveOne = async (row) => {
   }
 };
 </script>
+

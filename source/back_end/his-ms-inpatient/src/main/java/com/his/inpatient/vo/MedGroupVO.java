@@ -78,8 +78,11 @@ public class MedGroupVO implements Serializable {
     private Integer bedCount;
 
     /**
-     * 包干床位ID（仅编辑回显填充）
+     * 包干床位ID（仅编辑回显填充）。
+     * 元素必须字符串化：雪花 ID 超过 2^53，裸 Long 到前端会末位归零，
+     * 相邻两张床变成同一个值，编辑回显整片勾不上。
      */
+    @JsonSerialize(contentUsing = ToStringSerializer.class)
     private List<Long> bedIds;
 
     /**

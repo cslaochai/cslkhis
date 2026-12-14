@@ -518,12 +518,20 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
                     && TextUtil.hasText(appointInfo.getMedicalInsuranceNo());
             command.setSettlementMode(insuranceChannel
                     ? SettlementModeEnum.INSURANCE.getCode() : SettlementModeEnum.SELF_PAY.getCode());
+            // 2201 门诊挂号要的实名信息与就诊日：身份证是医保端认人的金标准，就诊日取挂号单（不是今天）
+            command.setIdCard(patient.getIdCard());
+            command.setInsuranceNo(appointInfo.getMedicalInsuranceNo());
+            command.setVisitDate(appointInfo.getVisitDate());
 
             BillBriefVO bill = chargeFacadeService.createRegistCharge(command);
             if (bill != null) {
                 appointInfo.setBillId(bill.getBillId());
                 appointInfo.setBillNo(bill.getBillNo());
                 appointInfo.setInsuranceWarning(bill.getInsuranceWarning());
+                // 2201 下发的就医登记号落挂号单：门诊明细 2204、预结算 2206、结算 2207 都按它关联本次就诊
+                if (TextUtil.hasText(bill.getMdtrtId())) {
+                    appointInfo.setMdtrtId(bill.getMdtrtId());
+                }
                 this.updateById(appointInfo);
             }
         }
@@ -901,9 +909,29 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
 
         // 退号必须同步处理钱：已收费 → 退费，待收费 → 作废。
         // 只改挂号状态不碰收费单，会留下「已退号 + 收了钱」的对账缺口（钱退不回去、日报还挂着应收）。
+        // 医保侧先撤销（2208 冲正 → 2205 明细撤销 → 2202 挂号撤销），再动钱：
+        // 登记撤不掉的号不能退，否则医保端一直挂着这次就诊。
+        cancelInsuranceOnRegist(registInfo, reason);
         settleChargeOnRegistCancel(registInfo, reason);
 
         return true;
+    }
+
+    /**
+     * 退号前撤销医保端登记：调用顺序由收费域收口（2208→2205→2202）。
+     * 自费号没有 mdtrt_id，直接跳过。
+     */
+    private void cancelInsuranceOnRegist(AppointInfo registInfo, String reason) {
+        if (!TextUtil.hasText(registInfo.getMdtrtId())) {
+            return;
+        }
+        String idCard = null;
+        if (registInfo.getPatientId() != null) {
+            PatientMasterVO patient = patientFacadeService.getPatient(registInfo.getPatientId());
+            idCard = patient == null ? null : patient.getIdCard();
+        }
+        chargeFacadeService.cancelInsuranceOnRegist(registInfo.getBillId(), registInfo.getMdtrtId(),
+                idCard, TextUtil.hasText(reason) ? reason : "退号");
     }
 
     /**

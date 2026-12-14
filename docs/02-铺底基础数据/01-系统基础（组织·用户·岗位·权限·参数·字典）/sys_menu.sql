@@ -1,4 +1,4 @@
--- sys_menu  铺底数据：649 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行；2026-12-12 按 487 新增「供应链管理」目录 1 行；按 488 新增「在院患者」1 行；2026-12-13 按 491 床旁结算由护士工作站页签移入住院管理菜单 29608；按 492 体检中心独立一级目录 + 新增「体检结果」29900）
+-- sys_menu  铺底数据：649 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行；2026-12-12 按 487 新增「供应链管理」目录 1 行；按 488 新增「在院患者」1 行；2026-12-13 按 491 床旁结算由护士工作站页签移入住院管理菜单 29608；按 492 体检中心独立一级目录；按 493 登记与结果二合一（撤「体检结果」29900）并新增「体检价格定价」29901）
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
@@ -71,7 +71,7 @@ VALUES
 (502, '药房发药', 500, 5, 2, '/pharmacy-window', 'pharmacy-window/PharmacyWindowView', 'pharmacy.dispensing', 'Box', 'pharmacy:dispensing:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (503, '处方审核', 500, 11, 2, '/prescription-audit', 'pharmacy-window/PrescriptionAuditView', 'pharmacy.prescriptionAudit', 'Stamp', 'pharmacy:prescriptionAudit:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (504, '麻精药品专册', 500, 9, 2, '/narcotic-register', 'pharmacy-window/NarcoticRegisterView', 'pharmacy.narcoticRegister', 'Lock', 'pharmacy:narcotic:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(505, '药品采购订单', 29815, 1, 2, '/purchase-order', 'pharmacy/PurchaseOrderView', 'pharmacy.purchaseOrder', 'ShoppingCart', 'pharmacy:purchase:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql487', '2026-12-12 00:00:00', 0, '药品采购下单与审批；入库在「药品入库单」侧收货。biz_type 已预留耗材/设备', 1, 1),
+(505, '采购订单', 29815, 1, 2, '/purchase-order', 'pharmacy/PurchaseOrderView', 'pharmacy.purchaseOrder', 'ShoppingCart', 'pharmacy:purchase:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql488', '2026-12-14 00:00:00', 0, '药品/设备采购下单与审批（一单只装一种类型）；设备在订单详情验收建台账', 1, 1),
 (506, '药品入库单', 29815, 2, 2, '/drug-inbound', 'pharmacy/DrugInboundView', 'pharmacy.drugInbound', 'Download', 'pharmacy:inbound:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql487', '2026-12-12 00:00:00', 0, '采购订单到货收货：审核后点「入库」才按药品+批号建批次并写库存流水', 1, 1),
 (507, '供应商管理', 29815, 3, 2, '/supplier', 'pharmacy/SupplierView', 'pharmacy.supplier', 'OfficeBuilding', 'asset:supplier:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql487', '2026-12-12 00:00:00', 0, '供应商主数据：经营范围（1药品 2器械设备 3耗材 4后勤物资）供各采购单按类型过滤', 1, 1),
 (508, '住院摆药', 500, 7, 2, '/ward-dispense', 'pharmacy/WardDispenseView', 'pharmacy.wardDispense', 'Box', 'pharmacy:wardDispense:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
@@ -290,7 +290,7 @@ VALUES
 (2129, '医废管理-修改', 904, 2, 3, NULL, NULL, 'asset.waste:edit', NULL, 'asset:waste:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2130, '医废管理-删除', 904, 3, 3, NULL, NULL, 'asset.waste:delete', NULL, 'asset:waste:delete', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2131, '体检登记-登记', 905, 1, 3, NULL, NULL, 'patient.checkup:add', NULL, 'checkup:record:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-11-27 14:05:20', 0, NULL, 1, 1),
-(2132, '体检登记-开始体检/总检', 905, 2, 3, NULL, NULL, 'patient.checkup:edit', NULL, 'checkup:record:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-11-27 14:05:20', 0, NULL, 1, 1),
+(2132, '体检登记-开始体检', 905, 2, 3, NULL, NULL, 'patient.checkup:edit', NULL, 'checkup:record:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'sql494', '2026-12-14 10:00:00', 0, NULL, 1, 1),
 (2133, '体检登记-删除', 905, 3, 3, NULL, NULL, 'patient.checkup:delete', NULL, 'checkup:record:delete', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-11-27 14:05:20', 0, NULL, 1, 1),
 (2134, '绩效与成本核算-新增', 908, 1, 3, NULL, NULL, 'finance.performance:add', NULL, 'report:perf:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2135, '收费结算窗口-新增', 1001, 1, 3, NULL, NULL, 'finance.cashier:add', NULL, 'finance:cashier:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
@@ -490,7 +490,7 @@ VALUES
 (2927, '手术器械清点-三阶段登记', 2924, 2, 3, NULL, NULL, 'ipd.operationCount:edit', NULL, 'ipd:operationCount:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2928, '日间手术准入目录', 29810, 5, 2, '/day-surgery-item', 'day-surgery/DaySurgeryItemView', 'ipd.daySurgeryItem', 'Notebook', 'ipd:daySurgery:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (2929, '线上问诊', 400, 8, 2, '/online-consult', 'teleconsult/OnlineConsultView', 'ipd.onlineConsult', 'Tickets', 'ipd:teleconsult:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(2930, '体检套餐', 1400, 3, 2, '/checkup-package', 'checkup/CheckupPackageView', 'checkup.checkupPackage', 'Goods', 'checkup:package:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql492', '2026-12-13 12:00:00', 0, '体检套餐主数据：定价审批生效后才可用于登记', 1, 1),
+(2930, '体检套餐', 1400, 2, 2, '/checkup-package', 'checkup/CheckupPackageView', 'checkup.checkupPackage', 'Goods', 'checkup:package:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'sql492', '2026-12-13 12:00:00', 0, '体检套餐主数据：定价审批生效后才可用于登记', 1, 1),
 (2931, '血液净化机位管理', 413, 43, 3, NULL, NULL, 'medtech.dialysisMachine', 'Grid', 'medtech:dialysis:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-11-20 12:07:59', 0, NULL, 1, 1),
 (2932, '器械包模板', 400, 10, 2, '/cssd-template', 'cssd/CssdTemplateView', 'asset.cssdTemplate', 'Files', 'asset:cssd:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (2933, '部门管理-新增', 1109, 1, 3, NULL, NULL, 'system.dept:add', NULL, 'org:dept:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
@@ -601,7 +601,7 @@ VALUES
 (29825, '超声报告-书写/提交', 401, 6, 3, NULL, NULL, 'medtech.ultrasound.write', NULL, 'medtech:ultrasound:write', 0, 0, 1, 1, 1, 'sql390', '2026-11-26 22:08:25', 'sql390', '2026-11-26 22:08:25', 0, '出具超声报告（超声所见 / 提示）', 0, 0),
 (29826, '超声报告-审核', 401, 7, 3, NULL, NULL, 'medtech.ultrasound.audit', NULL, 'medtech:ultrasound:audit', 0, 0, 1, 1, 1, 'sql390', '2026-11-26 22:08:25', 'sql390', '2026-11-26 22:08:25', 0, '报告审核（审核人不得为报告人本人）', 0, 0),
 (29827, '超声报告-发布', 401, 8, 3, NULL, NULL, 'medtech.ultrasound.publish', NULL, 'medtech:ultrasound:publish', 0, 0, 1, 1, 1, 'sql390', '2026-11-26 22:08:25', 'sql390', '2026-11-26 22:08:25', 0, '报告发布，链路收口', 0, 0),
-(29900, '体检结果', 1400, 2, 2, '/checkup-result', 'checkup/CheckupResultView', 'checkup.report', 'DocumentChecked', 'checkup:result:list', 0, 0, 1, 1, 1, 'sql492', '2026-12-13 12:00:00', 'sql492', '2026-12-13 12:00:00', 0, '已出报告的体检结果查询与打印（只读，写入在体检登记侧）', 0, 1),
+(29901, '体检价格定价', 1400, 3, 2, '/checkup-pricing', 'checkup/CheckupPricingView', 'checkup.pricing', NULL, 'checkup:package:list', 0, 0, 1, 1, 1, 'sql493', '2026-12-13 18:00:00', 'sql493', '2026-12-13 18:00:00', 0, '体检套餐价格与定价审批（原价/套餐价/折扣率/价格底线/审批轨迹）', 0, 1),
 (8910000000000001, '输血申请', 302, 40, 2, '/inpatient-transfusion', 'module-center/TransfusionCenterView', 'inpatient.transfusion', NULL, 'medtech:transfusion:list', 0, 1, 1, 0, 1, 'admin', '2026-11-27 12:50:32', 'admin', '2026-11-27 12:50:32', 0, '医生站输血入口：开申请、看审批进度', 1, 1),
 (8910000000000002, '输血执行', 303, 40, 2, '/nurse-transfusion', 'module-center/TransfusionCenterView', 'nurse.transfusion', NULL, 'medtech:transfusion:list', 0, 1, 1, 0, 1, 'admin', '2026-11-27 12:50:32', 'admin', '2026-11-27 12:50:32', 0, '护士站输血入口：双人核对、开始/结束输注、上报反应', 1, 1),
 (8910000000000003, '输血管理-审批', 406, 20, 3, NULL, NULL, 'medtech.transfusion:audit', NULL, 'medtech:transfusion:audit', 0, 1, 1, 0, 1, 'admin', '2026-11-27 12:50:32', 'admin', '2026-11-27 12:50:32', 0, '按备血量分级的审批动作，只给医师/科主任/医务科', 1, 1),
@@ -654,5 +654,6 @@ VALUES
 (9210000000000011002, '体检套餐-新增/修改', 2930, 1, 3, NULL, NULL, 'checkup.package:add', NULL, 'checkup:package:add', 0, 1, 1, 0, 1, 'admin', '2026-11-27 14:04:41', 'admin', '2026-11-27 14:04:41', 0, NULL, 1, 1),
 (9210000000000011003, '体检套餐-停用', 2930, 2, 3, NULL, NULL, 'checkup.package:edit', NULL, 'checkup:package:edit', 0, 1, 1, 0, 1, 'admin', '2026-11-27 14:04:41', 'admin', '2026-11-27 14:04:41', 0, NULL, 1, 1),
 (9210000000000012001, '体检套餐-提交审核', 2930, 3, 3, NULL, NULL, 'checkup.package:submit', NULL, 'checkup:package:submit', 0, 1, 1, 0, 1, 'admin', '2026-12-03 16:38:53', 'admin', '2026-12-03 16:38:53', 0, NULL, 1, 1),
-(9210000000000012002, '体检套餐-定价审批', 2930, 4, 3, NULL, NULL, 'checkup.package:approve', NULL, 'checkup:package:approve', 0, 1, 1, 0, 1, 'admin', '2026-12-03 16:38:53', 'admin', '2026-12-03 16:38:53', 0, NULL, 1, 1);
+(9210000000000012002, '体检套餐-定价审批', 2930, 4, 3, NULL, NULL, 'checkup.package:approve', NULL, 'checkup:package:approve', 0, 1, 1, 0, 1, 'admin', '2026-12-03 16:38:53', 'admin', '2026-12-03 16:38:53', 0, NULL, 1, 1),
+(9210000000000013001, '体检登记-总检', 905, 50, 3, NULL, NULL, 'checkup.record.conclude', NULL, 'checkup:record:conclude', 0, 1, 1, 0, 1, 'sql494', '2026-12-14 10:00:00', 'sql494', '2026-12-14 10:00:00', 0, '出体检报告并写总检结论；归体检医生与门诊办，系统管理员只读', 1, 1);
 COMMIT;

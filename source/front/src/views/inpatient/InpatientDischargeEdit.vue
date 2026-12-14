@@ -170,7 +170,7 @@
           <p>出院交接单只做内部保存，不打印给患者。</p>
         </div>
         <div class="mt-1 text-xs text-slate-400">
-          每份文书打印时自动归档一份 PDF，按「住院号 / 日期」存放在服务器 cslk-data/uploads/dischargeArchive 下，无需另存。
+          每份文书打印时自动归档一份 PDF，按「住院号 / 日期」存放在服务器 cslk-data/uploads/discharge_archive 下，无需另存。
         </div>
 
         <div class="mt-3 rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
