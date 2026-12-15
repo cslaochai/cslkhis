@@ -1339,7 +1339,7 @@
 </template>
 
 <script setup>
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
+import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {CircleCheck, Collection, Delete, Document, Plus, Refresh, Search, Select, Tickets, Warning,} from '@element-plus/icons-vue';
 import {getInpatientListPage, getMyDeptInpatientListPage} from '@/api/inpatient';
