@@ -8,13 +8,18 @@ import lombok.Data;
 import java.math.BigDecimal;
 
 /**
- * 浮动定价申请入参。
+ * 调价申请入参。
  *
  * <p>只收「我想把哪个项目调到多少钱 + 依据 + 理由」，基准价、浮动区间、原价全部由服务端按价表现值取，
  * 不收前端传的基准价——否则前端改一个数字就能绕过区间校验。
  */
 @Data
 public class PriceFloatApplyDTO {
+
+    /**
+     * 单据类型：0-直接调价（凭政策文件，无区间） 1-区间浮动（政府指导价在省定区间内选价）
+     */
+    private Integer changeType;
 
     /**
      * 价表类型：DRUG / CONSUMABLE / INSPECTION / LABORATORY / TREATMENT

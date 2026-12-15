@@ -2,7 +2,7 @@
   <div class="wf-node" :class="[`wf-node-${nodeType}`, { picked: selected }]">
     <div class="wf-node-title">{{ data.label || '节点' }}</div>
     <div v-if="nodeType === 1 && data.permissionFlag" class="wf-node-perm">{{ data.permissionFlag }}</div>
-    <div v-if="nodeType === 3 || nodeType === 4" class="wf-node-ai">{{ aiText }}</div>
+    <div v-if="nodeType === 3 || nodeType === 4" class="wf-node-sub" :class="subClass">{{ aiText }}</div>
     <div v-if="nodeType === 1" class="wf-node-tag" :class="tagClass">{{ tagText }}</div>
     <Handle v-if="nodeType !== 0" :position="Position.Left" type="target"/>
     <Handle v-if="nodeType !== 2" :position="Position.Right" type="source"/>
@@ -51,9 +51,17 @@ const tagClass = computed(() => {
   return 'tag-vote'
 })
 const aiText = computed(() => {
-  const action = node.value?.data?.aiAction
-  if (!action) return '未配 AI 动作'
-  return action === 'ROUTE' ? '意图识别' : (node.value?.data?.aiTemplateName || '能力调用')
+  const data = node.value?.data || {}
+  const action = data.aiAction
+  if (!action) {
+    // 管网关：没配 AI 动作就是纯条件分支，引擎只按流转线条件选路，不调模型
+    return nodeType.value === 4 ? '条件分支' : '未配 AI 动作'
+  }
+  return action === 'ROUTE' ? '意图识别' : (data.aiTemplateName || '能力调用')
+})
+const subClass = computed(() => {
+  if (node.value?.data?.aiAction) return 'wf-node-ai'
+  return nodeType.value === 4 ? 'wf-node-branch' : 'wf-node-warn'
 })
 </script>
 
@@ -133,7 +141,7 @@ const aiText = computed(() => {
 }
 
 .wf-node-perm,
-.wf-node-ai {
+.wf-node-sub {
   font-size: 11px;
   color: #64748b;
   margin-top: 4px;
@@ -142,6 +150,16 @@ const aiText = computed(() => {
 
 .wf-node-ai {
   color: #0E9488;
+}
+
+/* 网关未配 AI 动作＝纯条件分支，用琥珀色与「AI」区分开 */
+.wf-node-branch {
+  color: #B45309;
+}
+
+/* 自动节点没配 AI 动作是真缺配置，灰着提示 */
+.wf-node-warn {
+  color: #94a3b8;
 }
 
 .wf-node-tag {

@@ -26,11 +26,9 @@
             <span class="text-xs text-gray-600">{{ row.permissionFlag || '' }} / {{ row.nodeRatio || '' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="AI 配置" min-width="220">
+        <el-table-column label="AI 动作/分支" min-width="220">
           <template #default="{ row }">
-            <span class="text-xs text-gray-600">
-              {{ row.aiAction || '' }} · {{ row.aiTemplateName || '' }}
-            </span>
+            <span class="text-xs text-gray-600">{{ aiConfigText(row) }}</span>
           </template>
         </el-table-column>
       </el-table>
@@ -63,6 +61,15 @@ const emit = defineEmits(['update:modelValue'])
 
 const loading = ref(false)
 const detail = reactive({nodes: [], skips: []})
+
+/** AI 动作列：网关不配 AI 动作就是纯条件分支（引擎只按流转线条件选路，不调模型） */
+const aiConfigText = (row) => {
+  if (row.aiAction === 'ROUTE') return `意图识别 · ${row.aiTemplateName || ''}`
+  if (row.aiAction === 'CAPABILITY') return `能力调用 · ${row.aiTemplateName || row.aiCapabilityKey || ''}`
+  if (row.nodeType === 4) return '纯条件分支（不调 AI）'
+  if (row.nodeType === 3) return '未配 AI 动作'
+  return '—'
+}
 
 watch(() => props.modelValue, async (visible) => {
   if (!visible || !props.id) return

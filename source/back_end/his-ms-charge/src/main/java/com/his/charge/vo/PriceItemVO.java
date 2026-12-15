@@ -67,4 +67,24 @@ public class PriceItemVO {
      * 状态（0-停用 1-启用）
      */
     private Integer status;
+
+    /**
+     * 价格属性：1-政府指导价 2-市场调节价 3-试行价（目前仅治疗/手术项目维护，见 PriceTypeEnum）
+     */
+    private Integer priceType;
+
+    /**
+     * 省级价格基准（政府指导价项目才有；浮动区间以它为分母）
+     */
+    private BigDecimal basePrice;
+
+    /**
+     * 浮动区间下限系数（0.9000 = 最多下浮 10%；1.0000~1.0000 表示该区间未配置、不允许浮动）
+     */
+    private BigDecimal floatLowRate;
+
+    /**
+     * 浮动区间上限系数（1.1500 = 最多上浮 15%）
+     */
+    private BigDecimal floatHighRate;
 }

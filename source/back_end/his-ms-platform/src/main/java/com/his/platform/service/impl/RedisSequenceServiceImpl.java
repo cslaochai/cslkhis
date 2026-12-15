@@ -629,4 +629,14 @@ public class RedisSequenceServiceImpl implements RedisSequenceService {
     public String generateNarcoticRegisterNo() {
         return no(BizCodeConst.NARCOTIC_REGISTER_NO_PREFIX, BizCodeConst.NARCOTIC_REGISTER_NO_KEY_PREFIX, 4);
     }
+
+    @Override
+    public String generatePriceFloatApplyNo() {
+        return no(BizCodeConst.PRICE_FLOAT_NO_PREFIX, BizCodeConst.PRICE_FLOAT_NO_KEY_PREFIX, 4);
+    }
+
+    @Override
+    public String generatePriceFilingNo() {
+        return no(BizCodeConst.PRICE_FILING_NO_PREFIX, BizCodeConst.PRICE_FILING_NO_KEY_PREFIX, 4);
+    }
 }

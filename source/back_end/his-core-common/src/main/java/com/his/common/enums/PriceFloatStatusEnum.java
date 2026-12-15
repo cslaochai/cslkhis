@@ -25,7 +25,7 @@ public enum PriceFloatStatusEnum {
         this.desc = desc;
     }
 
-    public int getCode() {
+    public Integer getCode() {
         return code;
     }
 

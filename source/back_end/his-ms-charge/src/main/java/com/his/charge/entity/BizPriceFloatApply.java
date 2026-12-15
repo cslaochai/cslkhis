@@ -25,6 +25,16 @@ import java.time.LocalDateTime;
 public class BizPriceFloatApply extends BaseEntity {
 
     /**
+     * 单据类型：0-直接调价（无区间，凭政策文件调） 1-区间浮动（政府指导价在省定区间内选价）
+     */
+    private Integer changeType;
+
+    /**
+     * 审批层级：1-物价科负责人复核 2-分管副院长审批 3-价格管理委员会（按 sys_price_approval_rule 命中）
+     */
+    private Integer approvalLevel;
+
+    /**
      * 申请单号：FP + yyyyMMdd + 4 位
      */
     private String applyNo;

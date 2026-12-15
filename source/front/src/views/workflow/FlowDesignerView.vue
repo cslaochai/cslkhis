@@ -16,6 +16,10 @@
       <el-tag v-else size="small" style="margin-left: 12px" type="info">新建</el-tag>
 
       <div style="margin-left: auto; display: flex; gap: 8px">
+        <el-button :disabled="loading" size="small" @click="resetDesigner">
+          <el-icon style="margin-right: 4px"><RefreshLeft/></el-icon>
+          重置画布
+        </el-button>
         <el-button v-if="nodes.length > 1" size="small" @click="autoLayout">
           <el-icon style="margin-right: 4px"><MagicStick/></el-icon>
           一键美化
@@ -146,11 +150,11 @@
 
           <template v-if="selectedNode.data.nodeType === 3 || selectedNode.data.nodeType === 4">
             <div class="form-row">
-              <label>AI 动作</label>
-              <el-select v-model="selectedNode.data.aiAction" clearable placeholder="不配则走纯分支" size="small"
-                         style="width: 100%">
+              <label>{{ selectedNode.data.nodeType === 4 ? 'AI 动作（可选）' : 'AI 动作' }}</label>
+              <el-select v-model="selectedNode.data.aiAction" clearable placeholder="不选＝纯条件分支（只看流转线条件）"
+                         size="small" style="width: 100%">
                 <el-option label="能力调用（调 AI 出结果）" value="CAPABILITY"/>
-                <el-option label="意图识别（输出意图码）" value="ROUTE"/>
+                <el-option label="意图识别（输出意图码/先判意图再分支）" value="ROUTE"/>
               </el-select>
             </div>
             <div v-if="selectedNode.data.aiAction" class="form-row">
@@ -218,8 +222,8 @@ import {VueFlow, useVueFlow} from '@vue-flow/core'
 import {Background} from '@vue-flow/background'
 import {Controls} from '@vue-flow/controls'
 import {MiniMap} from '@vue-flow/minimap'
-import {ArrowLeft, MagicStick} from '@element-plus/icons-vue'
-import {ElMessage} from 'element-plus'
+import {ArrowLeft, MagicStick, RefreshLeft} from '@element-plus/icons-vue'
+import {ElMessage, ElMessageBox} from 'element-plus'
 import WorkflowNode from '@/views/workflow/WorkflowNode.vue'
 import {flowDefinitionDetail, flowDefinitionListPage, flowDefinitionPublish, flowDefinitionUpsert} from '@/api/workflow'
 import {getEmployeeList, getRoleList} from '@/api/system'
@@ -244,7 +248,7 @@ const palette = [
   {key: 'start', label: '开始', icon: '●', color: '#0E9488', nodeType: 0, hint: '唯一入口', flowType: 'start'},
   {key: 'approval', label: '审批节点', icon: '✎', color: '#1269B5', nodeType: 1, hint: '人工闸', flowType: 'approval'},
   {key: 'auto', label: 'AI 自动节点', icon: '✦', color: '#0E9488', nodeType: 3, hint: '调能力/出结果', flowType: 'auto'},
-  {key: 'gateway', label: '意图识别/网关', icon: '◆', color: '#B45309', nodeType: 4, hint: '识别→分支', flowType: 'gateway'},
+  {key: 'gateway', label: '条件网关', icon: '◆', color: '#B45309', nodeType: 4, hint: '按条件选路', flowType: 'gateway'},
   {key: 'end', label: '结束', icon: '○', color: '#64748b', nodeType: 2, hint: '终态', flowType: 'end'},
 ]
 
@@ -264,6 +268,42 @@ const publishing = ref(false)
 
 const edgeDialogVisible = ref(false)
 const editingEdge = ref({})
+
+// 画布基线：载入 / 保存成功时的纯前端快照，重置只回滚到这里，不请求后端
+const baseline = ref(null)
+
+function captureState() {
+  return JSON.parse(JSON.stringify({
+    form: form.value,
+    isPublished: isPublished.value,
+    nodes: nodes.value.map(n => ({
+      id: n.id,
+      type: n.type,
+      position: {x: n.position?.x ?? 0, y: n.position?.y ?? 0},
+      data: n.data,
+    })),
+    edges: edges.value.map(e => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      skipType: e.skipType || 'PASS',
+      conditionExpr: e.conditionExpr || '',
+      label: e.label || '',
+    })),
+  }))
+}
+
+async function applyState(state) {
+  form.value = {...state.form}
+  isPublished.value = state.isPublished
+  selectedNode.value = null
+  edgeDialogVisible.value = false
+  nodes.value = state.nodes.map(n => ({...n, position: {...n.position}, data: {...n.data}}))
+  // 同载入顺序：节点先注册，再挂流转线，否则报 "Edge source or target is missing"
+  await nextTick()
+  edges.value = state.edges.map(e => ({...e}))
+  nextTick(() => fitView({padding: 0.2}))
+}
 
 // 审批人：页面按「角色 + 指定人员」选，落库仍是引擎认的 role:XXX@@user:YYY 串
 const roleOptions = ref([])
@@ -348,8 +388,8 @@ function onDrop(e) {
       nodeType,
       permissionFlag: '',
       nodeRatio: '0',
-      aiAction: nodeType === 4 ? 'ROUTE' : '',
-      aiTemplateName: nodeType === 4 ? 'flow-intent-route' : '',
+      aiAction: '',
+      aiTemplateName: '',
       aiCapabilityKey: '',
       aiInputJson: '',
     },
@@ -481,12 +521,13 @@ async function loadDefinition(id) {
       edge.label = edgeLabel(edge)
       return edge
     })
+    baseline.value = captureState()
   } finally {
     loading.value = false
   }
 }
 
-function resetBlank() {
+async function resetBlank() {
   form.value = {id: null, flowCode: '', flowName: '', flowDesc: ''}
   isPublished.value = false
   selectedNode.value = null
@@ -501,9 +542,9 @@ function resetBlank() {
     },
   ]
   // 同上：节点先注册，再挂边
-  return nextTick().then(() => {
-    edges.value = [{id: 'e-START-END-PASS', source: 'START', target: 'END', skipType: 'PASS', label: '正常流转', conditionExpr: ''}]
-  })
+  await nextTick()
+  edges.value = [{id: 'e-START-END-PASS', source: 'START', target: 'END', skipType: 'PASS', label: '正常流转', conditionExpr: ''}]
+  baseline.value = captureState()
 }
 
 async function setupFromRoute() {
@@ -517,6 +558,25 @@ async function setupFromRoute() {
 
 onMounted(setupFromRoute)
 onMounted(loadAssigneeOptions)
+
+/**
+ * 一键重置：只回滚当前画布，不请求后端、不改动已保存的版本。
+ * 基线 = 进入页面时载入的那份 / 最近一次保存成功后的快照，全部在前端。
+ */
+async function resetDesigner() {
+  if (!baseline.value) return
+  try {
+    await ElMessageBox.confirm(
+      '将丢弃画布上尚未保存的节点、连线与属性改动，回到上次载入或保存时的样子。只重置当前页面，不请求后端。',
+      '重置画布',
+      {type: 'warning', confirmButtonText: '重置', cancelButtonText: '取消'}
+    )
+  } catch {
+    return
+  }
+  await applyState(baseline.value)
+  ElMessage.success('已重置到上次载入/保存时的状态')
+}
 
 function backToList() {
   router.push('/workflow/definition')
@@ -643,6 +703,8 @@ async function persist() {
     form.value.id = String(row.id)
     router.replace({name: 'WorkflowDesigner', params: {id: form.value.id}})
   }
+  // 保存成功即成为新的基线：之后「重置画布」回到这一版
+  baseline.value = captureState()
   return true
 }
 

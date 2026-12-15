@@ -107,10 +107,11 @@ public interface PriceMapper {
     @Update("UPDATE sys_laboratory_item SET price = #{newPrice}, update_time = NOW() WHERE id = #{id} AND del_flag = 0")
     int updateLaboratoryPrice(@Param("id") Long id, @Param("newPrice") BigDecimal newPrice);
 
-    // 治疗项目字典
+    // 治疗项目字典（含价格属性与浮动区间：手术/治疗类走「省基准 + 院内浮动」，见 sql/523）
 
     @Select("SELECT 'TREATMENT' AS itemType, id AS itemId, item_code AS itemCode, item_name AS itemName, " +
-            "price AS price, status AS status " +
+            "price AS price, price_type AS priceType, base_price AS basePrice, " +
+            "float_low_rate AS floatLowRate, float_high_rate AS floatHighRate, status AS status " +
             "FROM sys_treatment_item " +
             "WHERE del_flag = 0 " +
             "AND (#{keyword} IS NULL OR #{keyword} = '' OR item_code LIKE CONCAT('%', #{keyword}, '%') " +
@@ -122,12 +123,25 @@ public interface PriceMapper {
                                            @Param("status") Integer status);
 
     @Select("SELECT 'TREATMENT' AS itemType, id AS itemId, item_code AS itemCode, item_name AS itemName, " +
-            "price AS price, status AS status " +
+            "price AS price, price_type AS priceType, base_price AS basePrice, " +
+            "float_low_rate AS floatLowRate, float_high_rate AS floatHighRate, status AS status " +
             "FROM sys_treatment_item WHERE id = #{id} AND del_flag = 0")
     PriceItemVO selectTreatmentById(@Param("id") Long id);
 
     @Update("UPDATE sys_treatment_item SET price = #{newPrice}, update_time = NOW() WHERE id = #{id} AND del_flag = 0")
     int updateTreatmentPrice(@Param("id") Long id, @Param("newPrice") BigDecimal newPrice);
+
+    /**
+     * 维护价格属性与浮动区间（物价员按省级文件录入基准价与幅度，浮动申请只能落在这一区间内）
+     */
+    @Update("UPDATE sys_treatment_item SET price_type = #{priceType}, base_price = #{basePrice}, " +
+            "float_low_rate = #{lowRate}, float_high_rate = #{highRate}, update_time = NOW() " +
+            "WHERE id = #{id} AND del_flag = 0")
+    int updateTreatmentFloatRange(@Param("id") Long id,
+                                  @Param("priceType") Integer priceType,
+                                  @Param("basePrice") BigDecimal basePrice,
+                                  @Param("lowRate") BigDecimal lowRate,
+                                  @Param("highRate") BigDecimal highRate);
 
     // 汇总统计
 

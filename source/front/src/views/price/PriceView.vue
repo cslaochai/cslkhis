@@ -4,6 +4,8 @@
       <el-tabs v-model="activeTab" @tab-change="handleTabChange">
         <el-tab-pane v-for="t in ITEM_TYPES" :key="t.key" :label="t.label" :name="t.key"/>
         <el-tab-pane :name="POLICY_TAB" label="政策价"/>
+        <el-tab-pane :name="FLOAT_TAB" label="调价审批"/>
+        <el-tab-pane :name="FILING_TAB" label="备案公示"/>
         <el-tab-pane :name="HISTORY_TAB" label="调价历史"/>
       </el-tabs>
 
@@ -72,6 +74,16 @@
         </div>
       </template>
 
+      <!-- 调价审批：所有价格变更的唯一入口（直接调价 / 区间浮动），审批通过才回写价表 -->
+      <template v-else-if="activeTab === FLOAT_TAB">
+        <PriceFloatView/>
+      </template>
+
+      <!-- 备案公示：市场调节价项目的备案登记与公示留痕 -->
+      <template v-else-if="activeTab === FILING_TAB">
+        <PriceFilingView/>
+      </template>
+
       <!-- 价表列表 -->
       <template v-else-if="activeTab !== HISTORY_TAB">
         <div class="mt-2 flex flex-wrap items-center gap-3">
@@ -113,6 +125,27 @@
           <el-table-column align="right" label="价格" width="120">
             <template #default="{ row }">
               <span class="font-semibold text-[#1269B5]">¥{{ formatMoney(row.price) }}</span>
+            </template>
+          </el-table-column>
+          <!-- 治疗/手术类才有价格属性与浮动区间（政府指导价项目由省定基准） -->
+          <el-table-column v-if="activeTab === 'TREATMENT'" align="center" label="价格属性" width="110">
+            <template #default="{ row }">
+              <el-tag :type="row.priceType === 1 ? 'warning' : 'info'" effect="plain" size="small">
+                {{ PRICE_TYPE_LABEL[row.priceType] || '—' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="activeTab === 'TREATMENT'" align="right" label="基准 / 区间" width="150">
+            <template #default="{ row }">
+              <div v-if="row.priceType === 1 && row.basePrice" class="text-xs leading-5 text-slate-600">
+                <div>¥{{ formatMoney(row.basePrice) }}</div>
+                <div class="text-slate-400">
+                  {{ Number(row.floatLowRate) === 1 && Number(row.floatHighRate) === 1
+                      ? '不可浮动'
+                      : `×${Number(row.floatLowRate).toFixed(2)} ~ ×${Number(row.floatHighRate).toFixed(2)}` }}
+                </div>
+              </div>
+              <span v-else class="text-slate-300">—</span>
             </template>
           </el-table-column>
           <el-table-column label="状态" width="90">
@@ -235,6 +268,8 @@ import {formatMoney} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import PriceEdit from './PriceEdit.vue';
 import PolicyPriceEdit from './PolicyPriceEdit.vue';
+import PriceFloatView from './PriceFloatView.vue';
+import PriceFilingView from './PriceFilingView.vue';
 // 5 类价表：对应后端的 DRUG / CONSUMABLE / INSPECTION / LABORATORY / TREATMENT
 const ITEM_TYPES = [
   {key: 'DRUG', label: '药品', codeLabel: '药品编码', nameLabel: '药品名称'},
@@ -245,6 +280,10 @@ const ITEM_TYPES = [
 ];
 const HISTORY_TAB = 'HISTORY';
 const POLICY_TAB = 'POLICY';
+const FLOAT_TAB = 'FLOAT';
+const FILING_TAB = 'FILING';
+// 价格属性（后端 PriceTypeEnum）
+const PRICE_TYPE_LABEL = {1: '政府指导价', 2: '市场调节价', 3: '试行价'};
 const activeTab = ref('DRUG');
 const typeMeta = () => ITEM_TYPES.find(t => t.key === activeTab.value) || ITEM_TYPES[0];
 // 「加载中 ≠ 没有」：初值 true
@@ -276,6 +315,10 @@ async function loadSummary() {
 }
 
 async function loadList() {
+  // 浮动定价 / 备案公示两个页签各自管数据，不落进价表查询
+  if (activeTab.value === FLOAT_TAB || activeTab.value === FILING_TAB) {
+    return;
+  }
   if (activeTab.value === POLICY_TAB) {
     await loadPolicy();
     return;

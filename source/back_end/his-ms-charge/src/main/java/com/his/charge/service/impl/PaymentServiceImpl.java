@@ -1029,12 +1029,21 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
     }
 
     /**
-     * 门诊账单回查挂号状态：已就诊/已退号/已过号/爽约/未就诊等终态号不再收款。
-     * 住院账单与查不到挂号记录的历史单降级放行，不拦正常收款。
+     * 门诊账单回查挂号状态：已就诊/已退号/已过号/爽约/未就诊等终态号不再收<b>挂号费</b>。
+     *
+     * <p>这条闸只对挂号费结算单成立。诊间结算单（检查/检验/药品/治疗）本来就是
+     * 「医生结诊出账 → 患者到收费窗口或自助机补缴」，结诊那一刻挂号已经置为已就诊，
+     * 若照挂号费的规则一并拦下，患者全部费用都收不进来，收费台只剩一句
+     * 「该挂号已已就诊，不能收款」——欠费补收在真实医院是常规动作，不能被拦。
+     *
+     * <p>住院账单与查不到挂号记录的历史单降级放行，不拦正常收款。
      */
     private void assertRegistStillOpen(BizSettlementBill bill) {
         if (!EncounterTypeEnum.OUTPATIENT.getCode().equals(bill.getEncounterType())
                 || bill.getEncounterId() == null) {
+            return;
+        }
+        if (!BillTypeEnum.REGISTRATION.getCode().equals(bill.getBillType())) {
             return;
         }
         RegistBriefVO regist = registFacadeService.findRegist(bill.getEncounterId());

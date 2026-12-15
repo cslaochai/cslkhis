@@ -209,15 +209,18 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
         cell.setPadding(6);
         com.lowagie.text.Paragraph p = new com.lowagie.text.Paragraph();
         p.add(new com.lowagie.text.Phrase(label + "：", normalFont));
-        p.add(new com.lowagie.text.Phrase(TextUtil.trimToEmpty(name), normalFont));
+        // 有笔迹图就只落笔迹（笔迹本身已含姓名，再打一遍姓名会出现「薛秀蓉 薛秀蓉」）；没有笔迹才打印姓名
         if (TextUtil.hasText(image)) {
             try {
                 com.lowagie.text.Image signImg = imageOf(image, 44, 13);
                 p.add(new com.lowagie.text.Chunk(signImg, 6, -2));
+                cell.addElement(p);
+                return;
             } catch (Exception e) {
-                log.warn("医师笔迹渲染失败，仅保留姓名落款", e);
+                log.warn("医师笔迹渲染失败，退回仅打印姓名", e);
             }
         }
+        p.add(new com.lowagie.text.Phrase(TextUtil.trimToEmpty(name), normalFont));
         cell.addElement(p);
     }
 

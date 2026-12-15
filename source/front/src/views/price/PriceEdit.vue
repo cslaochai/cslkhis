@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" destroy-on-close title="调价" width="480px">
+  <el-dialog v-model="visible" destroy-on-close title="发起调价单" width="480px">
     <div class="space-y-4">
       <div class="rounded-lg border border-slate-200 p-3 text-sm">
         <div class="flex items-center gap-2">
@@ -20,16 +20,19 @@
         <el-form-item label="新价格" required>
           <el-input-number v-model="form.newPrice" :min="0" :precision="2" :step="1" class="!w-full"/>
         </el-form-item>
+        <el-form-item label="依据文号" required>
+          <el-input v-model="form.basisDoc" maxlength="200" placeholder="如 第七批集采中选价 / 湘医保发〔2026〕XX 号"/>
+        </el-form-item>
         <el-form-item label="调价原因" required>
           <el-input v-model="form.reason" :rows="3" placeholder="如：执行省级药品集中采购新价" type="textarea"/>
         </el-form-item>
       </el-form>
       <p class="rounded-lg bg-amber-50 p-3 text-xs text-amber-700">
-        调价会即时更新价表并写入调价历史，操作人取当前登录人，不可撤回。
+        提交后生成调价单，按调整幅度自动进入审批（≤5% 物价科负责人复核、≤15% 分管副院长、更高上价格管理委员会）。审批通过才回写执行价，驳回或撤回都不动价格。
       </p>
     </div>
     <template #footer>
-      <el-button v-perm="'finance:price:edit'" :loading="submitting" type="primary" @click="submit">确认调价</el-button>
+      <el-button v-perm="'finance:price:edit'" :loading="submitting" type="primary" @click="submit">提交调价单</el-button>
       <el-button @click="visible = false">取消</el-button>
     </template>
   </el-dialog>
@@ -37,10 +40,10 @@
 
 <script setup>
 /**
- * 价表调价（改价 + 调价留痕）—— 从 views/price/PriceView.vue 拆出
+ * 价表调价 → 发起直接调价单（提交后按幅度进入审批，审批通过才生效）
  *
- * 原行只从列表带入（itemType/itemId/原价），新价与原价的差额不在本页解释，
- * 调价原因必填、由后端写进调价历史；操作人取当前登录人。
+ * 原行只从列表带入（itemType/itemId/原价）；依据文号与原因都进单据，
+ * 不再有任何「一改就生效」的路径。
  */
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
@@ -72,6 +75,7 @@ const form = reactive({
   itemName: '',
   oldPrice: 0,
   newPrice: 0,
+  basisDoc: '',
   reason: '',
 });
 
@@ -82,10 +86,15 @@ function fillFromRow(row) {
   form.itemName = row.itemName || '';
   form.oldPrice = Number(row.price ?? 0);
   form.newPrice = Number(row.price ?? 0);
+  form.basisDoc = '';
   form.reason = '';
 }
 
 async function submit() {
+  if (!form.basisDoc.trim()) {
+    ElMessage.warning('依据文号必填（没有政策依据的调价不予受理）');
+    return;
+  }
   if (!form.reason.trim()) {
     ElMessage.warning('调价原因必填（进调价留痕）');
     return;
@@ -100,9 +109,10 @@ async function submit() {
       itemType: form.itemType,
       itemId: form.itemId,
       newPrice: Number(form.newPrice),
+      basisDoc: form.basisDoc.trim(),
       reason: form.reason.trim(),
     });
-    ElMessage.success('调价成功，已写入调价历史');
+    ElMessage.success('调价单已生成，审批通过后执行价才会变更（见「调价审批」页签）');
     visible.value = false;
     emit('saved');
   } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{

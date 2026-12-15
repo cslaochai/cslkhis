@@ -600,6 +600,22 @@ public interface BizCodeConst {
      */
     String FEE_NO_PREFIX = "FR";
     /**
+     * 浮动定价申请单号前缀：FP + yyyyMMdd + 4 位（sql/523）
+     */
+    String PRICE_FLOAT_NO_PREFIX = "FP";
+    /**
+     * 浮动定价申请单号计数器
+     */
+    String PRICE_FLOAT_NO_KEY_PREFIX = "PRICE_FLOAT";
+    /**
+     * 市场调节价备案件号前缀：BF + yyyyMMdd + 4 位（sql/523）
+     */
+    String PRICE_FILING_NO_PREFIX = "BF";
+    /**
+     * 市场调节价备案件号计数器
+     */
+    String PRICE_FILING_NO_KEY_PREFIX = "PRICE_FILING";
+    /**
      * 账单号前缀：SB + yyyyMMdd + 5 位
      */
     String BILL_NO_PREFIX = "SB";

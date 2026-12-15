@@ -34,3 +34,72 @@ export function changePolicyPrice(data) {
 export function changePolicyPriceStatus(data) {
   return request.post('/system/price/policyChangeStatus', data)
 }
+
+// ---------- 政府指导价浮动定价（省定基准 → 院内浮动 → 审批生效） ----------
+
+// 浮动定价申请单分页
+export function getPriceFloatList(params) {
+  return request.post('/system/price/floatListPage', params)
+}
+
+// 浮动定价申请单详情（含区间上下界与浮动幅度）
+export function getPriceFloatDetail(id) {
+  return request.get(`/system/price/floatDetail/${id}`)
+}
+
+// 保存浮动定价草稿（服务端按价表现值校验区间）
+export function savePriceFloat(data) {
+  return request.post('/system/price/floatSave', data)
+}
+
+// 提交审批
+export function submitPriceFloat(id) {
+  return request.post('/system/price/floatSubmit', null, {params: {id}})
+}
+
+// 撤回申请
+export function withdrawPriceFloat(id) {
+  return request.post('/system/price/floatWithdraw', null, {params: {id}})
+}
+
+// 审批（通过后回写执行价并写调价历史）
+export function auditPriceFloat(data) {
+  return request.post('/system/price/floatAudit', data)
+}
+
+// 维护价格属性与浮动区间
+export function savePriceFloatRange(data) {
+  return request.post('/system/price/floatRange', data)
+}
+
+// ---------- 市场调节价备案与公示 ----------
+
+// 备案件分页
+export function getPriceFilingList(params) {
+  return request.post('/system/price/filingListPage', params)
+}
+
+// 备案件详情
+export function getPriceFilingDetail(id) {
+  return request.get(`/system/price/filingDetail/${id}`)
+}
+
+// 备案登记（写入机关回执，自动锁价 12 个月）
+export function savePriceFiling(data) {
+  return request.post('/system/price/filingSave', data)
+}
+
+// 公示（服务端校验不少于 7 个工作日）
+export function publishPriceFiling(data) {
+  return request.post('/system/price/filingPublish', data)
+}
+
+// 公示期满置生效
+export function effectPriceFiling(id) {
+  return request.post('/system/price/filingEffect', null, {params: {id}})
+}
+
+// 备案件作废
+export function expirePriceFiling(id, remark) {
+  return request.post('/system/price/filingExpire', null, {params: {id, remark}})
+}
