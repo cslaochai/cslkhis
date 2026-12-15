@@ -241,6 +241,32 @@ public interface MedicalTechService extends IService<BizInspectionRecord> {
     Long ensureInspectionRecordFromApply(Long applyId);
 
     /**
+     * 体检登记下医技执行单（来源=体检，不走申请单与收费）。
+     *
+     * <p>检查单直接置「已签到」并通知仿真平台开始排队；检验单置「已登记」等检验科采样。
+     * 同一体检登记 + 同一目录项目幂等，重复调用返回已有单据。</p>
+     *
+     * @param dto 体检登记与套餐项目
+     * @return 每个项目对应的医技执行单
+     */
+    List<com.his.spi.vo.CheckupTechVOs.OrderResult> createCheckupTechOrders(com.his.spi.dto.CheckupTechOrderDTO dto);
+
+    /**
+     * 医技执行记录快照（体检侧回填结果用，不跨模块查表）。
+     *
+     * @param techType 1-检验 2-检查
+     * @param recordId 医技记录ID
+     */
+    com.his.spi.vo.CheckupTechVOs.Snapshot getCheckupTechSnapshot(Integer techType, Long recordId);
+
+    /**
+     * 作废体检登记下发的医技执行单（登记被删除时调用）。
+     *
+     * <p>已审核/已发布的不动：报告已经进了患者档案，不能因为体检登记删掉就消失。</p>
+     */
+    void cancelCheckupTechOrders(Long checkupRecordId, String reason);
+
+    /**
      * 接收仿真平台回传的检查结果：落检查所见 / 结论，记录置「已出结果」，
      * 并建或更新一张「待审核」报告。不签 CA、不自动审核定稿。
      *

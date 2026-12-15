@@ -7,13 +7,13 @@ import com.his.clinical.vo.TreatmentVO;
 import java.util.List;
 
 /**
- * 门诊治疗站服务：治疗疗程开单、按次执行打卡与按次计费的执行台账的业务收口。
+ * 门诊治疗室服务：治疗项目按次排期登记、按次执行打卡与按次计费的执行台账的业务收口。
  */
 public interface TreatmentService {
 
     /**
      * 治疗申请（疗程）分页：按患者、就诊、疗程状态、治疗项目与开单日期区间筛选，开单科室数据范围随登录岗位收口。
-     * 用于「门诊治疗站」页「治疗开单」页签的查询卡与疗程列表。
+     * 用于「门诊治疗室」页「治疗室登记」页签的查询卡与疗程列表。
      */
     PageResult<TreatmentVO.ApplyVO> listPageApplies(TreatmentDTO.ApplyQuery q);
 
@@ -25,7 +25,7 @@ public interface TreatmentService {
 
     /**
      * 按次执行流水分页：按计划日期、执行状态、计费状态与患者筛选，流水经名下疗程收口到开单科室。
-     * 用于「门诊治疗站」页「今日治疗台」与「执行与计费台账」两个页签共用的流水表格。
+     * 用于「门诊治疗室」页「今日治疗台」与「执行与计费台账」两个页签共用的流水表格。
      */
     PageResult<TreatmentVO.ExecVO> listPageExecs(TreatmentDTO.ExecQuery q);
 
@@ -37,15 +37,17 @@ public interface TreatmentService {
 
     /**
      * 治疗台看板汇总：在办疗程数、今日应做/已做/待做、逾期未打卡次数、已执行未计费与计费失败次数、今日治疗费合计。
-     * 用于「门诊治疗站」页「今日治疗台」页签顶部统计卡。
+     * 用于「门诊治疗室」页「今日治疗台」页签顶部统计卡。
      */
     TreatmentVO.StatsVO stats();
 
     /**
      * 治疗项目下拉：按关键字取启用治疗项目，带单次价格与可解析出的执行科室，限制返回条数。
+     * {@code stationKind} 非空时只出该工位能执行的项目（门诊治疗室固定传 7-治疗室；
+     * 临床路径模板配置不传，取全量）。
      * 用于治疗开单弹框选项目，临床路径模板配置治疗节点时同源取数。
      */
-    List<TreatmentVO.ItemSelectListVO> itemSelectList(String keyword, Integer limit);
+    List<TreatmentVO.ItemSelectListVO> itemSelectList(String keyword, Integer limit, Integer stationKind);
 
     /**
      * 新开疗程或整体重排疗程：按总次数与间隔天数一次落完整排期，只有名下一次卡都没打过的疗程才允许重排。

@@ -72,9 +72,24 @@ export function checkupResultSave(data) {
   return request.post('/patient/checkup/result/save', data)
 }
 
-// 总检出报告（3→4）
+// 总检提交：写结论/建议 → 报告待审核（登记仍停在 3-待总检）
+export function checkupReportSubmit(data) {
+  return request.post('/patient/checkup/report/submit', data)
+}
+
+// 兼容旧入口（等同 /report/submit）
 export function checkupConclude(data) {
   return request.post('/patient/checkup/record/conclude', data)
+}
+
+// 终检签发：报告待审核 → 已签发，登记 → 4-已出报告（pin 为签名 PIN，可空）
+export function checkupReportAudit(data) {
+  return request.post('/patient/checkup/report/audit', data)
+}
+
+// 终检退回：报告待审核 → 已退回，意见必填
+export function checkupReportReject(data) {
+  return request.post('/patient/checkup/report/reject', data)
 }
 
 // 删除登记（仅已登记可删）

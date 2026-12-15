@@ -25,7 +25,7 @@ public class OpdAssignPageQueryDTO extends PageParam {
     /** 工位ID */
     private Long stationId;
 
-    /** 工位类别（1总导诊 2分诊台 3输液室 4注射室 5采血室 9其他） */
+    /** 工位类别（1总导诊 2分诊台 3输液室 4注射室 5采血室 6发药窗口 7治疗室 9其他） */
     private Integer stationKind;
 
     /** 是否借调（0-否 1-是） */

@@ -1,6 +1,7 @@
 package com.his.platform.service.impl;
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.his.common.enums.OperModuleEnum;
 import com.his.common.mq.HisMqPublisher;
 import com.his.common.mq.HisMqTopics;
 import com.his.common.mq.event.AuditLogEvent;
@@ -62,12 +63,29 @@ public class SysAuditLogServiceImpl extends ServiceImpl<SysAuditLogMapper, SysAu
     }
 
     /**
-     * 记一条审计
+     * 记一条审计（模块传枚举，落库存枚举 code）。新接审计调用走此重载。
+     */
+    @Override
+    public void record(Long userId, String userName, OperModuleEnum module, String operation,
+                       String targetType, Object targetId, String content,
+                       boolean success, String errorMsg) {
+        sendAudit(userId, userName, module == null ? null : module.getCode(), operation,
+                targetType, targetId, content, success, errorMsg);
+    }
+
+    /**
+     * 记一条审计（模块传字符串，兼容存量调用；新代码请改用枚举重载）。
      */
     @Override
     public void record(Long userId, String userName, String module, String operation,
                        String targetType, Object targetId, String content,
                        boolean success, String errorMsg) {
+        sendAudit(userId, userName, module, operation, targetType, targetId, content, success, errorMsg);
+    }
+
+    private void sendAudit(Long userId, String userName, String module, String operation,
+                           String targetType, Object targetId, String content,
+                           boolean success, String errorMsg) {
         try {
             AuditLogEvent event = AuditLogEvent.builder()
                     .userId(userId)

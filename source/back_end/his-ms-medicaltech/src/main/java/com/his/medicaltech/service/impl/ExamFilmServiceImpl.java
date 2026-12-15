@@ -12,6 +12,7 @@ import com.his.common.base.PageResult;
 import com.his.common.constant.DictTypeConst;
 import com.his.common.enums.FeeSourceTypeEnum;
 import com.his.common.enums.PaymentItemTypeEnum;
+import com.his.common.enums.OperModuleEnum;
 import com.his.common.exception.BusinessException;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.util.DateFormats;
@@ -223,7 +224,7 @@ public class ExamFilmServiceImpl extends ServiceImpl<BizExamFilmMapper, BizExamF
         }
 
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), UserUtils.getCurrentUser().getRealName(),
-                "检查胶片", "胶片记账", "biz_exam_film", film.getId(),
+                OperModuleEnum.MEDTECH, "胶片记账", "biz_exam_film", film.getId(),
                 TextUtil.cut("胶片单号=" + film.getFilmNo() + " 规格=" + film.getSpecName()
                         + " 张数=" + film.getQuantity() + " 金额=" + film.getAmount()
                         + " 记账流水=" + fee.getFeeNo(), 2000),
@@ -280,7 +281,7 @@ public class ExamFilmServiceImpl extends ServiceImpl<BizExamFilmMapper, BizExamF
         }
         // 留痕必须在改状态之前：作废后这行的快照还在，但"是谁因为什么作废的"只有审计里有
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), UserUtils.getCurrentUser().getRealName(),
-                "检查胶片", "作废胶片", "biz_exam_film", film.getId(),
+                OperModuleEnum.MEDTECH, "作废胶片", "biz_exam_film", film.getId(),
                 TextUtil.cut("胶片单号=" + film.getFilmNo() + " 规格=" + film.getSpecName()
                         + " 张数=" + film.getQuantity() + " 金额=" + film.getAmount()
                         + " 原因=" + (TextUtil.hasText(reason) ? reason : "未填写"), 2000),

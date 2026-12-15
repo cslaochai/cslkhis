@@ -32,6 +32,16 @@
             <el-form-item label="邮箱" prop="hospitalEmail">
               <el-input v-model="hospitalConfig.hospitalEmail"/>
             </el-form-item>
+            <el-form-item label="印章">
+              <div class="flex flex-wrap gap-6">
+                <div v-for="s in sealList" :key="s.name" class="flex flex-col items-center gap-1">
+                  <img :src="s.img" :alt="s.name"
+                       class="h-20 w-20 rounded-full border border-slate-200 object-contain"/>
+                  <div class="text-xs font-medium text-slate-600">{{ s.name }}</div>
+                  <div class="max-w-[120px] text-center text-[11px] leading-relaxed text-slate-400">{{ s.use }}</div>
+                </div>
+              </div>
+            </el-form-item>
             <el-form-item>
               <el-button v-perm="'system:config:add'" :icon="Check" :loading="saving" type="primary"
                          @click="handleSaveHospital">保存配置
@@ -234,6 +244,14 @@ const withReason = (payload) => ({...payload, reason: changeReason.value.trim()}
 // ---------------- 医院基础信息 ----------------
 const hospitalFormRef = ref()
 const hospitalConfig = ref({hospitalName: '', hospitalAddress: '', hospitalPhone: '', hospitalEmail: ''})
+const sealList = [
+  {img: '/seal/hospital_seal.png', name: '行政公章', use: '对外正式件、诊断证明'},
+  {img: '/seal/medical_seal.png', name: '医务专用', use: '检查 / 检验报告'},
+  {img: '/seal/finance_seal.png', name: '收费专用', use: '收费收据、结算凭证'},
+  {img: '/seal/outpatient_seal.png', name: '门诊专用', use: '处方笺、就诊引导单'},
+  {img: '/seal/settle_seal.png', name: '结算专用', use: '住院结算单、医保单据'},
+  {img: '/seal/checkup_seal.png', name: '体检中心专用', use: '健康体检报告'}
+]
 const hospitalRules = {
   hospitalName: [{required: true, message: '请输入医院名称', trigger: 'blur'}],
   hospitalAddress: [{required: true, message: '请输入医院地址', trigger: 'blur'}],

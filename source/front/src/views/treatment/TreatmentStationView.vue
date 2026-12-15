@@ -142,8 +142,8 @@
           </div>
         </el-tab-pane>
 
-        <!-- ============ B 治疗开单 ============ -->
-        <el-tab-pane label="治疗开单" name="open">
+        <!-- ============ B 治疗室登记 ============ -->
+        <el-tab-pane label="治疗室登记" name="open">
           <div class="rounded border border-gray-100 bg-gray-50 p-4 mb-4">
             <div class="grid grid-cols-4 gap-3">
               <div>
@@ -153,7 +153,7 @@
                                @select="onPatientSelect"/>
               </div>
               <div>
-                <div class="text-xs text-gray-500 mb-1">本次就诊（挂号单，决定费用归属科室与开单医生）</div>
+                <div class="text-xs text-gray-500 mb-1">本次就诊（挂号单，决定费用归属科室与接诊医生）</div>
                 <el-select v-model="openForm.registId" :disabled="!openForm.patientId" :fit-input-width="false" data-testid="open-regist"
                            filterable placeholder="选择就诊" style="width: 100%">
                   <el-option v-for="r in openForm.registOptions" :key="r.id" :label="`${r.visitDate} ${r.deptName} ${r.doctorName}（${r.registNo}）`"
@@ -161,7 +161,7 @@
                 </el-select>
               </div>
               <div>
-                <div class="text-xs text-gray-500 mb-1">治疗项目（单价取价表快照）</div>
+                <div class="text-xs text-gray-500 mb-1">治疗项目（仅治疗室项目，单价取价表快照）</div>
                 <el-select v-model="openForm.treatmentItemId" :fit-input-width="false" :loading="openForm.itemLoading" data-testid="open-item"
                            filterable placeholder="选择项目" style="width: 100%">
                   <el-option v-for="i in openForm.itemOptions" :key="i.itemId" :label="`${i.itemName}（${i.itemCode}，${money(i.price)}/次）`"
@@ -193,7 +193,7 @@
             </div>
             <div class="flex items-center gap-3 mt-3">
               <el-button v-perm="'opd:treatmentStation:add'" :loading="openForm.saving" data-testid="open-submit"
-                         type="primary" @click="submitApply">开单并排期
+                         type="primary" @click="submitApply">登记并排期
               </el-button>
               <span class="text-sm text-gray-600" data-testid="open-plan">
                 计划总额 {{ money(openPlanAmount) }}（{{
@@ -201,7 +201,7 @@
                 }} 次 × {{ money(priceOf(openForm.treatmentItemId)) }}）
               </span>
               <span
-                  class="text-xs text-gray-400">开单即按「开始日 + 间隔 × (次数−1)」一次生成全部排期流水，之后逐次打卡</span>
+                  class="text-xs text-gray-400">开单即按「开始日 + 间隔 × (次数−1)」一次生成全部排期流水，之后逐次打卡；注射、输液、采血分别到注射室、门诊输液站、采血室办理</span>
             </div>
           </div>
 
@@ -234,7 +234,7 @@
             <el-table-column label="排期" width="170">
               <template #default="{ row }">{{ row.startDate }} 起 每 {{ row.intervalDays }} 天</template>
             </el-table-column>
-            <el-table-column label="开单" min-width="150" show-overflow-tooltip>
+            <el-table-column label="开单科室/医生" min-width="150" show-overflow-tooltip>
               <template #default="{ row }">{{ row.deptName || '未指定' }} {{ row.doctorName || '' }}</template>
             </el-table-column>
             <el-table-column align="right" label="单价/计划总额" width="130">
@@ -374,11 +374,14 @@
 
 <script setup>
 /**
- * 门诊治疗站（G19，菜单 206 / 路由 /treatment-station）
+ * 门诊治疗室（G19，菜单 206 / 路由 /treatment-station）
+ *
+ * 收口口径：本页只做门诊治疗室项目（换药·拆线·导管/造口维护·雾化·导尿等），
+ * 项目下拉与后端开单校验都按 stationKind=7 收口；注射、输液、采血分别走注射室、门诊输液站、采血室。
  *
  * 三个 tab：
  *  A 今日治疗台 —— 按排期日看"今天该做哪几次"，逐次打卡（打卡即按次计费）；
- *  B 治疗开单    —— 选患者→选这次就诊（挂号单）→选项目→定总次数/间隔/开始日，一次把排期落库；
+ *  B 治疗室登记 —— 选患者→选这次就诊（挂号单）→选治疗室项目→定总次数/间隔/开始日，一次把排期落库；
  *  C 执行台账    —— 全量按次流水 + 计费状态分布，逾期/漏记账在这张表里被捞出来补。
  *
  * ⚠ 页面不判"能不能打卡"、不算进度：canExecute / overdue / progressText / canRetryCharge
@@ -397,7 +400,7 @@ import request from '@/api/request';
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
-import {EXEC, chargeTag, execTag, fmtTime, money, today} from '@/lib/treatment';
+import {EXEC, STATION_KIND_TREATMENT, chargeTag, execTag, fmtTime, money, today} from '@/lib/treatment';
 import {
   deleteTreatmentApply,
   getTreatmentApplyListPage,
@@ -523,7 +526,7 @@ const doRetryCharge = async (row) => {
     await refreshAll();
   } 
 };
-// ================= B 治疗开单 =================
+// ================= B 治疗室登记 =================
 const openForm = reactive({
   patientId: null, patientName: '', registId: null, registOptions: [],
   treatmentItemId: null, itemOptions: [], itemLoading: false,
@@ -559,7 +562,10 @@ const onPatientSelect = async (p) => {
 const searchItems = async () => {
   openForm.itemLoading = true;
   try {
-    const res = await getTreatmentItemSelectList({keyword: undefined, limit: 200});
+    // 只出治疗室项目：注射/输液/采血各有自己的工位与计费口，混进来必然开错执行地
+    const res = await getTreatmentItemSelectList({
+      keyword: undefined, limit: 200, stationKind: STATION_KIND_TREATMENT,
+    });
     if (res.code === 200)
       openForm.itemOptions = res.data || [];
   } catch (e) {
@@ -592,7 +598,7 @@ const submitApply = async () => {
       remark: openForm.remark.trim() || undefined,
     });
     if (res.code === 200) {
-      ElMessage.success(res.message || '开单成功');
+      ElMessage.success(res.message || '登记成功');
       openForm.remark = '';
       // 治疗台也要一起刷：开单一次生成全部排期流水，不刷的话今天那次在治疗台上看不见
       await refreshAll();

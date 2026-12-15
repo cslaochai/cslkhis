@@ -30,7 +30,7 @@ public class BizOpdStation extends BaseEntity {
     /** 工位名称（如：门诊总导诊台） */
     private String stationName;
 
-    /** 工位类别（1-总导诊 2-门诊分诊台 3-输液室 4-注射室 5-采血室 9-其他） */
+    /** 工位类别（1-总导诊 2-门诊分诊台 3-输液室 4-注射室 5-采血室 6-发药窗口 7-治疗室 9-其他） */
     private Integer stationKind;
 
     /** 应到岗位类别（1-医生 2-护理 3-医技 4-药学 5-收费 6-行政其他 7-护工，默认2护理） */

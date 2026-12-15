@@ -40,6 +40,11 @@ export function getFieldChangeBatch(batchNo) {
   return request.get('/system/log/fieldChangeBatch', { params: { batchNo } })
 }
 
+// 字段名候选：235 万行的表上按字段模糊搜要走全表，改成下拉 + 等值（走 idx_fc_field）
+export function listFieldChangeFields() {
+  return request.get('/system/log/fieldChangeFields')
+}
+
 // 四本账统计（含近24小时口令爆破嫌疑账号）
 export function getLogStat() {
   return request.get('/system/log/stat')

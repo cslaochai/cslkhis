@@ -163,6 +163,15 @@ public interface InsuranceChannelService {
     Receipt precheck(String medType, String mdtrtId, String certno, String patientName, List<FeeItem> items);
 
     /**
+     * 人员慢特病备案查询（国标 5301）：门诊结算前先确认这个患者有没有慢特病备案。
+     *
+     * <p>有备案的门特患者要按门特待遇结算，按普通门诊报会少报、事后还得手工冲正；
+     * 查询结果放在回执的 warnMsg 里（"慢特病备案 N 条：病种…"，无备案为空）。
+     * 这是待遇判断依据、不是拦截条件：查不到或局端报错都只留痕，不阻断结算。
+     */
+    Receipt queryChronic(String certno, String insuranceNo, String psnName);
+
+    /**
      * 医药机构费用结算对总账（国标 3201）：按账期日取医保端汇总（笔数 + 总额 + 统筹）。
      *
      * <p>3201 是「总账」、3202 是「明细」，日对账两个都要：先用 3201 确认医保端这一天认多少笔多少钱，
@@ -393,6 +402,10 @@ public interface InsuranceChannelService {
         private BigDecimal totalAmount;
         private BigDecimal insurancePay;
         private String receiptNo;
+        /**
+         * 医院账单号（3202 明细回传）：本地账单头与医保侧明细唯一的共同键，逐笔勾对靠它
+         */
+        private String billNo;
     }
 
     /**

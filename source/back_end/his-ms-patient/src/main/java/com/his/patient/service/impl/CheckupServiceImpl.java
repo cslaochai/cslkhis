@@ -10,6 +10,9 @@ import com.his.common.exception.BusinessException;
 import com.his.common.enums.CheckupAbnormalFlagEnum;
 import com.his.common.enums.CheckupItemSourceEnum;
 import com.his.spi.service.MedicalItemCatalogFacadeService;
+import com.his.spi.service.MedicalTechFacadeService;
+import com.his.spi.dto.CheckupTechOrderDTO;
+import com.his.spi.vo.CheckupTechVOs;
 import com.his.spi.service.RedisSequenceService;
 import com.his.spi.service.TreatmentItemCatalogFacadeService;
 import com.his.spi.vo.ItemCatalogVO;
@@ -21,7 +24,9 @@ import com.his.patient.entity.*;
 import com.his.common.enums.CheckupStatusEnum;
 import com.his.common.enums.CheckupPackageReviewStatusEnum;
 import com.his.patient.mapper.*;
+import com.his.patient.service.CheckupReportService;
 import com.his.patient.service.CheckupService;
+import com.his.patient.support.CheckupPublicHealthSupport;
 import com.his.patient.vo.CheckupVO;
 import com.his.common.entity.CurrentUser;
 import com.his.spi.service.DictCacheService;
@@ -66,6 +71,12 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
     private final MedicalItemCatalogFacadeService medicalItemCatalogFacadeService;
 
     private final TreatmentItemCatalogFacadeService treatmentItemCatalogFacadeService;
+
+    private final CheckupReportService checkupReportService;
+
+    private final CheckupTechSyncService checkupTechSyncService;
+
+    private final MedicalTechFacadeService medicalTechFacadeService;
 
     @Override
     public List<ItemCatalogVO> selectItemList(Integer itemSource, String keyword) {
@@ -483,7 +494,70 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
             res.setCreateBy(operatorUser.getRealName());
             bizCheckupResultMapper.insert(res);
         }
+        // B 期：套餐里的检验/检查项目直接下医技执行单，结果由医技审核后回填，
+        // 体检侧不再手工重录一遍；一般检查（itemSource=3）仍由体检医生录。
+        createTechOrders(r, items, operatorUser);
         return toRecordVo(r, false);
+    }
+
+    /**
+     * 套餐检验/检查项目 → 医技执行单，并把回执挂到对应结果行。
+     *
+     * <p>一个检验组合（如血常规）只下一张执行单，组合内的单项结果行共享同一条医技记录，
+     * 回填时按检验明细编码逐行匹配。</p>
+     */
+    private void createTechOrders(BizCheckupRecord record, List<SysCheckupPackageItem> items, CurrentUser operator) {
+        List<Long> recordIds = List.of(record.getId());
+        List<BizCheckupResult> rows = bizCheckupResultMapper.selectList(new LambdaQueryWrapper<BizCheckupResult>()
+                .in(BizCheckupResult::getRecordId, recordIds)
+                .eq(BizCheckupResult::getDelFlag, 0));
+
+        List<CheckupTechOrderDTO.Item> techItems = new ArrayList<>();
+        for (SysCheckupPackageItem item : items) {
+            if (item.getItemId() == null || item.getItemSource() == null) {
+                continue;
+            }
+            if (!Objects.equals(item.getItemSource(), CheckupItemSourceEnum.LABORATORY.getCode())
+                    && !Objects.equals(item.getItemSource(), CheckupItemSourceEnum.INSPECTION.getCode())) {
+                continue;
+            }
+            CheckupTechOrderDTO.Item techItem = new CheckupTechOrderDTO.Item();
+            techItem.setItemSource(item.getItemSource());
+            techItem.setItemId(item.getItemId());
+            techItem.setItemCode(item.getItemCode());
+            techItem.setItemName(item.getItemName());
+            techItem.setPrice(item.getAmount());
+            techItems.add(techItem);
+        }
+        Map<String, CheckupTechVOs.OrderResult> orders = new HashMap<>();
+        if (!techItems.isEmpty()) {
+            CheckupTechOrderDTO dto = new CheckupTechOrderDTO();
+            dto.setCheckupRecordId(record.getId());
+            dto.setPatientId(record.getPatientId());
+            dto.setPatientName(record.getPatientName());
+            dto.setGender(record.getGender());
+            dto.setAge(record.getAge());
+            dto.setCheckupDate(record.getCheckupDate());
+            dto.setApplyDeptName("体检中心");
+            dto.setApplyDoctorName(operator.getRealName());
+            dto.setItems(techItems);
+            for (CheckupTechVOs.OrderResult order : medicalTechFacadeService.createCheckupTechOrders(dto)) {
+                orders.put(order.getItemSource() + ":" + order.getItemId(), order);
+            }
+        }
+
+        for (BizCheckupResult row : rows) {
+            row.setResultSource(1);
+            row.setPublicHealthFlag(CheckupPublicHealthSupport.isPublicHealth(row.getItemCode(), row.getItemName()) ? 1 : 0);
+            CheckupTechVOs.OrderResult order = orders.get(row.getItemSource() + ":" + row.getItemId());
+            if (order != null) {
+                row.setTechRecordId(order.getTechRecordId());
+                row.setTechRecordNo(order.getTechRecordNo());
+                row.setTechRecordType(order.getTechRecordType());
+                row.setTechRecordStatus(order.getTechRecordStatus());
+            }
+            bizCheckupResultMapper.updateById(row);
+        }
     }
 
     /**
@@ -516,6 +590,12 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
             qw.inSql(BizCheckupRecord::getId,
                     "SELECT record_id FROM biz_checkup_result WHERE del_flag = 0 AND abnormal_flag <> 0");
         }
+        // 报告状态过滤：登记状态与报告状态是两套口径，列表要能单独按「待审核/已退回」筛
+        if (dto.getReportStatus() != null) {
+            qw.inSql(BizCheckupRecord::getId,
+                    "SELECT record_id FROM biz_checkup_report WHERE del_flag = 0 AND report_status = "
+                            + dto.getReportStatus());
+        }
         // 受限岗位按授权科室行级收口；全院角色（data_scope=1）不收口
         if (deptScopeService.isScoped()) {
             qw.in(BizCheckupRecord::getDeptId, deptScopeService.allowedDeptIds());
@@ -533,7 +613,11 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
                     .stream().collect(Collectors.groupingBy(BizCheckupResult::getRecordId));
         }
         Map<Long, List<BizCheckupResult>> grouped = resultsByRecord;
-        return page.convert(r -> fillResultCounts(toRecordVo(r, false), grouped.getOrDefault(r.getId(), List.of())));
+        return page.convert(r -> {
+            CheckupVO.RecordVO vo = fillResultCounts(toRecordVo(r, false), grouped.getOrDefault(r.getId(), List.of()));
+            checkupReportService.fillRecord(vo, r);
+            return vo;
+        });
     }
 
     @Override
@@ -568,6 +652,9 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
             throw new BusinessException("体检登记不存在或已删除");
         }
         deptScopeService.assertDeptAccessible(r.getDeptId());
+        // 打开详情先拉一次医技结果：检技审核过的结论在这里落到体检结果行
+        checkupTechSyncService.syncRecord(r.getId());
+        r = bizCheckupRecordMapper.selectById(r.getId());
         return toRecordVo(r, true);
     }
 
@@ -597,6 +684,9 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         res.setSummaryText(dto.getSummaryText());
         res.setCheckerName(dto.getCheckerName());
         res.setResultTime(TimeUtil.nowSeconds());
+        res.setResultSource(1);
+        // 防疫/传染病项目打标：签发时无有效报卡会被硬拦，不能靠医生记得
+        res.setPublicHealthFlag(CheckupPublicHealthSupport.isPublicHealth(res.getItemCode(), res.getItemName()) ? 1 : 0);
         res.setUpdateBy(operatorUser.getRealName());
         bizCheckupResultMapper.updateById(res);
         if (r.getRecordStatus() == CheckupStatusEnum.REGISTERED.getCode()) {
@@ -604,36 +694,24 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
             r.setUpdateBy(operatorUser.getRealName());
             bizCheckupRecordMapper.updateById(r);
         }
+        // 结果录齐即推进到 3-待总检（并补报告草稿），不再依赖有人打开详情页
+        checkupReportService.markFinishedIfComplete(r, operatorUser.getRealName());
         return toResultVo(res);
     }
 
     /**
-     * 总检出报告：要求状态 3 已完成（全部明细已录）且结论必填；4 为终态
+     * 总检提交：写结论/建议 → 报告进入待审核，由另一名医师终检签发。
+     *
+     * <p>这里不再直接把登记置 4——「结果齐」和「报告已出」是两件事，中间的审核环节不能省。</p>
      */
     @Transactional(rollbackFor = Exception.class)
     public CheckupVO.RecordVO conclude(CheckupDTO.Conclusion dto) {
-        CurrentUser operatorUser = UserUtils.getCurrentUser();
-        if (operatorUser == null) {
-            throw new BusinessException("当前用户信息不存在");
-        }
         BizCheckupRecord r = bizCheckupRecordMapper.selectById(dto.getRecordId());
         if (r == null || r.getDelFlag() != null && r.getDelFlag() == 1) {
             throw new BusinessException("体检登记不存在或已删除");
         }
         deptScopeService.assertDeptAccessible(r.getDeptId());
-        if (r.getRecordStatus() == CheckupStatusEnum.REPORTED.getCode()) {
-            throw new BusinessException("已出报告，禁止重复总检");
-        }
-        if (r.getRecordStatus() != CheckupStatusEnum.FINISHED.getCode()) {
-            throw new BusinessException("存在未录入的结果项，不能总检出报告");
-        }
-        r.setConclusion(dto.getConclusion().trim());
-        r.setDoctorName(dto.getDoctorName());
-        r.setRecordStatus(CheckupStatusEnum.REPORTED.getCode());
-        r.setReportTime(TimeUtil.nowSeconds());
-        r.setUpdateBy(operatorUser.getRealName());
-        bizCheckupRecordMapper.updateById(r);
-        return toRecordVo(r, true);
+        return checkupReportService.submit(dto);
     }
 
     /**
@@ -680,6 +758,8 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         r.setDelFlag(1);
         r.setUpdateBy(operatorUser.getRealName());
         bizCheckupRecordMapper.updateById(r);
+        // 联动的医技执行单同步作废，不留孤儿单据占着检查/检验工作站的队列
+        medicalTechFacadeService.cancelCheckupTechOrders(recordId, "体检登记删除");
     }
 
     private CheckupVO.PackageVO toPackageVo(SysCheckupPackage p) {
@@ -754,6 +834,7 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
                             .orderByAsc(BizCheckupResult::getItemType)
                             .orderByAsc(BizCheckupResult::getId))
                     .stream().map(this::toResultVo).collect(Collectors.toList()));
+            checkupReportService.fillRecord(vo, r);
         }
         return vo;
     }
@@ -794,6 +875,12 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         vo.setSummaryText(res.getSummaryText());
         vo.setCheckerName(res.getCheckerName());
         vo.setResultTime(res.getResultTime());
+        vo.setTechRecordId(res.getTechRecordId());
+        vo.setTechRecordType(res.getTechRecordType());
+        vo.setTechRecordNo(res.getTechRecordNo());
+        vo.setTechRecordStatus(res.getTechRecordStatus());
+        vo.setResultSource(res.getResultSource());
+        vo.setPublicHealthFlag(res.getPublicHealthFlag());
         return vo;
     }
 
@@ -806,22 +893,8 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
             throw new BusinessException("体检登记不存在或已删除");
         }
         deptScopeService.assertDeptAccessible(r.getDeptId());
-        if (r.getRecordStatus() == CheckupStatusEnum.IN_PROGRESS.getCode()) {
-            long pending = bizCheckupResultMapper.selectCount(new LambdaQueryWrapper<BizCheckupResult>()
-                    .eq(BizCheckupResult::getRecordId, r.getId())
-                    .eq(BizCheckupResult::getDelFlag, 0)
-                    .and(w -> w.isNull(BizCheckupResult::getResultValue)
-                            .or().eq(BizCheckupResult::getResultValue, "")));
-            if (pending == 0) {
-                CurrentUser operatorUser = UserUtils.getCurrentUser();
-                if (operatorUser == null) {
-                    throw new BusinessException("当前用户信息不存在");
-                }
-                r.setRecordStatus(CheckupStatusEnum.FINISHED.getCode());
-                r.setUpdateBy(operatorUser.getRealName());
-                bizCheckupRecordMapper.updateById(r);
-            }
-        }
+        checkupTechSyncService.syncRecord(recordId);
+        r = bizCheckupRecordMapper.selectById(recordId);
         return toRecordVo(r, true);
     }
 }

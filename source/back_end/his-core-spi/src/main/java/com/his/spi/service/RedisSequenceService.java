@@ -536,6 +536,11 @@ public interface RedisSequenceService {
     String generateCheckupRecordNo();
 
     /**
+     * 生成体检报告编号：CV + yyyyMMdd + 4 位序号（报告档案号，与体检编号 CU 分开）
+     */
+    String generateCheckupReportNo();
+
+    /**
      * 生成抗菌药物处方权授权单号：KJ + yyyyMMdd + 4 位序号
      */
     String generateAntibioticAuthNo();

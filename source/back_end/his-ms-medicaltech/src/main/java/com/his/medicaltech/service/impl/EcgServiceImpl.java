@@ -186,7 +186,7 @@ public class EcgServiceImpl extends ServiceImpl<BizInspectionRecordMapper, BizIn
         }
 
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), me,
-                "心电波形", ecgType != null && ecgType == 2 ? "Holter波形采集" : "波形采集", "biz_ecg_waveform", wave.getId(),
+                OperModuleEnum.MEDTECH, ecgType != null && ecgType == 2 ? "Holter波形采集" : "波形采集", "biz_ecg_waveform", wave.getId(),
                 TextUtil.cut("记录号=" + record.getRecordNo() + " 患者=" + record.getPatientName()
                         + " 类型=" + wave.getEcgType() + " 设备=" + deviceNo, 2000),
                 true, null);
@@ -359,7 +359,7 @@ public class EcgServiceImpl extends ServiceImpl<BizInspectionRecordMapper, BizIn
         }
 
         sysAuditLogService.record(employeeId, UserUtils.getCurrentUser().getRealName(),
-                "心电报告", "提交报告待审核", "biz_report", report.getId(),
+                OperModuleEnum.MEDTECH, "提交报告待审核", "biz_report", report.getId(),
                 TextUtil.cut("记录号=" + record.getRecordNo() + " 患者=" + record.getPatientName()
                         + " 项目=" + record.getInspectionItemName()
                         + " 阴阳性=" + report.getPositiveFlag()
@@ -414,7 +414,7 @@ public class EcgServiceImpl extends ServiceImpl<BizInspectionRecordMapper, BizIn
         }
 
         sysAuditLogService.record(current, UserUtils.getCurrentUser().getRealName(),
-                "心电报告", "审核通过", "biz_report", report.getId(),
+                OperModuleEnum.MEDTECH, "审核通过", "biz_report", report.getId(),
                 TextUtil.cut("记录号=" + record.getRecordNo() + " 患者=" + record.getPatientName()
                         + " 意见=" + (TextUtil.hasText(dto.getReason()) ? dto.getReason() : "无")
                         + " 签名=" + sign.getId(), 2000),
@@ -450,7 +450,7 @@ public class EcgServiceImpl extends ServiceImpl<BizInspectionRecordMapper, BizIn
 
         Long current = UserUtils.getCurrentUser().getEmployeeId();
         sysAuditLogService.record(current, UserUtils.getCurrentUser().getRealName(),
-                "心电报告", "退回重写", "biz_report", report.getId(),
+                OperModuleEnum.MEDTECH, "退回重写", "biz_report", report.getId(),
                 TextUtil.cut("记录号=" + record.getRecordNo() + " 患者=" + record.getPatientName()
                         + " 原因=" + dto.getReason(), 2000),
                 true, null);
@@ -501,7 +501,7 @@ public class EcgServiceImpl extends ServiceImpl<BizInspectionRecordMapper, BizIn
                     BizTypeEnum.REPORT.getType(), record.getId());
         }
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), UserUtils.getCurrentUser().getRealName(),
-                "心电报告", "发布报告", "biz_report", report.getId(),
+                OperModuleEnum.MEDTECH, "发布报告", "biz_report", report.getId(),
                 TextUtil.cut("记录号=" + record.getRecordNo() + " 患者=" + record.getPatientName(), 2000),
                 true, null);
         return getDetailByRecordId(record.getId());

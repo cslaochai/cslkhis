@@ -12,9 +12,14 @@ import lombok.EqualsAndHashCode;
 public class BedWaitPageQueryDTO extends PageParam {
 
     /**
-     * 状态：0-等待中 1-已安排床位 2-已收治 3-已取消，null=全部
+     * 状态：0-等待中 1-已安排床位 2-已收治 3-已取消；null 且未勾「含已结束」时只返回在办（0/1）
      */
     private Integer waitStatus;
+
+    /**
+     * 是否包含已结束（已收治/已取消）的历史记录；默认 false，队列页只放在办的事
+     */
+    private Boolean includeClosed;
 
     /**
      * 拟收治科室ID

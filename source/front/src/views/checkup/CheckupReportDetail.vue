@@ -14,9 +14,11 @@
         </div>
         <div class="mt-1 flex flex-wrap gap-x-6 gap-y-1 text-sm text-gray-600">
           <span>套餐：{{ detail.packageName }}</span>
-          <span>体检日期：{{ detail.checkupDate || '' }}</span>
-          <span>总检医师：{{ detail.doctorName || '—' }}</span>
-          <span>报告时间：{{ fmtTime(detail.reportTime) || '—' }}</span>
+          <span>体检日期：{{ fmtDate(detail.checkupDate) || '' }}</span>
+          <span>报告编号：{{ detail.reportNo || '—' }}</span>
+          <span>总检医师：{{ detail.writeBy || detail.doctorName || '—' }}</span>
+          <span>终检医师：{{ detail.auditBy || '—' }}</span>
+          <span>签发时间：{{ fmtDate(detail.issueTime || detail.reportTime) || '—' }}</span>
         </div>
       </div>
 
@@ -60,6 +62,11 @@
       <section class="conclusion-box">
         <div class="mb-1 text-sm font-semibold text-gray-800">总检结论</div>
         <p class="whitespace-pre-wrap text-sm leading-6 text-gray-700">{{ detail.conclusion || '—' }}</p>
+        <template v-if="detail.suggestion">
+          <div class="mb-1 mt-3 text-sm font-semibold text-gray-800">健康建议</div>
+          <p class="whitespace-pre-wrap text-sm leading-6 text-gray-700">{{ detail.suggestion }}</p>
+        </template>
+        <p v-if="detail.infectiousSummary" class="mt-2 text-sm text-amber-700">{{ detail.infectiousSummary }}</p>
       </section>
     </div>
     <template #footer>
@@ -70,14 +77,19 @@
     </template>
   </el-dialog>
 
-  <!-- A4 打印预览：按报告单版式排版，点「打印」走浏览器打印 -->
+  <!-- A4 打印预览：打开时按 A4 内容高度分页，多张纸渲染；预览、打印、导出 PDF 共用这一份 DOM -->
   <el-dialog v-model="previewVisible" class="checkup-print-dialog" title="报告打印预览（A4）" top="3vh"
              width="min(900px, 96vw)">
     <div class="preview-scroll">
-      <div id="checkup-print-sheet" class="a4-sheet">
+      <div id="checkup-print-pages" ref="pagesHost" class="print-pages"></div>
+    </div>
+
+    <!-- 量高源版式：与输出同宽同字号，离屏不可见，只用于算分页 -->
+    <div id="checkup-print-measure" ref="measureRef" class="a4-sheet measure" aria-hidden="true">
+      <div class="sheet-block sheet-head">
         <div class="sheet-hospital">长沙市麓康医院</div>
         <h1 class="sheet-title">健康体检报告</h1>
-        <div class="sheet-sub">体检编号：{{ detail?.recordNo }}　报告日期：{{ fmtTime(detail?.reportTime) || '—' }}</div>
+        <div class="sheet-sub">体检编号：{{ detail?.recordNo }}　报告日期：{{ fmtDate(detail?.reportTime) || '—' }}</div>
         <table class="sheet-meta">
           <tbody>
           <tr>
@@ -91,61 +103,66 @@
           </tr>
           </tbody>
         </table>
-
-        <template v-for="group in groups" :key="'p-' + group.key">
-          <div class="sheet-group">{{ group.title }}<span v-if="group.abnormal">（{{ group.abnormal }} 项异常）</span></div>
-          <!-- 一般检查/检查类：结论是一段描述，按「项目：所见」整行排版，比塞表格更接近真实报告单 -->
-          <template v-if="isNarrative(group)">
-            <div v-for="it in group.items" :key="'p-' + it.id" class="sheet-line"
-                 :class="{ abn: Number(it.abnormalFlag) === 1 }">
-              <span class="lbl" v-if="it.itemName !== group.title">{{ it.itemName }}：</span>{{ it.resultValue || '—' }}
-            </div>
-          </template>
-          <table v-else class="sheet-table">
-            <thead>
-            <tr>
-              <th style="width:34%">项目</th>
-              <th style="width:16%">结果</th>
-              <th style="width:12%">单位</th>
-              <th style="width:26%">参考范围</th>
-              <th class="c" style="width:12%">提示</th>
-            </tr>
-            </thead>
-            <tbody>
-            <tr v-for="it in group.items" :key="'p-' + it.id" :class="{ abn: Number(it.abnormalFlag) === 1 }">
-              <td>{{ it.itemName }}</td>
-              <td class="val">{{ it.resultValue || '—' }}</td>
-              <td>{{ it.unit || '—' }}</td>
-              <td>{{ refText(it) }}</td>
-              <td class="c">{{ printFlag(it) }}</td>
-            </tr>
-            </tbody>
-          </table>
-        </template>
-
-        <!-- 异常项目与建议：真实报告单的「异常小结」，比逐行塞建议更易读 -->
-        <div v-if="abnormalItems.length" class="sheet-advice">
-          <b>异常项目与建议</b>
-          <ul>
-            <li v-for="it in abnormalItems" :key="'a-' + it.id">
-              {{ it.groupName ? it.groupName + ' · ' : '' }}{{ it.itemName }}：{{ it.resultValue }}{{ it.unit || '' }}
-              （参考 {{ refText(it) }}）<template v-if="it.summaryText">；{{ it.summaryText }}</template>
-            </li>
-          </ul>
-        </div>
-
-        <div class="sheet-conclusion">
-          <b>总检结论</b>
-          <p>{{ detail?.conclusion || '—' }}</p>
-        </div>
-        <div class="sheet-sign">
-          <span>总检医师：{{ detail?.doctorName || '—' }}</span>
-          <span>报告时间：{{ fmtTime(detail?.reportTime) || '—' }}</span>
-        </div>
-        <div class="sheet-note">本报告仅反映本次体检所查项目，仅供临床参考；如有异常请到相应专科复诊。</div>
       </div>
+
+      <div v-for="group in groups" :key="'p-' + group.key" class="sheet-block">
+        <div class="sheet-group">{{ group.title }}<span v-if="group.abnormal">（{{ group.abnormal }} 项异常）</span></div>
+        <!-- 一般检查/检查类：结论是一段描述，按「项目：所见」整行排版，比塞表格更接近真实报告单 -->
+        <template v-if="isNarrative(group)">
+          <div v-for="it in group.items" :key="'p-' + it.id" class="sheet-line"
+               :class="{ abn: Number(it.abnormalFlag) === 1 }">
+            <span class="lbl" v-if="it.itemName !== group.title">{{ it.itemName }}：</span>{{ it.resultValue || '—' }}
+          </div>
+        </template>
+        <table v-else class="sheet-table">
+          <thead>
+          <tr>
+            <th style="width:34%">项目</th>
+            <th style="width:16%">结果</th>
+            <th style="width:12%">单位</th>
+            <th style="width:26%">参考范围</th>
+            <th class="c" style="width:12%">提示</th>
+          </tr>
+          </thead>
+          <tbody>
+          <tr v-for="it in group.items" :key="'p-' + it.id" :class="{ abn: Number(it.abnormalFlag) === 1 }">
+            <td>{{ it.itemName }}</td>
+            <td class="val">{{ it.resultValue || '—' }}</td>
+            <td>{{ it.unit || '—' }}</td>
+            <td>{{ refText(it) }}</td>
+            <td class="c">{{ printFlag(it) }}</td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 异常项目与建议：真实报告单的「异常小结」，比逐行塞建议更易读 -->
+      <div v-if="abnormalItems.length" class="sheet-block sheet-advice">
+        <b>异常项目与建议</b>
+        <ul>
+          <li v-for="it in abnormalItems" :key="'a-' + it.id">
+            {{ it.groupName ? it.groupName + ' · ' : '' }}{{ it.itemName }}：{{ it.resultValue }}{{ it.unit || '' }}
+            （参考 {{ refText(it) }}）<template v-if="it.summaryText">；{{ it.summaryText }}</template>
+          </li>
+        </ul>
+      </div>
+
+      <div class="sheet-block sheet-conclusion">
+        <b>总检结论</b>
+        <p>{{ detail?.conclusion || '—' }}</p>
+      </div>
+      <div class="sheet-block sheet-sign">
+        <span>总检医师：{{ detail?.writeBy || detail?.doctorName || '—' }}</span>
+        <span>终检医师：{{ detail?.auditBy || '—' }}</span>
+        <span>签发时间：{{ fmtDate(detail?.issueTime || detail?.reportTime) || '—' }}</span>
+      </div>
+      <div class="sheet-block sheet-note">本报告仅反映本次体检所查项目，仅供临床参考；如有异常请到相应专科复诊。</div>
     </div>
+
     <template #footer>
+      <el-button :loading="savingPdf" :icon="Download" data-testid="checkup-print-pdf-btn" @click="savePdf">
+        保存 PDF
+      </el-button>
       <el-button :icon="Printer" type="primary" @click="doPrint">打印</el-button>
       <el-button @click="previewVisible = false">关闭</el-button>
     </template>
@@ -160,8 +177,11 @@
  * 报告只在已出报告后可见（后端同口径拦截）。明细按 groupName 分组合展示（血常规 15 项、
  * 肝功能九项 9 项…），组内为单项结果；打印走页内 A4 预览，@media print 只输出 #checkup-print-sheet。
  */
-import {computed, ref, watch} from 'vue';
-import {Printer} from '@element-plus/icons-vue';
+import {computed, nextTick, ref, watch} from 'vue';
+import {Download, Printer} from '@element-plus/icons-vue';
+import {ElMessage} from 'element-plus';
+import html2canvas from 'html2canvas';
+import {jsPDF} from 'jspdf';
 import {getCheckupReport} from '@/api/checkup';
 import {checkupFlagTag as flagTag} from '@/lib/checkup';
 
@@ -186,8 +206,8 @@ const FLAG_LABEL = {0: '正常', 1: '异常', 2: '待查'};
 
 const flagText = (v) => FLAG_LABEL[v] ?? '';
 const genderText = (v) => ({1: '男', 2: '女', 9: '未知'}[v] || '');
-// 后端 LocalDateTime 直出 ISO，报告头只展示到分钟
-const fmtTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
+// 后端日期/时间直出文本，报告头与落款只展示到年月日，不带时分秒
+const fmtDate = (v) => (v ? String(v).replace('T', ' ').slice(0, 10) : '');
 
 /**
  * 分组合：同一 groupName 归一段，段序按 项目类别（一般→检验→检查）+ 组内首次出现顺序。
@@ -285,6 +305,170 @@ const openPreview = () => {
 };
 
 const doPrint = () => window.print();
+
+/* ============ A4 分页 ============ */
+
+const pagesHost = ref(null);
+const measureRef = ref(null);
+const savingPdf = ref(false);
+
+const MM = 96 / 25.4;
+const PAGE_H = 297 * MM;
+const PAD_TOP = 14 * MM;
+const PAD_BOTTOM = 12 * MM;
+/** 页脚（第 X 页 / 共 Y 页）预留高度 */
+const FOOT_H = 26;
+/** 单页可放内容高度：A4 高 − 上下页边距 − 页码 */
+const CONTENT_H = PAGE_H - PAD_TOP - PAD_BOTTOM - FOOT_H;
+
+const newPage = () => {
+  const el = document.createElement('div');
+  el.className = 'a4-sheet print-page';
+  return {el, used: 0};
+};
+
+// 用 offsetHeight 量高：弹框有 scale 入场动画，getBoundingClientRect 会把动画缩放算进去导致量矮
+const pxHeight = (el) => el.offsetHeight;
+
+/**
+ * 表格块拆页：一个组（表）放不下时按行拆，续页重复「组名（续）+ 表头」，
+ * 保证不会出现行被切断、跨页没有表头的情况。
+ * state.page 是可变引用，换页必须改 state，不能只改外层局部变量（否则续段还会塞回上一页）。
+ */
+const splitTableBlock = (block, table, state, pushPage) => {
+  const titleEl = block.querySelector('.sheet-group');
+  const thead = table.querySelector('thead');
+  const rows = Array.from(table.querySelectorAll('tbody tr'));
+  const titleH = titleEl ? pxHeight(titleEl) : 0;
+  const theadH = thead ? pxHeight(thead) : 0;
+  const rowHs = rows.map(pxHeight);
+  let i = 0;
+  let continued = false;
+
+  while (i < rows.length) {
+    // 当前页剩余放不下「组名 + 表头 + 一行」时换页
+    if (state.page.used > 0 && CONTENT_H - state.page.used < titleH + theadH + rowHs[i] + 4) {
+      pushPage();
+      continued = true;
+    }
+    const seg = document.createElement('div');
+    seg.className = block.className;
+    if (titleEl) {
+      const title = titleEl.cloneNode(true);
+      if (continued) title.textContent = `${title.textContent}（续）`;
+      seg.appendChild(title);
+    }
+    const nextTable = table.cloneNode(false);
+    if (thead) nextTable.appendChild(thead.cloneNode(true));
+    const tbody = document.createElement('tbody');
+    let segH = titleH + theadH;
+    while (i < rows.length) {
+      const rh = rowHs[i];
+      if (tbody.children.length && segH + rh > CONTENT_H - state.page.used + 0.5) break;
+      tbody.appendChild(rows[i].cloneNode(true));
+      segH += rh;
+      i += 1;
+    }
+    // 单行就比整页高时也要落一行，避免死循环
+    if (!tbody.children.length) {
+      tbody.appendChild(rows[i].cloneNode(true));
+      segH += rowHs[i];
+      i += 1;
+    }
+    nextTable.appendChild(tbody);
+    seg.appendChild(nextTable);
+    state.page.el.appendChild(seg);
+    state.page.used += segH;
+    if (i < rows.length) {
+      pushPage();
+      continued = true;
+    }
+  }
+};
+
+/**
+ * 分页入口：量高版式（measureRef）与输出同宽同字号，先量每块实高，再按 A4 可用高度装箱。
+ */
+const paginate = () => {
+  const src = measureRef.value;
+  const host = pagesHost.value;
+  if (!src || !host || !detail.value) return;
+
+  host.innerHTML = '';
+  const pages = [];
+  const state = {page: newPage()};
+  pages.push(state.page);
+  const pushPage = () => {
+    state.page = newPage();
+    pages.push(state.page);
+  };
+
+  const head = src.querySelector('.sheet-head');
+  if (head) {
+    state.page.el.appendChild(head.cloneNode(true));
+    state.page.used += pxHeight(head);
+  }
+
+  const blocks = Array.from(src.children)
+      .filter((el) => el.classList.contains('sheet-block') && !el.classList.contains('sheet-head'));
+
+  for (const block of blocks) {
+    const bh = pxHeight(block);
+    if (state.page.used + bh <= CONTENT_H) {
+      state.page.el.appendChild(block.cloneNode(true));
+      state.page.used += bh;
+      continue;
+    }
+    const table = block.querySelector('.sheet-table');
+    if (!table) {
+      // 段落类整块换页，不拆
+      pushPage();
+      state.page.el.appendChild(block.cloneNode(true));
+      state.page.used = bh;
+      continue;
+    }
+    splitTableBlock(block, table, state, pushPage);
+  }
+
+  pages.forEach((p, idx) => {
+    const foot = document.createElement('div');
+    foot.className = 'sheet-foot';
+    foot.textContent = `第 ${idx + 1} 页 / 共 ${pages.length} 页`;
+    p.el.appendChild(foot);
+  });
+
+  host.append(...pages.map((p) => p.el));
+};
+
+watch(previewVisible, async (v) => {
+  if (!v) return;
+  await nextTick();
+  // 等弹框入场动画结束再量高（offsetHeight 不受 transform 影响，但等布局稳定更稳）
+  setTimeout(paginate, 320);
+});
+
+/** 导出当前分页结果为 A4 PDF（每张纸一页，字体走图片栅格，版式与预览一致） */
+const savePdf = async () => {
+  const nodes = Array.from(document.querySelectorAll('#checkup-print-pages .print-page'));
+  if (!nodes.length) return;
+  savingPdf.value = true;
+  try {
+    const pdf = new jsPDF({unit: 'mm', format: 'a4', orientation: 'portrait', compress: true});
+    for (let i = 0; i < nodes.length; i += 1) {
+      const canvas = await html2canvas(nodes[i], {scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true});
+      if (i > 0) pdf.addPage();
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+    }
+    const name = `体检报告_${detail.value?.recordNo || ''}_${detail.value?.patientName || ''}.pdf`;
+    pdf.save(name);
+    ElMessage.success('PDF 已生成，可在下载目录打开');
+  } catch (e) {
+    console.error('导出体检报告 PDF 失败', e);
+    ElMessage.error('导出 PDF 失败，可改用「打印 → 另存为 PDF」');
+  } finally {
+    savingPdf.value = false;
+  }
+};
 </script>
 
 <style scoped>
@@ -368,8 +552,16 @@ const doPrint = () => window.print();
   overflow: auto;
   background: #f3f4f6;
   padding: 12px;
+}
+
+.print-pages {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+}
+
+.print-pages .a4-sheet {
+  margin: 0;
 }
 
 .a4-sheet {
@@ -383,6 +575,48 @@ const doPrint = () => window.print();
   font-size: 12px;
   line-height: 1.6;
   box-shadow: 0 2px 12px rgba(0, 0, 0, .12);
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+/* 输出页：高度锁死 297mm，超出部分由分页算法控制，不靠浏览器硬切 */
+.a4-sheet.print-page {
+  position: relative;
+  height: 297mm;
+  min-height: 297mm;
+  overflow: hidden;
+}
+
+.print-page + .print-page {
+  margin-top: 16px;
+}
+
+/* 分页单元格：flow-root 让内部 margin 计入自身高度，量高才准 */
+.sheet-block {
+  display: flow-root;
+}
+
+/* 页脚：页码固定在每张纸底部 */
+.sheet-foot {
+  position: absolute;
+  left: 14mm;
+  right: 14mm;
+  bottom: 6mm;
+  font-size: 10px;
+  color: #6b7280;
+  text-align: center;
+}
+
+/* 量高源版式：离屏但保留布局，不参与弹框排版 */
+.a4-sheet.measure {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  min-height: 0;
+  height: auto;
+  box-shadow: none;
+  visibility: hidden;
+  z-index: -1;
 }
 
 .sheet-hospital {
@@ -529,25 +763,34 @@ const doPrint = () => window.print();
   color: #6b7280;
 }
 
-/* 打印只输出 A4 报告单，其余（含弹框遮罩、按钮）全部隐藏 */
+/* 打印只输出分页后的 A4 纸张：每张纸一页，按页强制分页，不再由浏览器硬切 */
 @media print {
   body * {
     visibility: hidden;
   }
 
-  #checkup-print-sheet,
-  #checkup-print-sheet * {
+  #checkup-print-pages,
+  #checkup-print-pages * {
     visibility: visible;
   }
 
-  #checkup-print-sheet {
+  #checkup-print-pages {
     position: absolute;
     left: 0;
     top: 0;
     width: 210mm;
-    min-height: auto;
-    padding: 10mm 12mm;
+  }
+
+  .print-page {
+    margin: 0 !important;
     box-shadow: none;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .print-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
   }
 
   .preview-scroll {

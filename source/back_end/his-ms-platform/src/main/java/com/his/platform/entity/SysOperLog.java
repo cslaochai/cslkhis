@@ -25,7 +25,12 @@ public class SysOperLog extends BaseEntity {
 
 
     /**
-     * 操作模块（如"用户管理"）
+     * 业务模块码值（{@link com.his.common.enums.OperModuleEnum#getCode()}），对齐一级业务域
+     */
+    private String module;
+
+    /**
+     * 功能名（Controller 的 Swagger {@code @Tag} 名称，粒度为功能点/流程，不代表模块）
      */
     private String title;
 

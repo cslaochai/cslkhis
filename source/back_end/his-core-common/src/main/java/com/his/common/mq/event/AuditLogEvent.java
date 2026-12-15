@@ -22,6 +22,7 @@ public class AuditLogEvent implements Serializable {
 
     private String userName;
 
+    /** 业务模块码值（OperModuleEnum code；存量旧行为中文功能名） */
     private String module;
 
     private String operation;

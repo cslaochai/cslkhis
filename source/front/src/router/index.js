@@ -100,6 +100,12 @@ const routes = [
             },
             {path: 'inpatient', name: 'Inpatient', component: () => import('@/views/inpatient/InpatientView.vue')},
             {
+                path: 'inpatient-ward',
+                name: 'InpatientWard',
+                component: () => import('@/views/inpatient/InpatientView.vue'),
+                props: {mode: 'ward'}
+            },
+            {
                 path: 'inpatient-order',
                 name: 'InpatientOrder',
                 component: () => import('@/views/inpatient/InpatientOrderView.vue')
@@ -379,7 +385,7 @@ const routes = [
                 path: 'treatment-station',
                 name: 'TreatmentStation',
                 component: () => import('@/views/treatment/TreatmentStationView.vue'),
-                meta: {title: '门诊治疗站'}
+                meta: {title: '门诊治疗室'}
             },
             {
                 path: 'chronic-record',
@@ -1020,6 +1026,12 @@ const routes = [
                 meta: {title: '上报科室代码对照'}
             },
             {path: 'system/dict', name: 'SystemDict', component: () => import('@/views/system/dict/DictView.vue')},
+            {
+                path: 'system/icd-code',
+                name: 'SystemIcdCode',
+                component: () => import('@/views/system/IcdCodeView.vue'),
+                meta: {title: '编码字典（ICD）'}
+            },
             {
                 path: 'system/config',
                 name: 'SystemConfig',

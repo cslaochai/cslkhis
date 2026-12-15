@@ -58,6 +58,15 @@ public interface SysLogService {
     java.util.List<FieldChangeVO> fieldChangeBatch(String batchNo);
 
     /**
+     * 字段中文名候选（去重，按拼音/字典序），供「字段变更」页签的字段下拉使用。
+     *
+     * <p>为什么是下拉而不是输入框模糊搜：235 万行的表上 {@code field_label LIKE '%过敏%'}
+     * 走不了索引（实测 2.3s），而等值命中有 idx_fc_field(field_label, change_time, id)
+     * 兜底（实测 0.2ms）。候选只 50 来个，下拉还能避免"过敏"与"既往过敏史"这类同义不同名的误判。
+     */
+    java.util.List<String> fieldChangeFieldOptions();
+
+    /**
      * 汇总操作、登录、审计、字段变更四本账的量，并给出近 24 小时口令爆破嫌疑账号。
      * 用于「日志审计」页顶部的统计卡与安全提醒条。
      */

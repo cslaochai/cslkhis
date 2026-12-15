@@ -47,8 +47,8 @@
             <el-option v-for="(label, code) in admitWayMap" :key="code" :label="label" :value="Number(code)"/>
           </el-select>
         </el-form-item>
-        <el-form-item label="入院医生" required>
-          <el-select v-model="admitForm.admitDoctorId" class="!w-full" filterable placeholder="搜索姓名或科室"
+        <el-form-item label="入院医生">
+          <el-select v-model="admitForm.admitDoctorId" class="!w-full" filterable placeholder="默认按床位包干医疗组带出，可改"
                      :fit-input-width="false">
             <el-option v-for="e in employees" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)"
                        :value="e.id"/>
@@ -92,6 +92,7 @@
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {admitInpatient, getInpatientBedList} from '@/api/inpatient';
+import {getBedTeamDefault} from '@/api/bedTeam';
 import {searchIcd10} from '@/api/system';
 import PatientSelect from '@/components/his/PatientSelect.vue';
 import {admitWayMap} from '@/lib/inpatient';
@@ -175,6 +176,29 @@ const handlePatientSelectForAdmit = (patient) => {
     return;
   // PatientSelect @select 回调已给出完整患者对象，直接用
 };
+
+/**
+ * 选完床自动带入入院医生：床位在「医护包床」里包干给了哪个医疗组，主诊就是默认入院医师。
+ * 这是真实医院的做法——入院处只选床，管床医师由病区配置决定，不由入院处现场挑人。
+ */
+const autoFillDoctor = async (bedId) => {
+  if (!bedId)
+    return;
+  try {
+    const res = await getBedTeamDefault(bedId);
+    const team = res?.data;
+    if (team?.doctorId)
+      admitForm.admitDoctorId = team.doctorId;
+  } catch (e) {
+    console.error('[入院登记] 带出默认医生失败', e);
+  }
+};
+
+watch(() => admitForm.bedId, (bedId, old) => {
+  if (String(bedId ?? '') === String(old ?? ''))
+    return;
+  autoFillDoctor(bedId);
+});
 const onAdmitWardChange = async (wardId) => {
   admitForm.bedId = null;
   admitBeds.value = [];
@@ -222,7 +246,7 @@ const submitAdmit = async () => {
   if (!admitForm.wardId)
     return ElMessage.warning('请选择病区');
   if (!admitForm.admitDoctorId)
-    return ElMessage.warning('请选择入院医生');
+    return ElMessage.warning('该床位未包干医疗组，请先选择入院医生');
   admitLoading.value = true;
   try {
     const ordered = !!admitForm.admissionOrderId;

@@ -174,6 +174,11 @@ public class CheckupDTO {
          * 只看有异常/待查的登记
          */
         private Boolean abnormalOnly;
+        /**
+         * 报告状态（0-草稿 1-待审核 2-已签发 3-已退回）；不传看全部
+         */
+        @AllowedValues(values = {"0", "1", "2", "3"}, message = "报告状态取值不合法")
+        private Integer reportStatus;
     }
 
     /**
@@ -194,20 +199,55 @@ public class CheckupDTO {
     }
 
     /**
-     * 总检出报告
+     * 总检提交（写结论/建议，提交终检审核；不再直接出报告）
      */
     @Data
     public static class Conclusion {
         @NotNull(message = "体检登记不能为空")
         private Long recordId;
         /**
-         * 结论
+         * 总检结论
          */
         @NotBlank(message = "总检结论不能为空")
         private String conclusion;
         /**
-         * 医生姓名
+         * 总检建议
+         */
+        private String suggestion;
+        /**
+         * 总检医师（服务端取当前登录人，入参仅兼容旧前端）
          */
         private String doctorName;
+    }
+
+    /**
+     * 终检审核签发
+     */
+    @Data
+    public static class ReportAudit {
+        @NotNull(message = "体检登记不能为空")
+        private Long recordId;
+        /**
+         * 审核意见（可空）
+         */
+        private String opinion;
+        /**
+         * 签名 PIN：用于报告 PDF 的文件级签名；为空时 PDF 生成失败但不阻断签发
+         */
+        private String pin;
+    }
+
+    /**
+     * 终检退回
+     */
+    @Data
+    public static class ReportReject {
+        @NotNull(message = "体检登记不能为空")
+        private Long recordId;
+        /**
+         * 退回意见（必填）
+         */
+        @NotBlank(message = "退回意见不能为空")
+        private String opinion;
     }
 }

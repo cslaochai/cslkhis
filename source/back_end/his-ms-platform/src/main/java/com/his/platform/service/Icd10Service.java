@@ -1,7 +1,11 @@
 package com.his.platform.service;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.his.platform.dto.Icd10PageQueryDTO;
 import com.his.platform.dto.Icd10PredictDTO;
+import com.his.platform.dto.Icd10UpsertDTO;
 import com.his.platform.entity.SysIcd10;
+import com.his.platform.vo.Icd10ListVO;
 import com.his.platform.vo.Icd10PredictVO;
 import com.his.platform.vo.SysIcd10SelectListVO;
 
@@ -45,4 +49,21 @@ public interface Icd10Service {
      * 码表变更后让缓存立即失效
      */
     void refreshCache();
+
+    /**
+     * 编码字典页「诊断」页签的分页查询，含停用行。
+     */
+    IPage<Icd10ListVO> listPage(Icd10PageQueryDTO query);
+
+    /**
+     * 新增或修改一条诊断码（id 为空走新增），编码重复由服务端拦。
+     *
+     * @return 落库后的主键
+     */
+    Long upsert(Icd10UpsertDTO dto);
+
+    /**
+     * 删除一条诊断码（逻辑删，历史诊断按名称快照渲染）。
+     */
+    void deleteById(Long id);
 }

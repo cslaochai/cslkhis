@@ -11,6 +11,7 @@ import com.his.common.constant.DictTypeConst;
 import com.his.common.enums.BillingStatusEnum;
 import com.his.common.enums.EncounterTypeEnum;
 import com.his.common.enums.FeeSourceTypeEnum;
+import com.his.common.enums.OpdStationKindEnum;
 import com.his.common.enums.PaymentItemTypeEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.NumUtil;
@@ -46,7 +47,7 @@ import java.time.LocalDateTime;
 import java.util.*;
 
 /**
- * 门诊治疗站
+ * 门诊治疗室
  */
 @Slf4j
 @Service
@@ -203,11 +204,15 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
     // 计费
 
     /**
-     * 治疗项目候选（开单时选项目用，带单价与能解析出来的执行科室）
+     * 治疗项目候选（开单时选项目用，带单价与能解析出来的执行科室）。
+     *
+     * <p>{@code stationKind} 由调用方显式给：门诊治疗室传 7，只出换药/拆线/导管维护这类
+     * 治疗室项目；临床路径模板配置不传，取全量。
      */
-    public List<TreatmentVO.ItemSelectListVO> itemSelectList(String keyword, Integer limit) {
+    public List<TreatmentVO.ItemSelectListVO> itemSelectList(String keyword, Integer limit, Integer stationKind) {
         List<TreatmentVO.ItemSelectListVO> out = new ArrayList<>();
-        for (TreatmentItemSnapshotVO row : sysTreatmentItemMapper.selectOptions(TextUtil.trim(keyword), Math.min(NumUtil.orDefault(limit, 50), 200))) {
+        for (TreatmentItemSnapshotVO row : sysTreatmentItemMapper.selectOptions(TextUtil.trim(keyword),
+                Math.min(NumUtil.orDefault(limit, 50), 200), stationKind)) {
             TreatmentVO.ItemSelectListVO v = new TreatmentVO.ItemSelectListVO();
             v.setItemId(row.getItemId());
             v.setItemCode(row.getItemCode());
@@ -259,6 +264,13 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         if (Integer.valueOf(0).equals(item.getStatus())) {
             throw new BusinessException("治疗项目「" + item.getItemName() + "」已停用，请改用其他项目");
         }
+        // 本页是门诊治疗室：注射/输液/采血/康复各自有工位与计费口，替别的工位开单 = 账记到错的执行地。
+        // 只管新开：存量疗程（早期按输液项目开的）允许继续重排收尾，不在半路卡住。
+        if (dto.getApplyId() == null && item.getStationKind() != null
+                && item.getStationKind() != OpdStationKindEnum.TREATMENT.getCode()) {
+            throw new BusinessException("治疗项目「" + item.getItemName() + "」由「"
+                    + OpdStationKindEnum.getLabel(item.getStationKind()) + "」执行，门诊治疗室不能开单");
+        }
         BigDecimal price = item.getPrice();
         if (price == null || price.compareTo(BigDecimal.ZERO) < 0) {
             throw new BusinessException("治疗项目「" + item.getItemName()
@@ -300,11 +312,11 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         apply.setPatientName(regist.getPatientName());
         apply.setDeptId(regist.getDeptId());
         apply.setDeptName(regist.getDeptName());
-        // 开单人优先取登录态：入参能传"医生"就等于谁都能替别人开单
-        Long loginEmployee = UserUtils.getCurrentUser().getEmployeeId();
-        apply.setDoctorId(loginEmployee != null ? loginEmployee : regist.getDoctorId());
-        String loginName = UserUtils.getCurrentUser().getRealName();
-        apply.setDoctorName(TextUtil.hasText(loginName) ? loginName : regist.getDoctorName());
+        // 开单医生 = 挂号单上的接诊医生：治疗室只做登记与执行，不在医生栏签上护士名
+        // （以前取登录人，护士登记后「开单医生」栏里落的是护士，看着就是护理替医生开收费项目）。
+        // 登记人本身就是 create_by，谁登记的可回溯，不必挤进 doctor 栏。
+        apply.setDoctorId(regist.getDoctorId() != null ? regist.getDoctorId() : 0L);
+        apply.setDoctorName(regist.getDoctorName());
         apply.setTreatmentItemId(item.getItemId());
         apply.setItemCode(item.getItemCode());
         apply.setItemName(item.getItemName());

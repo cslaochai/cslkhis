@@ -28,6 +28,7 @@ import com.his.common.support.SystemOperatorContext;
 import com.his.common.support.TcmGramUnits;
 import com.his.common.util.DateFormats;
 import com.his.common.util.NumUtil;
+import com.his.common.util.SealImageLoader;
 import com.his.common.util.TextUtil;
 import com.his.common.utils.UserUtils;
 import com.his.spi.dto.FeeBookDTO;
@@ -2360,12 +2361,34 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
             if (TextUtil.hasText(hospitalPhone)) {
                 document.add(createParagraph("咨询电话：" + hospitalPhone, smallFont));
             }
+            addSeal(document, "outpatient");
 
             document.close();
 
             return relativePath;
         } catch (Exception e) {
             throw new BusinessException("引导单生成失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 落款右侧加盖医院公章：右对齐贴在落款区下方，负向上偏移压到落款行；公章缺失或渲染失败时静默降级。
+     */
+    private void addSeal(com.lowagie.text.Document document, String sealKey) {
+        byte[] sealBytes = SealImageLoader.getSealBytes(sealKey);
+        if (sealBytes == null) {
+            return;
+        }
+        try {
+            com.lowagie.text.Image seal = com.lowagie.text.Image.getInstance(sealBytes);
+            seal.scaleToFit(110, 110);
+            com.lowagie.text.Paragraph p = new com.lowagie.text.Paragraph();
+            p.setAlignment(com.lowagie.text.Element.ALIGN_RIGHT);
+            p.setSpacingBefore(-16);
+            p.add(new com.lowagie.text.Chunk(seal, 0, -10));
+            document.add(p);
+        } catch (Exception e) {
+            log.warn("公章渲染失败，仅保留医师落款", e);
         }
     }
 
@@ -2743,6 +2766,7 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
         if (TextUtil.hasText(hospitalPhone)) {
             document.add(rxParagraph("咨询电话：" + hospitalPhone, smallFont));
         }
+        addSeal(document, "outpatient");
     }
 
     /**

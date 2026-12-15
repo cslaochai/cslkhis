@@ -41,6 +41,14 @@ public class InpatientController {
      */
     private static final String READ_OR_SETTLEMENT = "hasAnyAuthority(" + READERS + ", 'ipd:settlement:list')";
 
+    /**
+     * 病案首页写岗：主管医生（10013）填写，科主任（10037）审核。
+     * <p>
+     * 三甲口径：首页（含诊断、手术操作、费用归集）归临床科室，病案编码员在病案模块编码、
+     * 病区护士站只办入出院、系统管理员只读——后三者都不走这个接口。
+     */
+    private static final String SUMMARY_WRITE_ROLES = "hasAnyAuthority('ROLE_10013','ROLE_10037')";
+
     private final InpatientService inpatientService;
     private final DischargeArchiveService dischargeArchiveService;
 
@@ -208,7 +216,7 @@ public class InpatientController {
      * 保存病案首页：连同诊断与手术明细整表覆盖，返回保存后的住院详情。
      * 用于入出院管理页病案首页编辑弹框的提交。
      */
-    @PreAuthorize("hasAnyAuthority('ipd:inpatient:add','ipd:inpatient:edit')")
+    @PreAuthorize("hasAnyAuthority('ipd:inpatient:add','ipd:inpatient:edit') and " + SUMMARY_WRITE_ROLES)
     @Operation(summary = "保存病案首页（含诊断/手术明细，整表替换）")
     @PostMapping("/summary/save")
     public Result<InpatientDetailVO> saveSummary(@RequestBody @Valid InpatientSummaryUpsertDTO dto) {

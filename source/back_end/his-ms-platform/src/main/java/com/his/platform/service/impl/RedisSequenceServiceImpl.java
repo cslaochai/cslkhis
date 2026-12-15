@@ -596,6 +596,11 @@ public class RedisSequenceServiceImpl implements RedisSequenceService {
     }
 
     @Override
+    public String generateCheckupReportNo() {
+        return no(BizCodeConst.CHECKUP_REPORT_NO_PREFIX, BizCodeConst.CHECKUP_REPORT_NO_KEY_PREFIX, 4);
+    }
+
+    @Override
     public String generateAntibioticAuthNo() {
         return no(BizCodeConst.ANTIBIOTIC_AUTH_NO_PREFIX, BizCodeConst.ANTIBIOTIC_AUTH_NO_KEY_PREFIX, 4);
     }

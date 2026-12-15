@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.entity.CurrentUser;
 import com.his.common.enums.EmployeePostStatusEnum;
+import com.his.common.enums.OperModuleEnum;
 import com.his.common.enums.YesOrNoEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
@@ -128,7 +129,7 @@ public class EmployeePostServiceImpl extends ServiceImpl<SysEmployeePostMapper, 
             target = matchPost(posts, roleCode, deptId);
             checkOnDuty(target);
         } catch (BusinessException e) {
-            sysAuditLogService.record(user.getEmployeeId(), user.getRealName(), "认证", "切换岗位",
+            sysAuditLogService.record(user.getEmployeeId(), user.getRealName(), OperModuleEnum.SYSTEM, "切换岗位",
                     "employee", user.getEmployeeId(),
                     from + " → 试图切换 " + roleCode + "/" + deptId, false, e.getMessage());
             throw e;
@@ -146,7 +147,7 @@ public class EmployeePostServiceImpl extends ServiceImpl<SysEmployeePostMapper, 
         vo.setToken(jwtUtils.generateToken(user.getUserId(), user.getUsername(),
                 target.getRoleCode(), target.getDeptId(), target.getDeptName()));
 
-        sysAuditLogService.record(user.getEmployeeId(), user.getRealName(), "认证", "切换岗位",
+        sysAuditLogService.record(user.getEmployeeId(), user.getRealName(), OperModuleEnum.SYSTEM, "切换岗位",
                 "employee", user.getEmployeeId(), from + " → " + label(target), true, null);
         return vo;
     }

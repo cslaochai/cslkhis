@@ -10,6 +10,7 @@
             </el-tag>
             <el-tag effect="plain" size="small" type="warning">住院号 {{ detail.admission?.admissionNo }}</el-tag>
             <el-button v-if="detail.admission?.admitStatus === 1 && !detail.admission?.mdtrtId"
+                        v-perm="'ipd:inpatient:edit'"
                         size="small" type="primary" plain :loading="registerLoading"
                         class="ml-auto" @click="onReRegister">补办医保登记</el-button>
           </div>
@@ -28,7 +29,7 @@
             <div><span class="text-slate-400">住院天数</span>：{{ detail.admission?.inpatientDays ?? 0 }} 天</div>
             <div class="col-span-2"><span class="text-slate-400">主管医生</span>：{{ detail.admission?.doctorName || '' }}</div>
             <div class="col-span-3"><span class="text-slate-400">医保核验</span>：{{
-                insuranceText(detail.admission?.insuranceCheckMsg)
+                insuranceText(detail.admission?.insuranceCheckMsg, detail.admission?.mdtrtId)
               }}
             </div>
             <div class="col-span-3"><span class="text-slate-400">入院诊断</span>：{{
@@ -43,7 +44,7 @@
             <div class="dialog-scroll">
             <div class="mb-3 flex items-center gap-2">
               <span class="font-semibold text-slate-800">主管医师</span>
-              <el-button v-if="detail.admission?.admitStatus === 1" size="small" type="primary" plain
+              <el-button v-if="detail.admission?.admitStatus === 1 && canEditTeam" size="small" type="primary" plain
                          @click="openBind">变更主管医师</el-button>
             </div>
             <el-table :data="attendingList" border size="small">
@@ -65,9 +66,9 @@
               </el-table-column>
               <el-table-column label="操作" width="130" align="center">
                 <template #default="{ row }">
-                  <el-button v-if="row.status === 1" link type="warning" size="small"
+                  <el-button v-if="row.status === 1 && canEditTeam" link type="warning" size="small"
                              @click="onEndAttending(row)">结束</el-button>
-                  <el-button link type="danger" size="small" @click="onDeleteAttending(row)">删除</el-button>
+                  <el-button v-if="canEditTeam" link type="danger" size="small" @click="onDeleteAttending(row)">删除</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -81,7 +82,7 @@
             <div class="dialog-scroll">
             <div class="mb-3 flex items-center gap-2">
               <span class="font-semibold text-slate-800">责任护士</span>
-              <el-button v-if="detail.admission?.admitStatus === 1" size="small" type="primary" plain
+              <el-button v-if="detail.admission?.admitStatus === 1 && canEditTeam" size="small" type="primary" plain
                          @click="openNurseBind">变更责任护士</el-button>
             </div>
             <el-table :data="nurseList" border size="small">
@@ -100,9 +101,9 @@
               </el-table-column>
               <el-table-column label="操作" width="130" align="center">
                 <template #default="{ row }">
-                  <el-button v-if="row.status === 1" link type="warning" size="small"
+                  <el-button v-if="row.status === 1 && canEditTeam" link type="warning" size="small"
                              @click="onEndNurse(row)">结束</el-button>
-                  <el-button link type="danger" size="small" @click="onDeleteNurse(row)">删除</el-button>
+                  <el-button v-if="canEditTeam" link type="danger" size="small" @click="onDeleteNurse(row)">删除</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -283,6 +284,7 @@ import {
   reAdmitInsurance
 } from '@/api/inpatient';
 import {getEmployeeList} from '@/api/system';
+import {hasPerm} from '@/lib/perm';
 import {patientGenderText} from '@/lib/patientGender';
 import {staffOptionLabel, STAFF_TYPE_DOCTOR, STAFF_TYPE_NURSE} from '@/lib/staffLabel';
 import {
@@ -313,8 +315,23 @@ const detail = ref(null);
 const activeTab = ref('team');
 // 性别文案统一走 lib/patientGender：0 是历史脏码值，渲染成「未知(0)」而不是"女"
 const genderText = (g) => patientGenderText(g);
-// 就医登记号（mdtrt_id）只用于医保结算，不在临床详情里展示；历史数据拼进文案的也一并剥掉
-const insuranceText = (msg) => (msg || '').replace(/（mdtrt_id=[^）]*）/g, '');
+// 就医登记号（mdtrt_id）是「医保已登记」这条结论的凭据，跟着结论一起展示：
+// 「普通住院待遇正常（本地参保）；医保已登记（PSN202612150001）」。
+// 历史数据曾把号拼进文案（（mdtrt_id=…）），先剥掉再统一拼，避免同一行出现两个号。
+const insuranceText = (msg, mdtrtId) => {
+  const text = (msg || '').replace(/（mdtrt_id=[^）]*）/g, '');
+  if (!mdtrtId) return text;
+  // 有登记号但没留核验文案（历史补登记数据）：至少把号摆出来
+  if (!text) return `医保已登记（${mdtrtId}）`;
+  return text.replace('医保已登记', `医保已登记（${mdtrtId}）`);
+};
+
+// 管床团队（主管医师 / 责任护士）维护岗：医生与护士长。与后端 PatientTeamRoles 同一口径——
+// ipd:inpatient:edit 还承担入院登记、换床、出院办理（住院处与护士站都要用），
+// 系统管理员也持有它，但「变更主管医师」「结束管床关系」是临床科室的作业动作，运维岗与普通护士只读。
+const TEAM_EDITOR_ROLES = ['10013', '10021'];
+const currentRole = localStorage.getItem('currentRole') || '';
+const canEditTeam = computed(() => TEAM_EDITOR_ROLES.includes(currentRole) && hasPerm('ipd:inpatient:edit'));
 
 // ===== 主管医生管床关系 =====
 const attendingList = ref([]);

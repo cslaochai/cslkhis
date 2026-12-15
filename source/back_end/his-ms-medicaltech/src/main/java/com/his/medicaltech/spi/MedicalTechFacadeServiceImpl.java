@@ -8,6 +8,8 @@ import com.his.medicaltech.entity.BizInspectionRecord;
 import com.his.medicaltech.entity.BizReport;
 import com.his.medicaltech.mapper.BizReportMapper;
 import com.his.spi.service.MedicalTechFacadeService;
+import com.his.spi.dto.CheckupTechOrderDTO;
+import com.his.spi.vo.CheckupTechVOs;
 import com.his.spi.vo.AiReportVO;
 import com.his.spi.vo.ExecStatusVO;
 import com.his.spi.vo.InspectionRecordBriefVO;
@@ -129,6 +131,21 @@ public class MedicalTechFacadeServiceImpl implements MedicalTechFacadeService {
     @Override
     public void cancelLaboratoryByApplyId(Long applyId, String reason) {
         medicalTechService.cancelLaboratoryByApplyId(applyId, reason);
+    }
+
+    @Override
+    public List<CheckupTechVOs.OrderResult> createCheckupTechOrders(CheckupTechOrderDTO dto) {
+        return medicalTechService.createCheckupTechOrders(dto);
+    }
+
+    @Override
+    public CheckupTechVOs.Snapshot getCheckupTechSnapshot(Integer techRecordType, Long techRecordId) {
+        return medicalTechService.getCheckupTechSnapshot(techRecordType, techRecordId);
+    }
+
+    @Override
+    public void cancelCheckupTechOrders(Long checkupRecordId, String reason) {
+        medicalTechService.cancelCheckupTechOrders(checkupRecordId, reason);
     }
 
     @Override

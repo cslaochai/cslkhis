@@ -8,9 +8,9 @@
           <el-tag v-if="row?.crossDept" class="ml-1" size="small" type="warning">跨科调配</el-tag>
         </span>
       </el-form-item>
-      <el-form-item label="入院医生" required>
+      <el-form-item label="入院医生">
         <el-select v-model="admitForm.admitDoctorId" :fit-input-width="false" class="!w-full" data-testid="bc-admit-doctor"
-                   filterable placeholder="搜索姓名或科室">
+                   filterable placeholder="默认按床位包干医疗组带出，可改">
           <el-option v-for="e in employees" :key="e.id" :label="staffOptionLabel(e.empName, e.deptName)" :value="e.id"/>
         </el-select>
       </el-form-item>
@@ -44,6 +44,7 @@ import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {getEmployeeList} from '@/api/system';
 import {admitBedWait} from '@/api/bedCenter';
+import {getBedTeamDefault} from '@/api/bedTeam';
 import {staffOptionLabel, STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 
 const props = defineProps({
@@ -74,6 +75,24 @@ const loadEmployees = async () => {
     employees.value = [];
   }
 };
+
+/**
+ * 按已安排床位的包干医疗组带出入院医生。
+ * 入院处不该再从全科医生里挑：床是病区先分好的，谁负责这张床在「医护包床」里已经定过。
+ */
+const autoFillDoctor = async (bedId) => {
+  if (!bedId)
+    return;
+  try {
+    const res = await getBedTeamDefault(bedId);
+    const team = res?.data;
+    if (team?.doctorId)
+      admitForm.admitDoctorId = team.doctorId;
+  } catch (e) {
+    console.error('[办理入院] 带出默认医生失败', e);
+  }
+};
+
 watch(() => props.modelValue, async (v) => {
   if (!v)
     return;
@@ -81,10 +100,11 @@ watch(() => props.modelValue, async (v) => {
   admitForm.admitWay = props.row?.admissionOrderId ? 1 : null;
   admitForm.remark = '';
   await loadEmployees();
+  await autoFillDoctor(props.row?.assignedBedId);
 });
 const submitAdmit = async () => {
   if (!admitForm.admitDoctorId)
-    return ElMessage.warning('请选择入院医生');
+    return ElMessage.warning('该床位未包干医疗组，请先选择入院医生');
   if (!props.row?.admissionOrderId && !admitForm.admitWay)
     return ElMessage.warning('请选择入院途径');
   submitting.value = true;

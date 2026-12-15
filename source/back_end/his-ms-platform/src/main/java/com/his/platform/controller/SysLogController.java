@@ -92,6 +92,17 @@ public class SysLogController {
     }
 
     /**
+     * 字段中文名候选清单（去重），供「字段变更」页签的字段下拉。
+     * 用下拉代替输入框模糊搜：等值命中 idx_fc_field 是毫秒级，两侧通配在 235 万行上是秒级。
+     */
+    @Operation(summary = "字段变更日志的字段名候选（下拉）")
+    @PreAuthorize("hasAuthority('system:log:list')")
+    @GetMapping("/fieldChangeFields")
+    public Result<List<String>> fieldChangeFields() {
+        return Result.success(sysLogService.fieldChangeFieldOptions());
+    }
+
+    /**
      * 按批次号取同一次保存落下的全部字段变更行。
      * 用于「字段变更」页签行内的批次详情：一次保存改了五个字段会拆成五行，按批次才看得全这一刀。
      */

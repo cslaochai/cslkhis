@@ -6,6 +6,7 @@ import com.his.common.enums.LabAbnormalFlagEnum;
 import com.his.common.enums.SysGenderEnum;
 import com.his.common.utils.UserUtils;
 import com.his.common.util.DateFormats;
+import com.his.common.util.SealImageLoader;
 import com.his.common.util.TextUtil;
 import com.his.medicaltech.dto.ReportPdfFileVO;
 import com.his.medicaltech.dto.ReportPdfVerifyVO;
@@ -160,6 +161,7 @@ public class ReportPdfServiceImpl implements ReportPdfService {
         addSignArea(document, normalFont,
                 "报告医师（签名）", reporterName, signImageByName(reporterName),
                 "审核医师（签名）", record.getAuditBy(), auditorSignImage(record.getAuditBy()));
+        addSeal(document, "medical");
 
         document.close();
         return baos.toByteArray();
@@ -223,6 +225,7 @@ public class ReportPdfServiceImpl implements ReportPdfService {
         addSignArea(document, normalFont,
                 "检验者（签名）", reporterName, signImageByName(reporterName),
                 "审核者（签名）", record.getAuditBy(), auditorSignImage(record.getAuditBy()));
+        addSeal(document, "medical");
 
         document.close();
         return baos.toByteArray();
@@ -268,6 +271,27 @@ public class ReportPdfServiceImpl implements ReportPdfService {
         table.addCell(reporterCell);
         table.addCell(auditorCell);
         document.add(table);
+    }
+
+    /**
+     * 落款右侧加盖医院公章：右对齐贴在签名区下方，负向上偏移压到落款行；公章缺失或渲染失败时静默降级。
+     */
+    private void addSeal(com.lowagie.text.Document document, String sealKey) {
+        byte[] sealBytes = SealImageLoader.getSealBytes(sealKey);
+        if (sealBytes == null) {
+            return;
+        }
+        try {
+            com.lowagie.text.Image seal = com.lowagie.text.Image.getInstance(sealBytes);
+            seal.scaleToFit(110, 110);
+            com.lowagie.text.Paragraph p = new com.lowagie.text.Paragraph();
+            p.setAlignment(com.lowagie.text.Element.ALIGN_RIGHT);
+            p.setSpacingBefore(-16);
+            p.add(new com.lowagie.text.Chunk(seal, 0, -10));
+            document.add(p);
+        } catch (Exception e) {
+            log.warn("公章渲染失败，仅保留医师落款", e);
+        }
     }
 
     private void fillSignCell(com.lowagie.text.pdf.PdfPCell cell, String label, String name,

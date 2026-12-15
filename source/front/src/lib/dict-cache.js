@@ -189,7 +189,7 @@ export const DICT_TYPE = {
     DRG_SIM_STATUS: 'his_drg_sim_status',                 // DRG模拟入组（1已入组/2未入组）
     PERF_STATUS: 'his_perf_status',                       // 绩效核算状态（1草稿/2已核算/3已发布）
 
-    // ===== G19：门诊治疗站（his_treatment_item_type / apply_status / record_status 随早期铺底在库，
+    // ===== G19：门诊治疗室（his_treatment_item_type / apply_status / record_status 随早期铺底在库，
     TREATMENT_ITEM_TYPE: 'his_treatment_item_type',       // 治疗项目类别（1注射/2输液/3换药/4拆线/5其他）
     TREATMENT_APPLY_STATUS: 'his_treatment_apply_status', // 疗程状态（0待执行/1已执行/2已取消）
     TREATMENT_EXEC_STATUS: 'his_treatment_exec_status',   // 按次执行状态（0待执行/1已执行/2已取消）

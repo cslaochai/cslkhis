@@ -7,6 +7,7 @@ import com.his.inpatient.dto.MedGroupPageQueryDTO;
 import com.his.inpatient.dto.MedGroupUpsertDTO;
 import com.his.inpatient.dto.NurseBedUpsertDTO;
 import com.his.inpatient.service.BedTeamService;
+import com.his.inpatient.vo.BedTeamDefaultVO;
 import com.his.inpatient.vo.BedTeamRowVO;
 import com.his.inpatient.vo.MedGroupVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -74,6 +75,17 @@ public class BedTeamController {
     public Result<Void> groupDelete(@RequestParam Long id) {
         bedTeamService.deleteGroup(id);
         return Result.<Void>success("医疗组已删除", null);
+    }
+
+    /**
+     * 某张床的默认医护（医疗组主诊 + 责任护士）。
+     * 入院弹框选完床自动带出入院医生用，只要求登录：入院办理者不一定有包床维护权限。
+     */
+    @Operation(summary = "床位默认医护")
+    @GetMapping("/default")
+    @PreAuthorize("isAuthenticated()")
+    public Result<BedTeamDefaultVO> defaultTeam(@RequestParam Long bedId) {
+        return Result.success(bedTeamService.resolveDefaultTeam(bedId));
     }
 
     /**

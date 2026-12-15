@@ -55,6 +55,7 @@
               <el-input v-model="query.keyword" class="!w-44" clearable data-testid="bc-q-keyword"
                         placeholder="姓名 / 等待号 / 电话" @keyup.enter="loadQueue"/>
               <el-checkbox v-model="query.overdueOnly" data-testid="bc-q-overdue">只看超时</el-checkbox>
+              <el-checkbox v-model="query.includeClosed" data-testid="bc-q-closed">含已结束</el-checkbox>
               <el-button :loading="loading" data-testid="bc-refresh" @click="loadQueue">查询</el-button>
               <el-button v-perm="'ipd:bedCenter:add'" data-testid="bc-add" type="primary" @click="openCreate">
                 登记排队
@@ -63,7 +64,12 @@
 
             <el-table v-loading="loading" :data="rows" border class="flex-1" data-testid="bc-queue-table" height="100%"
                       size="small">
-              <el-table-column align="center" label="位次" width="60">
+              <el-table-column align="center" width="76">
+                <template #header>
+                  <el-tooltip content="等待中记录的全局排队位次：按优先级、登记时间排序，仅供参考" placement="top">
+                    <span class="cursor-help border-b border-dotted border-slate-400">位次</span>
+                  </el-tooltip>
+                </template>
                 <template #default="{ row }">
                   <span v-if="row.seq && row.seq > 0" class="font-semibold text-[#1269B5]">{{ row.seq }}</span>
                   <span v-else class="text-xs text-slate-400">—</span>
@@ -99,10 +105,13 @@
               </el-table-column>
               <el-table-column label="等待时长" width="120">
                 <template #default="{ row }">
-                  <span :class="row.expired ? 'font-semibold text-rose-600' : 'text-slate-700'">
-                    {{ row.waitDurationText }}
-                  </span>
-                  <el-tag v-if="row.expired" class="ml-1" size="small" type="danger">超时</el-tag>
+                  <template v-if="row.waitStatus === 0 || row.waitStatus === 1">
+                    <span :class="row.expired ? 'font-semibold text-rose-600' : 'text-slate-700'">
+                      {{ row.waitDurationText }}
+                    </span>
+                    <el-tag v-if="row.expired" class="ml-1" size="small" type="danger">超时</el-tag>
+                  </template>
+                  <span v-else class="text-xs text-slate-400">—</span>
                 </template>
               </el-table-column>
               <el-table-column label="安排床位" min-width="150">
@@ -347,6 +356,8 @@
  *     决定由现场的人做，系统负责说清为什么是这张。
  *  3. **所有操作可用性读后端**（canAssign/canRelease/canCancel/canAdmit）：
  *     前端自己拼一遍状态机，就一定会在某个新状态下和后端漂移。
+ *  4. **队列只放在办的事**：默认只查「等待中 / 已安排」，已收治、已取消是留档（统计与追溯用），
+ *     勾「含已结束」才出现；等待时长也只对在办的行显示——结束的行冻结在收治/取消那一刻，不再往上涨。
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
@@ -378,7 +389,7 @@ const stats = ref({});
 const wardOptions = ref([]);
 const query = reactive({
   pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, waitStatus: null, applyDeptId: null,
-  priority: null, bedType: null, keyword: '', overdueOnly: false,
+  priority: null, bedType: null, keyword: '', overdueOnly: false, includeClosed: false,
 });
 // ---------------- 加载 ----------------
 const loadQueue = async () => {

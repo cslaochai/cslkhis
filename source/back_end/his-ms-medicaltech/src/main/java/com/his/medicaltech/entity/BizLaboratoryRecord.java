@@ -179,6 +179,17 @@ public class BizLaboratoryRecord extends BaseEntity {
     private String diagnosis;
 
     /**
+     * 来源（1-门急诊/住院申请 2-体检）
+     */
+    private Integer sourceType;
+
+    /**
+     * 来源单据ID（sourceType=2 时为体检登记ID）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long sourceId;
+
+    /**
      * 建议
      */
     private String suggestions;

@@ -18,6 +18,7 @@ import com.his.medicaltech.entity.BizInspectionRecord;
 import com.his.medicaltech.entity.BizLaboratoryRecord;
 import com.his.medicaltech.entity.BizReport;
 import com.his.common.enums.ExamImageSourceEnum;
+import com.his.common.enums.OperModuleEnum;
 import com.his.common.enums.ReportTypeEnum;
 import com.his.medicaltech.mapper.BizExamImageMapper;
 import com.his.medicaltech.mapper.BizInspectionRecordMapper;
@@ -179,7 +180,7 @@ public class ExamImageServiceImpl extends ServiceImpl<BizExamImageMapper, BizExa
         }
         // 留痕必须在删之前拿得到内容：物理删之后这行就没了，审计是唯一的历史
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), UserUtils.getCurrentUser().getRealName(),
-                "检查影像", "删除影像帧", "biz_exam_image", row.getId(),
+                OperModuleEnum.MEDTECH, "删除影像帧", "biz_exam_image", row.getId(),
                 TextUtil.cut("apply=" + row.getBizType() + "#" + row.getApplyId() + " seq=" + row.getSeq()
                         + " file=" + row.getFileName() + " url=" + row.getFileUrl()
                         + " 原因=" + (TextUtil.hasText(reason) ? reason : "未填写"), 2000),

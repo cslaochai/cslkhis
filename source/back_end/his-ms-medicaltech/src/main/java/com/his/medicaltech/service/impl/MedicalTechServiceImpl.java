@@ -28,6 +28,10 @@ import com.his.medicaltech.entity.BizLaboratoryRecord;
 import com.his.medicaltech.entity.BizReport;
 import com.his.medicaltech.entity.SysLaboratoryItem;
 import com.his.medicaltech.entity.SysLaboratoryItemDetail;
+import com.his.medicaltech.entity.SysInspectionItem;
+import com.his.medicaltech.mapper.SysInspectionItemMapper;
+import com.his.spi.dto.CheckupTechOrderDTO;
+import com.his.spi.vo.CheckupTechVOs;
 import com.his.medicaltech.mapper.SysLaboratoryItemDetailMapper;
 import com.his.medicaltech.mapper.SysLaboratoryItemMapper;
 import com.his.spi.vo.DeptBriefVO;
@@ -101,6 +105,7 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
     private final BizLabResultMapper bizLabResultMapper;
     private final BizReportMapper bizReportMapper;
     private final SysLaboratoryItemMapper sysLaboratoryItemMapper;
+    private final SysInspectionItemMapper sysInspectionItemMapper;
     private final SysLaboratoryItemDetailMapper sysLaboratoryItemDetailMapper;
     private final EmrApplyFacadeService emrApplyFacadeService;
     private final SysMessageService sysMessageService;
@@ -1341,6 +1346,197 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
         return record.getId();
     }
 
+    // 体检联动（批次四期：体检套餐项目落医技执行单）
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public List<CheckupTechVOs.OrderResult> createCheckupTechOrders(CheckupTechOrderDTO dto) {
+        if (dto == null || dto.getCheckupRecordId() == null
+                || dto.getItems() == null || dto.getItems().isEmpty()) {
+            return List.of();
+        }
+        LocalDateTime now = TimeUtil.nowSeconds();
+        String operator = TextUtil.hasText(dto.getApplyDoctorName()) ? dto.getApplyDoctorName() : "体检中心";
+
+        // 幂等：同一体检登记 + 同一目录项目只落一张执行单（重复登记/重试不会造重复单据）
+        Map<Long, BizInspectionRecord> existsIns = bizInspectionRecordMapper.selectList(
+                        new LambdaQueryWrapper<BizInspectionRecord>()
+                                .eq(BizInspectionRecord::getSourceType, 2)
+                                .eq(BizInspectionRecord::getSourceId, dto.getCheckupRecordId()))
+                .stream().collect(Collectors.toMap(BizInspectionRecord::getInspectionItemId, r -> r, (a, b) -> a));
+        Map<Long, BizLaboratoryRecord> existsLab = bizLaboratoryRecordMapper.selectList(
+                        new LambdaQueryWrapper<BizLaboratoryRecord>()
+                                .eq(BizLaboratoryRecord::getSourceType, 1)
+                                .eq(BizLaboratoryRecord::getSourceId, dto.getCheckupRecordId()))
+                .stream().collect(Collectors.toMap(BizLaboratoryRecord::getLaboratoryItemId, r -> r, (a, b) -> a));
+
+        List<CheckupTechVOs.OrderResult> out = new ArrayList<>();
+        for (CheckupTechOrderDTO.Item item : dto.getItems()) {
+            if (item.getItemId() == null) {
+                continue;
+            }
+            if (Objects.equals(item.getItemSource(), 2)) {
+                out.add(createCheckupInspection(dto, item, operator, now, existsIns.get(item.getItemId())));
+            } else if (Objects.equals(item.getItemSource(), 1)) {
+                out.add(createCheckupLaboratory(dto, item, operator, now, existsLab.get(item.getItemId())));
+            }
+            // 一般检查（3）不落医技单：没有执行科室与报告环节，仍由体检医生录结果
+        }
+        return out;
+    }
+
+    private CheckupTechVOs.OrderResult createCheckupInspection(CheckupTechOrderDTO dto, CheckupTechOrderDTO.Item item,
+                                                               String operator, LocalDateTime now,
+                                                               BizInspectionRecord exists) {
+        if (exists != null) {
+            return toOrderResult(2, item.getItemId(), exists.getId(), exists.getRecordNo(), exists.getRecordStatus());
+        }
+        SysInspectionItem catalog = sysInspectionItemMapper.selectById(item.getItemId());
+        if (catalog == null || (catalog.getDelFlag() != null && catalog.getDelFlag() == 1)) {
+            throw new BusinessException("检查项目不存在或已删除：" + TextUtil.trimToEmpty(item.getItemName()));
+        }
+        BizInspectionRecord record = new BizInspectionRecord();
+        record.setRecordNo(redisSequenceService.generateInspectionRecordNo());
+        // 体检不走申请单与收费：申请单号留空，靠 source_type/source_id 反查体检登记
+        record.setApplyId(0L);
+        record.setApplyNo("");
+        record.setSourceType(2);
+        record.setSourceId(dto.getCheckupRecordId());
+        record.setPatientId(dto.getPatientId());
+        record.setPatientNo(TextUtil.trimToEmpty(dto.getPatientNo()));
+        record.setPatientName(dto.getPatientName());
+        record.setGender(dto.getGender());
+        record.setAge(dto.getAge());
+        record.setVisitDate(dto.getCheckupDate());
+        record.setApplyDeptName(TextUtil.trimToEmpty(dto.getApplyDeptName()));
+        record.setApplyDoctorName(operator);
+        record.setInspectionItemId(catalog.getId());
+        record.setInspectionItemCode(TextUtil.trimToEmpty(catalog.getItemCode()));
+        record.setInspectionItemName(catalog.getItemName());
+        record.setInspectionDeptId(catalog.getDeptId());
+        record.setInspectionDeptName(deptNameOf(catalog.getDeptId(), null));
+        record.setBodyPart(catalog.getBodyPart());
+        record.setInspectionPurpose("健康体检");
+        record.setPrice(catalog.getPrice() == null ? item.getPrice() : catalog.getPrice());
+        // 体检当天人已在现场：直接置已签到，仿真平台从签到起排队计时
+        record.setRecordStatus(InsRecordStatusEnum.SIGNED_IN.getCode());
+        record.setCheckInTime(now);
+        record.setCreateBy(operator);
+        bizInspectionRecordMapper.insert(record);
+        simlabNotifyClient.notifyAssigned(record);
+        simlabNotifyClient.notifyArrived(record);
+        return toOrderResult(2, item.getItemId(), record.getId(), record.getRecordNo(), record.getRecordStatus());
+    }
+
+    private CheckupTechVOs.OrderResult createCheckupLaboratory(CheckupTechOrderDTO dto, CheckupTechOrderDTO.Item item,
+                                                               String operator, LocalDateTime now,
+                                                               BizLaboratoryRecord exists) {
+        if (exists != null) {
+            return toOrderResult(1, item.getItemId(), exists.getId(), exists.getRecordNo(), exists.getRecordStatus());
+        }
+        SysLaboratoryItem catalog = sysLaboratoryItemMapper.selectById(item.getItemId());
+        if (catalog == null || (catalog.getDelFlag() != null && catalog.getDelFlag() == 1)) {
+            throw new BusinessException("检验项目不存在或已删除：" + TextUtil.trimToEmpty(item.getItemName()));
+        }
+        BizLaboratoryRecord record = new BizLaboratoryRecord();
+        record.setRecordNo(redisSequenceService.generateLaboratoryRecordNo());
+        record.setApplyId(0L);
+        record.setApplyNo("");
+        record.setSourceType(1);
+        record.setSourceId(dto.getCheckupRecordId());
+        record.setPatientId(dto.getPatientId());
+        record.setPatientNo(TextUtil.trimToEmpty(dto.getPatientNo()));
+        record.setPatientName(dto.getPatientName());
+        record.setGender(dto.getGender());
+        record.setAge(dto.getAge());
+        record.setVisitDate(dto.getCheckupDate());
+        record.setApplyDeptName(TextUtil.trimToEmpty(dto.getApplyDeptName()));
+        record.setApplyDoctorName(operator);
+        record.setLaboratoryItemId(catalog.getId());
+        record.setLaboratoryItemCode(TextUtil.trimToEmpty(catalog.getItemCode()));
+        record.setLaboratoryItemName(catalog.getItemName());
+        record.setLaboratoryDeptId(catalog.getDeptId());
+        record.setLaboratoryDeptName(deptNameOf(catalog.getDeptId(), null));
+        record.setSpecimenType(TextUtil.trimToEmpty(catalog.getSpecimenType()));
+        record.setPrice(catalog.getPrice() == null ? item.getPrice() : catalog.getPrice());
+        // 检验要等采样，置已登记即可，采样/接收由检验科推进
+        record.setRecordStatus(LabRecordStatusEnum.REGISTERED.getCode());
+        record.setCreateBy(operator);
+        bizLaboratoryRecordMapper.insert(record);
+        return toOrderResult(1, item.getItemId(), record.getId(), record.getRecordNo(), record.getRecordStatus());
+    }
+
+    private CheckupTechVOs.OrderResult toOrderResult(Integer techType, Long itemId, Long recordId,
+                                                     String recordNo, Integer status) {
+        CheckupTechVOs.OrderResult result = new CheckupTechVOs.OrderResult();
+        result.setItemId(itemId);
+        result.setItemSource(techType);
+        result.setTechRecordId(recordId);
+        result.setTechRecordNo(recordNo);
+        result.setTechRecordType(techType);
+        result.setTechRecordStatus(status);
+        return result;
+    }
+
+    @Override
+    public CheckupTechVOs.Snapshot getCheckupTechSnapshot(Integer techType, Long recordId) {
+        if (techType == null || recordId == null) {
+            return null;
+        }
+        if (Objects.equals(techType, 2)) {
+            BizInspectionRecord record = bizInspectionRecordMapper.selectById(recordId);
+            if (record == null) {
+                return null;
+            }
+            CheckupTechVOs.Snapshot snapshot = new CheckupTechVOs.Snapshot();
+            snapshot.setTechRecordType(2);
+            snapshot.setTechRecordId(record.getId());
+            snapshot.setTechRecordNo(record.getRecordNo());
+            snapshot.setStatus(record.getRecordStatus());
+            snapshot.setConclusion(record.getResultConclusion());
+            snapshot.setCheckerName(TextUtil.hasText(record.getAuditBy()) ? record.getAuditBy() : record.getExecuteBy());
+            snapshot.setResultTime(firstNonNull(record.getReportTime(), record.getAuditTime(), record.getExecuteTime()));
+            return snapshot;
+        }
+        BizLaboratoryRecord record = bizLaboratoryRecordMapper.selectById(recordId);
+        if (record == null) {
+            return null;
+        }
+        CheckupTechVOs.Snapshot snapshot = new CheckupTechVOs.Snapshot();
+        snapshot.setTechRecordType(1);
+        snapshot.setTechRecordId(record.getId());
+        snapshot.setTechRecordNo(record.getRecordNo());
+        snapshot.setStatus(record.getRecordStatus());
+        snapshot.setConclusion(record.getDiagnosis());
+        snapshot.setCheckerName(TextUtil.hasText(record.getAuditBy()) ? record.getAuditBy() : record.getExecuteBy());
+        snapshot.setResultTime(firstNonNull(record.getReportTime(), record.getAuditTime(), record.getExecuteTime()));
+        List<BizLabResult> details = bizLabResultMapper.selectList(new LambdaQueryWrapper<BizLabResult>()
+                .eq(BizLabResult::getRecordId, recordId)
+                .orderByAsc(BizLabResult::getSortOrder));
+        snapshot.setDetails(details.stream().map(d -> {
+            CheckupTechVOs.Detail detail = new CheckupTechVOs.Detail();
+            detail.setItemCode(d.getLaboratoryItemCode());
+            detail.setItemName(d.getLaboratoryItemName());
+            detail.setValue(d.getResultValue());
+            detail.setUnit(d.getResultUnit());
+            detail.setReferenceRange(d.getReferenceRange());
+            // 体检异常口径只有 0正常/1异常/2待查，检验的偏高/偏低/异常统一记 1
+            detail.setAbnormalFlag(Objects.equals(d.getAbnormalFlag(), LabAbnormalFlagEnum.NORMAL.getCode()) ? 0 : 1);
+            detail.setAbnormalDesc(d.getAbnormalDesc());
+            return detail;
+        }).collect(Collectors.toList()));
+        return snapshot;
+    }
+
+    private LocalDateTime firstNonNull(LocalDateTime... values) {
+        for (LocalDateTime value : values) {
+            if (value != null) {
+                return value;
+            }
+        }
+        return null;
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void applySimInspectionResult(SimInspectionResultDTO dto) {
@@ -1527,6 +1723,48 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
                 .set(BizInspectionRecord::getCancelTime, LocalDateTime.now())
                 .set(BizInspectionRecord::getCancelReason, reason));
         return true;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void cancelCheckupTechOrders(Long checkupRecordId, String reason) {
+        if (checkupRecordId == null) {
+            return;
+        }
+        LocalDateTime now = TimeUtil.nowSeconds();
+        List<BizInspectionRecord> inspections = bizInspectionRecordMapper.selectList(
+                new LambdaQueryWrapper<BizInspectionRecord>()
+                        .eq(BizInspectionRecord::getSourceType, 2)
+                        .eq(BizInspectionRecord::getSourceId, checkupRecordId));
+        for (BizInspectionRecord record : inspections) {
+            Integer status = record.getRecordStatus();
+            // 已出结果/已审核/已发布的不动：报告已经进了档案，删登记不能连带抹掉
+            if (status == null || status >= InsRecordStatusEnum.RESULTED.getCode()
+                    || status.equals(InsRecordStatusEnum.CANCELLED.getCode())) {
+                continue;
+            }
+            this.update(new LambdaUpdateWrapper<BizInspectionRecord>()
+                    .eq(BizInspectionRecord::getId, record.getId())
+                    .set(BizInspectionRecord::getRecordStatus, InsRecordStatusEnum.CANCELLED.getCode())
+                    .set(BizInspectionRecord::getCancelTime, now)
+                    .set(BizInspectionRecord::getCancelReason, reason));
+        }
+        List<BizLaboratoryRecord> laboratories = bizLaboratoryRecordMapper.selectList(
+                new LambdaQueryWrapper<BizLaboratoryRecord>()
+                        .eq(BizLaboratoryRecord::getSourceType, 1)
+                        .eq(BizLaboratoryRecord::getSourceId, checkupRecordId));
+        for (BizLaboratoryRecord record : laboratories) {
+            Integer status = record.getRecordStatus();
+            if (status == null || status >= LabRecordStatusEnum.RESULTED.getCode()
+                    || status.equals(LabRecordStatusEnum.CANCELLED.getCode())) {
+                continue;
+            }
+            bizLaboratoryRecordMapper.update(null, new LambdaUpdateWrapper<BizLaboratoryRecord>()
+                    .eq(BizLaboratoryRecord::getId, record.getId())
+                    .set(BizLaboratoryRecord::getRecordStatus, LabRecordStatusEnum.CANCELLED.getCode())
+                    .set(BizLaboratoryRecord::getCancelTime, now)
+                    .set(BizLaboratoryRecord::getCancelReason, reason));
+        }
     }
 
     @Override

@@ -137,7 +137,7 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
 
     /** 待遇快照：一句话说清「待遇成不成立、异地备案生不生效」，直接写进入院记录/结算留痕 */
     private String treatyMessage(InsuranceChannelService.TreatyStatus st) {
-        String label = medTypeLabel(st.getMedType());
+        String label = InsuranceMedTypeEnum.getLabel(st.getMedType(), "本次就医");
         if (st.isPlatformUnavailable()) {
             return "待遇检查未完成（" + label + "）：" + st.getReason();
         }
@@ -154,18 +154,6 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
                     + (TextUtil.hasText(st.getChronicEnd()) ? "，有效期至 " + st.getChronicEnd() : "");
         }
         return label + "待遇正常（本地参保）";
-    }
-
-    private String medTypeLabel(String medType) {
-        if (medType == null) {
-            return "本次就医";
-        }
-        return switch (medType) {
-            case "11" -> "普通门诊";
-            case "14" -> "门诊慢特病";
-            case "21" -> "普通住院";
-            default -> "医疗类别" + medType;
-        };
     }
 
     private String dash(String s) {

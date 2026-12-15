@@ -539,7 +539,7 @@ CREATE TABLE `biz_opd_station` (
   `id` bigint NOT NULL COMMENT '主键ID（雪花）',
   `station_code` varchar(32) NOT NULL COMMENT '工位编码（全局唯一）',
   `station_name` varchar(64) NOT NULL COMMENT '工位名称（如：门诊总导诊台）',
-  `station_kind` tinyint NOT NULL DEFAULT '0' COMMENT '工位类别（1-总导诊 2-门诊分诊台 3-输液室 4-注射室 5-采血室 6-发药窗口 9-其他）',
+  `station_kind` tinyint NOT NULL DEFAULT '0' COMMENT '工位类别（1-总导诊 2-门诊分诊台 3-输液室 4-注射室 5-采血室 6-发药窗口 7-治疗室 9-其他）',
   `required_staff_type` tinyint NOT NULL DEFAULT '2' COMMENT '应到岗位类别（1-医生 2-护理 3-医技 4-药学 5-收费 6-行政其他 7-护工，默认2护理）',
   `shift_id` bigint COMMENT '标准班次ID（可空，派岗时再选班次）',
   `capacity` int NOT NULL DEFAULT '1' COMMENT '建议同时在岗人数',

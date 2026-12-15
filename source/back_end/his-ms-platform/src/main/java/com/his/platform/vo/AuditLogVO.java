@@ -30,9 +30,13 @@ public class AuditLogVO {
      */
     private String userName;
     /**
-     * 模块名称
+     * 业务模块码值（OperModuleEnum code；存量旧行为中文，原样返回）
      */
     private String module;
+    /**
+     * 业务模块文案（服务端按枚举翻译；认不出兜底原值）
+     */
+    private String moduleText;
     /**
      * 操作类型
      */

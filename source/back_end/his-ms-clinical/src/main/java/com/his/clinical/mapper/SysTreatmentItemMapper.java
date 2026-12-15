@@ -23,7 +23,7 @@ public interface SysTreatmentItemMapper extends BaseMapper<SysTreatmentItem> {
      * {@code BizExamDeviceMapper.selectEquipmentOptions} 同一口径。
      */
     @Select("SELECT i.id AS itemId, i.item_code AS itemCode, i.item_name AS itemName, "
-            + "       i.item_type AS itemType, i.price AS price, i.duration AS duration, "
+            + "       i.item_type AS itemType, i.station_kind AS stationKind, i.price AS price, i.duration AS duration, "
             + "       i.usage_method AS usageMethod, i.status AS status, "
             + "       i.dept_id AS execDeptId, d.dept_name AS execDeptName "
             + "  FROM sys_treatment_item i "
@@ -34,19 +34,26 @@ public interface SysTreatmentItemMapper extends BaseMapper<SysTreatmentItem> {
     /**
      * 开单候选项目：与 {@link #selectApplySnapshot} 同一套列与同一套 LEFT JOIN 口径，
      * 免得「列表里显示的科室」和「开单快照存的科室」两处各查各的。
+     *
+     * <p>{@code stationKind} 非空时只出该工位能执行的项目：门诊治疗室只该看到换药/拆线/导管维护
+     * 这类项目，注射室、输液室、采血室各有各的项目，混在一张下拉里必然开错工位。
      */
     @Select("<script>"
             + "SELECT i.id AS itemId, i.item_code AS itemCode, i.item_name AS itemName, "
-            + "       i.item_type AS itemType, i.price AS price, i.duration AS duration, "
+            + "       i.item_type AS itemType, i.station_kind AS stationKind, i.price AS price, i.duration AS duration, "
             + "       i.usage_method AS usageMethod, i.status AS status, "
             + "       i.dept_id AS execDeptId, d.dept_name AS execDeptName "
             + "  FROM sys_treatment_item i "
             + "  LEFT JOIN sys_department d ON d.id = i.dept_id AND d.del_flag = 0 "
             + " WHERE i.del_flag = 0 AND i.status = 1 "
+            + "   <if test='stationKind != null'>"
+            + "     AND i.station_kind = #{stationKind}"
+            + "   </if>"
             + "   <if test='kw != null and kw != \"\"'>"
             + "     AND (i.item_name LIKE CONCAT('%', #{kw}, '%') OR i.item_code LIKE CONCAT('%', #{kw}, '%'))"
             + "   </if>"
             + " ORDER BY i.item_type, i.item_code LIMIT #{limit}"
             + "</script>")
-    List<TreatmentItemSnapshotVO> selectOptions(@Param("kw") String kw, @Param("limit") int limit);
+    List<TreatmentItemSnapshotVO> selectOptions(@Param("kw") String kw, @Param("limit") int limit,
+                                               @Param("stationKind") Integer stationKind);
 }

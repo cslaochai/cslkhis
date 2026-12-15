@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.his.common.base.PageResult;
 import com.his.common.constant.DictTypeConst;
+import com.his.common.enums.OperModuleEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
@@ -52,6 +53,13 @@ public class SysLogServiceImpl implements SysLogService {
      */
     private static final int BRUTE_FORCE_THRESHOLD = 5;
 
+    /**
+     * 字段变更日志的默认查询窗口（天，含今天）。与前端日期控件默认值保持一致，
+     * 只为兜住「没传时间条件」的调用；用户在界面上显式选的区间永远优先。
+     */
+    private static final int DEFAULT_WINDOW_DAYS = 7;
+
+    
     private final DictCacheService dictCacheService;
     private final SysOperLogMapper sysOperLogMapper;
     private final SysLoginLogMapper sysLoginLogMapper;
@@ -88,6 +96,13 @@ public class SysLogServiceImpl implements SysLogService {
         } catch (DateTimeParseException e) {
             throw new BusinessException("日期格式不正确，应为 yyyy-MM-dd：" + day);
         }
+    }
+
+    /**
+     * 模块文案：枚举 code 翻译中文；认不出（含存量旧中文/空值）回落到原值，保证存量行不空白。
+     */
+    private static String moduleText(String code) {
+        return OperModuleEnum.getLabel(code, code);
     }
 
     /**
@@ -147,7 +162,7 @@ public class SysLogServiceImpl implements SysLogService {
         String keyword = TextUtil.trimToNull(query.getKeyword());
         LambdaQueryWrapper<SysOperLog> wrapper = new LambdaQueryWrapper<>();
         wrapper.like(operator != null, SysOperLog::getOperName, operator)
-                .like(module != null, SysOperLog::getTitle, module)
+                .eq(module != null, SysOperLog::getModule, module)
                 .eq(query.getBusinessType() != null, SysOperLog::getBusinessType, query.getBusinessType())
                 .eq(query.getStatus() != null, SysOperLog::getStatus, query.getStatus());
         if (keyword != null) {
@@ -171,6 +186,8 @@ public class SysLogServiceImpl implements SysLogService {
         }
         OperLogDetailVO vo = new OperLogDetailVO();
         vo.setId(row.getId());
+        vo.setModule(row.getModule());
+        vo.setModuleText(moduleText(row.getModule()));
         vo.setTitle(row.getTitle());
         vo.setBusinessType(row.getBusinessType());
         vo.setBusinessTypeText(dictCacheService.getDicDataLabel(DictTypeConst.OPER_BUSINESS_TYPE, row.getBusinessType()));
@@ -267,12 +284,17 @@ public class SysLogServiceImpl implements SysLogService {
         String operator = TextUtil.trimToNull(query.getOperator());
         String keyword = TextUtil.trimToNull(query.getKeyword());
         LambdaQueryWrapper<SysFieldChangeLog> wrapper = new LambdaQueryWrapper<>();
+        // 操作人用前缀匹配（likeRight）而不是 %xx%：235 万行的表上两侧通配让 idx_fc_operator
+        // 彻底失效，且改走 (change_time,id) 逆序回表逐行过滤要 6.5s（实测）；
+        // 前缀匹配走 idx_fc_operator(operator_name, change_time) 范围扫描，0.08ms。
         wrapper.eq(bizType != null, SysFieldChangeLog::getBizType, bizType)
                 .eq(bizId != null, SysFieldChangeLog::getBizId, bizId)
-                .like(operator != null, SysFieldChangeLog::getOperatorName, operator);
+                .likeRight(operator != null, SysFieldChangeLog::getOperatorName, operator);
         if (field != null) {
-            wrapper.and(w -> w.like(SysFieldChangeLog::getFieldName, field)
-                    .or().like(SysFieldChangeLog::getFieldLabel, field));
+            // 等值而不是 like：字段名由前端下拉提供（fieldChangeFieldOptions），
+            // 命中 idx_fc_field(field_label, change_time, id)，实测 0.2ms；
+            // 两侧通配在 235 万行上要 2.3s（且索引整段失效），不值得为"随手打半个词"留这条路。
+            wrapper.eq(SysFieldChangeLog::getFieldLabel, field);
         }
         // 关键字跨对象名 / 对象编号 / 字段中文名 / 新旧值 —— 审计问得最多的是
         // "某某患者的某某字段什么时候被改过"，只匹配一个列会让人以为没改过。
@@ -284,13 +306,38 @@ public class SysLogServiceImpl implements SysLogService {
                     .or().like(SysFieldChangeLog::getNewValue, keyword));
         }
         applyRange(wrapper, query, SysFieldChangeLog::getChangeTime);
-        // 分页必须补唯一二级键：同一毫秒落的多行靠 id 兜底，否则翻页会出现重复行/丢行
-        wrapper.orderByDesc(SysFieldChangeLog::getChangeTime).orderByDesc(SysFieldChangeLog::getId);
+        // 无时间条件时兜一个默认窗口：本表 235 万行（单月 183 万），不设窗等于每次都让库
+        // 在整张表里翻。页面已默认带近 7 天，这里兜的是「绕过前端直接打接口」和「用户手动清空日期」。
+        // 只兜字段变更这本账：另外三本（操作 47 万 / 登录 5.8 万 / 审计 9.1 万）全表扫也不慢，
+        // 兜了反而让「查全部历史」这件事变得没入口。
+        if (!TextUtil.hasText(query.getBeginTime()) && !TextUtil.hasText(query.getEndTime())) {
+            LocalDateTime end = LocalDateTime.now();
+            wrapper.ge(SysFieldChangeLog::getChangeTime, end.minusDays(DEFAULT_WINDOW_DAYS - 1).toLocalDate().atStartOfDay());
+        }
+        // 排序键选择，两条路都实测过（235 万行）：
+        // ① 无关键字 → (change_time DESC, id DESC)，正好被 idx_fc_time(change_time,id) 覆盖，
+        //    反序索引扫描取前 10 行即停，0.24ms；深翻页（LIMIT 4990,10）11ms。
+        // ② 有关键字（跨 5 列 LIKE，任何索引都用不上，必须逐行过滤）→ 若仍按 (change_time,id)
+        //    排序，优化器会走 idx_fc_time 反序 + 235 万次随机回表，实测 7.5s；
+        //    改成按主键倒序即变成聚簇索引顺序扫，3.7s。id 是雪花号单调递增，倒序仍是
+        //    「最新在前」，且唯一无重复，分页稳定性比 (change_time,id) 更好。
+        boolean fuzzy = keyword != null;
+        if (fuzzy) {
+            wrapper.orderByDesc(SysFieldChangeLog::getId);
+        } else {
+            wrapper.orderByDesc(SysFieldChangeLog::getChangeTime).orderByDesc(SysFieldChangeLog::getId);
+        }
 
-        IPage<SysFieldChangeLog> page =
-                sysFieldChangeLogMapper.selectPage(new Page<>(query.getPageNum(), query.getPageSize()), wrapper);
-        List<FieldChangeVO> records = page.getRecords().stream().map(this::toFieldChangeVO).toList();
-        return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
+        // 总数由 MyBatis-Plus 精确统计（count 阶段自动剔除 ORDER BY），页面展示真实条数，不做封顶
+        Page<SysFieldChangeLog> page = new Page<>(query.getPageNum(), query.getPageSize());
+        IPage<SysFieldChangeLog> paged = sysFieldChangeLogMapper.selectPage(page, wrapper);
+        List<FieldChangeVO> records = paged.getRecords().stream().map(this::toFieldChangeVO).toList();
+        return PageResult.of(paged.getTotal(), paged.getCurrent(), paged.getSize(), paged.getPages(), records);
+    }
+
+    @Override
+    public List<String> fieldChangeFieldOptions() {
+        return sysFieldChangeLogMapper.selectFieldLabels();
     }
 
     @Override
@@ -396,7 +443,7 @@ public class SysLogServiceImpl implements SysLogService {
                 for (AuditLogVO r : auditLogListPage(query).getRecords()) {
                     sb.append(r.getCreateTime() == null ? "" : r.getCreateTime()).append(',')
                             .append(csv(r.getUserName())).append(',')
-                            .append(csv(r.getModule())).append(',')
+                            .append(csv(moduleText(r.getModule()))).append(',')
                             .append(csv(r.getOperation())).append(',')
                             .append(csv(r.getTargetType())).append(',')
                             .append(csv(r.getTargetId())).append(',')
@@ -422,9 +469,10 @@ public class SysLogServiceImpl implements SysLogService {
                 }
             }
             default -> {
-                sb.append("时间,模块,业务类型,方法,请求方式,操作人,科室,URL,IP,地点,状态,耗时(ms),失败原因\n");
+                sb.append("时间,模块,功能,业务类型,方法,请求方式,操作人,科室,URL,IP,地点,状态,耗时(ms),失败原因\n");
                 for (OperLogListVO r : operLogListPage(query).getRecords()) {
                     sb.append(r.getOperTime() == null ? "" : r.getOperTime()).append(',')
+                            .append(csv(moduleText(r.getModule()))).append(',')
                             .append(csv(r.getTitle())).append(',')
                             .append(csv(r.getBusinessTypeText())).append(',')
                             .append(csv(r.getMethod())).append(',')
@@ -459,6 +507,8 @@ public class SysLogServiceImpl implements SysLogService {
     private OperLogListVO toOperVO(SysOperLog row) {
         OperLogListVO vo = new OperLogListVO();
         vo.setId(row.getId());
+        vo.setModule(row.getModule());
+        vo.setModuleText(moduleText(row.getModule()));
         vo.setTitle(row.getTitle());
         vo.setBusinessType(row.getBusinessType());
         vo.setBusinessTypeText(dictCacheService.getDicDataLabel(DictTypeConst.OPER_BUSINESS_TYPE, row.getBusinessType()));
@@ -502,6 +552,7 @@ public class SysLogServiceImpl implements SysLogService {
         vo.setUserId(row.getUserId());
         vo.setUserName(row.getUserName());
         vo.setModule(row.getModule());
+        vo.setModuleText(moduleText(row.getModule()));
         vo.setOperation(row.getOperation());
         vo.setTargetId(row.getTargetId());
         vo.setTargetType(row.getTargetType());

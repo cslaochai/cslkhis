@@ -2,7 +2,9 @@ package com.his.patient.controller;
 
 import com.his.common.base.PageResult;
 import com.his.common.base.Result;
+import com.his.common.exception.BusinessException;
 import com.his.patient.dto.CheckupDTO;
+import com.his.patient.service.CheckupReportService;
 import com.his.patient.service.CheckupService;
 import com.his.patient.vo.CheckupVO;
 import com.his.spi.vo.ItemCatalogVO;
@@ -10,9 +12,17 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.io.File;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -25,6 +35,8 @@ import java.util.List;
 public class CheckupController {
 
     private final CheckupService checkupService;
+
+    private final CheckupReportService checkupReportService;
 
     /**
      * 新增或修改体检套餐，项目明细按整单替换写入。
@@ -194,10 +206,62 @@ public class CheckupController {
      * 用于体检详情的「总检出报告」弹框提交。
      */
     @PreAuthorize("hasAuthority('checkup:record:conclude')")
-    @Operation(summary = "总检出报告（3→4）")
+    @Operation(summary = "总检提交（兼容旧入口，等同 /report/submit）")
     @PostMapping("/record/conclude")
     public Result<CheckupVO.RecordVO> conclude(@Valid @RequestBody CheckupDTO.Conclusion dto) {
-        return Result.success("体检报告已出", checkupService.conclude(dto));
+        return Result.success("已提交终检，等待审核签发", checkupService.conclude(dto));
+    }
+
+    /**
+     * 总检提交：写结论与建议，报告进入待审核，等另一名医师终检签发。
+     * 用于体检详情的「总检提交」弹框。
+     */
+    @PreAuthorize("hasAuthority('checkup:record:conclude')")
+    @Operation(summary = "总检提交（3→报告待审核）")
+    @PostMapping("/report/submit")
+    public Result<CheckupVO.RecordVO> submitReport(@Valid @RequestBody CheckupDTO.Conclusion dto) {
+        return Result.success("已提交终检，等待审核签发", checkupService.conclude(dto));
+    }
+
+    /**
+     * 终检审核签发：报告待审核 → 已签发，登记回写 4-已出报告，并生成签名 PDF。
+     * 用于体检管理页「报告待审核」列表的签发动作。
+     */
+    @PreAuthorize("hasAuthority('checkup:report:audit')")
+    @Operation(summary = "终检签发（待审核 → 已签发）")
+    @PostMapping("/report/audit")
+    public Result<CheckupVO.RecordVO> auditReport(@Valid @RequestBody CheckupDTO.ReportAudit dto) {
+        return Result.success("报告已签发", checkupReportService.audit(dto));
+    }
+
+    /**
+     * 终检退回：报告待审核 → 已退回，意见必填，总检医师修改后重新提交。
+     * 用于体检管理页「报告待审核」列表的退回动作。
+     */
+    @PreAuthorize("hasAuthority('checkup:report:reject')")
+    @Operation(summary = "终检退回（待审核 → 已退回）")
+    @PostMapping("/report/reject")
+    public Result<CheckupVO.RecordVO> rejectReport(@Valid @RequestBody CheckupDTO.ReportReject dto) {
+        return Result.success("已退回总检医师", checkupReportService.reject(dto));
+    }
+
+    /**
+     * 下载已签发报告 PDF（签名归档文件，不是浏览器打印）。
+     * 用于体检报告页「下载 PDF」。
+     */
+    @PreAuthorize("hasAuthority('checkup:record:list')")
+    @Operation(summary = "体检报告 PDF 下载")
+    @GetMapping("/report/pdf")
+    public ResponseEntity<Resource> reportPdf(@RequestParam Long recordId) {
+        File file = checkupReportService.pdfFile(recordId);
+        if (file == null) {
+            throw new BusinessException("报告 PDF 尚未生成，请确认报告已签发");
+        }
+        String fileName = URLEncoder.encode(file.getName(), StandardCharsets.UTF_8).replace("+", "%20");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + fileName)
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(new FileSystemResource(file));
     }
 
     /**

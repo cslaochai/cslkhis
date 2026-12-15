@@ -1,5 +1,6 @@
 package com.his.spi.service;
 
+import com.his.common.enums.OperModuleEnum;
 import com.his.common.mq.event.AuditLogEvent;
 
 /**
@@ -16,6 +17,11 @@ public interface SysAuditLogService {
      * @param success    本次动作成没成；false 时 errorMsg 写清为什么没成
      */
     void record(Long userId, String userName, String module, String operation, String targetType, Object targetId, String content, boolean success, String errorMsg);
+
+    /**
+     * 记一条操作审计：模块传枚举，落库存枚举 code。新接审计调用一律走此重载。
+     */
+    void record(Long userId, String userName, OperModuleEnum module, String operation, String targetType, Object targetId, String content, boolean success, String errorMsg);
 
     /**
      * 把审计事件落库：只供 MQ 消费线程调用，审计行的写入收口在本服务。

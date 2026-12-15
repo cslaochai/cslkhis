@@ -20,7 +20,17 @@ public class OperLogListVO {
     private Long id;
 
     /**
-     * 操作模块
+     * 业务模块码值（OperModuleEnum code）
+     */
+    private String module;
+
+    /**
+     * 业务模块文案（服务端按枚举翻译）
+     */
+    private String moduleText;
+
+    /**
+     * 功能名（Controller @Tag 名称，粒度为功能点/流程）
      */
     private String title;
 

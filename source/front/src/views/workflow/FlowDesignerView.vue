@@ -95,10 +95,44 @@
 
           <template v-if="selectedNode.data.nodeType === 1">
             <div class="form-row">
-              <label>审批人表达式</label>
-              <el-input v-model="selectedNode.data.permissionFlag" placeholder="role:DOCTOR@@user:1001" size="small"/>
-              <div class="form-hint">role: 角色码，user: 员工ID，@@ 表示多个候选人</div>
+              <label>角色</label>
+              <el-select
+                v-model="assigneeRoles"
+                multiple
+                filterable
+                collapse-tags
+                collapse-tags-tooltip
+                :fit-input-width="false"
+                placeholder="按岗位角色选（科主任、院领导…）"
+                size="small"
+                style="width: 100%"
+              >
+                <el-option v-for="r in roleOptions" :key="r.roleCode" :label="r.roleName" :value="r.roleCode"/>
+              </el-select>
             </div>
+            <div class="form-row">
+              <label>指定人员</label>
+              <el-select
+                v-model="assigneeUsers"
+                multiple
+                filterable
+                collapse-tags
+                collapse-tags-tooltip
+                :fit-input-width="false"
+                placeholder="可选：只让这几个具体的人审"
+                size="small"
+                style="width: 100%"
+              >
+                <el-option
+                  v-for="e in employeeOptions"
+                  :key="e.id"
+                  :label="`${e.empName}（${e.empCode || e.id}）`"
+                  :value="String(e.id)"
+                />
+              </el-select>
+            </div>
+            <div class="form-hint">{{ assigneeHint }}</div>
+            <div class="form-hint">角色与人同时选＝并集；或签任一通过即过，会签需全部通过</div>
             <div class="form-row">
               <label>签核方式</label>
               <el-select v-model="selectedNode.data.nodeRatio" size="small" style="width: 100%">
@@ -178,7 +212,7 @@
 </template>
 
 <script lang="js" setup>
-import {markRaw, nextTick, onMounted, ref} from 'vue'
+import {computed, markRaw, nextTick, onMounted, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {VueFlow, useVueFlow} from '@vue-flow/core'
 import {Background} from '@vue-flow/background'
@@ -188,6 +222,8 @@ import {ArrowLeft, MagicStick} from '@element-plus/icons-vue'
 import {ElMessage} from 'element-plus'
 import WorkflowNode from '@/views/workflow/WorkflowNode.vue'
 import {flowDefinitionDetail, flowDefinitionListPage, flowDefinitionPublish, flowDefinitionUpsert} from '@/api/workflow'
+import {getEmployeeList, getRoleList} from '@/api/system'
+import {buildAssignee, describeAssignee, parseAssignee} from '@/lib/flowAssignee'
 
 import '@vue-flow/core/dist/style.css'
 import '@vue-flow/core/dist/theme-default.css'
@@ -228,6 +264,50 @@ const publishing = ref(false)
 
 const edgeDialogVisible = ref(false)
 const editingEdge = ref({})
+
+// 审批人：页面按「角色 + 指定人员」选，落库仍是引擎认的 role:XXX@@user:YYY 串
+const roleOptions = ref([])
+const employeeOptions = ref([])
+
+function patchAssignee(patch) {
+  const node = selectedNode.value
+  if (!node) return
+  const current = parseAssignee(node.data.permissionFlag)
+  node.data.permissionFlag = buildAssignee(
+    patch.roles === undefined ? current.roles : patch.roles,
+    patch.users === undefined ? current.users : patch.users
+  )
+}
+
+const assigneeRoles = computed({
+  get: () => parseAssignee(selectedNode.value?.data?.permissionFlag).roles,
+  set: (v) => patchAssignee({roles: v})
+})
+
+const assigneeUsers = computed({
+  get: () => parseAssignee(selectedNode.value?.data?.permissionFlag).users,
+  set: (v) => patchAssignee({users: v})
+})
+
+const assigneeHint = computed(() => describeAssignee(selectedNode.value?.data?.permissionFlag))
+
+/** 角色/人员候选：一次加载，设计器内切节点不重复请求 */
+async function loadAssigneeOptions() {
+  try {
+    const res = await getRoleList({status: 1})
+    roleOptions.value = res.data || []
+  } catch (e) {
+    console.error('[流程设计器] 角色下拉加载失败', e)
+    roleOptions.value = []
+  }
+  try {
+    const res = await getEmployeeList({status: 1})
+    employeeOptions.value = res.data?.records || res.data || []
+  } catch (e) {
+    console.error('[流程设计器] 员工下拉加载失败', e)
+    employeeOptions.value = []
+  }
+}
 
 let draggedItem = null
 
@@ -436,6 +516,7 @@ async function setupFromRoute() {
 }
 
 onMounted(setupFromRoute)
+onMounted(loadAssigneeOptions)
 
 function backToList() {
   router.push('/workflow/definition')
@@ -505,6 +586,16 @@ function validate() {
   }
   if (!nodes.value.some(n => n.data.nodeType === 2)) {
     ElMessage.warning('缺少结束节点')
+    return false
+  }
+  // 审批节点没配审批人＝运行时 createTasks 直接抛错、流程卡住；保存前拦住
+  const noApprover = nodes.value.filter(n => {
+    if (n.data.nodeType !== 1) return false
+    const {roles, users} = parseAssignee(n.data.permissionFlag)
+    return !roles.length && !users.length
+  })
+  if (noApprover.length) {
+    ElMessage.warning(`审批节点「${noApprover[0].data.label}」还没选审批角色或人员`)
     return false
   }
   return true

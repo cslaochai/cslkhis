@@ -464,11 +464,41 @@ export function predictIcd10(data) {
     return request.post('/system/icd10/predict', data)
 }
 
+// 编码字典页：ICD-10 诊断码分页（含停用行）
+export function getIcd10Page(params) {
+    return request.get('/system/icd10/listPage', {params})
+}
+
+// 编码字典页：新增/修改诊断码（新增和修改同一接口、同一个 :add 权限码）
+export function upsertIcd10(data) {
+    return request.post('/system/icd10/upsert', data)
+}
+
+// 编码字典页：删除诊断码（逻辑删，历史诊断按名称快照渲染）
+export function deleteIcd10ById(id) {
+    return request.delete('/system/icd10/deleteById', {params: {id}})
+}
+
 // ========== 手术操作编码（ICD-9-CM-3） ==========
 
 // 搜索手术操作编码
 export function searchOperationIcd(keyword, limit = 50) {
     return request.get('/system/icd9cm3/selectList', {params: {keyword, limit}})
+}
+
+// 编码字典页：手术操作码分页（含停用行）
+export function getIcd9cm3Page(params) {
+    return request.get('/system/icd9cm3/listPage', {params})
+}
+
+// 编码字典页：新增/修改术式码（新增和修改同一接口、同一个 :add 权限码）
+export function upsertIcd9cm3(data) {
+    return request.post('/system/icd9cm3/upsert', data)
+}
+
+// 编码字典页：删除术式码（物理删，唯一键 uk_op_code 不含 del_flag）
+export function deleteIcd9cm3ById(id) {
+    return request.delete('/system/icd9cm3/deleteById', {params: {id}})
 }
 
 // ========== 检查检验项目 ==========

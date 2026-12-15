@@ -130,6 +130,28 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
         return rest == 0 ? days + " 天" : days + " 天 " + rest + " 小时";
     }
 
+    /**
+     * 等床时长：算到「这件事办完」的那一刻为止，已结束的记录不再随时间上涨。
+     *
+     * <p>旧实现一律 {@code now - registerTime}，导致已收治/已取消的行也天天加一，
+     * 一条 9 月的测试记录能涨成「78 天」「708 天」这种没人信的数。
+     * 语义：等待中按现在算；已安排算到安排时；已收治算到入院时；已取消算到取消时。
+     */
+    private static long waitHours(BizBedWait wait) {
+        LocalDateTime end;
+        if (Objects.equals(BedWaitStatusEnum.ADMITTED.getCode(), wait.getWaitStatus())) {
+            end = wait.getAdmitTime() != null ? wait.getAdmitTime() : wait.getAssignedTime();
+        } else if (Objects.equals(BedWaitStatusEnum.CANCELLED.getCode(), wait.getWaitStatus())) {
+            end = wait.getCancelTime() != null ? wait.getCancelTime() : wait.getAssignedTime();
+        } else if (Objects.equals(BedWaitStatusEnum.ARRANGED.getCode(), wait.getWaitStatus())) {
+            end = wait.getAssignedTime();
+        } else {
+            end = LocalDateTime.now();
+        }
+        // 历史脏数据可能缺结束时间：退回现在算，至少不会造出负数
+        return TimeUtil.elapsedHours(wait.getRegisterTime(), end == null ? LocalDateTime.now() : end);
+    }
+
     // 安排 / 释放 / 取消 / 收治
 
     /**
@@ -141,9 +163,16 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
         // 选中父科室时按子树聚合：排队申请科室落在「自身 + 后代」集合内（纯层级展开，不做岗位收口）
         Set<Long> applyDeptIds = query.getApplyDeptId() == null ? null
                 : deptScopeService.descendantDeptIds(query.getApplyDeptId());
-        wrapper.eq(BizBedWait::getDelFlag, 0)
-                .eq(query.getWaitStatus() != null, BizBedWait::getWaitStatus, query.getWaitStatus())
-                .in(applyDeptIds != null && !applyDeptIds.isEmpty(), BizBedWait::getApplyDeptId, applyDeptIds)
+        wrapper.eq(BizBedWait::getDelFlag, 0);
+        if (query.getWaitStatus() != null) {
+            wrapper.eq(BizBedWait::getWaitStatus, query.getWaitStatus());
+        } else if (!Boolean.TRUE.equals(query.getIncludeClosed())) {
+            // 默认只放在办（等待中/已安排）：已收治、已取消是留档不是待办，
+            // 混在队列里会让人误以为还有人在等床。
+            wrapper.in(BizBedWait::getWaitStatus,
+                    BedWaitStatusEnum.PENDING.getCode(), BedWaitStatusEnum.ARRANGED.getCode());
+        }
+        wrapper.in(applyDeptIds != null && !applyDeptIds.isEmpty(), BizBedWait::getApplyDeptId, applyDeptIds)
                 .eq(applyDeptIds != null && applyDeptIds.isEmpty(), BizBedWait::getApplyDeptId, -1L)
                 .eq(query.getPriority() != null, BizBedWait::getPriority, query.getPriority())
                 .eq(query.getBedType() != null, BizBedWait::getBedType, query.getBedType())
@@ -155,7 +184,7 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
             wrapper.lt(BizBedWait::getRegisterTime, LocalDateTime.now().minusDays(maxWaitDays()));
         }
         // 排序：在办的（等待中/已安排）浮到顶部，危重优先，同级按登记先后，末位补 id 保证翻页不重不漏。
-        // 少了最前面那一档，昨天已收治/已取消的旧记录会挤在本页第一行 —— 队列页顶部必须是"现在要办的事"。
+        // 勾「含已结束」时历史行排在后面，不会把昨天已收治/已取消的记录挤到第一行 —— 队列顶部必须是"现在要办的事"。
         wrapper.last("ORDER BY (wait_status IN (0,1)) DESC, priority DESC, register_time ASC, id ASC");
 
         Page<BizBedWait> page = new Page<>(query.getPageNum(), query.getPageSize());
@@ -1002,7 +1031,7 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
         vo.setGenderLimitText(BedGenderLimitEnum.getLabel(wait.getGenderLimit()));
         vo.setWaitStatusText(BedWaitStatusEnum.getLabel(wait.getWaitStatus()));
 
-        long hours = TimeUtil.elapsedHours(wait.getRegisterTime(), LocalDateTime.now());
+        long hours = waitHours(wait);
         vo.setWaitHours(hours);
         vo.setWaitDurationText(waitDurationText(hours));
         // 超时是查询时算出来的展示态：wait_status 仍然是「等待中」，

@@ -28,6 +28,11 @@ public class TreatmentItemSnapshotVO implements Serializable {
      */
     private Integer itemType;
 
+    /**
+     * 可执行工位类别（OpdStationKindEnum，开单时据此拒非本工位项目）
+     */
+    private Integer stationKind;
+
     /** 治疗价格（元） */
     private BigDecimal price;
 

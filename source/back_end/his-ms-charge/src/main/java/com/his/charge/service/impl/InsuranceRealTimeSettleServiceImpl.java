@@ -14,6 +14,7 @@ import com.his.charge.service.PaymentService;
 import com.his.charge.service.SettlementBillService;
 import com.his.common.enums.BillStatusEnum;
 import com.his.common.enums.FeeCatalogTypeEnum;
+import com.his.common.enums.InsuranceMedTypeEnum;
 import com.his.common.enums.PayDirectionEnum;
 import com.his.common.enums.PayTxnStatusEnum;
 import com.his.common.enums.PaymentMethodEnum;
@@ -66,6 +67,17 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         List<BizSettlementBillItem> items = billItemMapper.selectByBill(billId);
         PatientBriefVO patient = patientFacadeService.findPatient(bill.getPatientId());
         InsuranceChannelService.SettleRequest req = buildRequest(bill, items, patient, bill.getBillNo() + tradeSuffix(bill, "2303", "2206"));
+        // 5301 慢特病备案查询：门诊结算前先确认待遇类别，有备案的门特患者不能按普通门诊报。
+        // 查不到/局端异常都只留痕，不拦结算——待遇判断错了可以补结算，卡住患者不行。
+        try {
+            InsuranceChannelService.Receipt chronic = insuranceChannelService.queryChronic(
+                    req.getIdCard(), req.getInsuranceNo(), req.getPatientName());
+            if (chronic != null && TextUtil.hasText(chronic.getWarnMsg())) {
+                log.info("[慢特病] 账单 {} {}", bill.getBillNo(), chronic.getWarnMsg());
+            }
+        } catch (Exception e) {
+            log.warn("[慢特病] 5301 查询异常（不阻断结算）billNo={} err={}", bill.getBillNo(), e.getMessage());
+        }
         // 先过 3101 事前审核再算钱：局端规则库会回「目录外/超限价」等风险提示，
         // 窗口据此提示患者；审核是建议，命中不拦结算，否则合规告警会卡死急诊收费。
         InsuranceChannelService.Receipt audit = insuranceChannelService.precheck(
@@ -97,6 +109,19 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
                 .last("LIMIT 1"));
         if (existing != null) {
             throw new BusinessException("该账单已完成医保个账结算（个账流水号 " + existing.getTxnNo() + "），请勿重复结算");
+        }
+
+        // 真实收费窗口的动作顺序是「先试算、后结算」：扣个账之前必过一次 2206 预结算，
+        // 让医保端把本次费用算一遍，收费员拿这份 splits 跟患者对账后才点确认。
+        // 2206 不扣钱，失败不拦 2207 —— 2207 会给出真实失败原因，这里只留痕，
+        // 便于事后核「试算金额」和「实收金额」是否一致。
+        try {
+            InsuranceChannelService.SettleSplit preview = preSettle(billId);
+            log.info("[医保正式结算] 2206 试算完成 billNo={} 统筹 ¥{} 个账 ¥{} 自付 ¥{}",
+                    bill.getBillNo(), NumUtil.plain(preview.getInsurancePay()),
+                    NumUtil.plain(preview.getPersonalAccount()), NumUtil.plain(preview.getCashPay()));
+        } catch (Exception e) {
+            log.warn("[医保正式结算] 2206 试算失败（不阻断 2207）billNo={} err={}", bill.getBillNo(), e.getMessage());
         }
 
         List<BizSettlementBillItem> items = billItemMapper.selectByBill(billId);
@@ -374,7 +399,9 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         InsuranceChannelService.TreatyStatus treaty = insuranceChannelService.checkTreaty(
                 patient == null ? null : patient.getMedicalInsuranceNo(),
                 patient == null ? null : patient.getIdCard(),
-                bill.getEncounterType() != null && bill.getEncounterType() == 2 ? "21" : "11", null);
+                bill.getEncounterType() != null && bill.getEncounterType() == 2
+                        ? InsuranceMedTypeEnum.INPATIENT.getCode()
+                        : InsuranceMedTypeEnum.OUTPATIENT.getCode(), null);
         if (treaty != null && !treaty.isEntitled()) {
             InsuranceChannelService.SettleSplit err = new InsuranceChannelService.SettleSplit();
             err.setInfcode(-1);

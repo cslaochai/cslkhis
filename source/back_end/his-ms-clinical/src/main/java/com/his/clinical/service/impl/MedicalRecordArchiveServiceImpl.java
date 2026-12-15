@@ -15,6 +15,7 @@ import com.his.clinical.entity.BizMedicalRecord;
 import com.his.clinical.entity.BizMedicalRecordArchive;
 import com.his.common.enums.ArchiveStatusEnum;
 import com.his.common.enums.ObjectSignStatusEnum;
+import com.his.common.enums.OperModuleEnum;
 import com.his.clinical.mapper.BizMedicalRecordArchiveMapper;
 import com.his.clinical.mapper.BizMedicalRecordMapper;
 import com.his.clinical.service.MedicalRecordArchiveService;
@@ -183,7 +184,7 @@ public class MedicalRecordArchiveServiceImpl extends ServiceImpl<BizMedicalRecor
         if (!success) {
             throw new BusinessException("纸质签名核验登记失败");
         }
-        sysAuditLogService.record(user.getEmployeeId(), user.getRealName(), "病历归档", "纸质签名核验",
+        sysAuditLogService.record(user.getEmployeeId(), user.getRealName(), OperModuleEnum.QUALITY, "纸质签名核验",
                 "biz_medical_record_archive", archive.getId(),
                 String.format("归档单号=%s；纸质件编号=%s；核验说明=%s",
                         archive.getArchiveNo(), dto.getPaperCertNo(), dto.getRemark()), true, null);

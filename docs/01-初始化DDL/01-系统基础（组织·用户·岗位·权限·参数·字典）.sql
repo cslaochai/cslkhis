@@ -374,7 +374,8 @@ CREATE TABLE `sys_field_change_log` (
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`,`change_time`),
-  KEY `idx_fc_time` (`change_time`,`biz_type`),
+  KEY `idx_fc_time` (`change_time`,`id`),
+  KEY `idx_fc_field` (`field_label`,`change_time`,`id`),
   KEY `idx_fc_biz` (`biz_type`,`biz_id`),
   KEY `idx_fc_batch` (`batch_no`),
   KEY `idx_fc_operator` (`operator_name`,`change_time`)

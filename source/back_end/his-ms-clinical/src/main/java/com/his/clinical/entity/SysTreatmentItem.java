@@ -34,6 +34,11 @@ public class SysTreatmentItem extends BaseEntity implements Serializable {
     private Integer itemType;
 
     /**
+     * 可执行工位类别（OpdStationKindEnum：3-输液室 4-注射室 5-采血室 7-治疗室 9-其他）
+     */
+    private Integer stationKind;
+
+    /**
      * 执行科室ID
      */
     @JsonSerialize(using = ToStringSerializer.class)

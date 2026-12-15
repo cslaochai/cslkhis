@@ -15,6 +15,15 @@
                          :value="Number(d.dictValue)"/>
             </el-select>
           </el-form-item>
+          <el-form-item label="报告">
+            <el-select v-model="query.reportStatus" :fit-input-width="false" clearable placeholder="报告状态"
+                       style="width: 130px">
+              <el-option label="草稿" :value="0"/>
+              <el-option label="待审核" :value="1"/>
+              <el-option label="已签发" :value="2"/>
+              <el-option label="已退回" :value="3"/>
+            </el-select>
+          </el-form-item>
           <el-form-item label="只看异常">
             <el-select v-model="query.abnormalOnly" :fit-input-width="false" style="width: 110px">
               <el-option label="全部" :value="-1"/>
@@ -67,10 +76,18 @@
             <el-tag :type="statusTag(row.recordStatus)">{{ statusText(row.recordStatus) }}</el-tag>
           </template>
         </el-table-column>
+        <el-table-column label="报告" width="92">
+          <template #default="{ row }">
+            <el-tag v-if="row.reportStatus != null" :type="reportTag(row.reportStatus)" effect="plain">
+              {{ row.reportStatusText }}
+            </el-tag>
+            <span v-else class="text-gray-400">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="报告时间" width="140">
           <template #default="{ row }">{{ fmtReportTime(row.reportTime) }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="185">
+        <el-table-column fixed="right" label="操作" width="215">
           <template #default="{ row }">
             <el-button v-if="row.recordStatus === 4" v-perm="'checkup:record:list'" data-testid="checkup-report-btn"
                        link size="small" type="primary" @click="openReport(row)">查看报告
@@ -81,8 +98,13 @@
             <el-button v-if="row.recordStatus === 1" v-perm="'checkup:record:edit'" link size="small" type="warning"
                        @click="startOne(row)">开始体检
             </el-button>
-            <el-button v-if="row.recordStatus === 3" v-perm="'checkup:record:conclude'" link size="small"
-                       type="success" @click="openConclude(row)">总检
+            <el-button v-if="row.recordStatus === 3 && row.reportStatus !== 1"
+                       v-perm="'checkup:record:conclude'" link size="small" type="success" @click="openConclude(row)">
+              {{ row.reportStatus === 3 ? '重新总检' : '总检' }}
+            </el-button>
+            <el-button v-if="row.recordStatus === 3 && row.reportStatus === 1"
+                       v-perm="'checkup:report:audit'" link size="small" type="success" @click="openAudit(row)">
+              终检签发
             </el-button>
             <el-button v-if="row.recordStatus === 1" v-perm="'checkup:record:delete'" link size="small" type="danger"
                        @click="deleteOne(row)">删除
@@ -105,6 +127,9 @@
 
     <!-- 总检弹窗 -->
     <CheckupConcludeEdit v-model="concludeVisible" :row="concludeRow" @saved="loadList"/>
+
+    <!-- 终检审核弹窗（报告待审核才出现） -->
+    <CheckupReportAudit v-model="auditVisible" :row="auditRow" @saved="loadList"/>
 
     <!-- 只读报告弹窗（已出报告才显示入口） -->
     <CheckupReportDetail v-model="reportVisible" :id="reportId" :row="reportRow"/>
@@ -139,6 +164,7 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import CheckupAdd from './CheckupAdd.vue';
 import CheckupDetail from './CheckupDetail.vue';
 import CheckupConcludeEdit from './CheckupConcludeEdit.vue';
+import CheckupReportAudit from './CheckupReportAudit.vue';
 import CheckupReportDetail from './CheckupReportDetail.vue';
 // ---------------- 字典 ----------------
 const statusDict = ref([]);
@@ -165,10 +191,13 @@ const total = ref(0);
 const query = reactive({
   keyword: '',
   recordStatus: null,
+  reportStatus: null,
   abnormalOnly: -1,
   pageNum: 1,
   pageSize: DEFAULT_PAGE_SIZE,
 });
+/** 报告状态标签：草稿灰、待审核橙、已签发绿、已退回红 */
+const reportTag = (v) => ({0: 'info', 1: 'warning', 2: 'success', 3: 'danger'})[v] || 'info';
 // 两卡式列表页：表格只设最大高度，超高内部滚动（口径参照 views/system/user/UserView.vue）
 const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight();
 const loadList = async () => {
@@ -177,6 +206,7 @@ const loadList = async () => {
     const res = await checkupRecordListPage({
       keyword: query.keyword.trim() || undefined,
       recordStatus: query.recordStatus ?? undefined,
+      reportStatus: query.reportStatus ?? undefined,
       // 哨兵 -1 = 全部，发请求前映射回契约值
       abnormalOnly: query.abnormalOnly === 1 ? true : undefined,
       pageNum: query.pageNum, pageSize: query.pageSize,
@@ -192,6 +222,7 @@ const loadList = async () => {
 const reset = () => {
   query.keyword = '';
   query.recordStatus = null;
+  query.reportStatus = null;
   query.abnormalOnly = -1;
   query.pageNum = 1;
   loadList();
@@ -224,6 +255,12 @@ const openReport = (row) => {
   reportId.value = row.id;
   reportRow.value = row;
   reportVisible.value = true;
+};
+const auditVisible = ref(false);
+const auditRow = ref(null);
+const openAudit = (row) => {
+  auditRow.value = row;
+  auditVisible.value = true;
 };
 // ---------------- 行操作 ----------------
 const startOne = async (row) => {

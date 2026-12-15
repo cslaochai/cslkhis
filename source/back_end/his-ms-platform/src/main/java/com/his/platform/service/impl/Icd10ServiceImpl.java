@@ -1,12 +1,20 @@
 package com.his.platform.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.his.common.enums.EnableStatusEnum;
+import com.his.common.enums.IcdCodeStdEnum;
+import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
+import com.his.platform.dto.Icd10PageQueryDTO;
 import com.his.platform.dto.Icd10PredictDTO;
+import com.his.platform.dto.Icd10UpsertDTO;
 import com.his.platform.entity.SysIcd10;
 import com.his.platform.mapper.SysIcd10Mapper;
 import com.his.platform.service.Icd10Service;
+import com.his.platform.vo.Icd10ListVO;
 import com.his.platform.vo.Icd10PredictVO;
 import com.his.platform.vo.SysIcd10SelectListVO;
 import lombok.RequiredArgsConstructor;
@@ -94,6 +102,108 @@ public class Icd10ServiceImpl extends ServiceImpl<SysIcd10Mapper, SysIcd10> impl
             BeanUtils.copyProperties(code, vo);
             return vo;
         }).collect(Collectors.toList());
+    }
+
+    // 码表维护（编码字典页）
+
+    @Override
+    public IPage<Icd10ListVO> listPage(Icd10PageQueryDTO query) {
+        String keyword = TextUtil.hasText(query.getKeyword()) ? query.getKeyword().trim() : null;
+        LambdaQueryWrapper<SysIcd10> wrapper = new LambdaQueryWrapper<SysIcd10>()
+                .eq(query.getStatus() != null, SysIcd10::getStatus, query.getStatus())
+                .eq(query.getCodeStd() != null, SysIcd10::getCodeStd, query.getCodeStd())
+                .and(keyword != null, w -> w.like(SysIcd10::getIcdCode, keyword)
+                        .or().like(SysIcd10::getIcdName, keyword)
+                        .or().like(SysIcd10::getIcdCategory, keyword))
+                // 分页必须补唯一二级键：同一 sort_order 的行翻页时会在两页重复出现
+                .orderByAsc(SysIcd10::getSortOrder)
+                .orderByAsc(SysIcd10::getIcdCode);
+        return page(new Page<>(query.getPageNum(), query.getPageSize()), wrapper).convert(this::toListVo);
+    }
+
+    @Override
+    public Long upsert(Icd10UpsertDTO dto) {
+        String icdCode = dto.getIcdCode().trim();
+        String icdName = dto.getIcdName().trim();
+        assertCodeNotDuplicated(icdCode, dto.getId());
+
+        SysIcd10 entity;
+        if (dto.getId() == null) {
+            entity = new SysIcd10();
+            entity.setIcdCode(icdCode);
+            entity.setCodeStd(dto.getCodeStd() == null ? IcdCodeStdEnum.LEGACY.getCode() : dto.getCodeStd());
+            entity.setSortOrder(dto.getSortOrder() == null ? 0 : dto.getSortOrder());
+            entity.setStatus(dto.getStatus() == null ? EnableStatusEnum.ENABLED.getCode() : dto.getStatus());
+        } else {
+            entity = getById(dto.getId());
+            if (entity == null) {
+                throw new BusinessException("ICD 编码不存在");
+            }
+            entity.setIcdCode(icdCode);
+            if (dto.getCodeStd() != null) {
+                entity.setCodeStd(dto.getCodeStd());
+            }
+            if (dto.getSortOrder() != null) {
+                entity.setSortOrder(dto.getSortOrder());
+            }
+            if (dto.getStatus() != null) {
+                entity.setStatus(dto.getStatus());
+            }
+        }
+        entity.setIcdName(icdName);
+        entity.setIcdCategory(TextUtil.hasText(dto.getIcdCategory()) ? dto.getIcdCategory().trim() : null);
+        entity.setRemark(trimRemark(dto.getRemark()));
+        saveOrUpdate(entity);
+        // 预测/下拉走 activeCodes 的 TTL 缓存，改完不刷当天选不到新码
+        refreshCache();
+        return entity.getId();
+    }
+
+    @Override
+    public void deleteById(Long id) {
+        SysIcd10 entity = getById(id);
+        if (entity == null) {
+            throw new BusinessException("ICD 编码不存在");
+        }
+        // 逻辑删：诊断历史行按快照名称渲染，不需要物理清行
+        removeById(id);
+        refreshCache();
+    }
+
+    /**
+     * 同一编码只留一条：下拉与病案首页按编码回查名称，重复码会出现两个不同病名
+     */
+    private void assertCodeNotDuplicated(String icdCode, Long excludeId) {
+        Long hits = baseMapper.selectCount(new LambdaQueryWrapper<SysIcd10>()
+                .eq(SysIcd10::getIcdCode, icdCode)
+                .ne(excludeId != null, SysIcd10::getId, excludeId));
+        if (hits != null && hits > 0) {
+            throw new BusinessException("该 ICD 编码已存在，请换一个编码");
+        }
+    }
+
+    private String trimRemark(String remark) {
+        if (remark == null) {
+            return null;
+        }
+        String trimmed = remark.trim();
+        return trimmed.length() > 500 ? trimmed.substring(0, 500) : trimmed;
+    }
+
+    private Icd10ListVO toListVo(SysIcd10 row) {
+        Icd10ListVO vo = new Icd10ListVO();
+        vo.setId(row.getId());
+        vo.setIcdCode(row.getIcdCode());
+        vo.setIcdName(row.getIcdName());
+        vo.setIcdCategory(row.getIcdCategory());
+        vo.setCodeStd(row.getCodeStd());
+        vo.setCodeStdText(IcdCodeStdEnum.getLabel(row.getCodeStd()));
+        vo.setSortOrder(row.getSortOrder());
+        vo.setStatus(row.getStatus());
+        vo.setStatusText(EnableStatusEnum.getLabel(row.getStatus()));
+        vo.setRemark(row.getRemark());
+        vo.setUpdateTime(row.getUpdateTime());
+        return vo;
     }
 
     /**

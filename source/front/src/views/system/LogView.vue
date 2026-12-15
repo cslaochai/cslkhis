@@ -32,6 +32,9 @@
           <div class="filter-bar">
             <el-input v-model="operQuery.keyword" clearable placeholder="URL / 方法名 / IP" style="width: 200px"/>
             <el-input v-model="operQuery.operator" clearable placeholder="操作人" style="width: 140px"/>
+            <el-select v-model="operQuery.module" clearable placeholder="模块" style="width: 150px">
+              <el-option v-for="o in OPER_MODULES" :key="o.value" :label="o.label" :value="o.value"/>
+            </el-select>
             <el-select v-model="operQuery.businessType" clearable placeholder="业务类型" style="width: 130px">
               <el-option v-for="o in OPER_BUSINESS_TYPE" :key="o.value" :label="o.label" :value="o.value"/>
             </el-select>
@@ -41,6 +44,7 @@
             <div data-testid="log-date-range">
               <el-date-picker
                   v-model="dateRange"
+                  :shortcuts="dateShortcuts"
                   end-placeholder="结束日期"
                   start-placeholder="开始日期"
                   style="width: 240px"
@@ -64,7 +68,10 @@
               stripe
           >
             <el-table-column label="时间" prop="operTime" width="160"/>
-            <el-table-column label="模块" prop="title" show-overflow-tooltip width="120"/>
+            <el-table-column label="模块" prop="moduleText" show-overflow-tooltip width="110">
+              <template #default="{ row }">{{ row.moduleText || operModuleText(row.module) }}</template>
+            </el-table-column>
+            <el-table-column label="功能" prop="title" show-overflow-tooltip width="140"/>
             <el-table-column label="业务类型" width="90">
               <template #default="{ row }">{{ row.businessTypeText }}</template>
             </el-table-column>
@@ -116,6 +123,7 @@
             <div data-testid="log-date-range">
               <el-date-picker
                   v-model="dateRange"
+                  :shortcuts="dateShortcuts"
                   end-placeholder="结束日期"
                   start-placeholder="开始日期"
                   style="width: 240px"
@@ -166,7 +174,9 @@
         <!-- 审计日志 -->
         <el-tab-pane label="审计日志" name="audit">
           <div class="filter-bar">
-            <el-input v-model="auditQuery.module" clearable placeholder="模块" style="width: 130px"/>
+            <el-select v-model="auditQuery.module" clearable placeholder="模块" style="width: 150px">
+              <el-option v-for="o in OPER_MODULES" :key="o.value" :label="o.label" :value="o.value"/>
+            </el-select>
             <el-input v-model="auditQuery.operation" clearable placeholder="操作类型" style="width: 140px"/>
             <el-input v-model="auditQuery.operator" clearable placeholder="操作人" style="width: 130px"/>
             <el-input v-model="auditQuery.keyword" clearable placeholder="内容 / 对象ID / IP" style="width: 200px"/>
@@ -176,6 +186,7 @@
             <div data-testid="log-date-range">
               <el-date-picker
                   v-model="dateRange"
+                  :shortcuts="dateShortcuts"
                   end-placeholder="结束日期"
                   start-placeholder="开始日期"
                   style="width: 240px"
@@ -199,7 +210,9 @@
               stripe
           >
             <el-table-column label="时间" prop="createTime" width="160"/>
-            <el-table-column label="模块" prop="module" width="120"/>
+            <el-table-column label="模块" prop="moduleText" width="120">
+              <template #default="{ row }">{{ row.moduleText || operModuleText(row.module) }}</template>
+            </el-table-column>
             <el-table-column label="操作" prop="operation" show-overflow-tooltip width="140"/>
             <el-table-column label="操作人" prop="userName" width="110"/>
             <el-table-column label="对象类型" prop="targetType" width="130"/>
@@ -247,7 +260,17 @@
             >
               <el-option v-for="o in FIELD_CHANGE_BIZ_TYPE" :key="o.value" :label="o.label" :value="o.value"/>
             </el-select>
-            <el-input v-model="fieldQuery.fieldName" clearable placeholder="字段名（如 过敏史）" style="width: 160px"/>
+            <!-- 字段名用下拉：235 万行的表上按字段模糊搜（LIKE '%过敏%'）走不了索引要 2.3s，
+                 等值命中 idx_fc_field 是 0.2ms。候选只有几十个，下拉也比打字更准。 -->
+            <el-select
+                v-model="fieldQuery.fieldName"
+                clearable
+                filterable
+                placeholder="字段（如 过敏史）"
+                style="width: 160px"
+            >
+              <el-option v-for="f in fieldOptions" :key="f" :label="f" :value="f"/>
+            </el-select>
             <el-input v-model="fieldQuery.targetId" clearable placeholder="对象ID" style="width: 150px"/>
             <el-input v-model="fieldQuery.operator" clearable placeholder="操作人" style="width: 120px"/>
             <el-input v-model="fieldQuery.keyword" clearable placeholder="对象名 / 编号 / 字段 / 值"
@@ -255,6 +278,7 @@
             <div data-testid="log-date-range">
               <el-date-picker
                   v-model="dateRange"
+                  :shortcuts="dateShortcuts"
                   end-placeholder="结束日期"
                   start-placeholder="开始日期"
                   style="width: 240px"
@@ -316,12 +340,13 @@
           </el-table>
 
           <div class="pager">
+            <span class="pager-total">共 {{ Number(fieldTotal || 0).toLocaleString() }} 条</span>
             <el-pagination
                 v-model:current-page="fieldQuery.pageNum"
                 v-model:page-size="fieldQuery.pageSize"
                 :page-sizes="PAGE_SIZES"
                 :total="fieldTotal"
-                layout="total, sizes, prev, pager, next, jumper"
+                layout="sizes, prev, pager, next, jumper"
                 @current-change="load"
                 @size-change="load"
             />
@@ -339,7 +364,8 @@
             </el-select>
             <el-input v-model="aiQuery.operator" clearable placeholder="操作人账号" style="width: 140px"/>
             <div data-testid="log-date-range">
-              <el-date-picker v-model="dateRange" end-placeholder="结束日期" start-placeholder="开始日期"
+              <el-date-picker v-model="dateRange" :shortcuts="dateShortcuts" end-placeholder="结束日期"
+                              start-placeholder="开始日期"
                               style="width: 240px" type="daterange" value-format="YYYY-MM-DD"/>
             </div>
             <el-button type="primary" @click="aiQuery.pageNum = 1; load()">查询</el-button>
@@ -462,12 +488,13 @@
  * 时间范围是四个页签共用的：查一件事时通常要在同一时间窗里横着看几本账。
  * 页面只读 + 导出，后端没有任何删除接口 —— 审计记录不允许应用侧删改。
  */
-import {computed, onMounted, reactive, ref} from 'vue';
+import {computed, onMounted, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {
   exportLogCsv,
   getLogStat,
   listAuditLogPage,
+  listFieldChangeFields,
   listFieldChangePage,
   listLoginLogPage,
   listOperLogPage,
@@ -488,15 +515,36 @@ import {
   LOGIN_STATUS,
   loginStatusTagType,
   OPER_BUSINESS_TYPE,
+  OPER_MODULES,
   OPER_STATUS,
+  operModuleText,
   operStatusTagType,
 } from '@/lib/log';
 
 const activeTab = ref('oper');
 const loading = ref(false);
 const stat = ref({});
-// 四本账共用一个时间窗（查一件事要横着看几本账），格式 yyyy-MM-dd
-const dateRange = ref(null);
+// 四本账共用一个时间窗（查一件事要横着看几本账），格式 yyyy-MM-dd。
+// 默认近 7 天：字段变更这本账 235 万行，不设窗等于每次进页面都让库在整张表里翻一遍。
+// 想查更早的，手上有日期控件和「近30天」快捷项；导出同理受当前窗口约束。
+const fmtDay = (d) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const defaultRange = () => {
+  const end = new Date();
+  const begin = new Date();
+  begin.setDate(begin.getDate() - 6);
+  return [fmtDay(begin), fmtDay(end)];
+};
+const dateShortcuts = [
+  {text: '今天', value: () => { const d = new Date(); return [d, d]; }},
+  {text: '近7天', value: () => { const e = new Date(); const b = new Date(); b.setDate(b.getDate() - 6); return [b, e]; }},
+  {text: '近30天', value: () => { const e = new Date(); const b = new Date(); b.setDate(b.getDate() - 29); return [b, e]; }},
+];
+const dateRange = ref(defaultRange());
+// 清空日期立即回到默认窗口：不让「界面看着没筛、后端偷偷按 7 天筛」这种表里不一存在
+watch(dateRange, (v) => {
+  if (!v || !v.length) dateRange.value = defaultRange();
+});
 const makeQuery = (extra = {}) => reactive({
   keyword: '',
   operator: '',
@@ -505,7 +553,7 @@ const makeQuery = (extra = {}) => reactive({
   pageSize: DEFAULT_PAGE_SIZE,
   ...extra,
 });
-const operQuery = makeQuery({businessType: null});
+const operQuery = makeQuery({businessType: null, module: null});
 const loginQuery = makeQuery();
 const auditQuery = makeQuery({module: '', operation: ''});
 // 字段变更：targetType 复用为对象类型、targetId 为对象ID，与后端 DTO 口径一致
@@ -514,6 +562,12 @@ const fieldQuery = makeQuery({
   targetId: '',
   fieldName: '',
 });
+// 「字段」下拉候选：只有几十个值（走 idx_fc_field 松散索引扫描，1ms 级），页面挂载取一次
+const fieldOptions = ref([]);
+const loadFieldOptions = async () => {
+  const res = await listFieldChangeFields();
+  fieldOptions.value = res?.data || [];
+};
 // AI 审计
 const aiQuery = makeQuery({ capabilityKey: '', status: null });
 const aiRows = ref([]);
@@ -680,6 +734,9 @@ const onTabChange = () => {
   load();
 };
 const resetQuery = () => {
+  // 重置是「回到默认窗口（近 7 天）」，不是「清空成查全部」：
+  // 235 万行的账本上清空时间条件，等于把一次点击变成全表检索。
+  dateRange.value = defaultRange();
   if (activeTab.value === 'draftDiff') {
     Object.assign(diffQuery, {patientName: '', doctorName: '', changed: undefined, pageNum: 1});
     load();
@@ -687,8 +744,10 @@ const resetQuery = () => {
   }
   const q = currentQuery();
   Object.assign(q, {keyword: '', operator: '', status: null, pageNum: 1});
-  if (activeTab.value === 'oper')
+  if (activeTab.value === 'oper') {
     q.businessType = null;
+    q.module = null;
+  }
   if (activeTab.value === 'audit') {
     q.module = '';
     q.operation = '';
@@ -701,7 +760,7 @@ const resetQuery = () => {
   load();
 };
 onMounted(async () => {
-  await Promise.all([loadStat(), load()]);
+  await Promise.all([loadStat(), load(), loadFieldOptions()]);
 });
 // ============ 详情 ============
 // 取数与渲染搬进 LogDetail.vue，页面只留显隐 + 当前行（打开瞬间不闪白）
@@ -812,7 +871,14 @@ const doExport = async () => {
 .pager {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
   margin-top: 12px;
+}
+
+.pager-total {
+  font-size: 13px;
+  color: #6b7280;
 }
 
 /* 变更前 → 变更后：旧值灰掉划掉，新值主色加重，一眼看出"改成了啥" */

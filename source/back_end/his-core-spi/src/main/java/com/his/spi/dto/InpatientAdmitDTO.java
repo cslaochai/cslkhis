@@ -52,7 +52,9 @@ public class InpatientAdmitDTO {
     private Long deptId;
 
     /**
-     * 入院医生ID（必填）
+     * 入院医生ID（非必填）
+     * <p>带床位收治时由「床位包干医疗组」的主诊回填，入院处不必再从全科医生里挑；
+     * 没带床位（待床入院）或该床未包干时仍须显式指定。
      */
     private Long admitDoctorId;
 

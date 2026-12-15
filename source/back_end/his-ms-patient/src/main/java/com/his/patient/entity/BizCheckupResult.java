@@ -85,6 +85,37 @@ public class BizCheckupResult extends BaseEntity {
     private String checkerName;
 
     /**
+     * 医技执行记录ID（0-未下医技单）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long techRecordId;
+
+    /**
+     * 医技记录类型（1-检验 2-检查）
+     */
+    private Integer techRecordType;
+
+    /**
+     * 医技执行记录号（快照，报告上展示“来自 XX 报告”）
+     */
+    private String techRecordNo;
+
+    /**
+     * 医技记录状态快照（检查1-7 / 检验1-8，含义由医技码表解释）
+     */
+    private Integer techRecordStatus;
+
+    /**
+     * 结果来源（1-体检录入 2-医技回传）
+     */
+    private Integer resultSource;
+
+    /**
+     * 防疫/传染病项目（0-否 1-是；签发前做报卡硬闸）
+     */
+    private Integer publicHealthFlag;
+
+    /**
      * 结果录入时间
      */
     private LocalDateTime resultTime;

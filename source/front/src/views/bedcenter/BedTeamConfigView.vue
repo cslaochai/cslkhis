@@ -3,9 +3,8 @@
     <!-- 查询卡：病区是必选项，包床规则按病区维护 -->
     <el-card shadow="never">
       <div class="filter-bar">
-        <el-select v-model="query.wardId" class="!w-52" placeholder="选择病区" @change="onWardChange">
-          <el-option v-for="w in wards" :key="w.wardId" :label="w.wardName" :value="w.wardId"/>
-        </el-select>
+        <DeptWardCascader v-model="wardPick" :ward-optional="false" placeholder="科室 / 病区"
+                          width="300px" @change="onWardPick"/>
         <el-input v-model="query.keyword" class="!w-52" clearable placeholder="床号 / 医疗组 / 责任护士"
                   @keyup.enter="loadAll"/>
         <el-button :loading="loading" type="primary" plain @click="loadAll">查询</el-button>
@@ -112,6 +111,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
+import DeptWardCascader from '@/components/his/DeptWardCascader.vue';
 import {getInpatientWardList} from '@/api/inpatient';
 import {deleteMedGroup, deleteNurseBed, getBedTeamRows, getMedGroupListPage} from '@/api/bedTeam';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
@@ -121,6 +121,8 @@ import BedTeamNurseEdit from './BedTeamNurseEdit.vue';
 const tab = ref('beds');
 const wards = ref([]);
 const query = reactive({wardId: null, keyword: ''});
+/** 顶部科室/病区级联的绑定值（wardId 仍是查询口径） */
+const wardPick = ref({deptId: null, wardId: null});
 const rows = ref([]);
 const groups = ref([]);
 const groupPage = reactive({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0});
@@ -137,6 +139,7 @@ const loadWards = async () => {
     wards.value = res.data || [];
     if (!query.wardId && wards.value.length) {
       query.wardId = wards.value[0].wardId;
+      wardPick.value = {wardId: query.wardId, deptId: wards.value[0].deptId ?? null};
     }
   } catch (e) {
     console.error('[医护包床] 加载病区失败', e);
@@ -178,6 +181,12 @@ const loadAll = async () => {
 const onWardChange = () => {
   groupPage.pageNum = 1;
   loadAll();
+};
+
+const onWardPick = (val) => {
+  query.wardId = val?.wardId || null;
+  wardPick.value = {wardId: query.wardId, deptId: val?.deptId ?? null};
+  onWardChange();
 };
 
 const onGroupSizeChange = () => {

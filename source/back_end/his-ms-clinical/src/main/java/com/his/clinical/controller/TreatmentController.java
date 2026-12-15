@@ -15,9 +15,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 门诊治疗站控制器：治疗疗程开单、按次打卡执行与计费补记的接口入口。
+ * 门诊治疗室控制器：治疗项目按次排期登记、按次打卡执行与计费补记的接口入口。
  */
-@Tag(name = "门诊治疗站")
+@Tag(name = "门诊治疗室")
 @RestController
 @RequestMapping("/emr/treatment")
 @RequiredArgsConstructor
@@ -47,19 +47,20 @@ public class TreatmentController {
 
     /**
      * 治疗项目下拉：按关键字取可开的治疗项目及其单次价格。
-     * 用于门诊治疗站开单弹框选项目，临床路径模板配置治疗节点时同源取数。
+     * 用于门诊治疗室开单弹框选项目（stationKind=7 只出治疗室项目），临床路径模板配置治疗节点时同源取数（不传取全量）。
      */
     @Operation(summary = "治疗项目下拉（开单选项目用，带单价）")
     @PreAuthorize("isAuthenticated()")
     @GetMapping("/item/selectList")
     public Result<List<TreatmentVO.ItemSelectListVO>> itemSelectList(@RequestParam(required = false) String keyword,
-                                                                     @RequestParam(required = false) Integer limit) {
-        return Result.success(treatmentService.itemSelectList(keyword, limit));
+                                                                     @RequestParam(required = false) Integer limit,
+                                                                     @RequestParam(required = false) Integer stationKind) {
+        return Result.success(treatmentService.itemSelectList(keyword, limit, stationKind));
     }
 
     /**
      * 新开疗程或整体重排疗程：按次数与间隔天数一次落完整排期，已经打过卡的疗程不许重排。
-     * 用于门诊治疗站开单与重排弹框保存时提交。
+     * 用于门诊治疗室登记与重排弹框保存时提交。
      */
     @PreAuthorize("hasAuthority('opd:treatmentStation:add')")
     @Operation(summary = "开单/重排疗程（仅在一次卡都没打过时允许重排）")
@@ -104,7 +105,7 @@ public class TreatmentController {
 
     /**
      * 按次流水的状态分布计数：与流水列表同一筛选口径，只统计被筛掉的那一维。
-     * 用于门诊治疗站治疗台与执行计费台账流水表上方的状态筛选片。
+     * 用于门诊治疗室治疗台与执行计费台账流水表上方的状态筛选片。
      */
     @Operation(summary = "流水状态分布（与分页同口径，但不带上被统计的那一维）")
     @PostMapping("/execStatusCount")

@@ -1,5 +1,7 @@
 package com.his.platform.interceptor;
 
+import com.his.common.annotation.OperModule;
+import com.his.common.enums.OperModuleEnum;
 import com.his.common.util.TextUtil;
 import com.his.common.entity.CurrentUser;
 import com.his.platform.entity.SysOperLog;
@@ -23,7 +25,9 @@ import org.springframework.web.util.ContentCachingRequestWrapper;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -164,7 +168,55 @@ public class OperLogInterceptor implements HandlerInterceptor {
     }
 
     /**
-     * 操作模块：Controller 上的 @Tag（没有就退回类名去掉 Controller 后缀）。
+     * 后端包段 → 一级业务域的兜底映射。Controller 未标 {@link OperModule} 时按包名主域归类；
+     * 跨域 Controller（如 charge 包内的医保 Controller）用 {@code @OperModule} 显式纠正。
+     */
+    private static final Map<String, OperModuleEnum> PACKAGE_MODULE = new HashMap<>();
+
+    static {
+        PACKAGE_MODULE.put("outpatient", OperModuleEnum.OPD);
+        PACKAGE_MODULE.put("inpatient", OperModuleEnum.IPD);
+        PACKAGE_MODULE.put("operation", OperModuleEnum.OR);
+        PACKAGE_MODULE.put("medicaltech", OperModuleEnum.MEDTECH);
+        PACKAGE_MODULE.put("pharmacy", OperModuleEnum.PHARMACY);
+        PACKAGE_MODULE.put("charge", OperModuleEnum.CHARGE);
+        PACKAGE_MODULE.put("clinical", OperModuleEnum.QUALITY);
+        PACKAGE_MODULE.put("patient", OperModuleEnum.PATIENT);
+        PACKAGE_MODULE.put("app", OperModuleEnum.PATIENT);
+        PACKAGE_MODULE.put("platform", OperModuleEnum.SYSTEM);
+        PACKAGE_MODULE.put("ai", OperModuleEnum.AI);
+        PACKAGE_MODULE.put("iot", OperModuleEnum.ASSET);
+        PACKAGE_MODULE.put("workflow", OperModuleEnum.WORKFLOW);
+    }
+
+    /**
+     * 业务模块码值：① Controller 类上的 {@link OperModule} 注解；② 包段兜底主域；③ {@link OperModuleEnum#OTHER}。
+     * 模块对齐一级业务域，不再用 @Tag 功能名。
+     */
+    private static String resolveModule(Object handler) {
+        if (handler instanceof HandlerMethod hm) {
+            OperModule module = AnnotationUtils.findAnnotation(hm.getBeanType(), OperModule.class);
+            if (module != null && module.value() != null) {
+                return module.value().getCode();
+            }
+            String segment = resolvePackageSegment(hm.getBeanType());
+            OperModuleEnum fallback = PACKAGE_MODULE.get(segment);
+            return (fallback == null ? OperModuleEnum.OTHER : fallback).getCode();
+        }
+        return OperModuleEnum.OTHER.getCode();
+    }
+
+    /**
+     * 取 Controller 全限定名中 {@code com.his.<segment>} 的段名。
+     */
+    private static String resolvePackageSegment(Class<?> beanType) {
+        String pkg = beanType.getPackage() == null ? "" : beanType.getPackage().getName();
+        String[] parts = pkg.split("\\.");
+        return parts.length >= 3 ? parts[2] : "";
+    }
+
+    /**
+     * 功能名：Controller 上的 @Tag（没有就退回类名去掉 Controller 后缀）。粒度是功能点/流程，不是模块。
      */
     private static String resolveTitle(Object handler) {
         if (handler instanceof HandlerMethod hm) {
@@ -244,6 +296,7 @@ public class OperLogInterceptor implements HandlerInterceptor {
         }
         try {
             SysOperLog row = new SysOperLog();
+            row.setModule(resolveModule(handler));
             row.setTitle(resolveTitle(handler));
             row.setBusinessType(resolveBusinessType(tail));
             row.setMethod(resolveMethodName(handler));

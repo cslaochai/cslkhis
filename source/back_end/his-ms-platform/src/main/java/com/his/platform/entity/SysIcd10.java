@@ -28,6 +28,10 @@ public class SysIcd10 extends BaseEntity {
      */
     private String icdCategory;
     /**
+     * 编码口径（1-医保版贯标码 0-历史缩写码）
+     */
+    private Integer codeStd;
+    /**
      * 排序
      */
     private Integer sortOrder;

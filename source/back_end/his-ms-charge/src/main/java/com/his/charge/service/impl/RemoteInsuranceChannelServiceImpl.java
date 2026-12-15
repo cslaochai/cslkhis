@@ -164,7 +164,8 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
                     continue;
                 }
                 list.add(new RemoteSettlement(textOf(m.get("trade_no")), textOf(m.get("settlement_no")),
-                        decOf(m.get("total_amount")), decOf(m.get("insurance_pay")), textOf(m.get("receipt_no"))));
+                        decOf(m.get("total_amount")), decOf(m.get("insurance_pay")), textOf(m.get("receipt_no")),
+                        textOf(m.get("bill_no"))));
             }
         }
         return list;
@@ -421,6 +422,42 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
             return receipt;
         } catch (Exception e) {
             return new Receipt(false, null, null, "事前审核失败：" + e.getMessage(), null);
+        }
+    }
+
+    /**
+     * 5301 人员慢特病备案查询：门诊结算前确认待遇类别（门特 / 普通门诊）。
+     * 局端只返已认定、在有效期内的备案，回执里拼成「慢特病备案 N 条：病种、病种」放 warnMsg。
+     */
+    @Override
+    public Receipt queryChronic(String certno, String insuranceNo, String psnName) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("tradeNo", "CHR" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmssSSS")));
+        payload.put("certno", certno);
+        payload.put("psn_no", insuranceNo);
+        payload.put("psn_name", psnName);
+        try {
+            InsReply<Map> reply = insuranceGatewayClient.post(channel.pathOf("5301"), payload, Map.class);
+            Map data = reply.data();
+            boolean ok = reply.accepted() && data != null && Objects.equals(0, num(data.get("infcode")));
+            if (!ok) {
+                return new Receipt(false, null, null,
+                        data == null ? failReason(reply, "慢特病备案查询失败") : String.valueOf(data.get("errMsg")), null);
+            }
+            List<?> rows = data.get("chronicList") instanceof List<?> list ? list : List.of();
+            StringBuilder names = new StringBuilder();
+            for (Object row : rows) {
+                if (row instanceof Map<?, ?> m) {
+                    String name = textOf(m.get("dise_name"));
+                    if (TextUtil.hasText(name)) {
+                        names.append(names.length() > 0 ? "、" : "").append(name);
+                    }
+                }
+            }
+            String warn = rows.isEmpty() ? null : "慢特病备案 " + rows.size() + " 条：" + names;
+            return new Receipt(true, null, reply.rawBusiness(), null, warn);
+        } catch (Exception e) {
+            return new Receipt(false, null, null, "慢特病备案查询失败：" + e.getMessage(), null);
         }
     }
 

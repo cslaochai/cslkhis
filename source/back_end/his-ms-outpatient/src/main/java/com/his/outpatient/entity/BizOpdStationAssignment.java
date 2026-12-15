@@ -40,7 +40,7 @@ public class BizOpdStationAssignment extends BaseEntity {
     private String stationName;
 
     /**
-     * 工位类别快照（1总导诊 2分诊台 3输液室 4注射室 5采血室 9其他）
+     * 工位类别快照（1总导诊 2分诊台 3输液室 4注射室 5采血室 6发药窗口 7治疗室 9其他）
      */
     private Integer stationKind;
 

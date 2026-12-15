@@ -3,6 +3,7 @@ package com.his.patient.controller;
 import com.his.common.base.Result;
 import com.his.patient.dto.ChargeNurseBindDTO;
 import com.his.patient.service.ChargeNurseRelationService;
+import com.his.patient.support.PatientTeamRoles;
 import com.his.patient.vo.ChargeNurseRelationVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -46,14 +47,14 @@ public class ChargeNurseRelationController {
         return Result.success(chargeNurseRelationService.listByAdmission(admissionId, status));
     }
 
-    @PreAuthorize("hasAuthority('ipd:inpatient:edit')")
+    @PreAuthorize("hasAuthority('ipd:inpatient:edit') and " + PatientTeamRoles.TEAM_EDIT_EXPR)
     @Operation(summary = "建立/转交责任护士")
     @PostMapping("/nurse/bind")
     public Result<String> nurseBind(@RequestBody @Valid ChargeNurseBindDTO dto) {
         return Result.success("责任护士已保存", String.valueOf(chargeNurseRelationService.bind(dto)));
     }
 
-    @PreAuthorize("hasAuthority('ipd:inpatient:edit')")
+    @PreAuthorize("hasAuthority('ipd:inpatient:edit') and " + PatientTeamRoles.TEAM_EDIT_EXPR)
     @Operation(summary = "结束责任护士关系（置失效留痕）")
     @PostMapping("/nurse/end")
     public Result<Void> nurseEnd(@RequestParam Long id) {
@@ -61,7 +62,7 @@ public class ChargeNurseRelationController {
         return Result.success("责任护士关系已结束", null);
     }
 
-    @PreAuthorize("hasAuthority('ipd:inpatient:edit')")
+    @PreAuthorize("hasAuthority('ipd:inpatient:edit') and " + PatientTeamRoles.TEAM_EDIT_EXPR)
     @Operation(summary = "删除误建责任护士关系（物理删）")
     @DeleteMapping("/nurse/delete")
     public Result<Void> nurseDelete(@RequestParam Long id) {

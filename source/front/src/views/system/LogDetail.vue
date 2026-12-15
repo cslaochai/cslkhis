@@ -9,7 +9,7 @@
       <template v-if="type === 'audit'">
         <el-descriptions-item label="时间">{{ detail.createTime }}</el-descriptions-item>
         <el-descriptions-item label="操作人">{{ detail.userName }}</el-descriptions-item>
-        <el-descriptions-item label="模块">{{ detail.module }}</el-descriptions-item>
+        <el-descriptions-item label="模块">{{ detail.moduleText || operModuleText(detail.module) }}</el-descriptions-item>
         <el-descriptions-item label="操作">{{ detail.operation }}</el-descriptions-item>
         <el-descriptions-item label="对象类型">{{ detail.targetType }}</el-descriptions-item>
         <el-descriptions-item label="对象ID">{{ detail.targetId }}</el-descriptions-item>
@@ -23,7 +23,8 @@
       <template v-else>
         <el-descriptions-item label="时间">{{ detail.operTime }}</el-descriptions-item>
         <el-descriptions-item label="操作人">{{ detail.operName }}</el-descriptions-item>
-        <el-descriptions-item label="模块">{{ detail.title }}</el-descriptions-item>
+        <el-descriptions-item label="模块">{{ detail.moduleText || operModuleText(detail.module) }}</el-descriptions-item>
+        <el-descriptions-item label="功能">{{ detail.title }}</el-descriptions-item>
         <el-descriptions-item label="业务类型">{{ detail.businessTypeText }}</el-descriptions-item>
         <el-descriptions-item label="方法">{{ detail.method }}</el-descriptions-item>
         <el-descriptions-item label="请求方式">{{ detail.requestMethod }}</el-descriptions-item>
@@ -45,6 +46,7 @@
 import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {getAuditLogDetail, getOperLogDetail} from '@/api/log';
+import {operModuleText} from '@/lib/log';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

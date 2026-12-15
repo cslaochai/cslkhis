@@ -300,7 +300,10 @@ public class InsuranceSettlementServiceImpl
             return;
         }
         BigDecimal pool = NumUtil.scale(NumUtil.orZero(bill.getPoolAmount()), AMOUNT_SCALE);
-        if (pool.signum() <= 0) {
+        // 判据是「医保到底付没付钱」：统筹 + 个账。只统筹为 0 就跳过会漏掉
+        // 全个账的诊查费、门诊小额、居民门诊这类单——它们照样有医保结算单号、照样要报盘。
+        BigDecimal insurancePay = pool.add(NumUtil.scale(NumUtil.orZero(bill.getAccountAmount()), AMOUNT_SCALE));
+        if (insurancePay.signum() <= 0) {
             return;
         }
         BigDecimal net = NumUtil.scale(NumUtil.orZero(bill.getTotalAmount())
@@ -594,10 +597,17 @@ public class InsuranceSettlementServiceImpl
 
     @Override
     public ReconcileResultVO reconcile(LocalDate billDate) {
-        // 本地口径：当日上传成功（3-已上传 / 4-已审核）的结算清单
-        List<BizInsuranceSettlement> locals = this.list(new LambdaQueryWrapper<BizInsuranceSettlement>()
-                .apply("DATE(upload_time) = {0}", billDate.toString())
-                .in(BizInsuranceSettlement::getSettlementStatus, reportedStatuses()));
+        // 本地口径：当日「医保联网结算」的收费账单（已支付 / 已作废 / 已退费都算，
+        // 作废与退费同样在医保侧留痕，得跟 3202 的撤销结果对上）。
+        // 不拿「已上传清单」当口径：上传只是报盘动作，报盘延后或失败不代表这笔医保结算没发生，
+        // 用清单对账会把真账漏成「医保侧多差」。
+        List<BizSettlementBill> localBills = bizSettlementBillMapper.selectList(
+                new LambdaQueryWrapper<BizSettlementBill>()
+                        .eq(BizSettlementBill::getBillDate, billDate)
+                        .eq(BizSettlementBill::getSettlementMode, 2)
+                        .in(BizSettlementBill::getBillStatus, BillStatusEnum.PAID.getCode(),
+                                BillStatusEnum.VOIDED.getCode(), BillStatusEnum.REFUNDED.getCode())
+                        .orderByAsc(BizSettlementBill::getId));
         // 医保侧口径：走网关拉当日账单（Mock 实现取报文台账中回执成功且未被撤销的上传记录）
         List<InsuranceChannelService.RemoteSettlement> remotes = insuranceChannelService.queryDayBill(billDate);
         // 总账（3201）与明细（3202）互校：医保端总账笔数/金额应与明细合计一致，
@@ -617,9 +627,11 @@ public class InsuranceSettlementServiceImpl
 
         ReconcileResultVO vo = new ReconcileResultVO();
         vo.setBillDate(billDate.toString());
-        vo.setLocalCount(locals.size());
-        vo.setLocalTotal(sum(locals, BizInsuranceSettlement::getTotalAmount));
-        vo.setLocalInsurancePay(sum(locals, BizInsuranceSettlement::getInsurancePay));
+        vo.setLocalCount(localBills.size());
+        vo.setLocalTotal(sum(localBills, BizSettlementBill::getTotalAmount));
+        vo.setLocalInsurancePay(localBills.stream()
+                .map(b -> NumUtil.orZero(b.getPoolAmount()).add(NumUtil.orZero(b.getAccountAmount())))
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
         vo.setRemoteCount(remotes.size());
         vo.setRemoteTotal(sum(remotes, InsuranceChannelService.RemoteSettlement::getTotalAmount));
         vo.setRemoteInsurancePay(sum(remotes, InsuranceChannelService.RemoteSettlement::getInsurancePay));
@@ -633,22 +645,25 @@ public class InsuranceSettlementServiceImpl
         vo.setUploadCancelled((int) dayReports.stream().filter(r -> InsuranceReportTypeEnum.UPLOAD.getCode().equals(r.getReportType()) && InsuranceReportStatusEnum.CANCELLED.getCode().equals(r.getStatus())).count());
         vo.setCancelSent((int) dayReports.stream().filter(r -> InsuranceReportTypeEnum.CANCEL.getCode().equals(r.getReportType()) && InsuranceReportStatusEnum.SUCCESS.getCode().equals(r.getStatus())).count());
 
-        Map<String, InsuranceChannelService.RemoteSettlement> remoteByNo = remotes.stream()
-                .collect(Collectors.toMap(InsuranceChannelService.RemoteSettlement::getSettlementNo, Function.identity(), (a, b) -> a));
+        // 逐笔勾对用账单号：3202 明细带 bill_no，本地账单头也有 bill_no，
+        // 这是两边唯一的共同键（医保结算单号由局端生成，HIS 未必都落下来了）
+        Map<String, InsuranceChannelService.RemoteSettlement> remoteByBillNo = remotes.stream()
+                .filter(r -> TextUtil.hasText(r.getBillNo()))
+                .collect(Collectors.toMap(InsuranceChannelService.RemoteSettlement::getBillNo, Function.identity(), (a, b) -> a));
         List<ReconcileResultVO.Diff> diffs = new ArrayList<>(sumDiffs);
-        for (BizInsuranceSettlement local : locals) {
-            InsuranceChannelService.RemoteSettlement remote = remoteByNo.remove(local.getSettlementNo());
+        for (BizSettlementBill local : localBills) {
+            InsuranceChannelService.RemoteSettlement remote = remoteByBillNo.remove(local.getBillNo());
             if (remote == null) {
-                diffs.add(new ReconcileResultVO.Diff(local.getSettlementNo(), null,
-                        "本地已上传但医保侧无回执（可能已撤销或丢单）", local.getTotalAmount(), null));
+                diffs.add(new ReconcileResultVO.Diff(local.getBillNo(), null,
+                        "本地已结算但医保侧无对应结算（可能已撤销或丢单）", local.getTotalAmount(), null));
             } else if (remote.getTotalAmount() == null || local.getTotalAmount() == null
                     || remote.getTotalAmount().compareTo(local.getTotalAmount()) != 0) {
-                diffs.add(new ReconcileResultVO.Diff(local.getSettlementNo(), remote.getTradeNo(),
+                diffs.add(new ReconcileResultVO.Diff(local.getBillNo(), remote.getTradeNo(),
                         "金额不符", local.getTotalAmount(), remote.getTotalAmount()));
             }
         }
-        remoteByNo.values().forEach(remote -> diffs.add(new ReconcileResultVO.Diff(remote.getSettlementNo(),
-                remote.getTradeNo(), "医保侧多出差笔（本地清单不存在或已回滚）", null, remote.getTotalAmount())));
+        remoteByBillNo.values().forEach(remote -> diffs.add(new ReconcileResultVO.Diff(remote.getBillNo(),
+                remote.getTradeNo(), "医保侧多出差笔（本地无对应结算或已回滚）", null, remote.getTotalAmount())));
         vo.setDiffs(diffs);
         vo.setMatched(diffs.isEmpty() && vo.getLocalCount().equals(vo.getRemoteCount()));
         return vo;

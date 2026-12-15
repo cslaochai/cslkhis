@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 门诊治疗站出参。
+ * 门诊治疗室出参。
  */
 public class TreatmentVO {
 

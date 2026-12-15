@@ -222,13 +222,13 @@ public class SignatureCenterServiceImpl implements SignatureCenterService {
                 bizType.getLabel(), dto.getBizId(), dto.getReason());
         try {
             SignatureVO vo = emrSignatureService.sign(cmd);
-            sysAuditLogService.record(employeeId, nameOf(user), "电子签名", "医生自助补签",
+            sysAuditLogService.record(employeeId, nameOf(user), OperModuleEnum.QUALITY, "医生自助补签",
                     "biz_emr_signature", vo.getId(),
                     content + "；签名编号=" + vo.getSignNo(), true, null);
             return vo;
         } catch (RuntimeException ex) {
             // 失败同样留痕：谁在什么时间试图给哪份文书补签、为什么没成，必须查得到
-            sysAuditLogService.record(employeeId, nameOf(user), "电子签名", "医生自助补签",
+            sysAuditLogService.record(employeeId, nameOf(user), OperModuleEnum.QUALITY, "医生自助补签",
                     "biz_emr_signature", null, content, false, ex.getMessage());
             throw ex;
         }

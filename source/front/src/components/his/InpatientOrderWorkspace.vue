@@ -138,13 +138,21 @@
                        @click="patientDialogVisible = true">
               患者全景
             </el-button>
+            <!-- 出院评估是医生站页内入口，不再叠按钮码：管理员进医生站也要能看到这一视角 -->
             <el-button
                 v-if="!isNurse && currentAdmission"
-                v-perm="'ipd:order:edit'"
                 :icon="Document"
                 data-testid="p1-discharge-assess"
                 @click="openDischargeAssess"
             >出院评估</el-button>
+            <!-- 病案首页是医生站页内入口：护士与管理员只读（后端 saveSummary 同口径） -->
+            <el-button
+                v-if="canEditSummary && currentAdmission"
+                v-perm="'ipd:inpatient:edit'"
+                :icon="Tickets"
+                data-testid="p1-inpatient-summary"
+                @click="openSummary"
+            >病案首页</el-button>
             <el-button :icon="Refresh" @click="refreshAll">刷新</el-button>
           </div>
         </div>
@@ -1281,6 +1289,9 @@
         @saved="refreshAll"
     />
 
+    <!-- 病案首页：出院前由主管医生填写（诊断/手术/费用），科主任审核；归档后页面只读 -->
+    <InpatientSummaryEdit v-model="summaryVisible" :id="summaryAdmissionId" @saved="refreshAll"/>
+
     <!-- 软签二次确认：医嘱开立与校对各落一次签名，由签名人本人输入 PIN -->
     <SignPinDialog ref="pinDialogRef" v-model="pinDialogVisible"/>
   </div>
@@ -1289,12 +1300,13 @@
 <script setup>
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {CircleCheck, Collection, Delete, Document, Plus, Refresh, Search, Select, Warning,} from '@element-plus/icons-vue';
-import {getMyDeptInpatientListPage} from '@/api/inpatient';
+import {CircleCheck, Collection, Delete, Document, Plus, Refresh, Search, Select, Tickets, Warning,} from '@element-plus/icons-vue';
+import {getInpatientListPage, getMyDeptInpatientListPage} from '@/api/inpatient';
 import {getPatientFullDetail} from '@/api/patient';
 import {getInspectionRecordListPage, getLaboratoryDetail, getLaboratoryRecordListPage} from '@/api/medicaltech';
 import PatientDetailDialog from '@/components/his/PatientDetailDialog.vue';
 import InpatientDischargeEdit from '@/views/inpatient/InpatientDischargeEdit.vue';
+import InpatientSummaryEdit from '@/views/inpatient/InpatientSummaryEdit.vue';
 import SignPinDialog from '@/components/his/SignPinDialog.vue';
 import {getDrugSelectList, getInspectionSelectList, getLaboratorySelectList, getUserInfo} from '@/api/system';
 import {patientAgeText, patientGenderText} from '@/lib/patientGender';
@@ -1303,6 +1315,7 @@ import {dictLabelText} from '@/lib/utils';
 import {dosageUnitOptions, frequencyOptions, loadOrderUsageOptions, routeOptions} from '@/lib/drugUsage';
 import {ORDER_CLASS_OPTIONS} from '@/lib/orderItemDict';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {hasPerm} from '@/lib/perm';
 import {
   addInfusionRound,
   cancelInpatientOrder,
@@ -1330,6 +1343,8 @@ const props = defineProps({
   mode: {type: String, required: false, default: 'doctor'}
 });
 const isNurse = computed(() => props.mode === 'nurse');
+// 系统管理员没有挂科室：左栏退回全院在院患者，否则进医生站永远空列表、连出院评估都看不到
+const isAdmin = computed(() => (localStorage.getItem('currentRole') || '') === '10012');
 // 只有「校对/执行」按 mode 切码：护士站用 ipd:nurse:edit（后端 /verify、/exec/complete 两侧都认）。
 // 开立、停止、作废是医生动作，码固定 ipd:order:*——历史上把它们映射成 ipd:nurse:edit，
 // 护士点了必 403（护士站没有 ipd:order:edit，两个码不是一回事）。
@@ -1365,6 +1380,17 @@ const openDischargeAssess = () => {
     admissionNo: a.admissionNo,
   };
   dischargeAssessVisible.value = true;
+};
+
+// 病案首页（含诊断明细、手术操作）是主管医生录、科主任审核的临床作业：
+// 护士站只办入出院，系统管理员只读（后端 InpatientController.saveSummary 同口径兜底）。
+const summaryVisible = ref(false);
+const summaryAdmissionId = computed(() => currentAdmission.value?.admissionId || null);
+const canEditSummary = computed(() => !isNurse.value && !isAdmin.value && hasPerm('ipd:inpatient:edit'));
+const openSummary = () => {
+  if (!currentAdmission.value)
+    return;
+  summaryVisible.value = true;
 };
 const admissionKeyword = ref('');
 const admissionLoading = ref(false);
@@ -1411,7 +1437,8 @@ const loadMyDept = async () => {
 const loadAdmissions = async () => {
   admissionLoading.value = true;
   try {
-    const res = await getMyDeptInpatientListPage({
+    const loadPage = isAdmin.value ? getInpatientListPage : getMyDeptInpatientListPage;
+    const res = await loadPage({
       admitStatus: 1,
       patientName: admissionKeyword.value.trim() || undefined,
       pageNum: 1,

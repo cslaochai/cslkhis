@@ -148,6 +148,45 @@ public class CheckupVO {
         private String doctorName;
         private LocalDateTime reportTime;
         /**
+         * 报告档案ID / 编号（未生成草稿时为空）
+         */
+        @JsonSerialize(using = ToStringSerializer.class)
+        private Long reportId;
+        private String reportNo;
+        /**
+         * 报告状态（0-草稿 1-待审核 2-已签发 3-已退回；null=未生成）
+         */
+        private Integer reportStatus;
+        private String reportStatusText;
+        /**
+         * 总检建议
+         */
+        private String suggestion;
+        /**
+         * 总检医师 / 提交时间
+         */
+        private String writeBy;
+        private LocalDateTime writeTime;
+        /**
+         * 终检医师 / 审核时间 / 审核意见
+         */
+        private String auditBy;
+        private LocalDateTime auditTime;
+        private String auditOpinion;
+        private LocalDateTime issueTime;
+        /**
+         * 异常项目汇总（报告签发快照）
+         */
+        private String abnormalSummary;
+        /**
+         * 防疫/传染病阳性汇总
+         */
+        private String infectiousSummary;
+        /**
+         * 已挂医技单但结果未回传/未审核的项目数（总检弹窗提示用）
+         */
+        private Integer techPendingCount;
+        /**
          * 套餐项目数（报告分组数，一个套餐项目一组）
          */
         private Integer groupCount;
@@ -211,6 +250,22 @@ public class CheckupVO {
         private Integer abnormalFlag;
         private String summaryText;
         private String checkerName;
+        /**
+         * 医技执行记录（0/空=体检自录）
+         */
+        @JsonSerialize(using = ToStringSerializer.class)
+        private Long techRecordId;
+        private Integer techRecordType;
+        private String techRecordNo;
+        private Integer techRecordStatus;
+        /**
+         * 结果来源（1-体检录入 2-医技回传）
+         */
+        private Integer resultSource;
+        /**
+         * 防疫/传染病项目（0-否 1-是）
+         */
+        private Integer publicHealthFlag;
         private LocalDateTime resultTime;
     }
 }

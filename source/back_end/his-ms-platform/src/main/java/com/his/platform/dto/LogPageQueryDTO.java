@@ -37,7 +37,7 @@ public class LogPageQueryDTO extends PageParam {
     private Integer businessType;
 
     /**
-     * 模块（审计日志 module，操作日志 title）
+     * 业务模块码值（OperModuleEnum code；操作日志 module 列，审计日志 module 列）
      */
     private String module;
 
@@ -57,9 +57,11 @@ public class LogPageQueryDTO extends PageParam {
     private String targetId;
 
     /**
-     * 字段名（仅字段变更日志用：同时匹配 field_name 与 field_label）。
+     * 字段（仅字段变更日志用）：传字段中文名，按等值匹配 field_label。
      *
      * <p>审计问得最多的一句是"过敏史什么时候被改过"，不能让人在几千行里翻。
+     * 值来自 GET /system/log/fieldChangeFields 的下拉（等值命中 idx_fc_field，0.2ms）；
+     * 这里不再做 LIKE —— 235 万行的表上两侧通配走不了索引，实测 2.3s。
      */
     private String fieldName;
 

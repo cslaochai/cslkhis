@@ -6,7 +6,17 @@
       <p class="text-sm text-gray-500 mb-2">
         状态：
         <el-tag :type="statusTag(detail.recordStatus)" size="small">{{ statusText(detail.recordStatus) }}</el-tag>
+        <el-tag v-if="detail.reportStatus != null" class="ml-2" :type="reportTag(detail.reportStatus)" effect="plain"
+                size="small">
+          报告：{{ detail.reportStatusText }}
+        </el-tag>
         <span class="ml-3">套餐：{{ detail.packageName }}（¥{{ detail.totalAmount }}）</span>
+        <span v-if="detail.techPendingCount > 0" class="ml-3 text-amber-600">
+          {{ detail.techPendingCount }} 项医技结果待审核
+        </span>
+      </p>
+      <p v-if="detail.reportStatus === 1 || detail.reportStatus === 3" class="text-xs text-gray-500 mb-2">
+        {{ detail.reportStatus === 1 ? '报告已提交终检，等待审核签发。' : `报告被退回：${detail.auditOpinion || '—'}` }}
       </p>
       <el-table :data="detail.results || []" border size="small">
         <el-table-column label="组合 / 项目" min-width="190">
@@ -20,15 +30,23 @@
             {{ row.refStandard || '—' }}<span v-if="row.unit" class="text-gray-400">（{{ row.unit }}）</span>
           </template>
         </el-table-column>
+        <el-table-column label="来源" width="96">
+          <template #default="{ row }">
+            <el-tag v-if="row.techRecordId" effect="plain" size="small" type="info">
+              {{ row.techRecordType === 2 ? '检查' : '检验' }}
+            </el-tag>
+            <span v-else class="text-gray-400">手工</span>
+          </template>
+        </el-table-column>
         <el-table-column label="结果值" min-width="170">
           <template #default="{ row }">
-            <el-input v-model="row.resultValue" :data-testid="`checkup-result-input-${row.id}`" :disabled="!canEdit"
-                      size="small"/>
+            <el-input v-model="row.resultValue" :data-testid="`checkup-result-input-${row.id}`"
+                      :disabled="!rowEditable(row)" size="small"/>
           </template>
         </el-table-column>
         <el-table-column label="标志" width="100">
           <template #default="{ row }">
-            <el-select v-model="row.abnormalFlag" :disabled="!canEdit" :fit-input-width="false"
+            <el-select v-model="row.abnormalFlag" :disabled="!rowEditable(row)" :fit-input-width="false"
                        size="small">
               <el-option v-for="d in flagDict" :key="d.dictValue" :label="d.dictLabel"
                          :value="Number(d.dictValue)"/>
@@ -37,29 +55,34 @@
         </el-table-column>
         <el-table-column label="小结" min-width="140">
           <template #default="{ row }">
-            <el-input v-model="row.summaryText" :disabled="!canEdit" size="small"/>
+            <el-input v-model="row.summaryText" :disabled="!rowEditable(row)" size="small"/>
           </template>
         </el-table-column>
         <el-table-column label="医师" width="90">
           <template #default="{ row }">
-            <el-input v-model="row.checkerName" :disabled="!canEdit" size="small"/>
+            <el-input v-model="row.checkerName" :disabled="!rowEditable(row)" size="small"/>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="80">
+        <el-table-column fixed="right" label="操作" width="90">
           <template #default="{ row }">
-            <el-button v-if="detail.recordStatus !== 4" v-perm="'checkup:result:save'" link size="small"
+            <el-button v-if="rowEditable(row)" v-perm="'checkup:result:save'" link size="small"
                        type="primary"
                        @click="saveOne(row)">保存
             </el-button>
+            <el-tag v-else-if="row.techRecordId" :type="techTag(row)" effect="plain" size="small">
+              {{ techStatusText(row) }}
+            </el-tag>
             <el-tag v-else :type="flagTag(row.abnormalFlag)" size="small">{{ flagText(row.abnormalFlag) }}</el-tag>
           </template>
         </el-table-column>
       </el-table>
     </div>
     <template #footer>
-      <el-button v-if="detail?.recordStatus === 3 && canConclude" v-perm="'checkup:record:conclude'"
-                 data-testid="checkup-conclude-btn" type="primary"
-                 @click="emit('conclude', detail)">总检出报告
+      <el-button
+          v-if="detail?.recordStatus === 3 && detail?.reportStatus !== 1 && detail?.reportStatus !== 2 && canConclude"
+          v-perm="'checkup:record:conclude'"
+          data-testid="checkup-conclude-btn" type="primary"
+          @click="emit('conclude', detail)">{{ detail?.reportStatus === 3 ? '修改后重新提交' : '总检提交' }}
       </el-button>
       <el-button @click="visible = false">关闭</el-button>
     </template>
@@ -102,6 +125,24 @@ const detail = ref(null);
 const canEdit = computed(() => props.modelValue && detail.value?.recordStatus !== 4 && hasPerm('checkup:result:save'));
 /** 总检入口：临床结论只认 checkup:record:conclude */
 const canConclude = computed(() => hasPerm('checkup:record:conclude'));
+
+/** 报告状态标签：草稿灰、待审核橙、已签发绿、已退回红 */
+const reportTag = (v) => ({0: 'info', 1: 'warning', 2: 'success', 3: 'danger'})[v] || 'info';
+
+/**
+ * 行了能否手工改：挂了医技单的结果由医技审核后回填，手工值会被覆盖，输入框直接锁掉；
+ * 已出报告（4）整单只读。
+ */
+const rowEditable = (row) => canEdit.value && !row.techRecordId;
+
+/** 医技状态文案（检查 1-7 / 检验 1-8，码值含义不同但要表达的是同一件事） */
+const techStatusText = (row) => {
+  const map = row.techRecordType === 2
+      ? {1: '已登记', 2: '已签到', 3: '检查中', 4: '已出结果', 5: '已审核', 6: '已发布', 7: '已取消'}
+      : {1: '已登记', 2: '已采样', 3: '已接收', 4: '检测中', 5: '已出结果', 6: '已审核', 7: '已发布', 8: '已取消'};
+  return map[row.techRecordStatus] || '待回传';
+};
+const techTag = (row) => (row.techRecordStatus >= 5 ? 'success' : row.techRecordStatus === 7 || row.techRecordStatus === 8 ? 'info' : 'warning');
 
 watch(
   () => props.modelValue,

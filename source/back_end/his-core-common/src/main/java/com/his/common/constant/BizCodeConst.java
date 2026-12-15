@@ -448,6 +448,10 @@ public interface BizCodeConst {
      * 体检登记记录号（CU，Redis 递增，24小时过期）
      */
     String CHECKUP_RECORD_NO_KEY_PREFIX = "CHECKUP_RECORD";
+    /**
+     * 体检报告编号（CV，Redis 递增，24小时过期）
+     */
+    String CHECKUP_REPORT_NO_KEY_PREFIX = "CHECKUP_REPORT";
 
     /**
      * 抗菌药物处方权授权单号（KJ，Redis 递增，24小时过期）
@@ -937,6 +941,10 @@ public interface BizCodeConst {
      * 体检登记记录号前缀（CU）
      */
     String CHECKUP_RECORD_NO_PREFIX = "CU";
+    /**
+     * 体检报告编号前缀（CV）
+     */
+    String CHECKUP_REPORT_NO_PREFIX = "CV";
 
     /**
      * 抗菌药物处方权授权单号前缀（KJ）

@@ -22,9 +22,9 @@ public class OpdStationUpsertDTO {
     @NotBlank(message = "工位名称不能为空")
     private String stationName;
 
-    /** 工位类别（1-总导诊 2-门诊分诊台 3-输液室 4-注射室 5-采血室 9-其他） */
+    /** 工位类别（1-总导诊 2-门诊分诊台 3-输液室 4-注射室 5-采血室 6-发药窗口 7-治疗室 9-其他） */
     @NotNull(message = "工位类别不能为空")
-    @AllowedValues(values = {"1", "2", "3", "4", "5", "9"}, message = "工位类别取值不合法")
+    @AllowedValues(values = {"1", "2", "3", "4", "5", "6", "7", "9"}, message = "工位类别取值不合法")
     private Integer stationKind;
 
     /** 应到岗位类别（1-医生 2-护理 3-医技 4-药学 5-收费 6-行政其他 7-护工，空=护理） */

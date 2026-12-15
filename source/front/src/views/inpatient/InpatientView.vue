@@ -295,9 +295,6 @@
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
-            <el-button v-if="canWardOperate" v-perm="'ipd:inpatient:edit'" :icon="Document" link size="small" type="primary"
-                       @click="openSummary(row)">病案首页
-            </el-button>
             <el-button
                 v-if="canWardOperate"
                 v-perm="'ipd:inpatient:edit'"
@@ -360,9 +357,6 @@
     <InpatientDischargeEdit v-model="dischargeVisible" :row="dischargeRow"
                             :employees="employees" @saved="onDischargeSaved"/>
 
-    <!-- ================= 病案首页 ================= -->
-    <InpatientSummaryEdit v-model="summaryVisible" :id="summaryId" @saved="onSummarySaved"/>
-
     <!-- ================= 住院腕带打印 ================= -->
     <InpatientWristband v-model="wristbandVisible" :admission-id="wristbandAdmissionId"/>
   </div>
@@ -377,7 +371,6 @@ import {
   CircleCheck,
   CircleClose,
   Clock,
-  Document,
   Plus,
   Printer,
   RefreshLeft,
@@ -400,7 +393,6 @@ import InpatientDetail from './InpatientDetail.vue';
 import InpatientAdmitEdit from './InpatientAdmitEdit.vue';
 import InpatientBedTransferEdit from './InpatientBedTransferEdit.vue';
 import InpatientDischargeEdit from './InpatientDischargeEdit.vue';
-import InpatientSummaryEdit from './InpatientSummaryEdit.vue';
 import InpatientWristband from '@/components/his/InpatientWristband.vue';
 import InpatientPrepayEdit from './InpatientPrepayEdit.vue';
 import InpatientDailyBill from './InpatientDailyBill.vue';
@@ -618,18 +610,8 @@ const openDischarge = (row) => {
 const onDischargeSaved = async () => {
   await Promise.all([loadList(), loadStats(), loadWards()]);
 };
-// ------------------------------------------------------------------
-// 病案首页
-// ------------------------------------------------------------------
-const summaryVisible = ref(false);
-const summaryId = ref(null);
-const openSummary = (row) => {
-  summaryId.value = row.admissionId;
-  summaryVisible.value = true;
-};
-const onSummarySaved = async () => {
-  await loadList();
-};
+// 病案首页不在这里写：首页（含诊断、手术操作）由主管医生在住院医生站录，科主任审核，
+// 病区护士站只办入出院。护士站能看的是「住院详情 → 病案首页」只读页与列表上的首页状态标签。
 
 // 住院腕带：入科后佩戴的身份腕带，只在住院侧出（门诊/急诊分诊不打）
 const wristbandVisible = ref(false);

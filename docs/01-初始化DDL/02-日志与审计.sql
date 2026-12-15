@@ -142,7 +142,8 @@ CREATE TABLE `sys_login_log` (
 -- ----------------------------
 CREATE TABLE `sys_oper_log` (
   `id` bigint NOT NULL COMMENT '主键ID',
-  `title` varchar(100) COMMENT '操作模块',
+  `module` varchar(50) COMMENT '业务模块码值（OperModuleEnum code，对齐一级业务域；空=存量记录）',
+  `title` varchar(100) COMMENT '功能名（Controller @Tag 名称，粒度为功能点/流程）',
   `business_type` tinyint COMMENT '业务类型（0-其他 1-新增 2-修改 3-删除 4-授权 5-导出 6-导入 7-清空）',
   `method` varchar(200) COMMENT '方法名称',
   `request_method` varchar(10) COMMENT '请求方式（GET/POST/PUT/DELETE）',

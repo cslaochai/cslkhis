@@ -539,6 +539,15 @@ body {
     background: linear-gradient(180deg, var(--his-primary), var(--his-teal));
 }
 
+/* 详情描述列表：label 固定宽度并单行展示。
+   EP 默认 label 单元格无宽度，table auto 布局下长内容（URL / JSON）会把中文标签挤到逐字换行；
+   固定宽度 + nowrap 后 content 占剩余空间，标签不再折行。 */
+.el-descriptions__label {
+    width: 110px;
+    min-width: 110px;
+    white-space: nowrap;
+}
+
 .el-form-item__label {
     color: #33546E;
     font-weight: 500;

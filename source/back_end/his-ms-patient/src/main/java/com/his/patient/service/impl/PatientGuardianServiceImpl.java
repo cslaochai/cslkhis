@@ -14,6 +14,7 @@ import com.his.spi.dto.GuardianUpsertDTO;
 import com.his.patient.entity.BizPatient;
 import com.his.patient.entity.BizPatientGuardian;
 import com.his.common.enums.GuardianRelationEnum;
+import com.his.common.enums.OperModuleEnum;
 import com.his.patient.mapper.BizPatientGuardianMapper;
 import com.his.patient.mapper.BizPatientMapper;
 import com.his.patient.service.BizPatientService;
@@ -408,7 +409,7 @@ public class PatientGuardianServiceImpl extends ServiceImpl<BizPatientGuardianMa
 
     private void auditGuardian(CurrentUser user, String operation, Long patientId, boolean success, String detail) {
         // 操作人本身就是患者账号：操作人ID取账号userId（员工场景才取employeeId），姓名取realName，与患者审计自动填充分支同一口径
-        sysAuditLogService.record(user.getUserId(), user.getRealName(), "患者端-就诊人", operation,
+        sysAuditLogService.record(user.getUserId(), user.getRealName(), OperModuleEnum.PATIENT, operation,
                 "biz_patient", patientId, detail, success, success ? null : detail);
     }
 

@@ -29,6 +29,11 @@ export function getBedTeamRows(params) {
     return request.get('/patient/bedCenter/team/rows', {params})
 }
 
+// 某张床的默认医护（医疗组主诊 + 责任护士）：入院选完床自动带出入院医生
+export function getBedTeamDefault(bedId) {
+    return request.get('/patient/bedCenter/team/default', {params: {bedId}})
+}
+
 // 给若干床位指定责任护士（同一班次）
 export function upsertNurseBed(data) {
     return request.post('/patient/bedCenter/team/nurse/upsert', data)

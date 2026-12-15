@@ -13,7 +13,7 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDate;
 
 /**
- * 门诊治疗站入参（治疗申请 / 按次流水）。
+ * 门诊治疗室入参（治疗申请 / 按次流水）。
  */
 public class TreatmentDTO {
 

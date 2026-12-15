@@ -11,7 +11,7 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 public class OpdStationPageQueryDTO extends PageParam {
 
-    /** 工位类别（1总导诊 2分诊台 3输液室 4注射室 5采血室 9其他） */
+    /** 工位类别（1总导诊 2分诊台 3输液室 4注射室 5采血室 6发药窗口 7治疗室 9其他） */
     private Integer stationKind;
 
     /** 状态（0-停用 1-启用） */

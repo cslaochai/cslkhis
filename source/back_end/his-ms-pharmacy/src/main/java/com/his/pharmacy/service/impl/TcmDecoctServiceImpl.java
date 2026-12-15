@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.base.PageResult;
 import com.his.common.enums.PrescriptionTypeEnum;
 import com.his.common.enums.TcmDecoctStatusEnum;
+import com.his.common.enums.OperModuleEnum;
 import com.his.common.enums.YesOrNoEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
@@ -169,7 +170,7 @@ public class TcmDecoctServiceImpl extends ServiceImpl<BizTcmDecoctMapper, BizTcm
             throw new BusinessException("代煎状态更新失败");
         }
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), UserUtils.getCurrentUser().getRealName(),
-                "中药代煎", target == 2 ? "标记已煎" : "标记已取", "biz_tcm_decoct", row.getId(),
+                OperModuleEnum.PHARMACY, target == 2 ? "标记已煎" : "标记已取", "biz_tcm_decoct", row.getId(),
                 "decoctNo=" + row.getDecoctNo() + " prescription=" + row.getPrescriptionNo()
                         + " " + TcmDecoctStatusEnum.getLabel(from) + "→" + TcmDecoctStatusEnum.getLabel(target),
                 true, null);
@@ -198,7 +199,7 @@ public class TcmDecoctServiceImpl extends ServiceImpl<BizTcmDecoctMapper, BizTcm
             throw new BusinessException("代煎单作废失败");
         }
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), UserUtils.getCurrentUser().getRealName(),
-                "中药代煎", "作废代煎单", "biz_tcm_decoct", row.getId(),
+                OperModuleEnum.PHARMACY, "作废代煎单", "biz_tcm_decoct", row.getId(),
                 "decoctNo=" + row.getDecoctNo() + " 原状态=" + TcmDecoctStatusEnum.getLabel(from) + " 原因=" + reason,
                 true, null);
         return toDetailVO(row);
@@ -210,7 +211,7 @@ public class TcmDecoctServiceImpl extends ServiceImpl<BizTcmDecoctMapper, BizTcm
         List<TcmDecoctDetailVO.HerbLine> herbs = buildHerbLines(row.getPrescriptionId());
         String taskId = decoctReceiptPrinter.printReceipt(row, herbs);
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), UserUtils.getCurrentUser().getRealName(),
-                "中药代煎", "打印代煎回执", "biz_tcm_decoct", row.getId(),
+                OperModuleEnum.PHARMACY, "打印代煎回执", "biz_tcm_decoct", row.getId(),
                 "decoctNo=" + row.getDecoctNo() + " 剂数=" + row.getDoseCount()
                         + " 味数=" + row.getHerbCount() + " 总克数=" + row.getTotalGrams()
                         + " 打印任务=" + taskId,
@@ -243,7 +244,7 @@ public class TcmDecoctServiceImpl extends ServiceImpl<BizTcmDecoctMapper, BizTcm
             throw new BusinessException("代煎单作废失败");
         }
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), UserUtils.getCurrentUser().getRealName(),
-                "中药代煎", "退药自动作废", "biz_tcm_decoct", row.getId(),
+                OperModuleEnum.PHARMACY, "退药自动作废", "biz_tcm_decoct", row.getId(),
                 "decoctNo=" + row.getDecoctNo() + " prescription=" + row.getPrescriptionNo() + " 待煎→已作废",
                 true, null);
     }

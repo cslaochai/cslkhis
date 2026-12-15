@@ -1,9 +1,11 @@
 import request from './request'
 
 /**
- * 门诊治疗站（G19，菜单 206 / 路径 /treatment-station）
+ * 门诊治疗室（G19，菜单 206 / 路径 /treatment-station）
  *
  * 口径（写在这里，视图层不再各写一套）：
+ * 0. **只做治疗室项目**：项目下拉传 `stationKind=7`，后端开单校验同一码值；
+ *    注射(4)/输液(3)/采血(5) 各有自己的工位与计费口，不在本页开单。
  * 1. **一次治疗 = 一行流水 = 一条收费明细**。开单时后端按 total_times + interval_days 一次性
  *    把排期行全部落库（biz_treatment_record），页面不要自己按天数循环"算出"应该有几次。
  * 2. **进度、逾期、能否打卡全在后端算**：行上的 `canExecute` / `cannotExecuteReason` /

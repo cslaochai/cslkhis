@@ -8,13 +8,8 @@
         <el-form-item label="组名称" prop="groupName">
           <el-input v-model="form.groupName" maxlength="64" placeholder="如 心内一组"/>
         </el-form-item>
-        <el-form-item label="科室" prop="deptId">
-          <DeptTreeSelect v-model="form.deptId" mode="TREE" placeholder="选择科室" width="100%"/>
-        </el-form-item>
-        <el-form-item label="病区">
-          <el-select v-model="form.wardId" class="!w-full" clearable placeholder="不选=跨病区收治" @change="onWardChange">
-            <el-option v-for="w in wards" :key="w.wardId" :label="w.wardName" :value="w.wardId"/>
-          </el-select>
+        <el-form-item class="col-span-2" label="科室 / 病区" prop="deptId">
+          <DeptWardCascader v-model="deptWard" placeholder="内科系统 / 科室 / 病区" @change="onDeptWardChange"/>
         </el-form-item>
         <el-form-item label="主诊医师" prop="chiefDoctorId">
           <el-select v-model="form.chiefDoctorId" class="!w-full" filterable placeholder="搜索医生姓名">
@@ -31,7 +26,7 @@
 
       <el-form-item label="包干床位">
         <div class="w-full rounded border border-slate-200 p-2">
-          <p v-if="!form.wardId" class="py-2 text-center text-xs text-slate-400">先选择病区，再勾选该病区包干给本组的床位</p>
+          <p v-if="!form.wardId" class="py-2 text-center text-xs text-slate-400">先选到具体病区，再勾选该病区包干给本组的床位</p>
           <div v-else-if="!beds.length" class="py-2 text-center text-xs text-slate-400">该病区暂无床位</div>
           <el-checkbox-group v-else v-model="form.bedIds" class="flex flex-wrap gap-x-4 gap-y-1">
             <el-checkbox v-for="b in beds" :key="b.bedId" :value="b.bedId">{{ b.bedNo }} 床</el-checkbox>
@@ -56,7 +51,7 @@
  */
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
+import DeptWardCascader from '@/components/his/DeptWardCascader.vue';
 import {getEmployeeList} from '@/api/system';
 import {getInpatientBedList} from '@/api/inpatient';
 import {getMedGroupDetail, upsertMedGroup} from '@/api/bedTeam';
@@ -83,18 +78,31 @@ const submitting = ref(false);
 const doctors = ref([]);
 const beds = ref([]);
 
-const emptyForm = () => ({
-  id: null,
-  groupCode: '',
-  groupName: '',
-  deptId: null,
-  wardId: props.wardId || null,
-  chiefDoctorId: null,
-  status: 1,
-  bedIds: [],
-  remark: '',
-});
+const emptyForm = () => {
+  // 新增时父页面带的是当前查询病区，科室从病区清单反查，保证级联能回显完整路径
+  const ward = (props.wards || []).find((w) => String(w.wardId) === String(props.wardId));
+  return {
+    id: null,
+    groupCode: '',
+    groupName: '',
+    deptId: ward?.deptId ?? null,
+    wardId: props.wardId || null,
+    chiefDoctorId: null,
+    status: 1,
+    bedIds: [],
+    remark: '',
+  };
+};
 const form = reactive(emptyForm());
+
+/** 科室/病区三级级联的绑定值（form 仍是提交口径，二者同步） */
+const deptWard = computed({
+  get: () => ({deptId: form.deptId, wardId: form.wardId}),
+  set: (v) => {
+    form.deptId = v?.deptId ?? null;
+    form.wardId = v?.wardId ?? null;
+  },
+});
 
 const rules = {
   groupCode: [{required: true, message: '请填写组编码', trigger: 'blur'}],
@@ -124,9 +132,10 @@ const loadBeds = async (wardId) => {
   }
 };
 
-const onWardChange = (val) => {
+const onDeptWardChange = (val) => {
   form.bedIds = [];
-  loadBeds(val);
+  // 换成跨病区（wardId=0）时没有可勾床位，列表自然清空
+  loadBeds(val?.wardId || null);
 };
 
 const reset = async () => {
@@ -142,7 +151,7 @@ const reset = async () => {
       groupCode: d.groupCode || '',
       groupName: d.groupName || '',
       deptId: d.deptId,
-      wardId: d.wardId || null,
+      wardId: d.wardId ?? null,
       chiefDoctorId: d.chiefDoctorId,
       status: d.status ?? 1,
       remark: d.remark || '',

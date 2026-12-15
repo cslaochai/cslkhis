@@ -1,7 +1,9 @@
 package com.his.spi.service;
 
 import com.his.common.base.PageResult;
+import com.his.spi.dto.CheckupTechOrderDTO;
 import com.his.spi.vo.AiReportVO;
+import com.his.spi.vo.CheckupTechVOs;
 import com.his.spi.vo.ExecStatusVO;
 import com.his.spi.vo.InspectionRecordBriefVO;
 import com.his.spi.vo.LabItemVO;
@@ -137,4 +139,35 @@ public interface MedicalTechFacadeService {
      * @param end       截止时间（含，可为空）
      */
     List<AiReportVO> listPublishedReports(Long patientId, java.time.LocalDateTime start, java.time.LocalDateTime end);
+
+    /**
+     * 体检登记时按套餐项目生成医技执行单（来源=体检，不走申请单/收费）。
+     *
+     * <p>检查单直接置「已签到」并向仿真平台下发 ASSIGNED/ARRIVED，由设备出结果；
+     * 检验单置「已登记」，等待检验科采样、录结果、审核。返回套餐项目与执行记录的对应关系，
+     * 体检侧据此把结果行挂到医技记录上。</p>
+     *
+     * @param dto 体检登记与项目清单（空清单返回空）
+     * @return 每个项目的执行记录映射
+     */
+    List<CheckupTechVOs.OrderResult> createCheckupTechOrders(CheckupTechOrderDTO dto);
+
+    /**
+     * 取医技执行记录快照，供体检结果回填与报告取数。
+     *
+     * @param techRecordType 1-检验 2-检查
+     * @param techRecordId   执行记录ID
+     * @return 记录不存在返回 {@code null}
+     */
+    CheckupTechVOs.Snapshot getCheckupTechSnapshot(Integer techRecordType, Long techRecordId);
+
+    /**
+     * 作废体检登记下发的医技执行单（体检登记被删除时调用）。
+     *
+     * <p>只取消还没出结果的单据；已出结果/已审核的保留，避免删登记连带抹掉患者档案里的报告。</p>
+     *
+     * @param checkupRecordId 体检登记ID
+     * @param reason          取消原因
+     */
+    void cancelCheckupTechOrders(Long checkupRecordId, String reason);
 }

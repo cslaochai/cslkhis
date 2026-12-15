@@ -733,6 +733,7 @@ CREATE TABLE `sys_treatment_item` (
   `item_code` varchar(32) NOT NULL COMMENT '项目编码（唯一）',
   `item_name` varchar(200) NOT NULL COMMENT '项目名称',
   `item_type` tinyint NOT NULL DEFAULT '1' COMMENT '项目类型（1-注射 2-输液 3-换药 4-拆线 5-其他）',
+  `station_kind` tinyint COMMENT '可执行工位类别（1-总导诊 2-门诊分诊台 3-输液室 4-注射室 5-采血室 6-发药窗口 7-治疗室 9-其他）',
   `dept_id` bigint COMMENT '执行科室ID',
   `price` decimal(10,2) COMMENT '治疗价格',
   `duration` int COMMENT '治疗时长（分钟）',
@@ -749,5 +750,6 @@ CREATE TABLE `sys_treatment_item` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_item_code` (`item_code`),
   KEY `idx_item_type` (`item_type`),
+  KEY `idx_station_kind` (`station_kind`),
   KEY `idx_dept_id` (`dept_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='治疗项目字典';

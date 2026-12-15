@@ -18,6 +18,7 @@ import com.his.common.enums.BillStatusEnum;
 import com.his.common.enums.BillTypeEnum;
 import com.his.common.enums.EncounterTypeEnum;
 import com.his.common.enums.InpatientSettleStatusEnum;
+import com.his.common.enums.InsuranceMedTypeEnum;
 import com.his.common.enums.InpatientRecordTypeEnum;
 import com.his.common.exception.BusinessException;
 import com.his.spi.service.RedisSequenceService;
@@ -376,9 +377,16 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         if (dto.getWardId() == null) {
             throw new BusinessException("病区不能为空");
         }
-        // C-非 web 入参：同上（入院医生）——非 web 直调路径无 @Valid，保留
+        // C-非 web 入参：同上（入院医生）——非 web 直调路径无 @Valid，保留。
+        // 入院医生不再是硬性人工输入：带床位收治时按「床位包干医疗组」的主诊自动回填，
+        // 入院处选完床就不必再从全科医生里挑一遍。没带床位（待床入院）或该床未包干才要求显式指定。
         if (dto.getAdmitDoctorId() == null) {
-            throw new BusinessException("入院医生不能为空");
+            BedTeamDefaultVO team = dto.getBedId() == null ? null : bedTeamService.resolveDefaultTeam(dto.getBedId());
+            if (team == null || team.getDoctorId() == null) {
+                throw new BusinessException(400, "入院医生不能为空（该床位未配置包干医疗组，请选择入院医生，或先到「医护包床」把床位包给医疗组）");
+            }
+            dto.setAdmitDoctorId(team.getDoctorId());
+            log.info("[入院] 未指定入院医生，按床位 {} 包干组「{}」带出主诊 {}", dto.getBedId(), team.getGroupName(), team.getDoctorName());
         }
         // 床位不再必填（C-业务规则）：待床入院是真实场景，先登记在院，床位由病区/床位中心分床。
         // 传了床位仍按「存在 + 属本病区 + 空闲/预留锁定 + 科室一致」严格校验，不传就不占床。
@@ -444,7 +452,8 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
                     // 结果落在快照文案里，出院结算和病案统计都据此判断。
                     try {
                         InsuredVerifyVO treaty = chargeFacadeService.checkTreaty(
-                                patient.getMedicalInsuranceNo(), patient.getIdCard(), "21");
+                                patient.getMedicalInsuranceNo(), patient.getIdCard(),
+                                InsuranceMedTypeEnum.INPATIENT.getCode());
                         if (treaty != null) {
                             insuredMsg = treaty.getTreatyMsg();
                         }
@@ -922,7 +931,8 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         // 2001 待遇检查：异地备案是否生效、慢特病认定是否有效
         InsuredVerifyVO treaty;
         try {
-            treaty = chargeFacadeService.checkTreaty(patient.getMedicalInsuranceNo(), patient.getIdCard(), "21");
+            treaty = chargeFacadeService.checkTreaty(patient.getMedicalInsuranceNo(), patient.getIdCard(),
+                    InsuranceMedTypeEnum.INPATIENT.getCode());
         } catch (Exception e) {
             throw new BusinessException("待遇检查失败：" + TextUtil.cut(e.getMessage(), 200));
         }

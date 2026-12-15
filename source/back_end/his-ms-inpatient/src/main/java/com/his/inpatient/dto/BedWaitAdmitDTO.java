@@ -18,9 +18,10 @@ public class BedWaitAdmitDTO {
     private Long waitId;
 
     /**
-     * 入院医生ID
+     * 入院医生ID。
+     * 非必填：入院的床是病区先分好的，管床医师在「医护包床」里已按床位包干到医疗组，
+     * 不传时由 InpatientService#admit 按床位包干组的主诊回填；只有该床未包干才要求显式指定。
      */
-    @NotNull(message = "入院医生不能为空")
     private Long admitDoctorId;
 
     /**

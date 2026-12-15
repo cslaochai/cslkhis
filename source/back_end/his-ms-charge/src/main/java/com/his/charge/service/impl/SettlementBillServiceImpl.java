@@ -829,7 +829,10 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
      */
     /** 就诊类型 → 国标医疗类别：1-门诊 11；2-住院 21 */
     private String treatyMedType(Integer encounterType) {
-        return encounterType != null && encounterType == 2 ? "21" : "11";
+        // 收费域 encounter：1-门诊 2-住院（≠ 门诊的 visit_type 初诊/复诊）
+        return encounterType != null && encounterType == 2
+                ? InsuranceMedTypeEnum.INPATIENT.getCode()
+                : InsuranceMedTypeEnum.OUTPATIENT.getCode();
     }
 
     private PatientInsurance resolveInsurance(Long patientId, Long encounterId, Integer settlementMode, Integer encounterType) {

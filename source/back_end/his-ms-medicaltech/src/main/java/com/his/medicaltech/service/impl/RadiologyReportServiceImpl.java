@@ -159,7 +159,7 @@ public class RadiologyReportServiceImpl extends ServiceImpl<BizReportMapper, Biz
         bizInspectionRecordMapper.updateById(record);
 
         sysAuditLogService.record(employeeId, UserUtils.getCurrentUser().getRealName(),
-                "放射报告", "提交报告待审核", "biz_report", report.getId(),
+                OperModuleEnum.MEDTECH, "提交报告待审核", "biz_report", report.getId(),
                 TextUtil.cut("记录号=" + record.getRecordNo() + " 患者=" + record.getPatientName()
                         + " 项目=" + record.getInspectionItemName()
                         + " 阴阳性=" + report.getPositiveFlag()
@@ -204,7 +204,7 @@ public class RadiologyReportServiceImpl extends ServiceImpl<BizReportMapper, Biz
         bizReportMapper.updateById(report);
 
         sysAuditLogService.record(current, UserUtils.getCurrentUser().getRealName(),
-                "放射报告", "审核通过", "biz_report", report.getId(),
+                OperModuleEnum.MEDTECH, "审核通过", "biz_report", report.getId(),
                 TextUtil.cut("记录号=" + record.getRecordNo() + " 患者=" + record.getPatientName()
                         + " 意见=" + (TextUtil.hasText(dto.getReason()) ? dto.getReason() : "无")
                         + " 签名=" + sign.getId(), 2000),
@@ -237,7 +237,7 @@ public class RadiologyReportServiceImpl extends ServiceImpl<BizReportMapper, Biz
         // 签名验签页能看到这一版曾经被谁签过；清掉的只是"当前有效签名"这个指针。
         Long current = UserUtils.getCurrentUser().getEmployeeId();
         sysAuditLogService.record(current, UserUtils.getCurrentUser().getRealName(),
-                "放射报告", "退回重写", "biz_report", report.getId(),
+                OperModuleEnum.MEDTECH, "退回重写", "biz_report", report.getId(),
                 TextUtil.cut("记录号=" + record.getRecordNo() + " 患者=" + record.getPatientName()
                         + " 原因=" + dto.getReason()
                         + " 原报告签名=" + record.getReportSignId()
@@ -292,7 +292,7 @@ public class RadiologyReportServiceImpl extends ServiceImpl<BizReportMapper, Biz
                     BizTypeEnum.REPORT.getType(), record.getId());
         }
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), UserUtils.getCurrentUser().getRealName(),
-                "放射报告", "发布报告", "biz_report", report.getId(),
+                OperModuleEnum.MEDTECH, "发布报告", "biz_report", report.getId(),
                 TextUtil.cut("记录号=" + record.getRecordNo() + " 患者=" + record.getPatientName(), 2000),
                 true, null);
         return toDetail(record, report);
