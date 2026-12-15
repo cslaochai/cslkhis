@@ -16,7 +16,7 @@
         </span>
       </p>
       <p v-if="detail.reportStatus === 1 || detail.reportStatus === 3" class="text-xs text-gray-500 mb-2">
-        {{ detail.reportStatus === 1 ? '报告已提交终检，等待审核签发。' : `报告被退回：${detail.auditOpinion || '—'}` }}
+        {{ detail.reportStatus === 1 ? '报告已提交终审，等待审核签发。' : `报告被退回：${detail.auditOpinion || '—'}` }}
       </p>
       <el-table :data="detail.results || []" border size="small">
         <el-table-column label="组合 / 项目" min-width="190">

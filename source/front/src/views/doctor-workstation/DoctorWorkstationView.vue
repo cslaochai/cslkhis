@@ -774,7 +774,7 @@
                     <span class="text-[10px] text-amber-600" data-testid="ws-longrx-nochronic">
                       {{ longRxDiagnosisIsChronic
                           ? `本次诊断「${recordForm.diagnosisName || recordForm.diagnosis}」属慢病病种，但该患者未认定`
-                          : '该患者无已认定的慢病档案，不能开慢病长处方' }}
+                          : '该患者无有效慢病档案（未认定或已过有效期），不能开慢病长处方' }}
                     </span>
                     <el-button v-if="longRxDiagnosisIsChronic" v-perm="'opd:chronicRecord:add'" link size="small"
                                type="primary" data-testid="ws-longrx-enroll" @click="openChronicEnroll">

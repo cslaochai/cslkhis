@@ -1,5 +1,5 @@
 <template>
-  <!-- 总检提交弹窗（写结论/建议，交终检审核） -->
+  <!-- 总检提交弹窗（写结论/建议，交终审签发） -->
   <el-dialog v-model="visible" :title="`总检提交 - ${form.recordNo}`" width="520px">
     <el-form label-width="90px">
       <el-form-item label="总检结论" required>
@@ -17,7 +17,7 @@
     <template #footer>
       <el-button v-perm="'checkup:record:conclude'" :loading="submitting" data-testid="checkup-conclude-submit"
                  type="primary" @click="submit">
-        提交终检
+        提交终审
       </el-button>
       <el-button @click="visible = false">取消</el-button>
     </template>
@@ -28,7 +28,7 @@
 /**
  * 总检提交：3-待总检 → 报告待审核（1）。
  *
- * 提交后登记仍停在 3，要等另一名医师终检签发才写 4-已出报告。
+ * 提交后登记仍停在 3，要等终审医生签发才写 4-已出报告。
  * 被退回（3）时回显审核意见，并把上次结论/建议带出来改。
  */
 import {computed, reactive, ref, watch} from 'vue';
@@ -69,7 +69,7 @@ watch(
         return;
       }
       if (d.reportStatus === 1) {
-        ElMessage.warning('报告已提交，等待终检医师审核');
+        ElMessage.warning('报告已提交，等待终审医生审核');
         visible.value = false;
         return;
       }
@@ -93,7 +93,7 @@ const submit = async () => {
   submitting.value = true;
   try {
     await checkupReportSubmit({recordId: form.recordId, conclusion: form.conclusion, suggestion: form.suggestion});
-    ElMessage.success('已提交终检，等待审核签发');
+    ElMessage.success('已提交终审，等待审核签发');
     visible.value = false;
     emit('saved');
   } catch (e) {

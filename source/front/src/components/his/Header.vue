@@ -185,7 +185,7 @@
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item :icon="UserFilled" command="profile">用户信息</el-dropdown-item>
-            <el-dropdown-item :icon="Switch" command="switchPost">切换岗位</el-dropdown-item>
+            <el-dropdown-item v-if="canSwitchPost" :icon="Switch" command="switchPost">切换岗位</el-dropdown-item>
             <!-- 修改密码：本环境账号口令统一固定（HIS 侧 /auth/changePassword 也已临时关闭），入口先隐藏；
                  恢复时放开这一行并把后端 LoginController.changePassword 的 return 换回 authService.updatePassword -->
             <!-- <el-dropdown-item :icon="Lock" command="password">修改密码</el-dropdown-item> -->
@@ -956,6 +956,8 @@ const roleNameOf = (code) => {
 onMounted(() => {
   loadUserInfo()
   loadUnreadCount()
+  // 岗位清单静默预热：只用于决定顶栏是否出现「切换岗位」（单岗账号不出现）
+  loadUserPosts().catch((error) => console.error('预取岗位列表失败', error))
   // 按钮权限集首屏就位（v-perm / hasPerm 用），避免按钮翻转闪烁
   loadPermissions()
   loadBreadcrumbMenus()
@@ -1185,6 +1187,21 @@ const userPosts = ref([])
 const postsLoading = ref(false)
 const postKeyword = ref('')
 
+// 只有名下真有第二条生效岗位的人才配「切换岗位」入口：单岗账号（绝大多数医生/护士）点开
+// 也只有一条「当前 ✓」，列在那里等于告诉他自己能切，实际后端只会拒（sys_employee_post 里没有那行）。
+// 默认放行 —— 清单没取回来/取失败时不藏入口，避免网络抖动把多岗账号的入口一起吞掉。
+const postsLoaded = ref(false)
+const canSwitchPost = computed(() => !postsLoaded.value || userPosts.value.length > 1)
+
+// 岗位清单一次取回：顶栏「是否显示切换入口」与弹框列表共用，打开弹框不再重复请求
+const loadUserPosts = async () => {
+  const res = await getPostList()
+  if (res.code === 200) {
+    userPosts.value = res.data || []
+    postsLoaded.value = true
+  }
+}
+
 // 科室在前、角色在后：先认「在哪个科室」再认「以什么身份」，跟管理端岗位表的列序一致
 const postLabel = (post) => `${post.deptName} · ${post.roleName}`
 
@@ -1212,10 +1229,7 @@ const handleShowSwitchPost = async () => {
   showSwitchPostDialog.value = true
   postsLoading.value = true
   try {
-    const res = await getPostList()
-    if (res.code === 200) {
-      userPosts.value = res.data || []
-    }
+    await loadUserPosts()
   } catch (error) {
     console.error('加载岗位列表失败', error)
   } finally {

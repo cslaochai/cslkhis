@@ -55,11 +55,27 @@ public class OperationApplyController {
     }
 
     @PreAuthorize("hasAuthority('ipd:surgery:edit')")
-    @Operation(summary = "排台（待排期→已排期；已排期可改期；同手术间时段重叠会被拒）")
+    @Operation(summary = "排台（占位：锁手术间与时段，24 小时内需审批并定版）")
     @PostMapping("/schedule")
     public Result<Void> schedule(@RequestBody @Valid OperationScheduleDTO dto) {
         operationApplyService.schedule(dto);
-        return Result.success("已排台", null);
+        return Result.success("已排台占位，24 小时内需完成审批与定版", null);
+    }
+
+    @PreAuthorize("hasAuthority('ipd:surgery:approve')")
+    @Operation(summary = "审批（科主任审本科 / 医务科审全院；驳回释放占位）")
+    @PostMapping("/approve")
+    public Result<Void> approve(@RequestBody @Valid OperationApproveDTO dto) {
+        operationApplyService.approve(dto);
+        return Result.success("审批已记录", null);
+    }
+
+    @PreAuthorize("hasAuthority('ipd:surgery:confirm')")
+    @Operation(summary = "排台定版（审批通过且已派麻醉才可定版）")
+    @PostMapping("/confirmSchedule")
+    public Result<Void> confirmSchedule(@RequestBody @Valid OperationScheduleConfirmDTO dto) {
+        operationApplyService.confirmSchedule(dto);
+        return Result.success("已定版", null);
     }
 
     @PreAuthorize("hasAuthority('ipd:surgery:edit')")

@@ -4,8 +4,10 @@ import com.his.common.base.PageResult;
 import com.his.common.base.Result;
 import com.his.clinical.dto.ChronicCancelDTO;
 import com.his.clinical.dto.ChronicPageQueryDTO;
+import com.his.clinical.dto.ChronicReviewDTO;
 import com.his.clinical.dto.ChronicUpsertDTO;
 import com.his.clinical.service.ChronicRecordService;
+import com.his.clinical.vo.ChronicStatVO;
 import com.his.spi.vo.ChronicRecordListVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -49,6 +51,28 @@ public class ChronicRecordController {
     public Result<Void> cancel(@RequestBody @Valid ChronicCancelDTO dto) {
         chronicRecordService.cancel(dto);
         return Result.success(null);
+    }
+
+    /**
+     * 慢病档案复审（续期）：到期前由认定科室复审，续 12 个月（或指定截止日）。
+     * 复审是「修改档案有效期」，与建档共用同一按钮权限，不单造 :edit / :review 码。
+     */
+    @Operation(summary = "慢病档案复审（续期）")
+    @PostMapping("/review")
+    @PreAuthorize("hasAuthority('opd:chronicRecord:add')")
+    public Result<ChronicRecordListVO> review(@RequestBody @Valid ChronicReviewDTO dto) {
+        return Result.success(chronicRecordService.review(dto));
+    }
+
+    /**
+     * 慢病与长处方运营统计：档案总数/有效/到期/本月新认定 + 长处方数/占比/病种分布。
+     * 统计口径全在服务端 SQL，页面只渲染数字，不在前端二次拼算。
+     */
+    @Operation(summary = "慢病与长处方运营统计")
+    @GetMapping("/statistics")
+    @PreAuthorize("hasAuthority('opd:chronicRecord:list')")
+    public Result<ChronicStatVO> statistics() {
+        return Result.success(chronicRecordService.statistics());
     }
 
     /**

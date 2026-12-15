@@ -44,6 +44,7 @@ import com.his.spi.vo.BedVO;
 import com.his.spi.vo.WardVO;
 import com.his.spi.vo.DeptBriefVO;
 import com.his.spi.vo.EmployeeBriefVO;
+import com.his.spi.vo.StaffScheduleBriefVO;
 import com.his.spi.vo.UserBriefVO;
 import com.his.common.enums.BizTypeEnum;
 import com.his.spi.service.DeptScopeService;
@@ -1549,6 +1550,132 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
                 fromEmpName, takeEmp.getEmpName(), dept.getDeptName(), scope.size(),
                 handover.getPoolCount(), handover.getHandoverNo());
         return handover.getId();
+    }
+
+    /**
+     * 班次自动承接（定时任务入口，每轮跑一次，天然幂等：接完的行不再满足条件）。
+     *
+     * <p>三个判定条件，窄到不会抢人：
+     * <ol>
+     *   <li>该医生此刻在<b>全院任何科室</b>都不在岗 —— 跨科支援的医生不能被本科室抢走；</li>
+     *   <li>本科室此刻在岗医生<b>恰好 1 人</b> —— 0 人没人接、多人分不清谁接，两种都不猜，留给人工交班；</li>
+     *   <li>只动未闭环（候诊 / 诊治中 / 留观）的行，已转归、已离院的永不触碰。</li>
+     * </ol>
+     * 科室之间互相不影响：一个科室出错只记日志，其余照跑（承接本身可重入，下一轮会重试）。
+     */
+    @Override
+    public int autoTakeOverByShift() {
+        LocalDateTime now = LocalDateTime.now();
+        List<Emergency> open = this.list(new LambdaQueryWrapper<Emergency>()
+                .in(Emergency::getEmergencyStatus, EmergencyStatusEnum.WAITING.getCode(),
+                        EmergencyStatusEnum.TREATING.getCode(), EmergencyStatusEnum.OBSERVATION.getCode())
+                .orderByAsc(Emergency::getAdmissionTime));
+        if (open.isEmpty()) {
+            return 0;
+        }
+        // 全院在岗医生一次取全：判「他是不是真的走了」不能只看本科室排班
+        Set<Long> onDutyAnywhere = dutyRosterFacadeService
+                .listOnDutyStaff(now, null, null, StaffTypeEnum.DOCTOR.getCode()).stream()
+                .map(StaffScheduleBriefVO::getEmployeeId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<Long, List<Emergency>> byDept = open.stream()
+                .filter(e -> e.getDeptId() != null)
+                .collect(Collectors.groupingBy(Emergency::getDeptId, LinkedHashMap::new, Collectors.toList()));
+
+        int moved = 0;
+        for (Map.Entry<Long, List<Emergency>> entry : byDept.entrySet()) {
+            Long deptId = entry.getKey();
+            List<Emergency> orphan = entry.getValue().stream()
+                    .filter(e -> e.getDoctorId() == null || !onDutyAnywhere.contains(e.getDoctorId()))
+                    .collect(Collectors.toList());
+            if (orphan.isEmpty()) {
+                continue;
+            }
+            List<StaffScheduleBriefVO> onDuty = dutyRosterFacadeService
+                    .listOnDutyStaff(now, 1, deptId, StaffTypeEnum.DOCTOR.getCode());
+            if (onDuty.size() != 1) {
+                log.info("[急诊交班] 科室 {} 有 {} 条待承接，但在岗医生 {} 人，不自动派，留人工交班",
+                        deptId, orphan.size(), onDuty.size());
+                continue;
+            }
+            Long takeId = onDuty.get(0).getEmployeeId();
+            if (takeId == null) {
+                continue;
+            }
+            try {
+                EmployeeBriefVO taker = requireActiveEmployee(takeId, "当班医生");
+                moved += autoTakeOverDept(deptId, orphan, taker, now);
+            } catch (Exception e) {
+                log.error("[急诊交班] 科室 {} 自动承接失败：{}", deptId, e.getMessage(), e);
+            }
+        }
+        return moved;
+    }
+
+    /**
+     * 一个科室一次承接：落一张交班单（交出人记「上一班」）+ 逐条明细 + 责任人/叫号/挂号单换人 + 接收待办。
+     * 与 {@link #submitHandover} 共用同一套明细与转移逻辑，避免「自动承接」变成第二套事实。
+     */
+    private int autoTakeOverDept(Long deptId, List<Emergency> rows, EmployeeBriefVO taker, LocalDateTime now) {
+        DeptBriefVO dept = systemFacadeService.findDepartment(deptId);
+        String deptName = dept == null ? "急诊" : dept.getDeptName();
+
+        Set<Long> fromIds = rows.stream().map(Emergency::getDoctorId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        boolean singleFrom = fromIds.size() == 1;
+        Long fromEmpId = singleFrom ? fromIds.iterator().next() : 0L;
+        String fromEmpName = singleFrom
+                ? rows.stream().map(Emergency::getDoctorName).filter(TextUtil::hasText).findFirst().orElse("上一班医生")
+                : "上一班（多人）";
+
+        int pool = (int) rows.stream().filter(e -> e.getDoctorId() == null).count();
+        EmergencyHandover handover = new EmergencyHandover();
+        handover.setHandoverNo(generateHandoverNo());
+        handover.setDeptId(deptId);
+        handover.setDeptName(deptName);
+        handover.setFromEmpId(fromEmpId);
+        handover.setFromEmpName(fromEmpName);
+        handover.setTakeEmpId(taker.getId());
+        handover.setTakeEmpName(taker.getEmpName());
+        // 系统开单没有「交出人当班排班」，班次名留空，不编造
+        handover.setShiftName(null);
+        LocalDateTime lastEnd = singleFrom ? emergencyHandoverMapper.selectLastPeriodEnd(fromEmpId, deptId) : null;
+        handover.setPeriodBegin(lastEnd == null ? TimeUtil.dayStart(now.toLocalDate()) : lastEnd);
+        handover.setPeriodEnd(now);
+        handover.setPendingCount(rows.size());
+        handover.setPoolCount(pool);
+        handover.setOverdueCount((int) rows.stream().filter(e -> overdueOf(e) > 0).count());
+        handover.setObservationCount((int) rows.stream()
+                .filter(e -> Objects.equals(e.getEmergencyStatus(), EmergencyStatusEnum.OBSERVATION.getCode())).count());
+        handover.setObsOverLimitCount((int) rows.stream().filter(e -> obsLevelOf(e) >= 2).count());
+        handover.setRemark(cutText("班次自动承接：上一班下班后未闭环 " + rows.size() + " 人（其中无人负责 " + pool
+                + " 人）已自动转给当班医生 " + taker.getEmpName() + "；如与实情不符，在医生站重新交班更正。", 500));
+        emergencyHandoverMapper.insert(handover);
+
+        LinkedHashMap<Long, Emergency> scope = new LinkedHashMap<>();
+        LinkedHashMap<Long, EmergencyHandoverItemDTO> submitted = new LinkedHashMap<>();
+        LinkedHashMap<Long, Long> takeOf = new LinkedHashMap<>();
+        LinkedHashMap<Long, EmployeeBriefVO> takers = new LinkedHashMap<>();
+        takers.put(taker.getId(), taker);
+
+        for (Emergency emergency : rows) {
+            EmergencyHandoverItemDTO item = new EmergencyHandoverItemDTO();
+            item.setEmergencyId(emergency.getId());
+            item.setDisposition("班次自动承接，接班后核对病情与去向");
+            // 明细定格「转移前」的原负责医生，所以必须先落明细再改责任人
+            emergencyHandoverItemMapper.insert(
+                    toHandoverItem(handover, emergency, item, taker, emergency.getDoctorId()));
+            transferResponsibility(emergency, taker, emergency.getDoctorId());
+            scope.put(emergency.getId(), emergency);
+            submitted.put(emergency.getId(), item);
+            takeOf.put(emergency.getId(), taker.getId());
+        }
+        notifyTakers(handover, scope, submitted, takeOf, takers);
+        log.info("[急诊交班] 班次自动承接：{} 科室 {} 人（其中无主 {} 人）→ {}，单号 {}",
+                deptName, rows.size(), pool, taker.getEmpName(), handover.getHandoverNo());
+        return rows.size();
     }
 
     /**

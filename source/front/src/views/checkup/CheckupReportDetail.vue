@@ -16,9 +16,8 @@
           <span>套餐：{{ detail.packageName }}</span>
           <span>体检日期：{{ fmtDate(detail.checkupDate) || '' }}</span>
           <span>报告编号：{{ detail.reportNo || '—' }}</span>
-          <span>总检医师：{{ detail.writeBy || detail.doctorName || '—' }}<img v-if="detail.writeBySignImage" class="doctor-sign" :src="detail.writeBySignImage" alt="总检医师签名" /></span>
-          <span>终检医师：{{ detail.auditBy || '—' }}<img v-if="detail.auditBySignImage" class="doctor-sign" :src="detail.auditBySignImage" alt="终检医师签名" /></span>
-          <span>签发时间：{{ fmtDate(detail.issueTime || detail.reportTime) || '—' }}</span>
+          <span>总检医师：{{ detail.writeBy || detail.doctorName || '—' }}</span>
+          <span>终审医生：{{ detail.auditBy || '—' }}</span>
         </div>
       </div>
 
@@ -76,22 +75,18 @@
       </section>
     </div>
     <template #footer>
-      <el-button :disabled="!detail" :icon="Printer" data-testid="checkup-print-preview-btn" type="primary"
-                 @click="openPreview">打印预览
+      <el-button :disabled="!detail" :icon="Printer" :loading="printing" data-testid="checkup-print-btn" type="primary"
+                 @click="doPrint">打印
       </el-button>
       <el-button @click="visible = false">关闭</el-button>
     </template>
   </el-dialog>
 
-  <!-- A4 打印预览：打开时按 A4 内容高度分页，多张纸渲染；预览、打印、导出 PDF 共用这一份 DOM -->
-  <el-dialog v-model="previewVisible" class="checkup-print-dialog" title="报告打印预览（A4）" top="3vh"
-             width="min(900px, 96vw)">
-    <div class="preview-scroll">
-      <div id="checkup-print-pages" ref="pagesHost" class="print-pages"></div>
-    </div>
-
-    <!-- 量高源版式：与输出同宽同字号，离屏不可见，只用于算分页 -->
-    <div id="checkup-print-measure" ref="measureRef" class="a4-sheet measure" aria-hidden="true">
+  <!-- 打印版式（离屏）：点「打印」时先按 A4 分页，随后直接调浏览器打印，另存为 PDF 由浏览器完成 -->
+  <Teleport to="body">
+    <div id="checkup-print-stage" class="print-stage" aria-hidden="true">
+      <!-- 量高源版式：与输出同宽同字号，离屏不可见，只用于算分页 -->
+      <div id="checkup-print-measure" ref="measureRef" class="a4-sheet measure">
       <div class="sheet-block sheet-head">
         <div class="sheet-hospital">长沙市麓康医院</div>
         <h1 class="sheet-title">健康体检报告</h1>
@@ -164,23 +159,19 @@
           <img v-if="detail?.writeBySignImage" class="doctor-sign" :src="detail.writeBySignImage" alt="总检医师签名" />
         </span>
         <span class="sign-person">
-          终检医师：{{ detail?.auditBy || '—' }}
-          <img v-if="detail?.auditBySignImage" class="doctor-sign" :src="detail.auditBySignImage" alt="终检医师签名" />
+          终审医生：{{ detail?.auditBy || '—' }}
+          <img v-if="detail?.auditBySignImage" class="doctor-sign" :src="detail.auditBySignImage" alt="终审医生签名" />
         </span>
         <span class="sign-time">签发时间：{{ fmtDate(detail?.issueTime || detail?.reportTime) || '—' }}</span>
         <img class="seal-stamp" src="/seal/checkup_seal.png" alt="体检中心专用章" />
       </div>
       <div class="sheet-block sheet-note">本报告仅反映本次体检所查项目，仅供临床参考；如有异常请到相应专科复诊。</div>
-    </div>
+      </div>
 
-    <template #footer>
-      <el-button :loading="savingPdf" :icon="Download" data-testid="checkup-print-pdf-btn" @click="savePdf">
-        保存 PDF
-      </el-button>
-      <el-button :icon="Printer" type="primary" @click="doPrint">打印</el-button>
-      <el-button @click="previewVisible = false">关闭</el-button>
-    </template>
-  </el-dialog>
+      <!-- 输出容器：分页后的多张 A4 纸由 JS 灌入 -->
+      <div id="checkup-print-pages" ref="pagesHost" class="print-pages"></div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
@@ -192,10 +183,7 @@
  * 肝功能九项 9 项…），组内为单项结果；打印走页内 A4 预览，@media print 只输出 #checkup-print-sheet。
  */
 import {computed, nextTick, ref, watch} from 'vue';
-import {Download, Printer} from '@element-plus/icons-vue';
-import {ElMessage} from 'element-plus';
-import html2canvas from 'html2canvas';
-import {jsPDF} from 'jspdf';
+import {Printer} from '@element-plus/icons-vue';
 import {getCheckupReport} from '@/api/checkup';
 import {checkupFlagTag as flagTag} from '@/lib/checkup';
 
@@ -211,7 +199,7 @@ const visible = computed({
   set: (v) => emit('update:modelValue', v),
 });
 
-const previewVisible = ref(false);
+const printing = ref(false);
 const detail = ref(null);
 
 /** 项目类别（1-检验 2-检查 3-一般检查），按临床阅读顺序：一般检查 → 检验 → 检查 */
@@ -301,10 +289,7 @@ const printFlag = (it) => {
 watch(
     () => props.modelValue,
     async (v) => {
-      if (!v) {
-        previewVisible.value = false;
-        return;
-      }
+      if (!v) return;
       detail.value = props.row || null;
       try {
         const res = await getCheckupReport(props.id);
@@ -316,18 +301,10 @@ watch(
     }
 );
 
-const openPreview = () => {
-  if (!detail.value) return;
-  previewVisible.value = true;
-};
-
-const doPrint = () => window.print();
-
 /* ============ A4 分页 ============ */
 
 const pagesHost = ref(null);
 const measureRef = ref(null);
-const savingPdf = ref(false);
 
 const MM = 96 / 25.4;
 const PAGE_H = 297 * MM;
@@ -457,33 +434,36 @@ const paginate = () => {
   host.append(...pages.map((p) => p.el));
 };
 
-watch(previewVisible, async (v) => {
-  if (!v) return;
-  await nextTick();
-  // 等弹框入场动画结束再量高（offsetHeight 不受 transform 影响，但等布局稳定更稳）
-  setTimeout(paginate, 320);
-});
+/** 等容器内的图片（印章、医师签名）加载完，避免打印出来缺章 */
+const waitImages = async (root) => {
+  if (!root) return;
+  const imgs = Array.from(root.querySelectorAll('img'));
+  await Promise.all(imgs.map((img) => (img.complete
+      ? Promise.resolve()
+      : new Promise((resolve) => {
+        img.onload = resolve;
+        img.onerror = resolve;
+      }))));
+};
 
-/** 导出当前分页结果为 A4 PDF（每张纸一页，字体走图片栅格，版式与预览一致） */
-const savePdf = async () => {
-  const nodes = Array.from(document.querySelectorAll('#checkup-print-pages .print-page'));
-  if (!nodes.length) return;
-  savingPdf.value = true;
+/**
+ * 打印：先把报告按 A4 分页灌进离屏容器，再直接调浏览器打印。
+ * 页面设置里的「另存为 PDF」就是导出入口，不再前端生成 PDF 文件。
+ */
+const doPrint = async () => {
+  if (!detail.value || printing.value) return;
+  printing.value = true;
   try {
-    const pdf = new jsPDF({unit: 'mm', format: 'a4', orientation: 'portrait', compress: true});
-    for (let i = 0; i < nodes.length; i += 1) {
-      const canvas = await html2canvas(nodes[i], {scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true});
-      if (i > 0) pdf.addPage();
-      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
-    }
-    const name = `体检报告_${detail.value?.recordNo || ''}_${detail.value?.patientName || ''}.pdf`;
-    pdf.save(name);
-    ElMessage.success('PDF 已生成，可在下载目录打开');
+    await nextTick();
+    paginate();
+    await waitImages(pagesHost.value);
+    // 让浏览器完成一次排版，避免首张纸空白
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    window.print();
   } catch (e) {
-    console.error('导出体检报告 PDF 失败', e);
-    ElMessage.error('导出 PDF 失败，可改用「打印 → 另存为 PDF」');
+    console.error('打印体检报告失败', e);
   } finally {
-    savingPdf.value = false;
+    printing.value = false;
   }
 };
 </script>
@@ -552,7 +532,7 @@ const savePdf = async () => {
 }
 </style>
 
-<!-- 打印预览与打印样式：非 scoped，@media print 需要命中 body 下的 dialog teleport 节点 -->
+<!-- 打印版式样式：非 scoped，@media print 需要命中 body 下 teleport 出来的离屏容器 -->
 <style>
 /* 报告弹框：高度由内容上限收住，滚动发生在弹框内容区，页面保持锁定不滚 */
 .checkup-report-dialog {
@@ -560,15 +540,13 @@ const savePdf = async () => {
   margin-bottom: 0;
 }
 
-.checkup-print-dialog .el-dialog__body {
-  padding-top: 8px;
-}
-
-.preview-scroll {
-  max-height: calc(92vh - 150px);
-  overflow: auto;
-  background: #f3f4f6;
-  padding: 12px;
+/* 离屏打印舞台：屏幕上看不见，打印时由 @media print 复位到纸面 */
+.print-stage {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 210mm;
+  pointer-events: none;
 }
 
 .print-pages {
@@ -818,20 +796,33 @@ const savePdf = async () => {
 
 /* 打印只输出分页后的 A4 纸张：每张纸一页，按页强制分页，不再由浏览器硬切 */
 @media print {
-  body * {
-    visibility: hidden;
+  /* 整个应用移出排版只留打印舞台：仅 visibility:hidden 时页面宽度仍占位，
+     浏览器会按「内容比纸宽」把 A4 整页缩成小字（实测 12px 印成 6pt） */
+  body > *:not(#checkup-print-stage) {
+    display: none !important;
   }
 
-  #checkup-print-pages,
-  #checkup-print-pages * {
-    visibility: visible;
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background: #fff;
+  }
+
+  #checkup-print-stage {
+    position: static;
+    width: auto;
+    pointer-events: auto;
+  }
+
+  /* 量高版式只在屏幕上量，打印不输出 */
+  #checkup-print-measure {
+    display: none !important;
   }
 
   #checkup-print-pages {
-    position: absolute;
-    left: 0;
-    top: 0;
     width: 210mm;
+    margin: 0;
   }
 
   .print-page {
@@ -844,13 +835,6 @@ const savePdf = async () => {
   .print-page:last-child {
     page-break-after: auto;
     break-after: auto;
-  }
-
-  .preview-scroll {
-    max-height: none;
-    overflow: visible;
-    background: #fff;
-    padding: 0;
   }
 
   @page {

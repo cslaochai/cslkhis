@@ -104,7 +104,7 @@
             </el-button>
             <el-button v-if="row.recordStatus === 3 && row.reportStatus === 1"
                        v-perm="'checkup:report:audit'" link size="small" type="success" @click="openAudit(row)">
-              终检签发
+              终审签发
             </el-button>
             <el-button v-if="row.recordStatus === 1" v-perm="'checkup:record:delete'" link size="small" type="danger"
                        @click="deleteOne(row)">删除
@@ -128,7 +128,7 @@
     <!-- 总检弹窗 -->
     <CheckupConcludeEdit v-model="concludeVisible" :row="concludeRow" @saved="loadList"/>
 
-    <!-- 终检审核弹窗（报告待审核才出现） -->
+    <!-- 终审弹窗（报告待审核才出现） -->
     <CheckupReportAudit v-model="auditVisible" :row="auditRow" @saved="loadList"/>
 
     <!-- 只读报告弹窗（已出报告才显示入口） -->

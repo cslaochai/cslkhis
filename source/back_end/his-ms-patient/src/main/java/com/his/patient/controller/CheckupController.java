@@ -209,7 +209,7 @@ public class CheckupController {
     @Operation(summary = "总检提交（兼容旧入口，等同 /report/submit）")
     @PostMapping("/record/conclude")
     public Result<CheckupVO.RecordVO> conclude(@Valid @RequestBody CheckupDTO.Conclusion dto) {
-        return Result.success("已提交终检，等待审核签发", checkupService.conclude(dto));
+        return Result.success("已提交终审，等待审核签发", checkupService.conclude(dto));
     }
 
     /**
@@ -220,7 +220,7 @@ public class CheckupController {
     @Operation(summary = "总检提交（3→报告待审核）")
     @PostMapping("/report/submit")
     public Result<CheckupVO.RecordVO> submitReport(@Valid @RequestBody CheckupDTO.Conclusion dto) {
-        return Result.success("已提交终检，等待审核签发", checkupService.conclude(dto));
+        return Result.success("已提交终审，等待审核签发", checkupService.conclude(dto));
     }
 
     /**

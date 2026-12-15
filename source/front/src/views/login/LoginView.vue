@@ -128,7 +128,7 @@
                   一键登录
                 </button>
               </div>
-              <!-- 账号级说明（顶栏可切岗位 / 落点科室 / 动态岗）：挂在账号列末尾一行，科室列只写科室名 -->
+              <!-- 账号级说明（兼岗 / 落点科室 / 动态岗）：挂在账号列末尾一行，科室列只写科室名 -->
               <p v-if="row.note" class="cred-note">{{ row.note }}</p>
             </template>
           </el-table-column>
@@ -218,8 +218,8 @@ const ROLE_ABILITY = {
   '科室排班员': SCHEDULE_PLANNER_ABILITY,
   '护理部主任': SCHEDULE_NURSING_FILING_ABILITY + '、排班总览、全院总值班、护理质控与医疗安全、设备共享调配',
   '科护士长': SCHEDULE_NURSING_AREA_AUDITOR_ABILITY,
-  '麻醉医师': '麻醉访视与术前评估、麻醉记录（生命体征时间轴）、PACU 复苏、术后随访、三方核查签名（登录后切「麻醉医师」岗）',
-  '手术室护士': '器械清点（术前 → 关体前 → 关体后三轮）、三方核查签名、手术间与排台查看（登录后切「手术室护士」岗）',
+  '麻醉医师': '麻醉访视与术前评估、麻醉记录（生命体征时间轴）、PACU 复苏、术后随访、三方核查签名',
+  '手术室护士': '器械清点（术前 → 关体前 → 关体后三轮）、三方核查签名、手术间与排台查看',
   '信息科管理员': '签名证书台账与办理（生成密钥对 / CA 在线申请 / 状态刷新 / 证书回填 / CA 通道自检）、用户/角色/菜单/字典/参数/日志审计；吊销不在本岗（医务科处置，分权）',
   '护理调配员': NURSING_DISPATCH_ABILITY,
   '医务调配员': '医师岗位归属调整（可填生效/失效日期，不改编制）+ 跨科室排门诊号源/急诊值班 + 排班总览，只排不自批',
@@ -231,7 +231,8 @@ const ROLE_ABILITY = {
 const accountOf = (item) => item.split('(')[0].trim()
 
 // 全部账号合并为一张表：每行 = 同一科室 + 同一角色。「能做什么」只跟角色走（一个角色一条，由 ROLE_ABILITY 给出），
-// note 只放本行账号级的演示说明（顶栏可切岗位 / 落点科室 / 动态岗等），不再混进能力文案。
+// note 只放本行账号级的演示说明（兼岗 / 落点科室 / 动态岗等），不再混进能力文案。
+// 兼岗用「兼岗：角色（科室）」表述，不写「顶栏可切岗位」—— 能不能切由顶栏按本账号真实岗位数量自己判断。
 // 排班流程账号按「排班员 → 审核人 → 全院」流程顺序置顶
 const credRows = [
   // 排班流程（推荐演示链路：排班员 → 审核人 → 全院）
@@ -241,7 +242,8 @@ const credRows = [
   {accounts: ['liudonglin ( 刘冬琳 )'], role: '门诊办管理员', dept: '长沙麓康医院', note: '心血管内科排班审核人（科室排班员提交 → 门诊办审核发布）'},
   {accounts: ['linzhenqing ( 林珍晴  )'], role: '门诊分诊护士', dept: '心血管内科', note: '默认诊区=心血管内科（演示用）'},
   // 动态岗演示对象：仅在心内科病区在册，无排班权限；改岗位归属/有效期验证名册与排班边界
-  {accounts: ['shijingling ( 时静玲 )'], role: '护士', dept: '神经内科', note: '动态岗演示：转科前后在册名册与排班边界（本身不能排班）；顶栏可切岗位：护士（心血管内科）'},
+  // 心血管内科岗 2026-11-25 已失效 —— 别再写「能切岗」，现在只剩神经内科一条，切不过去
+  {accounts: ['shijingling ( 时静玲 )'], role: '护士', dept: '神经内科', note: '动态岗演示：转科前后在册名册与排班边界（本身不能排班）；心血管内科岗 2026-11-25 已失效，现只在神经内科在册'},
   {accounts: ['caoyaxia ( 曹亚霞  )', 'qiulifeng ( 邱立峰  )'], role: '护士长', dept: '心血管内科'},
   // 动态岗对照组：神经内科是心内科的接收科室，两边名册互斥（转科生效日当天换边）
   {accounts: ['xusue ( 徐素娥 )'], role: '护士长', dept: '神经内科', note: '病区护理排班：编制 / 改格 / 删除 / 整周提交（神经内科病区）；无审核权（审核在内科系统科护士长）'},
@@ -250,20 +252,23 @@ const credRows = [
   {accounts: ['chenmengyu ( 陈梦玉 )'], role: '护理部主任', dept: '护理部'},
   // 护理部人力调配岗：跨科室改岗位 + 排班，演示「今天护士 A 去某科做分诊、护士 B 去输液室」
   {accounts: ['shenxiuying ( 沈秀莹  )'], role: '护理调配员', dept: '护理部'},
-  {accounts: ['tanxiangli ( 谭向礼 )'], role: '医务科管理员', dept: '医务科', note: '顶栏可切岗位：医务调配员（医务科）= 改医师岗位归属（可填生效/失效日期，不改编制）+ 跨科室排门诊号源 / 急诊值班 + 排班总览，只排不自批'},
+  {accounts: ['tanxiangli ( 谭向礼 )'], role: '医务科管理员', dept: '医务科', note: '谭向礼兼岗：医务调配员（医务科）= 改医师岗位归属（可填生效/失效日期，不改编制）+ 跨科室排门诊号源 / 急诊值班 + 排班总览，只排不自批'},
 
   // 三个治疗科室（推荐账号）
   {accounts: ['mojixin ( 莫吉信 )', 'shizhiqing ( 施志庆  )', 'wangyong ( 王勇  )', 'zengleimin ( 曾蕾敏 )', 'zhengchenglei ( 郑晟磊 )'], role: '医生', dept: '心血管内科'},
-  {accounts: ['lijinxin ( 李金信  )'], role: '信息科管理员', dept: '信息科', note: '顶栏可切岗位：设备与供应室管理员（设备科）'},
+  {accounts: ['lijinxin ( 李金信  )'], role: '信息科管理员', dept: '信息科', note: '李金信兼岗：设备与供应室管理员（设备科）'},
   // 签名证书固定账号（信息科管理员）：台账查询 + 办理（CA 在线申请 / 回填）；吊销处置归医务科（分权）
   {accounts: ['jianglinhao ( 蒋林浩 )'], role: '信息科管理员', dept: '信息科', note: '签名证书办理演示账号（CA 在线申请 / 状态刷新 / 回填 / CA 通道自检）'},
-  // 手术麻醉链：主岗位是「医生」（落麻醉科），登录后切「麻醉医师」岗做麻醉动作
-  {accounts: ['yuanfengzhi ( 袁凤芝 )', 'liuguifeng ( 刘桂凤 )', 'jiangxiajing ( 江夏静 )', 'chengui ( 陈贵 )'], role: '医生', dept: '麻醉科', note: '顶栏可切岗位：麻醉医师（麻醉科）= 麻醉访视与术前评估、麻醉记录（生命体征时间轴）、PACU 复苏、术后随访、三方核查签名'},
+  // 手术麻醉链：麻醉科医生主岗就是「麻醉医师 × 麻醉科」，登录直接进麻醉工作站（不必再切岗）；
+  // 袁凤芝主岗在 ICU（医生），另持「麻醉医师 × 麻醉科」兼岗才做得了麻醉动作
+  {accounts: ['liuguifeng ( 刘桂凤 )', 'jiangxiajing ( 江夏静 )', 'chengui ( 陈贵 )'], role: '麻醉医师', dept: '麻醉科'},
+  {accounts: ['yuanfengzhi ( 袁凤芝 )'], role: '医生', dept: '重症医学科(ICU)', note: '袁凤芝兼岗：麻醉医师（麻醉科），能力见麻醉医师一栏'},
   // 手术室没有独立科室节点，「手术室护士」岗位落在本人现科室；该角色 data_scope=1（全院），手术/清点数据不受落点科室收口
-  {accounts: ['mengyuni ( 孟雨妮  )'], role: '护士长', dept: '呼吸内科', note: '顶栏可切岗位：手术室护士（呼吸内科）= 器械清点（术前 → 关体前 → 关体后三轮）、三方核查签名、手术间与排台查看'},
-  {accounts: ['wenchengyan ( 温晟岩 )'], role: '护士', dept: '麻醉科', note: '顶栏可切岗位：手术室护士（麻醉科）= 器械清点（术前 → 关体前 → 关体后三轮）、三方核查签名、手术间与排台查看'},
+  {accounts: ['mengyuni ( 孟雨妮  )'], role: '护士长', dept: '呼吸内科', note: '孟雨妮兼岗：手术室护士（呼吸内科）= 器械清点（术前 → 关体前 → 关体后三轮）、三方核查签名、手术间与排台查看'},
+  // 该行现有 8 名麻醉科护士（温晟岩 + 7 名新开账号），兼岗是温晟岩个人的事，note 必须点名，不能挂成整行
+  {accounts: ['wenchengyan ( 温晟岩 )'], role: '护士', dept: '麻醉科', note: '温晟岩兼岗：手术室护士（麻醉科）= 器械清点（术前 → 关体前 → 关体后三轮）、三方核查签名、手术间与排台查看'},
   {accounts: ['fengxuejing ( 冯雪晶  )', 'yuanhaibang ( 袁海邦  )'], role: '收费员', dept: '财务科'},
-  {accounts: ['hannaying ( 韩娜颖  )'], role: '收费员', dept: '财务科', note: '顶栏可切岗位：医保结算员（医保科）= 医保结算清单、医保政策配置、医保目录对照、扣款飞检、慢特病备案、合规审核台账、医保付费结算报盘、DRG/DIP 付费分析'},
+  {accounts: ['hannaying ( 韩娜颖  )'], role: '收费员', dept: '财务科', note: '韩娜颖兼岗：医保结算员（医保科）= 医保结算清单、医保政策配置、医保目录对照、扣款飞检、慢特病备案、合规审核台账、医保付费结算报盘、DRG/DIP 付费分析'},
   // 定价岗：财务科物价员，只有价格与体检套餐两块；报表 / BI / DRG 不在本岗
   {accounts: ['lvzhikang ( 吕志康  )'], role: '物价员', dept: '财务科'},
   {accounts: ['dengrongdong ( 邓荣东  )'], role: '药剂师', dept: '门诊中药房'},
@@ -274,7 +279,7 @@ const credRows = [
   {accounts: ['kangjie ( 康洁  )'], role: '检验技师', dept: '输血科'},
   {accounts: ['cenzhenlu ( 岑珍璐  )'], role: '检验技师', dept: '医学检验科'},
   {accounts: ['shiaiyan ( 石爱燕  )'], role: '急诊医生', dept: '急诊内科'},
-  {accounts: ['zhouhaiyong ( 周海永 )'], role: '急诊医生', dept: '急诊内科', note: '顶栏可切岗位：科主任（急诊内科）= 本科室急诊排班（排班 / 修改 / 删除），提交后由医务科审核发布'},
+  {accounts: ['zhouhaiyong ( 周海永 )'], role: '急诊医生', dept: '急诊内科', note: '周海永兼岗：科主任（急诊内科）= 本科室急诊排班（排班 / 修改 / 删除），提交后由医务科审核发布'},
   {accounts: ['chengmeimin ( 程梅敏  )'], role: '急诊医生', dept: '急诊外科'},
   {accounts: ['dongxuejie ( 董雪洁  )'], role: '急诊医生', dept: '急诊内科'},
   {accounts: ['heshaode ( 何少德  )'], role: '急诊医生', dept: '急诊儿科'},
@@ -283,11 +288,11 @@ const credRows = [
   // 急诊挂号链路（2026-10-27 新增夹具）：汤诗急诊登记 → 急诊医生工作站接诊
   {accounts: ['tangshi ( 汤诗  )'], role: '急诊分诊护士', dept: '急诊内科'},
   // 急诊排班链路（2026-10-26 下放科主任）：科主任切岗排班 → 医务科（tanxiangli）审核发布
-  {accounts: ['linyanling ( 林艳玲 )'], role: '急诊医生', dept: '急诊外科', note: '顶栏可切岗位：科主任（急诊外科）= 本科室急诊排班（排班 / 修改 / 删除），提交后由医务科审核发布'},
-  {accounts: ['wujiehui ( 吴洁慧 )'], role: '急诊医生', dept: '急诊儿科', note: '顶栏可切岗位：科主任（急诊儿科）= 本科室急诊排班（排班 / 修改 / 删除），提交后由医务科审核发布'},
+  {accounts: ['linyanling ( 林艳玲 )'], role: '急诊医生', dept: '急诊外科', note: '林艳玲兼岗：科主任（急诊外科）= 本科室急诊排班（排班 / 修改 / 删除），提交后由医务科审核发布'},
+  {accounts: ['wujiehui ( 吴洁慧 )'], role: '急诊医生', dept: '急诊儿科', note: '吴洁慧兼岗：科主任（急诊儿科）= 本科室急诊排班（排班 / 修改 / 删除），提交后由医务科审核发布'},
   {accounts: ['longchunyun ( 龙春云  )'], role: '护士长', dept: '护理部', note: '落点科室为护理部，四类排班页按护理部口径展示（非某个病区）'},
   {accounts: ['qiqihang ( 齐启航  )'], role: '检查技师', dept: '放射科'},
-  {accounts: ['kangqinwen ( 康琴雯  )'], role: '病案编码员', dept: '病案室', note: '顶栏可切岗位：统计上报员（病案室）= 病案统计上报（生成报文 / 报出 / 作废）+ 上报科室代码对照（只读）'},
+  {accounts: ['kangqinwen ( 康琴雯  )'], role: '病案编码员', dept: '病案室', note: '康琴雯兼岗：统计上报员（病案室）= 病案统计上报（生成报文 / 报出 / 作废）+ 上报科室代码对照（只读）'},
   {accounts: ['hanyandan ( 韩艳丹  )'], role: '营养师', dept: '营养科'},
   {accounts: ['gaofangjuan ( 高芳娟  )'], role: '行政人员', dept: '总务科'},
   {accounts: ['longjianlin ( 龙建林  )'], role: '行政人员', dept: '保卫科'},
@@ -311,24 +316,17 @@ const generatedCredRows = (() => {
   credRows.forEach((row) => row.accounts.forEach((item) => listed.add(accountOf(item))))
 
   const groups = new Map()
-  credAccounts.forEach(([user, name, role, dept, otherPosts]) => {
+  credAccounts.forEach(([user, name, role, dept]) => {
     if (listed.has(user)) {
       return
     }
     const key = `${role}|${dept}`
     let group = groups.get(key)
     if (!group) {
-      group = {role, dept, accounts: [], switchPosts: []}
+      group = {role, dept, accounts: []}
       groups.set(key, group)
     }
     group.accounts.push(`${user} ( ${name} )`)
-    if (otherPosts) {
-      otherPosts.split('、').forEach((post) => {
-        if (!group.switchPosts.includes(post)) {
-          group.switchPosts.push(post)
-        }
-      })
-    }
   })
 
   return [...groups.values()].map((group) => {
@@ -338,13 +336,11 @@ const generatedCredRows = (() => {
       manual.accounts.push(...group.accounts)
       return null
     }
-    // 「能做什么」不在这里拼：统一由角色的 ROLE_ABILITY 给出（见 allCredRows），
-    // 这里只留账号级说明——同一科室的多岗位账号可能各带「顶栏可切岗位」
-    const note = group.switchPosts.length
-        ? `顶栏可切岗位：${group.switchPosts.map((post) => post.replace('｜', '（') + '）').join('、')}`
-        : ''
-    // bulk：库里批量导出的账号行——每行自带角色/科室/说明，不做纵向合并（几百行合起来会滚出一片空白格）
-    return {accounts: group.accounts, role: group.role, dept: group.dept, note, bulk: true}
+    // 「能做什么」不在这里拼：统一由角色的 ROLE_ABILITY 给出（见 allCredRows）。
+    // 这里不写「顶栏可切岗位」：兼岗是**账号级**事实（沈春国能切不代表卢晨飞、陈永春能切），
+    // 按「角色 + 科室」归组后挂一句「顶栏可切岗位：…」等于告诉整行都能切，实际切不了。
+    // bulk：库里批量导出的账号行——每行自带角色/科室，不做纵向合并（几百行合起来会滚出一片空白格）
+    return {accounts: group.accounts, role: group.role, dept: group.dept, bulk: true}
   }).filter(Boolean)
 })()
 
@@ -785,7 +781,7 @@ const handleLogin = async () => {
   top: 8px;
 }
 
-/* 账号级备注（顶栏可切岗位 / 落点科室 / 动态岗）：小一号灰字，压在该行账号末尾，不占科室列 */
+/* 账号级备注（兼岗 / 落点科室 / 动态岗）：小一号灰字，压在该行账号末尾，不占科室列 */
 .cred-note {
   margin: 2px 0 0;
   font-size: 12px;

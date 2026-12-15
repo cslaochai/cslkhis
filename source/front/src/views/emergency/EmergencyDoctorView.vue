@@ -400,9 +400,9 @@
                         <el-tooltip v-else-if="!chronicQualified" effect="dark"
                                     :content="longRxDiagnosisIsChronic
                                         ? '本次诊断属慢病病种，但该患者未认定；可就地建档认定后再开'
-                                        : '该患者无已认定的慢病档案，不能开慢病长处方'">
+                                        : '该患者无有效慢病档案（未认定或已过有效期），不能开慢病长处方'">
                           <span class="text-[10px] text-amber-600"
-                                data-testid="emg-doc-longrx-nochronic">无慢病档案</span>
+                                data-testid="emg-doc-longrx-nochronic">无有效慢病档案</span>
                         </el-tooltip>
                         <el-button v-if="!chronicQualified && longRxDiagnosisIsChronic"
                                    v-perm="'opd:chronicRecord:add'" link size="small" type="primary"
@@ -531,7 +531,7 @@
                 <el-button :icon="Promotion" type="success" v-perm="'opd:emergencyDoctor:edit'"
                            data-testid="emg-doc-btn-admit" @click="openAdmit">转住院
                 </el-button>
-                <el-button :icon="Switch" type="warning" v-perm="'opd:emergencyDoctor:edit'"
+                <el-button :icon="Switch" type="warning" v-perm="'opd:emergency:handover'"
                            data-testid="emg-doc-btn-handover" @click="openHandover">交班清零
                 </el-button>
                 <el-button :icon="Postcard" v-perm="'opd:emergencyDoctor:edit'"

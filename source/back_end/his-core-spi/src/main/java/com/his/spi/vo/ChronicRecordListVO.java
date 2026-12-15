@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import lombok.Data;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -83,9 +84,47 @@ public class ChronicRecordListVO {
     private LocalDateTime confirmTime;
 
     /**
+     * 有效期起始日
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate validFrom;
+
+    /**
+     * 有效期截止日（到期未复审即失去长处方资格；null 视为不限期）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate validTo;
+
+    /**
+     * 累计复审次数
+     */
+    private Integer reviewCount;
+
+    /**
+     * 最近一次复审时间
+     */
+    private LocalDateTime lastReviewTime;
+
+    /**
      * 备注
      */
     private String remark;
+
+    /**
+     * 医保慢特病备案展示态（1-有效 2-已注销 3-已驳回 4-已过期；null=未备案）
+     */
+    private Integer ybRegStatus;
+
+    /**
+     * 医保备案单号
+     */
+    private String ybRegNo;
+
+    /**
+     * 医保待遇终止日（null=长期）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate ybValidEnd;
 
     /**
      * 创建时间

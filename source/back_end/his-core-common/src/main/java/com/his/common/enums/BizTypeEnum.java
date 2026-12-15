@@ -58,6 +58,9 @@ public enum BizTypeEnum {
     ARCHIVE_BORROW("arch-borrow", "病案借阅超期"),
     CODE_TASK("code-task", "编码任务退修"),
     INFECTIOUS_REPORT("infectious-report", "传染病报卡时限预警"),
+    // chronic-review：慢病档案到期前 30 天 → 催认定医生复审续期（7 天判重，复审后闭环）。
+    // 过期即失去长处方资格，所以这条待办不是提醒看看，是「续期或作废」二选一。
+    CHRONIC_REVIEW("chronic-review", "慢病档案到期复审"),
 
     /* ---------- 电子签名域 ---------- */
     SIGN("sign", "签名待办提醒"),

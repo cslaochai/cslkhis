@@ -428,6 +428,7 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
                 && patient.getGender() != null && !patient.getGender().equals(p.getGenderLimit())) {
             throw new BusinessException("套餐性别限制：该套餐仅适用于" + dictCacheService.getDicDataLabel(DictTypeConst.GENDER, p.getGenderLimit()));
         }
+        assertNoActiveRecord(patient);
         BizCheckupRecord r = new BizCheckupRecord();
         r.setRecordNo(redisSequenceService.generateCheckupRecordNo());
         r.setDeptId(operatorUser.getDeptId());
@@ -498,6 +499,31 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         // 体检侧不再手工重录一遍；一般检查（itemSource=3）仍由体检医生录。
         createTechOrders(r, items, operatorUser);
         return toRecordVo(r, false);
+    }
+
+    /**
+     * 同一体检人只能有一条在办体检单。
+     *
+     * <p>登记按钮重复点、前台换了个套餐又登一遍、昨天登了今天再登，出来的都是两张单子，
+     * 且都挂在同一个患者身上——页面上看就是「同一个人两条一模一样的体检登记」。
+     * 真实体检中心的做法是「一人一单，复查开新的体检周期」，所以这里按状态收口：
+     * 已出报告(4)的历史单不拦（隔年体检、复查都要能再登记），其余状态一律拦下。</p>
+     */
+    private void assertNoActiveRecord(BizPatient patient) {
+        List<BizCheckupRecord> active = bizCheckupRecordMapper.selectList(
+                new LambdaQueryWrapper<BizCheckupRecord>()
+                        .eq(BizCheckupRecord::getPatientId, patient.getId())
+                        .eq(BizCheckupRecord::getDelFlag, 0)
+                        .ne(BizCheckupRecord::getRecordStatus, CheckupStatusEnum.REPORTED.getCode())
+                        .orderByDesc(BizCheckupRecord::getId));
+        if (active.isEmpty()) {
+            return;
+        }
+        BizCheckupRecord exist = active.get(0);
+        String date = exist.getCheckupDate() == null ? "" : "，体检日期 " + exist.getCheckupDate();
+        throw new BusinessException("该体检人已有未出报告的体检登记（" + exist.getRecordNo() + date
+                + "，当前" + CheckupStatusEnum.getLabelOrUnknown(exist.getRecordStatus())
+                + "），请继续这一单，或删除后再重新登记");
     }
 
     /**

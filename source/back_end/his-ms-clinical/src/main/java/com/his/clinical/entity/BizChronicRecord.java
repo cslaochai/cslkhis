@@ -7,6 +7,7 @@ import com.his.common.base.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 
@@ -89,4 +90,24 @@ public class BizChronicRecord extends BaseEntity {
      * 认定时间
      */
     private LocalDateTime confirmTime;
+
+    /**
+     * 有效期起始日（认定日）
+     */
+    private LocalDate validFrom;
+
+    /**
+     * 有效期截止日：到期未复审即失去长处方资格；NULL 视为不限期（历史数据）
+     */
+    private LocalDate validTo;
+
+    /**
+     * 累计复审次数
+     */
+    private Integer reviewCount;
+
+    /**
+     * 最近一次复审时间
+     */
+    private LocalDateTime lastReviewTime;
 }

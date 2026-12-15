@@ -35,9 +35,24 @@ public interface OperationApplyService {
     String save(OperationApplyUpsertDTO dto);
 
     /**
-     * 排台（待排期 → 已排期；已排期可改期）
+     * 排台/改期（待排期 → 已排期，同时置「已占位」，24 小时内需审批并定版）
      */
     void schedule(OperationScheduleDTO dto);
+
+    /**
+     * 审批（科主任 / 医务科；驳回释放已占位的间与时段）
+     */
+    void approve(OperationApproveDTO dto);
+
+    /**
+     * 定版（已占位 → 已定版；要求审批通过且已派麻醉医师）
+     */
+    void confirmSchedule(OperationScheduleConfirmDTO dto);
+
+    /**
+     * 释放超时未定版的占位（定时任务调用，返回释放条数）
+     */
+    int expireOccupied();
 
     /**
      * 术前核对（已排期 → 术前核对完成；必核项缺失直接拒绝）

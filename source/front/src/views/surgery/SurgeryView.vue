@@ -1,33 +1,5 @@
 <template>
   <div class="space-y-6">
-    <!-- 标题 + 在院患者过滤 -->
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div class="flex items-center gap-3">
-        <el-select
-            v-model="filters.admissionId"
-            class="!w-72"
-            clearable
-            data-testid="p4-op-admission"
-            filterable
-            placeholder="按在院患者过滤"
-            @change="handleSearch"
-        >
-          <el-option
-              v-for="a in admissions"
-              :key="a.admissionId"
-              :label="admissionLabel(a)"
-              :value="String(a.admissionId)"
-          />
-        </el-select>
-        <el-button v-perm="'ipd:surgery:add'" :icon="Plus" data-testid="p4-op-apply" type="primary"
-                   @click="openApply()">
-          发起手术申请
-        </el-button>
-        <el-button :icon="Setting" data-testid="p134-op-rooms" @click="openRooms">手术间管理</el-button>
-        <el-button :icon="Refresh" @click="handleSearch">刷新</el-button>
-      </div>
-    </div>
-
     <el-tabs v-model="activeTab" data-testid="p134-op-tabs" @tab-change="onTabChangeAll">
       <el-tab-pane label="手术申请" name="apply">
         <!-- 统计卡片 -->
@@ -115,6 +87,10 @@
             />
             <el-button :icon="Search" type="primary" @click="handleSearch">查询</el-button>
             <el-button @click="resetFilters">重置</el-button>
+            <el-button v-perm="'ipd:surgery:add'" :icon="Plus" data-testid="p4-op-apply" type="primary"
+                       @click="openApply()">
+              发起手术申请
+            </el-button>
           </div>
 
           <el-table v-loading="loading" :data="rows" data-testid="p4-op-table" style="width: 100%">
@@ -143,7 +119,7 @@
                 <div class="text-[11px] text-slate-400">{{ text(row.plannedTimeText) }}</div>
               </template>
             </el-table-column>
-            <el-table-column label="主刀 / 跟台" min-width="150">
+            <el-table-column label="主刀 / 跟台" min-width="130">
               <template #default="{ row }">
                 <span class="text-slate-700">{{ text(row.surgeonName) }}</span>
                 <div v-if="row.isMain === 1" class="text-[11px] text-slate-400">主要手术</div>
@@ -158,12 +134,23 @@
                 <div class="text-[11px] text-slate-400">{{ text(row.anesthesiaTypeText) }}</div>
               </template>
             </el-table-column>
-            <el-table-column label="状态 / 进度" min-width="190">
+            <el-table-column label="状态 / 进度" min-width="220">
               <template #default="{ row }">
                 <el-tag :type="statusTagType(row.operationStatus)" effect="plain" size="small">
                   {{ text(row.operationStatusText) }}
                 </el-tag>
                 <div class="mt-1 text-[11px] text-slate-500">{{ stageText(row) }}</div>
+                <div class="text-[11px]" :class="approvalTextClass(row.approvalStatus)">
+                  审批：{{ text(row.approvalStatusText) || '待审批' }}
+                  <span v-if="row.scheduleStage === 1 && row.occupyRemainMinutes !== null && row.occupyRemainMinutes !== undefined"
+                        class="text-slate-400">
+                    · {{ row.occupyRemainMinutes > 0 ? `占位剩 ${row.occupyRemainMinutes} 分钟` : '占位已超时' }}
+                  </span>
+                </div>
+                <div v-if="row.approvalOpinion" class="text-[11px] text-red-600">{{ row.approvalOpinion }}</div>
+                <div v-if="row.confirmDoctorName" class="text-[11px] text-slate-400">
+                  定版 {{ row.confirmDoctorName }} · {{ fmt(row.confirmTime) }}
+                </div>
                 <div v-if="row.waitText && row.operationStatus !== 3" class="text-[11px] text-slate-400">
                   {{ row.waitText }}
                 </div>
@@ -175,7 +162,7 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="术前核对" min-width="170">
+            <el-table-column label="术前核对" min-width="150">
               <template #default="{ row }">
                 <div v-if="!row.preopCheckItems" class="text-[11px] text-slate-400">—（尚未核对）</div>
                 <div v-else class="text-[11px] leading-5 text-slate-600">
@@ -186,7 +173,7 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="回写（首页明细 / 病历）" min-width="180">
+            <el-table-column label="回写（首页明细 / 病历）" min-width="140">
               <template #default="{ row }">
                 <div v-if="!row.recordNo" class="text-[11px] text-slate-400">未回写（手术未完成）</div>
                 <template v-else>
@@ -197,8 +184,28 @@
                 </template>
               </template>
             </el-table-column>
-            <el-table-column align="center" fixed="right" label="操作" width="290">
+            <el-table-column align="center" fixed="right" label="操作" width="340">
               <template #default="{ row }">
+                <el-button
+                    v-if="row.canApprove"
+                    v-perm="'ipd:surgery:approve'"
+                    data-testid="p4-op-approve"
+                    link
+                    type="primary"
+                    @click="openApprove(row)"
+                >
+                  审核
+                </el-button>
+                <el-button
+                    v-if="row.canConfirm"
+                    v-perm="'ipd:surgery:confirm'"
+                    data-testid="p4-op-confirm"
+                    link
+                    type="success"
+                    @click="handleConfirm(row)"
+                >
+                  定版
+                </el-button>
                 <el-button
                     v-if="row.canSchedule"
                     v-perm="'ipd:surgery:edit'"
@@ -311,10 +318,6 @@
             待排期 {{ (matrix.unscheduled || []).length }} 条 · 未登记手术间 {{ (matrix.others || []).length }} 组
           </span>
         </div>
-        <div class="mb-2 rounded border border-blue-100 bg-blue-50 px-3 py-2 text-[12px] leading-5 text-blue-700">
-          列 = 启用中的手术间（列序可在「手术间管理」调整）；卡片上的「核查 n/3」是三方安全核查进度 ——
-          签过一轮的手术，三轮不签满不能登记完成。排到了未登记手术间的手术会落在最后的橙色列里，不丢。
-        </div>
         <div v-loading="matrixLoading" class="overflow-x-auto pb-2">
           <div class="flex min-w-max items-start gap-3">
             <div
@@ -331,7 +334,7 @@
                 </div>
                 <div class="text-[11px] text-slate-400">
                   {{
-                    col.unregistered ? '请到「手术间管理」补录主数据' : `${col.roomCode} · ${col.location || '未填位置'}`
+                    col.unregistered ? '请到「手术管理 → 手术间管理」补录' : `${col.roomCode} · ${col.location || '未填位置'}`
                   }} ·
                   {{ (col.ops || []).length }} 台
                 </div>
@@ -531,7 +534,6 @@
     <SurgeryApplyEdit
         v-model="applyVisible"
         :admissions="admissions"
-        :preset-admission-id="filters.admissionId"
         :row="applyRow"
         @saved="refreshAfterChange"
     />
@@ -558,6 +560,12 @@
         @saved="refreshAfterChange"
     />
 
+    <SurgeryApprove
+        v-model="approveVisible"
+        :row="approveRow"
+        @saved="refreshAfterChange"
+    />
+
     <SurgeryFinish
         v-model="finishVisible"
         :row="finishRow"
@@ -578,12 +586,6 @@
         :surgeons="surgeonOptions"
         @saved="refreshAfterSafety"
     />
-
-    <SurgeryRoomManage
-        v-model="roomVisible"
-        @changed="loadMatrixIfOpen"
-        @saved="onRoomSaved"
-    />
   </div>
 </template>
 
@@ -597,6 +599,8 @@
  *
  * 八条口径：
  * 1. 状态机：0-待排期 → 1-已排期 → 2-术前核对完成 → 3-已完成；0/1 → 4-已取消。
+ *    另一条并行轴：审批（0-待审批 1-科主任通过 2-医务科通过 3-已驳回）× 排台阶段（0-未排台 1-已占位 2-已定版）。
+ *    排台只占位（24h 未定版自动释放），审批通过且已派麻醉才允许定版，未定版不许术前核对。
  * 2. **按钮可用性由后端给**（canSchedule / canPreopCheck / canFinish / canCancel / canEdit），
  *    不按 operationStatus 码值 switch，也不在本地拦截（本地拦截会掩盖后端规则的失效）。
  * 3. **发起 ≠ 排台 ≠ 上台**：申请只登记"要做什么手术、为什么"；手术间/时段/主刀是手术室的动作。
@@ -613,6 +617,7 @@ import {ElMessage, ElMessageBox} from 'element-plus';
 import {Plus, Refresh, Search, Setting, Warning} from '@element-plus/icons-vue';
 import {
   cancelOperation,
+  confirmOperationSchedule,
   getOperationApplyListPage,
   getOperationRoomList,
   getOperationRoomUtilization,
@@ -629,11 +634,11 @@ import {
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import SurgeryApplyEdit from './SurgeryApplyEdit.vue';
 import SurgeryAiSuggest from './SurgeryAiSuggest.vue';
+import SurgeryApprove from './SurgeryApprove.vue';
 import SurgeryDetail from './SurgeryDetail.vue';
 import SurgeryFinish from './SurgeryFinish.vue';
 import SurgeryPreopCheck from './SurgeryPreopCheck.vue';
 import SurgeryRoomAssign from './SurgeryRoomAssign.vue';
-import SurgeryRoomManage from './SurgeryRoomManage.vue';
 import SurgerySafetyCheck from './SurgerySafetyCheck.vue';
 
 const fmt = (v) => (v ? String(v).replace('T', ' ') : '');
@@ -645,9 +650,9 @@ const rooms = ref([]);
 const surgeonOptions = ref([]);
 const anesthetistOptions = ref([]);
 const nurseOptions = ref([]);
-const admissionLabel = (a) => `${a.bedNo || ''} ${a.patientName || ''}（${a.deptName || a.wardName || ''}）`;
 const loadBaseData = async () => {
   try {
+    // 在院患者候选只服务于「发起手术申请」弹框（患者列已带号码，列表不再按患者二次过滤）
     const res = await getInpatientListPage({admitStatus: 1, pageNum: 1, pageSize: 200});
     admissions.value = (res.data?.records || []);
   } catch (error) {
@@ -685,7 +690,6 @@ const pageSize = ref(DEFAULT_PAGE_SIZE);
 const loading = ref(false);
 const unfinishedCount = ref(0);
 const filters = reactive({
-  admissionId: '',
   operationStatus: '',
   surgeonId: '',
   anesthetistId: '',
@@ -696,7 +700,6 @@ const loadList = async () => {
   loading.value = true;
   try {
     const res = await getOperationApplyListPage({
-      admissionId: filters.admissionId || undefined,
       operationStatus: filters.operationStatus === '' ? undefined : filters.operationStatus,
       surgeonId: filters.surgeonId || undefined,
       anesthetistId: filters.anesthetistId || undefined,
@@ -726,7 +729,7 @@ const stageText = (row) => {
   if (row.operationStatus === 0)
     return '① 等待手术室排台';
   if (row.operationStatus === 1)
-    return '② 已排台，等待术前核对';
+    return row.scheduleStage === 1 ? '② 已占位，待审批与定版' : '② 已定版，等待术前核对';
   if (row.operationStatus === 2)
     return '③ 已核对，等待上台并登记完成';
   if (row.operationStatus === 3)
@@ -738,7 +741,6 @@ const handleSearch = () => {
   loadList();
 };
 const resetFilters = () => {
-  filters.admissionId = '';
   filters.operationStatus = '';
   filters.surgeonId = '';
   filters.anesthetistId = '';
@@ -760,6 +762,38 @@ const scheduleRow = ref(null);
 const openSchedule = (row) => {
   scheduleRow.value = row;
   scheduleVisible.value = true;
+};
+// ---------------- 二·一、审批（科主任 / 医务科） ----------------
+const approveVisible = ref(false);
+const approveRow = ref(null);
+const openApprove = (row) => {
+  approveRow.value = row;
+  approveVisible.value = true;
+};
+/** 审批状态着色：待审批要显眼、驳回是红的、通过是绿的（纯展示，不影响按钮可用性） */
+const approvalTextClass = (status) => {
+  if (status === 0) return 'font-medium text-amber-600';
+  if (status === 3) return 'font-medium text-red-600';
+  if (status === 2) return 'text-emerald-700';
+  return 'text-slate-700';
+};
+/** 定版：占位 → 已定版（对外承诺；后端会校验审批与麻醉派工） */
+const handleConfirm = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+        `确认定版「${row.patientName} ${row.plannedOperationName}」？\n定版后手术间与时段对外承诺，停台要走停台重排。`,
+        '排台定版',
+        {type: 'warning', confirmButtonText: '确定版', cancelButtonText: '再看看'},
+    );
+  } catch (error)  /* 用户点「再看看」不是异常，直接返回 */{
+    return;
+  }
+  try {
+    await confirmOperationSchedule({applyId: row.id});
+    ElMessage.success('已定版');
+    refreshAfterChange();
+  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
+  }
 };
 // ---------------- 三、术前核对 ----------------
 const checkVisible = ref(false);
@@ -863,16 +897,9 @@ const matrixColumns = computed(() => {
   const others = (matrix.value.others || []).map((c) => ({...c, unregistered: true}));
   return [...rooms, ...others];
 });
-const roomVisible = ref(false);
-const openRooms = () => {
-  roomVisible.value = true;
-};
 const aiVisible = ref(false);
 const openAi = () => {
   aiVisible.value = true;
-};
-const onRoomSaved = async () => {
-  await Promise.all([loadList(), loadMatrixIfOpen()]);
 };
 const loadMatrixIfOpen = async () => {
   if (activeTab.value === 'matrix')
@@ -950,3 +977,4 @@ onMounted(async () => {
   white-space: nowrap;
 }
 </style>
+

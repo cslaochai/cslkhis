@@ -142,13 +142,13 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
         document.add(section("总检结论", report.getConclusion()));
         document.add(section("健康建议", report.getSuggestion()));
         if (TextUtil.hasText(report.getAuditOpinion())) {
-            document.add(section("终检意见", report.getAuditOpinion()));
+            document.add(section("终审意见", report.getAuditOpinion()));
         }
 
         addSignArea(document, normalFont(),
                 "总检医师", TextUtil.trimToEmpty(report.getWriteBy()),
                 systemFacadeService.getEmployeeSignImage(report.getWriteById()),
-                "终检医师", TextUtil.trimToEmpty(report.getAuditBy()),
+                "终审医生", TextUtil.trimToEmpty(report.getAuditBy()),
                 systemFacadeService.getEmployeeSignImage(report.getAuditById()));
         Paragraph time = new Paragraph("签发时间："
                 + (report.getIssueTime() == null ? "" : report.getIssueTime().format(DATE_FMT))

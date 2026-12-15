@@ -23,3 +23,13 @@ export function upsertChronicRecord(data) {
 export function cancelChronicRecord(recordId) {
     return request.post('/chronic/cancel', { recordId })
 }
+
+// 慢病与长处方运营统计（档案侧 + 长处方侧，口径全在服务端SQL）
+export function getChronicStatistics() {
+    return request.get('/chronic/statistics')
+}
+
+// 慢病档案复审（续期）：到期前续 12 个月，恢复长处方资格；validTo 不传按服务端默认
+export function reviewChronicRecord(recordId, validTo) {
+    return request.post('/chronic/review', { recordId, validTo })
+}

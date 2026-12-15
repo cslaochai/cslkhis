@@ -239,7 +239,7 @@ const submitSchedule = async () => {
       scrubNurseId: scheduleForm.scrubNurseId || undefined,
       scheduleRemark: scheduleForm.scheduleRemark.trim() || undefined,
     });
-    ElMessage.success('已排台');
+    ElMessage.success('已占位：手术间与时段锁定，24 小时内需审批并定版');
     visible.value = false;
     emit('saved');
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{

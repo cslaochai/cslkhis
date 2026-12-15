@@ -3,16 +3,17 @@
        逐条点名写去向才能提交 —— 漏一条就等于把这个人留在上一个班的名单里没人管。 -->
   <el-dialog v-model="visible" destroy-on-close title="急诊交班清零" width="1080px">
     <div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-700">
-      交班 = 把「挂在我名下」和「还没有人负责」的未闭环患者<strong>逐条</strong>移交并写下去向交代。
-      只要有一条没点名，本次交班不能提交。移交后责任医生立即变更（叫号队列与挂号单一并改到接班人名下），
-      并给接续医生发一条接收待办；台账只增不改，做错了只能重新交一次。
+      <strong>本班遗留已由系统自动承接</strong>：医生到点下班后，未闭环患者会按排班自动转给当班医生并落一张交班单（交出人记「上一班」）。
+      这里只处理<strong>需要当面交代的例外</strong>：接班人已按本班排班带出、去向已按状态预填，只改要看一眼的那几条即可；
+      逐条都写去向才能提交，漏一条提交不了。移交后责任医生立即变更（叫号队列与挂号单一并改到接续医生名下），
+      并给接续医生发接收待办；台账只增不改，做错了只能重新交一次。
     </div>
 
     <div class="mb-3 grid grid-cols-2 gap-4">
       <el-form :model="hoForm" label-position="left">
-        <el-form-item label="接班人（总接班，逐条可再指定别的接续医生）" required>
+        <el-form-item label="接班人（已按本班排班带出，换人再改）" required>
           <el-select v-model="hoForm.takeEmpId" class="!w-full" data-testid="emg-ho-taker"
-                     filterable placeholder="选择接班医生">
+                     filterable placeholder="本班无排班医生，需手工指定">
             <el-option v-for="t in takers" :key="t.empId" :label="staffOptionLabel(t.empName, t.deptName)" :value="t.empId">
               <span>{{ t.empName }}</span>
               <span class="float-right text-xs text-slate-400">{{ t.deptName }} · {{ t.sourceText }}</span>
@@ -150,6 +151,13 @@ const hoRows = ref({});
 const hoForm = ref({takeEmpId: null, remark: ''});
 const dispositionOptions = ['继续留观，等待结果', '已收诊治，需接续观察', '联系入院/转专科', '评估后可离院'];
 
+/**
+ * 去向的默认交代：按状态给一句话，避免 40 多个患者逐条点下拉。
+ * 留观 → 继续留观等结果；候诊 / 诊治中 → 已收诊治需接续观察。
+ * 预填只是为了省手，落库的仍是这一句话本身，事后可在台账里查。
+ */
+const defaultDisposition = (status) => (status === 3 ? '继续留观，等待结果' : '已收诊治，需接续观察');
+
 /** 清单里"计时"一列两口径：留观看已占床小时数，候诊/诊治看等候分钟（后端 NOW() 现算） */
 const hoTimeText = (row) => {
   if (row.emergencyStatus === 3)
@@ -171,10 +179,17 @@ const loadHandoverPending = async () => {
     ]);
     hoPending.value = pendingRes.data || [];
     takers.value = (takerRes.data || []).map((t) => ({...t, empId: String(t.empId)}));
+    // 接班人是排班定的，不是现场挑的：默认带出第一位（在岗优先），只有换班/跨科支援才需要改
+    hoForm.value.takeEmpId = takers.value[0]?.empId ?? null;
     // 每次重开都重新逐行建账：残留上一班的交代等于把没交接的人算成交接了
     hoRows.value = {};
     hoPending.value.forEach((row) => {
-      hoRows.value[String(row.emergencyId)] = {takeDoctorId: null, disposition: '', handoverNote: ''};
+      // 去向按状态预填（候诊/诊治 = 接续观察，留观 = 继续留观）：常态不用逐条点，只改例外那几条
+      hoRows.value[String(row.emergencyId)] = {
+        takeDoctorId: null,
+        disposition: defaultDisposition(row.emergencyStatus),
+        handoverNote: '',
+      };
     });
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
     

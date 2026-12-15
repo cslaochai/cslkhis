@@ -36,9 +36,19 @@ export function saveOperationApply(data) {
     return request.post('/patient/inpatient/operationApply/save', data)
 }
 
-// 排台（待排期→已排期；已排期可改期；同手术间时段重叠会被拒）
+// 排台（占位：锁手术间与时段，24 小时内需审批并定版）
 export function scheduleOperation(data) {
     return request.post('/patient/inpatient/operationApply/schedule', data)
+}
+
+// 审批（approvalLevel 1-科主任 / 2-医务科；approveResult 1-通过 2-驳回，驳回必须填 opinion）
+export function approveOperation(data) {
+    return request.post('/patient/inpatient/operationApply/approve', data)
+}
+
+// 排台定版（已占位→已定版；要求审批通过且已派麻醉医师）
+export function confirmOperationSchedule(data) {
+    return request.post('/patient/inpatient/operationApply/confirmSchedule', data)
 }
 
 // AI 排台建议（贪心+约束，只出建议不落库；采纳走 scheduleOperation）

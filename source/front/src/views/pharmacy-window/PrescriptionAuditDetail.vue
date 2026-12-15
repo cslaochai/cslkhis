@@ -30,6 +30,21 @@
             <p class="text-xs text-slate-400">金额</p>
             <p class="text-sm font-bold text-red-600">¥{{ detailRow.totalAmount || 0 }}</p>
           </div>
+          <div v-if="detailRow.isLongPrescription === 1"
+               class="col-span-2 rounded border border-sky-200 bg-sky-50 p-2" data-testid="audit-longrx">
+            <p class="text-xs text-sky-500">慢病长处方</p>
+            <p class="text-sm font-medium text-sky-800">
+              <template v-if="detailRow.longPrescriptionDiseaseName">
+                {{ detailRow.longPrescriptionDiseaseName
+                }}<template v-if="detailRow.longPrescriptionDiseaseCode">（{{ detailRow.longPrescriptionDiseaseCode }}）</template>
+              </template>
+              <template v-else>病种未留痕（该处方开于病种留痕上线前）</template>
+              · 用药 {{ detailRow.longPrescriptionDays }} 天
+            </p>
+            <p v-if="detailRow.longPrescriptionDays > 30" class="mt-1 text-xs text-amber-700">
+              超过 4 周：按长期处方管理规范，应确认首诊评估记录与 3 个月内的复诊/随访记录齐全。
+            </p>
+          </div>
           <div v-if="detailRow.prescriptionStatus === 7"
                class="col-span-2 rounded border border-orange-200 bg-orange-50 p-2">
             <p class="text-xs text-orange-500">退回原因（已退回 {{ detailRow.returnCount || 1 }} 次）</p>

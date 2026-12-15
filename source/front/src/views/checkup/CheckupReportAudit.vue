@@ -1,6 +1,6 @@
 <template>
-  <!-- 终检审核（签发 / 退回） -->
-  <el-dialog v-model="visible" :title="`报告终检 - ${form.recordNo}`" width="620px">
+  <!-- 终审（签发 / 退回） -->
+  <el-dialog v-model="visible" :title="`报告终审 - ${form.recordNo}`" width="620px">
     <div v-loading="loading">
       <el-descriptions :column="2" border size="small">
         <el-descriptions-item label="体检人">{{ form.patientName }}</el-descriptions-item>
@@ -29,7 +29,7 @@
         </el-form-item>
       </el-form>
       <p class="text-xs text-gray-500">
-        签发前系统会校验：医技结果已审核、防疫/传染病阳性已开报卡、总检人与终检人不是同一人。
+        签发前系统会校验：医技结果已审核、防疫/传染病阳性已开报卡、总检医生与终审医生不是同一人。
       </p>
     </div>
     <template #footer>
@@ -44,12 +44,12 @@
     </template>
   </el-dialog>
 
-  <SignPinDialog ref="pinRef" title="终检签发签名"/>
+  <SignPinDialog ref="pinRef" title="终审签发签名"/>
 </template>
 
 <script setup>
 /**
- * 终检审核：报告待审核（1）→ 已签发（2）/ 已退回（3）。
+ * 终审：报告待审核（1）→ 已签发（2）/ 已退回（3）。
  *
  * 签发要落签名 PDF，所以先弹 PIN；退回只改报告状态、留意见，不动登记进度。
  * 校验都在服务端做，前端只负责把意见与 PIN 送上去。

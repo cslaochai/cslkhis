@@ -102,9 +102,25 @@ public interface BiMapper {
             + "GROUP BY statDate ORDER BY statDate")
     List<BiDayAmountRowVO> revenueTrend();
 
-    @Select("SELECT f.dept_id AS deptId, IFNULL(f.dept_name, '未分配科室') deptName, ROUND(" + REVENUE_EXPR + ",2) amount FROM biz_fee_record f "
+    /**
+     * 近 30 日收入 TOP5 科室。
+     *
+     * <p>三条口径约束，缺一条画面上就会出现假的「未分配科室」：
+     * <ol>
+     *   <li>只按 dept_id 分组，科室名取组内最大值。带上 dept_name 一起 GROUP BY 会把同一科室
+     *       拆成多条（历史快照名称不一致、或部分行为空串），画面上就是好几条同名的柱子；</li>
+     *   <li>科室名优先级：费用行快照 → sys_department 字典兜底 → 「未分配科室」。
+     *       快照是开单时的留痕，字典兜底只为救快照缺失的历史行；</li>
+     *   <li>NULLIF(TRIM(...)) 挡空串。IFNULL 只挡 NULL，住院医嘱类费用存在 dept_id 有值、
+     *       dept_name 为空串的行，直接用 IFNULL 会显示成一条没有名字的柱子。</li>
+     * </ol>
+     */
+    @Select("SELECT f.dept_id AS deptId, "
+            + "COALESCE(NULLIF(TRIM(MAX(f.dept_name)), ''), MAX(d.dept_name), '未分配科室') AS deptName, "
+            + "ROUND(" + REVENUE_EXPR + ",2) AS amount FROM biz_fee_record f "
+            + "LEFT JOIN sys_department d ON d.id = f.dept_id AND d.del_flag = 0 "
             + "WHERE f.del_flag = 0 AND f.book_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) "
-            + "GROUP BY f.dept_id, f.dept_name ORDER BY amount DESC LIMIT 5")
+            + "GROUP BY f.dept_id ORDER BY amount DESC LIMIT 5")
     List<BiDeptAmountRowVO> deptTop();
 
     /**

@@ -275,6 +275,81 @@ public class OperationApplyVO implements Serializable {
      */
     private String scheduleRemark;
 
+    // 审批与排台阶段
+
+    /**
+     * 审批状态（0-待审批 1-科主任已通过 2-医务科已通过 3-已驳回）
+     */
+    private Integer approvalStatus;
+
+    /**
+     * 审批状态文案
+     */
+    private String approvalStatusText;
+
+    /**
+     * 审批层级（1-科主任 2-医务科）
+     */
+    private Integer approvalLevel;
+
+    /**
+     * 最后审批人姓名
+     */
+    private String approverName;
+
+    /**
+     * 最后审批时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime approvalTime;
+
+    /**
+     * 审批意见
+     */
+    private String approvalOpinion;
+
+    /**
+     * 排台阶段（0-未排台 1-已占位 2-已定版）
+     */
+    private Integer scheduleStage;
+
+    /**
+     * 排台阶段文案
+     */
+    private String scheduleStageText;
+
+    /**
+     * 占位过期时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime occupyExpireTime;
+
+    /**
+     * 占位剩余分钟（已占位时给前端提示，负数=已过期）
+     */
+    private Long occupyRemainMinutes;
+
+    /**
+     * 定版人姓名
+     */
+    private String confirmDoctorName;
+
+    /**
+     * 定版时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime confirmTime;
+
+    /**
+     * 可否审批（待审批/科主任已通过 且 未结束）
+     */
+    private Boolean canApprove;
+
+    /**
+     * 可否定版（已占位）
+     */
+    private Boolean canConfirm;
+
     // 术前核对
 
     /**

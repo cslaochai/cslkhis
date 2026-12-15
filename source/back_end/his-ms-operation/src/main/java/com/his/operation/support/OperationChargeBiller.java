@@ -11,11 +11,13 @@ import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.operation.entity.BizAnesthesiaPacu;
 import com.his.operation.entity.BizAnesthesiaRecord;
+import com.his.operation.entity.BizOperationApply;
 import com.his.operation.entity.BizOperationChargeItem;
 import com.his.common.enums.AirwayDeviceEnum;
 import com.his.common.enums.AnesthesiaChargeStatusEnum;
 import com.his.common.enums.ChargeSourceEnum;
 import com.his.common.enums.OperationAnesthesiaMethodEnum;
+import com.his.operation.mapper.BizOperationApplyMapper;
 import com.his.operation.mapper.BizOperationChargeItemMapper;
 import com.his.operation.vo.OperationChargeSummaryVO;
 import com.his.operation.vo.TreatmentItemPriceVO;
@@ -44,6 +46,8 @@ public class OperationChargeBiller {
 
     private final BizOperationChargeItemMapper bizOperationChargeItemMapper;
 
+    private final BizOperationApplyMapper bizOperationApplyMapper;
+
     private final OperationChargeInvoker operationChargeInvoker;
 
     /**
@@ -58,6 +62,8 @@ public class OperationChargeBiller {
         }
 
         String basis = "麻醉记录 " + record.getRecordNo();
+        // 科室归属在记录单这一层解析一次：三条费用行同属一张申请单，不逐项回查
+        BizOperationApply apply = loadApply(record.getApplyId());
 
         // ① 麻醉费：方式 → 项目。方式没登记就不能收费（不知道做的是什么麻醉）
         OperationAnesthesiaMethodEnum method = OperationAnesthesiaMethodEnum.fromCode(record.getAnesthesiaType());
@@ -65,7 +71,8 @@ public class OperationChargeBiller {
             fail(summary, record, null, "未登记麻醉方式，无法确定麻醉费项目", basis, record.getRecordNo());
         } else {
             billOne(summary, record.getAdmissionId(), record.getPatientId(), patientNo, record.getPatientName(),
-                    record.getApplyId(), record.getApplyNo(), ChargeSourceEnum.RECORD.getCode(), record.getId(), record.getRecordNo(),
+                    apply, record.getApplyId(), record.getApplyNo(),
+                    ChargeSourceEnum.RECORD.getCode(), record.getId(), record.getRecordNo(),
                     method.getChargeItemCode(), BigDecimal.ONE, basis + " 麻醉费");
         }
 
@@ -78,7 +85,8 @@ public class OperationChargeBiller {
             fail(summary, record, ITEM_MONITOR, "无麻醉/手术起止时间，算不出监护时长", basis, record.getRecordNo());
         } else {
             billOne(summary, record.getAdmissionId(), record.getPatientId(), patientNo, record.getPatientName(),
-                    record.getApplyId(), record.getApplyNo(), ChargeSourceEnum.RECORD.getCode(), record.getId(), record.getRecordNo(),
+                    apply, record.getApplyId(), record.getApplyNo(),
+                    ChargeSourceEnum.RECORD.getCode(), record.getId(), record.getRecordNo(),
                     ITEM_MONITOR, AnesthesiaCalcs.billHours(minutes),
                     basis + " 麻醉监护 " + AnesthesiaCalcs.durationText(minutes));
         }
@@ -86,7 +94,8 @@ public class OperationChargeBiller {
         // ③ 气管插管（只有 flag 明确是插管才收；不确定（null）不收也不报错）
         if (Integer.valueOf(AirwayDeviceEnum.ENDOTRACHEAL_TUBE.getCode()).equals(record.getAirwayDevice())) {
             billOne(summary, record.getAdmissionId(), record.getPatientId(), patientNo, record.getPatientName(),
-                    record.getApplyId(), record.getApplyNo(), ChargeSourceEnum.RECORD.getCode(), record.getId(), record.getRecordNo(),
+                    apply, record.getApplyId(), record.getApplyNo(),
+                    ChargeSourceEnum.RECORD.getCode(), record.getId(), record.getRecordNo(),
                     ITEM_INTUBATION, BigDecimal.ONE, basis + " 气管插管");
         }
         return summary;
@@ -108,14 +117,15 @@ public class OperationChargeBiller {
             return summary;
         }
         billOne(summary, pacu.getAdmissionId(), pacu.getPatientId(), null, pacu.getPatientName(),
-                pacu.getApplyId(), null, ChargeSourceEnum.PACU.getCode(), pacu.getId(), pacu.getPacuNo(),
+                loadApply(pacu.getApplyId()), pacu.getApplyId(), null,
+                ChargeSourceEnum.PACU.getCode(), pacu.getId(), pacu.getPacuNo(),
                 ITEM_PACU, AnesthesiaCalcs.billHours(minutes),
                 "PACU 复苏 " + pacu.getPacuNo() + " " + AnesthesiaCalcs.durationText(minutes));
         return summary;
     }
 
     private void billOne(OperationChargeSummaryVO summary, Long admissionId, Long patientId, String patientNo,
-                         String patientName, Long applyId, String applyNo,
+                         String patientName, BizOperationApply apply, Long applyId, String applyNo,
                          int sourceType, Long sourceId, String sourceNo,
                          String itemCode, BigDecimal quantity, String remark) {
         summary.setTotalItems(summary.getTotalItems() + 1);
@@ -169,6 +179,11 @@ public class OperationChargeBiller {
         fee.setPatientName(patientName);
         fee.setEncounterType(EncounterTypeEnum.INPATIENT.getCode());
         fee.setEncounterId(admissionId);
+        // 科室取手术申请单的开单科室快照 —— 与住院医嘱费用同口径（费用行上的科室 = 这笔钱算谁的）。
+        // 漏了这一句，麻醉类费用全部落成无科室，驾驶舱「近 30 日收入 TOP 科室」里就会被一个
+        // 金额最大的「未分配科室」顶到第一名，把真实外科科室全挤下去。
+        fee.setDeptId(apply == null ? null : apply.getApplyDeptId());
+        fee.setDeptName(apply == null ? null : apply.getApplyDeptName());
         fee.setItemType(PaymentItemTypeEnum.TREATMENT.getCode());
         fee.setItemCode(itemCode);
         fee.setItemName(row.getItemName());
@@ -246,6 +261,16 @@ public class OperationChargeBiller {
     }
 
     // 工具
+
+    /**
+     * 手术申请单快照：只为拿开单科室（apply_dept_id / apply_dept_name）。
+     *
+     * <p>查不到就返回 {@code null}，费用行保持空科室、由驾驶舱归入「未分配科室」——
+     * 宁可显示成无归属，也不要拿病区或手术间猜一个科室出来，那是错的比缺的更糟。
+     */
+    private BizOperationApply loadApply(Long applyId) {
+        return applyId == null ? null : bizOperationApplyMapper.selectById(applyId);
+    }
 
     private void markFail(OperationChargeSummaryVO summary, BizOperationChargeItem row, String reason, String itemCode) {
         summary.setFailedItems(summary.getFailedItems() + 1);

@@ -14,12 +14,14 @@ import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.operation.dto.*;
 import com.his.operation.entity.BizOperationApply;
+import com.his.operation.entity.BizOperationApproval;
 import com.his.operation.entity.BizOperationCount;
 import com.his.operation.entity.BizOperationSafetyCheck;
 import com.his.operation.entity.SysOperationRoom;
 import com.his.common.enums.OperationAnesthesiaMethodEnum;
 import com.his.common.enums.OperationApplyStatusEnum;
 import com.his.operation.mapper.BizOperationApplyMapper;
+import com.his.operation.mapper.BizOperationApprovalMapper;
 import com.his.operation.mapper.BizOperationCountMapper;
 import com.his.operation.mapper.BizOperationSafetyCheckMapper;
 import com.his.operation.mapper.SysOperationRoomMapper;
@@ -80,6 +82,23 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
      */
     private static final long STALLED_HOURS = 24;
 
+    /**
+     * 占位保留时长：排台后多久未定版自动释放（小时）。
+     */
+    private static final long OCCUPY_HOURS = 24;
+
+    /**
+     * 审批层级（1-科主任 2-医务科）
+     */
+    private static final int APPROVAL_LEVEL_DEPT = 1;
+    private static final int APPROVAL_LEVEL_MEDICAL = 2;
+
+    /**
+     * 审批结果（1-通过 2-驳回）
+     */
+    private static final int APPROVE_RESULT_PASS = 1;
+    private static final int APPROVE_RESULT_REJECT = 2;
+
     private final BizOperationApplyMapper bizOperationApplyMapper;
 
     private final PatientFacadeService patientFacadeService;
@@ -92,6 +111,8 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     private final SysOperationRoomMapper sysOperationRoomMapper;
 
     private final BizOperationSafetyCheckMapper bizOperationSafetyCheckMapper;
+
+    private final BizOperationApprovalMapper bizOperationApprovalMapper;
 
     private final DictCacheService dictCacheService;
 
@@ -719,6 +740,18 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         entity.setOperationReason(dto.getOperationReason());
         entity.setIsEmergency(dto.getIsEmergency() == null ? 0 : dto.getIsEmergency());
         entity.setIsMain(isMain);
+        // 审批与排台阶段：新单从「待审批 + 未排台」起；修改内容等于换了术式/级别，审批结论作废重新走
+        entity.setApprovalStatus(OperationApprovalStatusEnum.PENDING.getCode());
+        entity.setApprovalLevel(APPROVAL_LEVEL_DEPT);
+        entity.setApproverId(null);
+        entity.setApproverName(null);
+        entity.setApprovalTime(null);
+        entity.setApprovalOpinion(null);
+        entity.setScheduleStage(OperationScheduleStageEnum.UNSCHEDULED.getCode());
+        entity.setOccupyExpireTime(null);
+        entity.setConfirmDoctorId(null);
+        entity.setConfirmDoctorName(null);
+        entity.setConfirmTime(null);
         if (dto.getRemark() != null) {
             entity.setRemark(dto.getRemark());
         }
@@ -775,6 +808,10 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
             throw new BusinessException("手术单 " + entity.getApplyNo()
                     + " 已完成术前核对，改时段需要重新核对，请先与手术室确认后再停台重排");
         }
+        if (Objects.equals(OperationApprovalStatusEnum.REJECTED.getCode(), entity.getApprovalStatus())) {
+            throw new BusinessException("手术单 " + entity.getApplyNo()
+                    + " 已被驳回，不能占台。请申请人按审批意见补齐资料后重新提交");
+        }
 
         // 排台冲突：同手术间、时间区间重叠、在途/已完成的手术
         List<BizOperationApply> conflicts = bizOperationApplyMapper.selectRoomConflicts(
@@ -819,6 +856,9 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         entity.setScheduleTime(TimeUtil.nowSeconds());
         entity.setScheduleRemark(dto.getScheduleRemark());
         entity.setOperationStatus(OperationApplyStatusEnum.SCHEDULED.getCode());
+        // 占位：间与时段先锁住，审批与麻醉派工到位后才能定版；超时由定时任务释放
+        entity.setScheduleStage(OperationScheduleStageEnum.OCCUPIED.getCode());
+        entity.setOccupyExpireTime(TimeUtil.nowSeconds().plusHours(OCCUPY_HOURS));
         int rows = bizOperationApplyMapper.update(entity, new LambdaUpdateWrapper<BizOperationApply>()
                 .eq(BizOperationApply::getId, entity.getId())
                 .notIn(BizOperationApply::getOperationStatus,
@@ -842,6 +882,177 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public void approve(OperationApproveDTO dto) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        BizOperationApply entity = mustGet(dto.getApplyId());
+        if (Objects.equals(OperationApplyStatusEnum.CANCELLED.getCode(), entity.getOperationStatus())
+                || Objects.equals(OperationApplyStatusEnum.FINISHED.getCode(), entity.getOperationStatus())) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 已取消/已完成，不能审批");
+        }
+        Integer status = entity.getApprovalStatus();
+        if (Objects.equals(OperationApprovalStatusEnum.REJECTED.getCode(), status)) {
+            throw new BusinessException("手术单 " + entity.getApplyNo()
+                    + " 已驳回，需申请人按意见修改后重新提交才能再审批");
+        }
+        if (Objects.equals(OperationApprovalStatusEnum.APPROVED.getCode(), status)) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 医务科已通过，无需重复审批");
+        }
+        boolean deptLevel = Objects.equals(APPROVAL_LEVEL_DEPT, dto.getApprovalLevel());
+        if (deptLevel) {
+            // 科主任只审本科室：范围收口靠岗位数据权限，不靠前端隐藏
+            deptScopeService.assertDeptAccessible(entity.getApplyDeptId());
+            if (Objects.equals(OperationApprovalStatusEnum.DEPT_APPROVED.getCode(), status)) {
+                throw new BusinessException("手术单 " + entity.getApplyNo()
+                        + " 科主任已通过，下一步是医务科审批（四级手术）或直接定版（一~三级）");
+            }
+        }
+        boolean pass = Objects.equals(APPROVE_RESULT_PASS, dto.getApproveResult());
+        String opinion = dto.getOpinion() == null ? null : dto.getOpinion().trim();
+        if (!pass && !TextUtil.hasText(opinion)) {
+            throw new BusinessException("驳回必须填写审批意见，否则申请人不知道要改什么");
+        }
+        // 写库文本先截到列宽，避免 Data too long 把业务失败升级成 500
+        if (opinion != null && opinion.length() > 500) {
+            opinion = opinion.substring(0, 500);
+        }
+        entity.setApprovalStatus(pass
+                ? (deptLevel ? OperationApprovalStatusEnum.DEPT_APPROVED.getCode()
+                             : OperationApprovalStatusEnum.APPROVED.getCode())
+                : OperationApprovalStatusEnum.REJECTED.getCode());
+        entity.setApprovalLevel(dto.getApprovalLevel());
+        entity.setApproverId(operatorUser.getEmployeeId());
+        entity.setApproverName(operatorUser.getRealName());
+        entity.setApprovalTime(TimeUtil.nowSeconds());
+        entity.setApprovalOpinion(opinion);
+        if (!pass) {
+            // 驳回即释放占位：手术间与时段不能挂着一条做不了的单，否则别的单排不进来
+            releaseOccupy(entity);
+        }
+        int rows = bizOperationApplyMapper.update(entity, new LambdaUpdateWrapper<BizOperationApply>()
+                .eq(BizOperationApply::getId, entity.getId())
+                .ne(BizOperationApply::getApprovalStatus, OperationApprovalStatusEnum.REJECTED.getCode()));
+        if (rows == 0) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 审批状态已变化，请刷新后重试");
+        }
+        BizOperationApproval record = new BizOperationApproval();
+        record.setApplyId(entity.getId());
+        record.setApplyNo(entity.getApplyNo());
+        record.setApprovalLevel(dto.getApprovalLevel());
+        record.setApproveResult(dto.getApproveResult());
+        record.setOpinion(opinion);
+        record.setApproverId(operatorUser.getEmployeeId());
+        record.setApproverName(operatorUser.getRealName());
+        record.setApproveTime(entity.getApprovalTime());
+        bizOperationApprovalMapper.insert(record);
+        log.info("手术审批 applyNo={} 层级={} 结果={} 审批人={}",
+                entity.getApplyNo(), dto.getApprovalLevel(),
+                pass ? "通过" : "驳回", operatorUser.getRealName());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void confirmSchedule(OperationScheduleConfirmDTO dto) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        BizOperationApply entity = mustGet(dto.getApplyId());
+        if (Objects.equals(OperationScheduleStageEnum.CONFIRMED.getCode(), entity.getScheduleStage())) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 已定版，如需调整请走停台重排");
+        }
+        if (!Objects.equals(OperationScheduleStageEnum.OCCUPIED.getCode(), entity.getScheduleStage())) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 尚未排台，没有可定版的间与时段");
+        }
+        if (!Objects.equals(OperationApplyStatusEnum.SCHEDULED.getCode(), entity.getOperationStatus())) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 当前状态为「"
+                    + OperationApplyStatusEnum.getLabelOrUnknown(entity.getOperationStatus()) + "」，只有「已排期」可以定版");
+        }
+        boolean emergency = Objects.equals(YesOrNoEnum.YES.getCode(), entity.getIsEmergency());
+        boolean approved = Objects.equals(OperationApprovalStatusEnum.APPROVED.getCode(), entity.getApprovalStatus())
+                || (Objects.equals(OperationApprovalStatusEnum.DEPT_APPROVED.getCode(), entity.getApprovalStatus())
+                    && !isMedicalLevelRequired(entity.getOperationLevel()));
+        if (!approved && !emergency) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 审批未通过（当前「"
+                    + OperationApprovalStatusEnum.getLabelOrUnknown(entity.getApprovalStatus())
+                    + "」），不能定版对外承诺"
+                    + (isMedicalLevelRequired(entity.getOperationLevel()) ? "；四级手术须医务科审批" : ""));
+        }
+        if (entity.getAnesthetistId() == null && !emergency) {
+            throw new BusinessException("手术单 " + entity.getApplyNo()
+                    + " 尚未指派麻醉医师，定版前必须先派麻醉（麻醉科派工是定版的前置条件）");
+        }
+        if (entity.getOccupyExpireTime() != null && entity.getOccupyExpireTime().isBefore(TimeUtil.nowSeconds()) && !emergency) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 占位已超时释放，请重新排台");
+        }
+        LocalDateTime now = TimeUtil.nowSeconds();
+        entity.setScheduleStage(OperationScheduleStageEnum.CONFIRMED.getCode());
+        entity.setConfirmDoctorId(operatorUser.getEmployeeId());
+        entity.setConfirmDoctorName(operatorUser.getRealName());
+        entity.setConfirmTime(now);
+        entity.setOccupyExpireTime(null);
+        int rows = bizOperationApplyMapper.update(entity, new LambdaUpdateWrapper<BizOperationApply>()
+                .eq(BizOperationApply::getId, entity.getId())
+                .eq(BizOperationApply::getScheduleStage, OperationScheduleStageEnum.OCCUPIED.getCode()));
+        if (rows == 0) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 已被定版或占位已释放，请刷新后重试");
+        }
+        log.info("排台定版 applyNo={} 手术间={} 定版人={}",
+                entity.getApplyNo(), entity.getOperationRoom(), operatorUser.getRealName());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int expireOccupied() {
+        List<BizOperationApply> expired = bizOperationApplyMapper.selectList(new LambdaQueryWrapper<BizOperationApply>()
+                .eq(BizOperationApply::getScheduleStage, OperationScheduleStageEnum.OCCUPIED.getCode())
+                .isNotNull(BizOperationApply::getOccupyExpireTime)
+                .lt(BizOperationApply::getOccupyExpireTime, TimeUtil.nowSeconds())
+                .in(BizOperationApply::getOperationStatus,
+                        OperationApplyStatusEnum.PENDING_SCHEDULE.getCode(),
+                        OperationApplyStatusEnum.SCHEDULED.getCode()));
+        int released = 0;
+        for (BizOperationApply entity : expired) {
+            releaseOccupy(entity);
+            String note = "占位超时（" + OCCUPY_HOURS + " 小时未定版）自动释放手术间与时段";
+            entity.setScheduleRemark(TextUtil.hasText(entity.getScheduleRemark())
+                    ? entity.getScheduleRemark() + "；" + note : note);
+            bizOperationApplyMapper.update(entity, new LambdaUpdateWrapper<BizOperationApply>()
+                    .eq(BizOperationApply::getId, entity.getId())
+                    .eq(BizOperationApply::getScheduleStage, OperationScheduleStageEnum.OCCUPIED.getCode()));
+            released++;
+            log.info("占位超时释放 applyNo={} 原手术间={}", entity.getApplyNo(), entity.getOperationRoom());
+        }
+        return released;
+    }
+
+    /**
+     * 释放占位：清手术间/时段/麻醉派工，状态回「待排期」，阶段回「未排台」。
+     *
+     * <p>只在内存对象上改，落库由调用方带着条件更新完成（避免和审批、定时任务并发覆盖）。
+     */
+    private void releaseOccupy(BizOperationApply entity) {
+        entity.setOperationRoom(null);
+        entity.setPlannedStartTime(null);
+        entity.setPlannedEndTime(null);
+        entity.setAnesthetistId(null);
+        entity.setAnesthetistName(null);
+        entity.setScheduleStage(OperationScheduleStageEnum.UNSCHEDULED.getCode());
+        entity.setOccupyExpireTime(null);
+        entity.setOperationStatus(OperationApplyStatusEnum.PENDING_SCHEDULE.getCode());
+    }
+
+    /**
+     * 该术式级别是否必须医务科审批（四级手术、超权限类）。
+     */
+    private boolean isMedicalLevelRequired(Integer operationLevel) {
+        return operationLevel != null && operationLevel >= 4;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public void preopCheck(OperationPreopCheckDTO dto) {
         CurrentUser operatorUser = UserUtils.getCurrentUser();
         if (operatorUser == null) {
@@ -857,6 +1068,13 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
             throw new BusinessException("手术单 " + entity.getApplyNo() + " 当前状态为「"
                     + OperationApplyStatusEnum.getLabelOrUnknown(entity.getOperationStatus())
                     + "」，只有「已排期」可以做术前核对");
+        }
+        // 定版才允许核对：占位单的间/时段还能被释放，核对的是会消失的台
+        if (!Objects.equals(OperationScheduleStageEnum.CONFIRMED.getCode(), entity.getScheduleStage())
+                && !Objects.equals(YesOrNoEnum.YES.getCode(), entity.getIsEmergency())) {
+            throw new BusinessException("手术单 " + entity.getApplyNo()
+                    + " 目前是「" + OperationScheduleStageEnum.getLabelOrUnknown(entity.getScheduleStage())
+                    + "」，未定版不能做术前核对（避免核对完占位被释放、台不存在）");
         }
 
         Set<Integer> codes;
@@ -1245,6 +1463,25 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         vo.setCanPreopCheck(scheduled);
         vo.setCanFinish(checked);
         vo.setCanCancel(pending || scheduled);
+        Integer approval = vo.getApprovalStatus() == null ? OperationApprovalStatusEnum.PENDING.getCode() : vo.getApprovalStatus();
+        Integer stage = vo.getScheduleStage() == null ? OperationScheduleStageEnum.UNSCHEDULED.getCode() : vo.getScheduleStage();
+        boolean emergencyOp = Objects.equals(YesOrNoEnum.YES.getCode(), vo.getIsEmergency());
+        // 未定版的占位单不能术前核对（占位会被超时释放，核对的是会消失的台）
+        vo.setCanPreopCheck(scheduled && (Objects.equals(OperationScheduleStageEnum.CONFIRMED.getCode(), stage) || emergencyOp));
+        vo.setApprovalStatusText(OperationApprovalStatusEnum.getLabel(approval));
+        vo.setScheduleStageText(OperationScheduleStageEnum.getLabel(stage));
+        boolean approvalOpen = (Objects.equals(OperationApprovalStatusEnum.PENDING.getCode(), approval)
+                || Objects.equals(OperationApprovalStatusEnum.DEPT_APPROVED.getCode(), approval))
+                && !finished && !cancelled;
+        vo.setCanApprove(approvalOpen);
+        vo.setCanConfirm(Objects.equals(OperationScheduleStageEnum.OCCUPIED.getCode(), stage) && scheduled);
+        // 驳回的单不许再占台，按钮权限也要收口
+        if (Objects.equals(OperationApprovalStatusEnum.REJECTED.getCode(), approval)) {
+            vo.setCanSchedule(false);
+        }
+        if (vo.getOccupyExpireTime() != null) {
+            vo.setOccupyRemainMinutes(Duration.between(TimeUtil.nowSeconds(), vo.getOccupyExpireTime()).toMinutes());
+        }
 
         if (vo.getPlannedStartTime() != null && vo.getPlannedEndTime() != null) {
             vo.setPlannedTimeText(vo.getPlannedStartTime().format(DateFormats.DATETIME) + " ~ "

@@ -100,6 +100,17 @@ public interface EmergencyService extends IService<Emergency> {
     Long submitHandover(EmergencyHandoverUpsertDTO submitDTO);
 
     /**
+     * 班次自动承接：把「已不在岗医生名下」与「无人负责」的未闭环急诊，自动转给当前班次在岗医生。
+     *
+     * <p>交班是接班的人要知道自己接了谁，不是下班的人记得点一下按钮。医生到点走人是排班事实，
+     * 系统能算的不该推给人点；漏点一次，患者就挂在已经下班的人名下，池子越滚越大。
+     * 承接同样落交班单（交出人记「上一班」），台账因此连续可查。
+     *
+     * @return 本次自动承接的人数
+     */
+    int autoTakeOverByShift();
+
+    /**
      * 交班台账分页（凭证，不含明细）
      */
     PageResult<EmergencyHandoverVO> handoverListPage(EmergencyHandoverPageQueryDTO queryDTO);

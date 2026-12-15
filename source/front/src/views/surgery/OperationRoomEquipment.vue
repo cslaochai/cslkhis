@@ -1,13 +1,12 @@
 <template>
-  <!-- 手术间装备清单（WS/T 835 配置档位）：一行 = 这间房按标准应配的一个品目 -->
+  <!-- 手术间装备清单：一行 = 这间房应配的一个品目 -->
   <el-dialog v-model="visible" :title="`装备清单 · ${roomName || '手术间'}`" top="6vh" width="920px">
-    <div class="mb-3 flex items-start justify-between gap-3">
+    <div class="mb-3 flex items-center justify-between gap-3">
       <div class="text-[12px] leading-5 text-slate-500">
-        按 <b>WS/T 835—2024《手术室医学装备配置标准》</b> 建：A 档各级医院应配、B 档三级增配、C 档选配，应配数量取标准第 6 章。
-        <br/>「实有台账」填这间房在册那一台的设备编码，<b>留空即标记配置缺口</b>（清单管「应配」，台账管「实有」）。
+        清单记「应配」，实有台账填这间房在册那台设备的编码，留空即配置缺口。
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        <el-button size="small" @click="fillStandard">载入 A 档标配</el-button>
+        <el-button size="small" @click="fillStandard">载入必配清单</el-button>
         <el-button v-perm="'ipd:surgery:add'" :icon="Plus" size="small" type="primary" @click="addRow">加一项</el-button>
       </div>
     </div>
@@ -40,7 +39,7 @@
           </el-select>
         </template>
       </el-table-column>
-      <el-table-column label="档位" width="140">
+      <el-table-column label="配置" width="140">
         <template #default="{ row }">
           <el-select v-model="row.tier" :disabled="!editable" size="small">
             <el-option v-for="t in TIERS" :key="t.value" :label="t.label" :value="t.value"/>
@@ -74,14 +73,14 @@
         </template>
       </el-table-column>
       <template #empty>
-        <div class="py-4 text-[12px] text-slate-400">这间房还没有装备清单（点「载入 A 档标配」从标准起建）</div>
+        <div class="py-4 text-[12px] text-slate-400">这间房还没有装备清单（点「载入必配清单」开始）</div>
       </template>
     </el-table>
 
     <template #footer>
       <div class="flex items-center justify-between">
         <span class="text-[12px] text-slate-400">
-          {{ editable ? '清单是「应配」，保存后整份替换这间房原有清单' : '没有编辑权限（ipd:surgery:add），当前只读' }}
+          {{ editable ? '保存后整份替换这间房原有清单' : '没有编辑权限（ipd:surgery:add），当前只读' }}
         </span>
         <div class="flex gap-2">
           <el-button @click="visible = false">关闭</el-button>
@@ -114,16 +113,14 @@ const visible = computed({
   set: (v) => emit('update:modelValue', v),
 });
 
+// 1-必配（各级医院都要配） 2-增配（三级医院加配） 3-选配
 const TIERS = [
-  {value: 1, label: 'A-基础必配'},
-  {value: 2, label: 'B-三级增配'},
-  {value: 3, label: 'C-选配'},
+  {value: 1, label: '必配'},
+  {value: 2, label: '增配'},
+  {value: 3, label: '选配'},
 ];
 
-/**
- * WS/T 835—2024 附录 A 常用品目（编号取表 A.1）。
- * 只作为录入建议与「载入 A 档标配」的底稿，不是权威目录：医院可按 5.3.3 条款自建标准未列出的品目，品目框可自由填写。
- */
+/** 手术室常用装备品目的录入建议（选中即带出编号/品类/配置级别/应配数量），可自由增删改 */
 const CATALOG = [
   {itemNo: 1, itemName: '医用氧气终端', itemGroup: '手术间内基础装备', tier: 1, requiredQty: 2},
   {itemNo: 2, itemName: '手术无影灯', itemGroup: '手术间内基础装备', tier: 1, requiredQty: 1},
@@ -194,10 +191,9 @@ const addRow = () => {
     equipmentCode: '',
     remark: null,
   });
-  if (!editable.value) return;
 };
 
-/** 从品目下拉选中（或手输同名）时带出标准编号/品类/档位/应配数量 */
+/** 从品目下拉选中（或手输同名）时带出标准编号/品类/配置级别/应配数量 */
 const onPickItem = (row, name) => {
   const hit = CATALOG.find((c) => c.itemName === name);
   if (!hit) return;
@@ -207,7 +203,7 @@ const onPickItem = (row, name) => {
   row.requiredQty = hit.requiredQty;
 };
 
-/** 载入 A 档标配：只补清单里没有的品目，不覆盖已有行（已有行可能已填了实有编码） */
+/** 载入必配清单：只补清单里没有的品目，不覆盖已有行（已有行可能已填了实有编码） */
 const fillStandard = () => {
   const exists = new Set(rows.value.map((r) => (r.itemName || '').trim()));
   CATALOG.filter((c) => c.tier === 1).forEach((c) => {
@@ -255,7 +251,6 @@ const save = async () => {
     await saveRoomEquipmentBatch({
       roomId: props.roomId,
       items: rows.value.map((r) => ({
-        // 编号框允许留空：空串转 null，避免 Jackson 把 '' 反序列化失败
         itemNo: toIntOrNull(r.itemNo),
         itemName: (r.itemName || '').trim(),
         itemGroup: r.itemGroup || null,

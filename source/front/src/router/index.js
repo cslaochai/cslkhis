@@ -1008,6 +1008,13 @@ const routes = [
                 component: () => import('@/views/system/clinicRoom/ClinicRoomView.vue')
             },
             {
+                // 手术间主数据：排台总表的列取自这里（sys_menu 8930000000000000001，手术管理下）
+                path: 'surgery-rooms',
+                name: 'SurgeryRooms',
+                component: () => import('@/views/surgery/OperationRoomView.vue'),
+                meta: {title: '手术间管理'}
+            },
+            {
                 path: 'system/ward',
                 name: 'SystemWard',
                 component: () => import('@/views/system/ward/WardView.vue'),

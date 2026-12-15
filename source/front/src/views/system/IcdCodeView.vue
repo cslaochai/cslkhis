@@ -84,7 +84,7 @@
           </template>
         </el-table-column>
         <el-table-column label="备注" min-width="140" prop="remark" show-overflow-tooltip/>
-        <el-table-column fixed="right" label="操作" width="140">
+        <el-table-column v-if="canWrite" fixed="right" label="操作" width="140">
           <template #default="{ row }">
             <el-button v-perm="'system:icd:add'" data-testid="icd-op-edit" link size="small" type="primary"
                        @click="openOpEdit(row)">编辑
@@ -127,7 +127,7 @@
           </template>
         </el-table-column>
         <el-table-column label="备注" min-width="140" prop="remark" show-overflow-tooltip/>
-        <el-table-column fixed="right" label="操作" width="140">
+        <el-table-column v-if="canWrite" fixed="right" label="操作" width="140">
           <template #default="{ row }">
             <el-button v-perm="'system:icd:add'" data-testid="icd-diag-edit" link size="small" type="primary"
                        @click="openDiagEdit(row)">编辑
@@ -185,12 +185,15 @@ import {
   getIcd9cm3Page,
 } from '@/api/system';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {hasPerm} from '@/lib/perm';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import Icd9cm3Edit from './Icd9cm3Edit.vue';
 import Icd10Edit from './Icd10Edit.vue';
 
 const activeTab = ref('op');
 const isOpTab = computed(() => activeTab.value === 'op');
+/** 只读角色（系统管理员/病案质控/医务科/手术室/信息科）连操作列一起不渲染，不留空列 */
+const canWrite = computed(() => hasPerm('system:icd:add') || hasPerm('system:icd:delete'));
 const tabHint = computed(() => (isOpTab.value
     ? '手术申请单的「拟施手术」下拉取本表；停用的术式不再出现在下拉里，历史单据不受影响'
     : '门诊/急诊/住院诊断下拉取本表；停用的诊断不再出现在下拉里，历史诊断不受影响'));

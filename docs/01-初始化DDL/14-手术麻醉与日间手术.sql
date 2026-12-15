@@ -420,6 +420,17 @@ CREATE TABLE `biz_operation_apply` (
   `schedule_doctor_name` varchar(64) COMMENT '排台操作人姓名（快照）',
   `schedule_time` datetime COMMENT '排台时间',
   `schedule_remark` varchar(500) COMMENT '排台备注',
+  `approval_status` tinyint NOT NULL DEFAULT '0' COMMENT '审批状态（0-待审批 1-科主任已通过 2-医务科已通过 3-已驳回）',
+  `approval_level` tinyint COMMENT '审批层级（1-科主任 2-医务科）',
+  `approver_id` bigint COMMENT '最后审批人ID（员工ID）',
+  `approver_name` varchar(64) COMMENT '最后审批人姓名（快照）',
+  `approval_time` datetime COMMENT '最后审批时间',
+  `approval_opinion` varchar(500) COMMENT '审批意见（驳回必填）',
+  `schedule_stage` tinyint NOT NULL DEFAULT '0' COMMENT '排台阶段（0-未排台 1-已占位 2-已定版）',
+  `occupy_expire_time` datetime COMMENT '占位过期时间（超时自动释放手术间与时段）',
+  `confirm_doctor_id` bigint COMMENT '定版人ID（员工ID）',
+  `confirm_doctor_name` varchar(64) COMMENT '定版人姓名（快照）',
+  `confirm_time` datetime COMMENT '定版时间',
   `preop_check_items` varchar(200) COMMENT '术前核对要点码',
   `preop_note` varchar(1000) COMMENT '术前核对补充说明',
   `preop_check_doctor_id` bigint COMMENT '术前核对人ID（员工ID）',
@@ -460,8 +471,34 @@ CREATE TABLE `biz_operation_apply` (
   KEY `idx_op_admission` (`admission_id`),
   KEY `idx_op_status` (`operation_status`),
   KEY `idx_op_room_time` (`operation_room`,`planned_start_time`),
-  KEY `idx_op_surgeon` (`surgeon_id`)
+  KEY `idx_op_surgeon` (`surgeon_id`),
+  KEY `idx_op_schedule_stage` (`schedule_stage`,`occupy_expire_time`),
+  KEY `idx_op_approval` (`approval_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='手术申请单';
+
+-- ----------------------------
+-- biz_operation_approval  手术申请审批留痕
+-- ----------------------------
+CREATE TABLE `biz_operation_approval` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花）',
+  `apply_id` bigint NOT NULL COMMENT '手术申请ID',
+  `apply_no` varchar(32) COMMENT '手术申请单号（快照）',
+  `approval_level` tinyint NOT NULL COMMENT '审批层级（1-科主任 2-医务科）',
+  `approve_result` tinyint NOT NULL COMMENT '审批结果（1-通过 2-驳回）',
+  `opinion` varchar(500) COMMENT '审批意见',
+  `approver_id` bigint COMMENT '审批人ID（员工ID）',
+  `approver_name` varchar(64) COMMENT '审批人姓名（快照）',
+  `approve_time` datetime COMMENT '审批时间',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  KEY `idx_op_approval_apply` (`apply_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='手术申请审批留痕';
 
 -- ----------------------------
 -- biz_operation_charge_item  手术麻醉计费明细

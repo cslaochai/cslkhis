@@ -3,7 +3,9 @@ package com.his.clinical.service;
 import com.his.common.base.PageResult;
 import com.his.clinical.dto.ChronicCancelDTO;
 import com.his.clinical.dto.ChronicPageQueryDTO;
+import com.his.clinical.dto.ChronicReviewDTO;
 import com.his.clinical.dto.ChronicUpsertDTO;
+import com.his.clinical.vo.ChronicStatVO;
 import com.his.spi.vo.ChronicMyRecordsVO;
 import com.his.spi.vo.ChronicRecordListVO;
 
@@ -45,6 +47,23 @@ public interface ChronicRecordService {
      * 按患者查慢病档案列表（不按认定状态过滤，作废/待认定都在内，按主键倒序）。
      */
     List<ChronicRecordListVO> listByPatient(Long patientId);
+
+    /**
+     * 慢病档案复审（续期）：已认定档案续 12 个月（或指定截止日），并关闭到期提醒待办。
+     */
+    ChronicRecordListVO review(ChronicReviewDTO dto);
+
+    /**
+     * 到期提醒：给 daysAhead 天内到期的已认定档案认定医生发待办型站内信（同一档案同一医生 7 天内不重发）。
+     *
+     * @return 本次实际发出的条数
+     */
+    int notifyExpiringArchives(int daysAhead);
+
+    /**
+     * 慢病与长处方运营统计：档案侧（在管/有效/到期/本月新认定）+ 处方侧（长处方数/占比/病种分布）。
+     */
+    ChronicStatVO statistics();
 
     /**
      * 患者端「我的慢病档案」：patientId 一律取自登录态，不接收前端参数 ——

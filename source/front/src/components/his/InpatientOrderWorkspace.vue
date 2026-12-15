@@ -191,7 +191,7 @@
            class="shrink-0 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-5 py-2 text-sm"
            data-testid="cp-ws-noenroll">
         <span class="text-slate-600">本患者未入临床路径</span>
-        <span class="text-xs text-slate-400">入院 24 小时内可按病种选择路径；入径后每日提示本日计划、偏离时登记变异，不拦医嘱</span>
+        <span class="text-xs text-slate-400">诊断明确、符合准入标准后由经治医师入径（要求入院 24h 内并告知患者）；不入径也可继续诊疗，入径后偏离登记变异</span>
         <el-button v-perm="'qc:clinicalPath:edit'" :icon="Plus" class="ml-auto" data-testid="cp-ws-enroll-btn"
                    size="small" type="primary" plain @click="openEnrollDialog">选择路径入径
         </el-button>
@@ -1325,7 +1325,7 @@
                           type="date" value-format="YYYY-MM-DD"/>
         </el-form-item>
         <div class="pl-[90px] text-xs text-slate-400">
-          共 {{ enrollPathways.length }} 张使用中模板（{{ myDeptName || '全院' }}）；入径后按路径日提示计划，不入径也可继续诊疗
+          共 {{ enrollPathways.length }} 张使用中模板（{{ myDeptName || '全院' }}）；入径时点＝诊断明确后 24h 内，由经治医师操作
         </div>
       </el-form>
       <template #footer>

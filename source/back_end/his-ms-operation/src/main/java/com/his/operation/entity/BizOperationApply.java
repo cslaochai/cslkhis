@@ -242,6 +242,68 @@ public class BizOperationApply extends BaseEntity {
      */
     private String scheduleRemark;
 
+    // 审批（科主任 → 医务科）与排台阶段（占位 → 定版）
+
+    /**
+     * 审批状态（0-待审批 1-科主任已通过 2-医务科已通过 3-已驳回）
+     */
+    private Integer approvalStatus;
+
+    /**
+     * 当前审批层级（1-科主任 2-医务科）
+     */
+    private Integer approvalLevel;
+
+    /**
+     * 最后审批人ID（员工ID）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long approverId;
+
+    /**
+     * 最后审批人姓名
+     */
+    private String approverName;
+
+    /**
+     * 最后审批时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime approvalTime;
+
+    /**
+     * 审批意见（驳回时必填）
+     */
+    private String approvalOpinion;
+
+    /**
+     * 排台阶段（0-未排台 1-已占位 2-已定版）
+     */
+    private Integer scheduleStage;
+
+    /**
+     * 占位过期时间（超过未定版自动释放手术间与时段）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime occupyExpireTime;
+
+    /**
+     * 定版人ID（员工ID）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long confirmDoctorId;
+
+    /**
+     * 定版人姓名
+     */
+    private String confirmDoctorName;
+
+    /**
+     * 定版时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime confirmTime;
+
     // 术前核对
 
     /**

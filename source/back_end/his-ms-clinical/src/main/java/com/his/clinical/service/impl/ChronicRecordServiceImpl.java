@@ -9,45 +9,75 @@ import com.his.spi.service.RedisSequenceService;
 import com.his.common.util.TextUtil;
 import com.his.clinical.dto.ChronicCancelDTO;
 import com.his.clinical.dto.ChronicPageQueryDTO;
+import com.his.clinical.dto.ChronicReviewDTO;
 import com.his.clinical.dto.ChronicUpsertDTO;
 import com.his.clinical.entity.BizChronicRecord;
 import com.his.common.enums.ChronicConfirmStatusEnum;
 import com.his.clinical.mapper.BizChronicRecordMapper;
+import com.his.clinical.mapper.BizPrescriptionMapper;
 import com.his.clinical.service.ChronicRecordService;
+import com.his.clinical.vo.ChronicStatDiseaseVO;
+import com.his.clinical.vo.ChronicStatVO;
+import com.his.common.enums.YbChronicDisplayStatusEnum;
+import com.his.common.enums.YbChronicRegStatusEnum;
+import com.his.spi.service.YbChronicRegFacadeService;
+import com.his.spi.vo.YbChronicRegBriefVO;
 import com.his.spi.vo.ChronicMyRecordsVO;
 import com.his.spi.vo.ChronicRecordListVO;
 import com.his.spi.service.DeptScopeService;
+import com.his.spi.service.SysMessageService;
+import com.his.common.enums.BizTypeEnum;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
+import cn.hutool.json.JSONUtil;
 
 /**
  * 慢病建档/认定（M1，医生工作站）。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper, BizChronicRecord> implements ChronicRecordService {
 
+    /**
+     * 认定/复审后的默认有效期（月）：按长期处方管理规范「每 3 个月评估、每年复审」的年度口径落地
+     */
+    private static final int VALID_MONTHS = 12;
+
     private final BizChronicRecordMapper bizChronicRecordMapper;
+    private final BizPrescriptionMapper bizPrescriptionMapper;
     private final RedisSequenceService redisSequenceService;
     private final DeptScopeService deptScopeService;
+    private final SysMessageService sysMessageService;
+    private final YbChronicRegFacadeService ybChronicRegFacadeService;
 
     @Override
     public ChronicRecordListVO upsert(ChronicUpsertDTO dto) {
         var current = UserUtils.getCurrentUser();
-        // 同患者同慢病唯一有效档案
-        Long exist = bizChronicRecordMapper.selectCount(new LambdaQueryWrapper<BizChronicRecord>()
+        // 同患者同慢病唯一有效档案：过期档案不再允许「另建一条」顶替，只能走复审续期——
+        // 建档是「首次评估」的凭据，续期是「再次评估」，两者分开留痕，才追得清谁在什么时候做的评估
+        List<BizChronicRecord> exist = bizChronicRecordMapper.selectList(new LambdaQueryWrapper<BizChronicRecord>()
                 .eq(BizChronicRecord::getPatientId, dto.getPatientId())
                 .eq(BizChronicRecord::getDiseaseCode, dto.getDiseaseCode())
-                .eq(BizChronicRecord::getConfirmStatus, 1));
-        if (exist != null && exist > 0) {
+                .eq(BizChronicRecord::getConfirmStatus, ChronicConfirmStatusEnum.CONFIRMED.getCode()));
+        if (!exist.isEmpty()) {
+            LocalDate today0 = LocalDate.now();
+            boolean expired = exist.stream().anyMatch(r -> r.getValidTo() != null && r.getValidTo().isBefore(today0));
+            if (expired) {
+                throw new BusinessException("该患者「" + dto.getDiseaseName() + "」档案已过期，请到「慢病建档与长处方认定」复审续期");
+            }
             throw new BusinessException("该患者已存在「" + dto.getDiseaseName() + "」的有效慢病档案，不可重复建档");
         }
         BizChronicRecord record = new BizChronicRecord();
@@ -63,6 +93,11 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
         record.setDeptName(current.getDeptName());
         record.setConfirmStatus(ChronicConfirmStatusEnum.CONFIRMED.getCode());
         record.setConfirmTime(LocalDateTime.now());
+        // 有效期：认定日 +12 个月。过期未复审即失去长处方资格，不再「认定一次终身有效」
+        LocalDate today = LocalDate.now();
+        record.setValidFrom(today);
+        record.setValidTo(today.plusMonths(VALID_MONTHS));
+        record.setReviewCount(0);
         record.setRemark(dto.getRemark());
         bizChronicRecordMapper.insert(record);
         return toVO(record);
@@ -108,16 +143,242 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
         wrapper.orderByDesc(BizChronicRecord::getId);
         Page<BizChronicRecord> page = bizChronicRecordMapper.selectPage(
                 Page.of(dto.getPageNum(), dto.getPageSize()), wrapper);
-        return PageResult.of(page.getTotal(), page.getCurrent(),
-                page.getSize(), page.getPages(), toVOList(page.getRecords()));
+        List<ChronicRecordListVO> vos = toVOList(page.getRecords());
+        fillYbReg(vos);
+        return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), vos);
+    }
+
+    /**
+     * 给档案行标出医保慢特病备案状态：临床认定 ≠ 医保待遇，两状态并排才看得出「谁来补哪一步」。
+     * 同一患者多病种备案时，按病种编码匹配（相同或一方是另一方的细分码），匹配不到即「未备案」。
+     */
+    private void fillYbReg(List<ChronicRecordListVO> vos) {
+        List<Long> patientIds = vos.stream()
+                .map(ChronicRecordListVO::getPatientId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (patientIds.isEmpty()) {
+            return;
+        }
+        List<YbChronicRegBriefVO> regs;
+        try {
+            regs = ybChronicRegFacadeService.listByPatients(patientIds);
+        } catch (Exception e) {
+            // 备案是旁路标注：医保模块取数失败不该让慢病页整页 500，宁可这一列空白
+            log.warn("[慢病] 医保备案状态回填失败：{}", e.getMessage());
+            return;
+        }
+        for (ChronicRecordListVO vo : vos) {
+            YbChronicRegBriefVO hit = pickYbReg(regs, vo);
+            if (hit == null) {
+                continue;
+            }
+            vo.setYbRegNo(hit.getRegNo());
+            vo.setYbValidEnd(hit.getValidEnd());
+            vo.setYbRegStatus(ybDisplayStatus(hit));
+        }
+    }
+
+    /**
+     * 同一患者同一病种可能有多条备案（注销后重备）：有效优先，其次过期，再其次驳回，最后注销。
+     */
+    private YbChronicRegBriefVO pickYbReg(List<YbChronicRegBriefVO> regs, ChronicRecordListVO vo) {
+        YbChronicRegBriefVO best = null;
+        int bestRank = Integer.MAX_VALUE;
+        for (YbChronicRegBriefVO reg : regs) {
+            if (!Objects.equals(reg.getPatientId(), vo.getPatientId())) {
+                continue;
+            }
+            if (!ybMatches(reg, vo)) {
+                continue;
+            }
+            int rank = ybPriority(ybDisplayStatus(reg));
+            if (rank < bestRank) {
+                bestRank = rank;
+                best = reg;
+            }
+        }
+        return best;
+    }
+
+    private int ybPriority(int displayStatus) {
+        if (displayStatus == YbChronicDisplayStatusEnum.VALID.getCode()) {
+            return 1;
+        }
+        if (displayStatus == YbChronicDisplayStatusEnum.EXPIRED.getCode()) {
+            return 2;
+        }
+        if (displayStatus == YbChronicDisplayStatusEnum.REJECTED.getCode()) {
+            return 3;
+        }
+        return 4;
+    }
+
+    /**
+     * 备案病种与档案病种是否同一疾病。
+     * 医保病种走自己的编码（MZ001…），只能靠目录上的 icd_code 搭桥：单码（B18.1）或区间（I10-I15、C00-C97）。
+     * 名称兜底给区间缺失的病种：目录名带限定语（「高血压病（高危及以上）」），用包含关系判定。
+     */
+    private boolean ybMatches(YbChronicRegBriefVO reg, ChronicRecordListVO vo) {
+        String chronicCode = TextUtil.trimToEmpty(vo.getDiseaseCode()).toUpperCase(Locale.ROOT);
+        if (!chronicCode.isEmpty()
+                && (icdHit(reg.getIcdCode(), chronicCode) || icdHit(reg.getDiseaseCode(), chronicCode))) {
+            return true;
+        }
+        String regName = TextUtil.trimToEmpty(reg.getDiseaseName());
+        String chronicName = TextUtil.trimToEmpty(vo.getDiseaseName());
+        if (regName.length() < 2 || chronicName.length() < 2) {
+            return false;
+        }
+        return regName.contains(chronicName) || chronicName.contains(regName);
+    }
+
+    /**
+     * ICD 口径命中：单码按细分码互含，区间按字母系统 + 整数序号区间（I25.1 命中 I20-I25）。
+     */
+    private boolean icdHit(String icdExpr, String code) {
+        String expr = TextUtil.trimToEmpty(icdExpr).toUpperCase(Locale.ROOT);
+        if (expr.isEmpty() || code.isEmpty()) {
+            return false;
+        }
+        if (expr.contains("-")) {
+            String[] parts = expr.split("-", 2);
+            String lo = parts[0].trim();
+            String hi = parts[1].trim();
+            // 区间两端必须同一字母系统，否则不猜（C00-C97 不该命中 I10）
+            if (lo.isEmpty() || hi.isEmpty() || lo.charAt(0) != code.charAt(0) || hi.charAt(0) != code.charAt(0)) {
+                return false;
+            }
+            int n = icdNumber(code);
+            int loN = icdNumber(lo);
+            int hiN = icdNumber(hi);
+            return n >= 0 && loN >= 0 && hiN >= 0 && n >= loN && n <= hiN;
+        }
+        return code.equals(expr) || code.startsWith(expr + ".") || expr.startsWith(code + ".");
+    }
+
+    /**
+     * 取 ICD 码的整数序号（I25.1 → 25、N18 → 18）；字母后非数字返回 -1。
+     */
+    private int icdNumber(String icd) {
+        int i = 0;
+        while (i < icd.length() && !Character.isDigit(icd.charAt(i))) {
+            i++;
+        }
+        int j = i;
+        while (j < icd.length() && Character.isDigit(icd.charAt(j))) {
+            j++;
+        }
+        return j == i ? -1 : Integer.parseInt(icd.substring(i, j));
+    }
+
+    /**
+     * 备案展示态：库里只有 1-3，4-已过期按 valid_end 与今天现算。
+     */
+    private int ybDisplayStatus(YbChronicRegBriefVO reg) {
+        Integer status = reg.getRegStatus();
+        if (Objects.equals(status, YbChronicRegStatusEnum.VALID.getCode()) && reg.getValidEnd() != null
+                && reg.getValidEnd().isBefore(LocalDate.now())) {
+            return YbChronicDisplayStatusEnum.EXPIRED.getCode();
+        }
+        return status == null ? YbChronicDisplayStatusEnum.CANCELLED.getCode() : status;
+    }
+
+    @Override
+    public ChronicStatVO statistics() {
+        ChronicStatVO vo = bizChronicRecordMapper.archiveStat();
+        if (vo == null) {
+            vo = new ChronicStatVO();
+        }
+        ChronicStatVO rx = bizPrescriptionMapper.longRxStat();
+        int rxTotal = rx == null || rx.getRxTotal90d() == null ? 0 : rx.getRxTotal90d();
+        int longRx = rx == null || rx.getLongRx90d() == null ? 0 : rx.getLongRx90d();
+        vo.setRxTotal90d(rxTotal);
+        vo.setLongRx90d(longRx);
+        vo.setLongRxOver30d(rx == null || rx.getLongRxOver30d() == null ? 0 : rx.getLongRxOver30d());
+        // 占比只在有分母时给，0 分母给 0.0 而不是 null：前端不必再判空一次
+        vo.setLongRxRatio90d(rxTotal == 0 ? 0.0 : Math.round(longRx * 1000.0 / rxTotal) / 10.0);
+        List<ChronicStatDiseaseVO> top = bizPrescriptionMapper.topLongRxDiseases();
+        vo.setTopDiseases(top == null ? List.of() : top);
+        return vo;
     }
 
     @Override
     public List<ChronicRecordListVO> activeList(Long patientId) {
+        // 有效档案 = 已认定 + 未作废 + 未过有效期（valid_to 为空的历史档案视为不限期）
         return toVOList(bizChronicRecordMapper.selectList(new LambdaQueryWrapper<BizChronicRecord>()
                 .eq(BizChronicRecord::getPatientId, patientId)
                 .eq(BizChronicRecord::getConfirmStatus, 1)
+                .and(w -> w.isNull(BizChronicRecord::getValidTo)
+                        .or().ge(BizChronicRecord::getValidTo, LocalDate.now()))
                 .orderByDesc(BizChronicRecord::getId)));
+    }
+
+    @Override
+    public ChronicRecordListVO review(ChronicReviewDTO dto) {
+        BizChronicRecord record = bizChronicRecordMapper.selectById(dto.getRecordId());
+        if (record == null) {
+            throw new BusinessException("慢病档案不存在");
+        }
+        deptScopeService.assertDeptAccessible(record.getDeptId());
+        if (!Objects.equals(record.getConfirmStatus(), ChronicConfirmStatusEnum.CONFIRMED.getCode())) {
+            throw new BusinessException("仅「已认定」的慢病档案可复审");
+        }
+        LocalDate today = LocalDate.now();
+        LocalDate validTo = dto.getValidTo() != null ? dto.getValidTo() : today.plusMonths(VALID_MONTHS);
+        if (!validTo.isAfter(today)) {
+            throw new BusinessException("复审后有效期必须晚于今天");
+        }
+        record.setValidTo(validTo);
+        record.setLastReviewTime(LocalDateTime.now());
+        record.setReviewCount(record.getReviewCount() == null ? 1 : record.getReviewCount() + 1);
+        bizChronicRecordMapper.updateById(record);
+        // 到期提醒待办随复审闭环；联动失败不回滚复审（提醒是催办手段，不是业务单据）
+        try {
+            sysMessageService.closeTodoByBiz(BizTypeEnum.CHRONIC_REVIEW.getType(), record.getId(), 1);
+        } catch (Exception e) {
+            log.warn("[慢病] 复审后关闭到期待办失败 recordNo={}：{}", record.getRecordNo(), e.getMessage());
+        }
+        return toVO(record);
+    }
+
+    @Override
+    public int notifyExpiringArchives(int daysAhead) {
+        LocalDate today = LocalDate.now();
+        List<BizChronicRecord> rows = bizChronicRecordMapper.selectList(new LambdaQueryWrapper<BizChronicRecord>()
+                .eq(BizChronicRecord::getConfirmStatus, ChronicConfirmStatusEnum.CONFIRMED.getCode())
+                .isNotNull(BizChronicRecord::getValidTo)
+                .ge(BizChronicRecord::getValidTo, today)
+                .le(BizChronicRecord::getValidTo, today.plusDays(daysAhead)));
+        int sent = 0;
+        for (BizChronicRecord row : rows) {
+            if (row.getDoctorId() == null || row.getDoctorId() == 0L) {
+                continue;
+            }
+            try {
+                // 同一档案同一医生 7 天内只催一次：到期是「续期或作废」的动作，不是每天一条的噪音
+                if (sysMessageService.sentWithinHours(BizTypeEnum.CHRONIC_REVIEW.getType(), row.getId(),
+                        row.getDoctorId(), "warning", 24 * 7)) {
+                    continue;
+                }
+                String content = String.format(
+                        "患者「%s」的慢病档案「%s」将于 %s 到期，请复审续期；逾期未复审将失去长处方开方资格。",
+                        row.getPatientName(), row.getDiseaseName(), row.getValidTo());
+                boolean ok = sysMessageService.sendSystemMessage(row.getDoctorId(), row.getDoctorName(),
+                        "慢病档案到期复审", content, BizTypeEnum.CHRONIC_REVIEW.getType(), row.getId(), "warning",
+                        JSONUtil.toJsonStr(Map.of(
+                                "patientName", row.getPatientName(),
+                                "diseaseName", row.getDiseaseName(),
+                                "validTo", String.valueOf(row.getValidTo()))), 0);
+                if (ok) {
+                    sent++;
+                }
+            } catch (Exception e) {
+                log.warn("[慢病] 到期提醒发送失败 recordNo={}：{}", row.getRecordNo(), e.getMessage());
+            }
+        }
+        return sent;
     }
 
     @Override
@@ -128,6 +389,15 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
         }
         List<ChronicRecordListVO> actives = activeList(patientId);
         if (actives.isEmpty()) {
+            // 「没建档」和「建档过期」是两种处置：前者去认定，后者去复审，文案不能合并
+            Long expired = bizChronicRecordMapper.selectCount(new LambdaQueryWrapper<BizChronicRecord>()
+                    .eq(BizChronicRecord::getPatientId, patientId)
+                    .eq(BizChronicRecord::getConfirmStatus, ChronicConfirmStatusEnum.CONFIRMED.getCode())
+                    .isNotNull(BizChronicRecord::getValidTo)
+                    .lt(BizChronicRecord::getValidTo, LocalDate.now()));
+            if (expired != null && expired > 0) {
+                throw new BusinessException("该患者的慢病档案已过有效期，长处方资格自动失效；请到「慢病建档与长处方认定」复审续期");
+            }
             throw new BusinessException("该患者无已认定的慢病档案，不能开慢病长处方；请先在「慢病建档与长处方认定」完成认定");
         }
         String code = TextUtil.trimToEmpty(diagnosisCode).toUpperCase(Locale.ROOT);
