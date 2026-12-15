@@ -1,6 +1,8 @@
 package com.his.charge.entity;
 
+import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.his.common.base.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -112,11 +114,13 @@ public class BizPriceFiling extends BaseEntity {
     /**
      * 失效时间
      */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime expireTime;
 
     /**
      * 删除标志：0-正常 1-删除
      */
+    @TableLogic
     private Integer delFlag;
 
     /**

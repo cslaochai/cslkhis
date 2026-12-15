@@ -1,6 +1,8 @@
 package com.his.charge.entity;
 
+import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.his.common.base.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -110,6 +112,7 @@ public class BizPriceFloatApply extends BaseEntity {
     /**
      * 提交时间
      */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime submitTime;
 
     /**
@@ -125,6 +128,7 @@ public class BizPriceFloatApply extends BaseEntity {
     /**
      * 审批时间
      */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime approveTime;
 
     /**
@@ -135,11 +139,13 @@ public class BizPriceFloatApply extends BaseEntity {
     /**
      * 生效时间（审批通过即生效，预留未来生效日）
      */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime effectiveTime;
 
     /**
      * 删除标志：0-正常 1-删除
      */
+    @TableLogic
     private Integer delFlag;
 
     /**
