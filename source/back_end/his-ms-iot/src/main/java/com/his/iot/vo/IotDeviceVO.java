@@ -33,6 +33,28 @@ public class IotDeviceVO implements Serializable {
     @Schema(description = "安装位置")
     private String location;
 
+    @Schema(description = "点位层级（1-区域报警 2-终端监测，仅气体点位）")
+    private Integer pointLevel;
+
+    @Schema(description = "点位层级文案")
+    private String pointLevelText;
+
+    @Schema(description = "气体区域类型（1-手术部 2-ICU 3-抢救室 4-PACU 5-内镜 6-产房 7-新生儿 8-血透 9-介入 10-高压氧 11-普通病区）")
+    private Integer areaType;
+
+    @Schema(description = "气体区域类型文案")
+    private String areaTypeText;
+
+    @Schema(description = "手术间ID（Long 防精度丢失，区域点为空）")
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long roomId;
+
+    @Schema(description = "点位位号（支路覆盖的间/床区间，或吊塔/治疗带位号）")
+    private String pointNo;
+
+    @Schema(description = "气源支路（二级减压箱/立管）")
+    private String supplySource;
+
     @Schema(description = "固定安装床位号（仅床垫/在床监测类设备）")
     private String bedNo;
 

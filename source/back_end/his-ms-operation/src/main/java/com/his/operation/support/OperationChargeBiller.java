@@ -24,6 +24,7 @@ import com.his.operation.vo.TreatmentItemPriceVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -43,6 +44,12 @@ public class OperationChargeBiller {
     private static final String ITEM_MONITOR = "AN006";
     private static final String ITEM_INTUBATION = "AN007";
     private static final String ITEM_PACU = "AN008";
+
+    /** 手术费按级别兜底的项目前缀：价表里 OP_L1~OP_L4，对应一级~四级手术。 */
+    private static final String SURGERY_FEE_PREFIX = "OP_L";
+
+    /** 记账行上的项目类型：麻醉类项目一直按 7-治疗落库（历史数据口径，不改）。 */
+    private static final int PATIENT_ITEM_TYPE_TREATMENT = 7;
 
     private final BizOperationChargeItemMapper bizOperationChargeItemMapper;
 
@@ -124,6 +131,114 @@ public class OperationChargeBiller {
         return summary;
     }
 
+    /**
+     * 按手术单计费（手术费本身，不含麻醉）。
+     *
+     * <p>取价顺序：实际术式编码 → 计划术式编码 → 按手术级别兜底（OP_L1~OP_L4）。
+     * 前两级是「术式 ↔ 收费项目」对照建好后自动生效的路径，价表里 item_code 直接就是术式码；
+     * 对照还没建（本系统现状）时退到级别价，保证手术费不落空，也保证将来换口径不用改这段代码。
+     *
+     * <p>幂等锚点 = 手术申请单：同一张单只收一次手术费，术式后期改动（补录实际术式）不会重复记账。
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public OperationChargeSummaryVO billSurgery(BizOperationApply apply) {
+        OperationChargeSummaryVO summary = new OperationChargeSummaryVO();
+        if (apply == null || apply.getId() == null) {
+            summary.getMessages().add("手术申请单不存在，无法计费");
+            return summary;
+        }
+        if (apply.getAdmissionId() == null || apply.getPatientId() == null) {
+            summary.getMessages().add("手术单 " + apply.getApplyNo() + " 缺入院/患者快照，本次不计费");
+            return summary;
+        }
+        summary.setTotalItems(summary.getTotalItems() + 1);
+
+        // ① 术式对照优先：能命中价表就按项目收，命不中说明对照表没建
+        String itemCode = null;
+        TreatmentItemPriceVO price = null;
+        for (String candidate : new String[]{apply.getActualOperationCode(), apply.getPlannedOperationCode()}) {
+            if (!TextUtil.hasText(candidate)) {
+                continue;
+            }
+            price = bizOperationChargeItemMapper.selectTreatmentItem(candidate);
+            if (price != null) {
+                itemCode = candidate;
+                break;
+            }
+        }
+        // ② 级别兜底
+        if (price == null) {
+            Integer level = apply.getOperationLevel();
+            if (level == null || level < 1 || level > 4) {
+                failSurgery(summary, apply, "未登记手术级别，且术式未对照价目，取不到手术费单价（本次不计费）");
+                return summary;
+            }
+            itemCode = SURGERY_FEE_PREFIX + level;
+            price = bizOperationChargeItemMapper.selectTreatmentItem(itemCode);
+        }
+        if (price == null) {
+            failSurgery(summary, apply, "价目表缺少手术费项目 " + itemCode + "（未取到单价，本次不计费）");
+            return summary;
+        }
+        BigDecimal unitPrice = NumUtil.orZero(price.getPrice());
+        if (unitPrice.signum() <= 0) {
+            failSurgery(summary, apply, "手术费项目 " + itemCode + " 单价为 " + unitPrice + "，按'金额不明即不计费'不落账");
+            return summary;
+        }
+
+        // 台账与费用行是两套码值，别混：台账的 source_type 是「这张单从哪来」（1 麻醉记录 / 2 PACU / 3 手术），
+        // 费用行的 source_type 是「这笔钱打哪来」（FeeSourceTypeEnum，9 = 手术）。
+        BizOperationChargeItem row = upsert(apply.getAdmissionId(), apply.getPatientId(), null, apply.getPatientName(),
+                apply.getId(), apply.getApplyNo(), ChargeSourceEnum.OPERATION.getCode(),
+                apply.getId(), apply.getApplyNo(), itemCode, PaymentItemTypeEnum.SURGERY.getCode());
+        if (row == null) {
+            // 同一张手术单只收一次：重复点完成 / 事后补录都走这条幂等
+            summary.getMessages().add("手术费（" + itemCode + "）此前已计费，本次跳过");
+            return summary;
+        }
+
+        BigDecimal amount = unitPrice.setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
+        row.setItemName(price.getItemName());
+        row.setSpec(null);
+        row.setUnit("次");
+        row.setQuantity(BigDecimal.ONE);
+        row.setPrice(unitPrice);
+        row.setAmount(amount);
+        row.setRemark("手术费（术式 " + TextUtil.nullToEmpty(apply.getPlannedOperationName())
+                + "，级别 " + apply.getOperationLevel() + "，项目 " + itemCode + "）");
+
+        FeeBookDTO fee = new FeeBookDTO();
+        fee.setPatientId(apply.getPatientId());
+        fee.setPatientNo(null);
+        fee.setPatientName(apply.getPatientName());
+        fee.setEncounterType(EncounterTypeEnum.INPATIENT.getCode());
+        fee.setEncounterId(apply.getAdmissionId());
+        fee.setEncounterNo(apply.getAdmissionNo());
+        // 手术费记开单（申请）科室：收入算给做手术的外科，麻醉费另记麻醉科，两条线不混
+        fee.setDeptId(apply.getApplyDeptId());
+        fee.setDeptName(apply.getApplyDeptName());
+        fee.setDoctorId(apply.getSurgeonId());
+        fee.setDoctorName(apply.getSurgeonName());
+        fee.setItemType(PaymentItemTypeEnum.SURGERY.getCode());
+        fee.setItemCode(itemCode);
+        fee.setItemName(price.getItemName());
+        fee.setUnit("次");
+        fee.setPrice(unitPrice);
+        fee.setQuantity(BigDecimal.ONE);
+        fee.setSourceType(FeeSourceTypeEnum.OPERATION.getCode());
+        fee.setSourceId(apply.getId());
+        fee.setSourceNo(apply.getApplyNo());
+        fee.setCatalogType(FeeCatalogTypeEnum.byItemType(fee.getItemType()));
+        fee.setRemark(row.getRemark());
+
+        if (!bookRow(summary, row, fee)) {
+            return summary;
+        }
+        summary.getMessages().add(String.format("手术费「%s」= %s 元 → %s",
+                price.getItemName(), amount.stripTrailingZeros().toPlainString(), summary.getFeeNo()));
+        return summary;
+    }
+
     private void billOne(OperationChargeSummaryVO summary, Long admissionId, Long patientId, String patientNo,
                          String patientName, BizOperationApply apply, Long applyId, String applyNo,
                          int sourceType, Long sourceId, String sourceNo,
@@ -131,7 +246,7 @@ public class OperationChargeBiller {
         summary.setTotalItems(summary.getTotalItems() + 1);
 
         BizOperationChargeItem row = upsert(admissionId, patientId, patientNo, patientName,
-                applyId, applyNo, sourceType, sourceId, sourceNo, itemCode);
+                applyId, applyNo, sourceType, sourceId, sourceNo, itemCode, PATIENT_ITEM_TYPE_TREATMENT);
         if (row == null) {
             // 已经成功计过费的同一项 → 幂等跳过，不再向收费明细里钉第二笔
             summary.getMessages().add(itemCode + " 此前已计费，本次跳过（同一来源同一项目只收一次）");
@@ -198,12 +313,29 @@ public class OperationChargeBiller {
         fee.setRemark(TextUtil.hasText(remark) ? remark
                 : ("手术麻醉记账（项目 " + itemCode + "，手术申请 " + fee.getSourceNo() + "）"));
 
+        if (!bookRow(summary, row, fee)) {
+            return;
+        }
+        summary.getMessages().add(String.format("%s「%s」× %s = %s 元 → %s",
+                itemCode, row.getItemName(), quantity.stripTrailingZeros().toPlainString(),
+                amount.stripTrailingZeros().toPlainString(), summary.getFeeNo()));
+    }
+
+    /**
+     * 记账落库 + 回写记账行（幂等状态、费用行指针、汇总）。
+     *
+     * <p>失败不抛异常：一条费用记不上，不能把同一次操作里已记成功的其他费用一起回滚，
+     * 更不能让"手术完成/麻醉提交"这种临床动作因为钱算不清而失败。
+     *
+     * @return {@code true} 表示记账成功
+     */
+    private boolean bookRow(OperationChargeSummaryVO summary, BizOperationChargeItem row, FeeBookDTO fee) {
         FeeRecordVO booked;
         try {
             booked = operationChargeInvoker.book(fee);
         } catch (Exception e) {
-            markFail(summary, row, "记账异常：" + e.getMessage(), itemCode);
-            return;
+            markFail(summary, row, "记账异常：" + e.getMessage(), fee.getItemCode());
+            return false;
         }
 
         row.setChargeStatus(AnesthesiaChargeStatusEnum.DONE.getCode());
@@ -217,9 +349,7 @@ public class OperationChargeBiller {
         summary.setSuccessItems(summary.getSuccessItems() + 1);
         summary.setAmount(summary.getAmount().add(NumUtil.orZero(booked.getAmount())));
         summary.setFeeNo(booked.getFeeNo());
-        summary.getMessages().add(String.format("%s「%s」× %s = %s 元 → %s",
-                itemCode, row.getItemName(), quantity.stripTrailingZeros().toPlainString(),
-                amount.stripTrailingZeros().toPlainString(), booked.getFeeNo()));
+        return true;
     }
 
     /**
@@ -232,7 +362,7 @@ public class OperationChargeBiller {
      */
     private BizOperationChargeItem upsert(Long admissionId, Long patientId, String patientNo, String patientName,
                                           Long applyId, String applyNo, int sourceType, Long sourceId,
-                                          String sourceNo, String itemCode) {
+                                          String sourceNo, String itemCode, int itemType) {
         List<BizOperationChargeItem> existing = bizOperationChargeItemMapper.selectBySource(sourceType, sourceId).stream()
                 .filter(r -> itemCode.equals(r.getItemCode()))
                 .toList();
@@ -254,7 +384,7 @@ public class OperationChargeBiller {
         row.setSourceId(sourceId);
         row.setSourceNo(sourceNo);
         row.setItemCode(itemCode);
-        row.setItemType(7);
+        row.setItemType(itemType);
         row.setChargeStatus(AnesthesiaChargeStatusEnum.PENDING.getCode());
         bizOperationChargeItemMapper.insert(row);
         return row;
@@ -302,5 +432,14 @@ public class OperationChargeBiller {
         summary.setFailedItems(summary.getFailedItems() + 1);
         summary.getMessages().add("AN008 计费失败：" + reason);
         log.warn("PACU {}：{}", pacu.getPacuNo(), reason);
+    }
+
+    /**
+     * 手术费计费失败：没有可落的记账行（取不到项目就不该占幂等键），所以只在汇总里留说明。
+     */
+    private void failSurgery(OperationChargeSummaryVO summary, BizOperationApply apply, String reason) {
+        summary.setFailedItems(summary.getFailedItems() + 1);
+        summary.getMessages().add("手术费计费失败：" + reason);
+        log.warn("手术单 {}：{}", apply.getApplyNo(), reason);
     }
 }

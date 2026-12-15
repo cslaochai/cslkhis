@@ -27,10 +27,12 @@ import com.his.operation.mapper.BizOperationSafetyCheckMapper;
 import com.his.operation.mapper.SysOperationRoomMapper;
 import com.his.operation.service.OperationApplyService;
 import com.his.operation.support.AnesthesiaCalcs;
+import com.his.operation.support.OperationChargeBiller;
 import com.his.operation.support.OperationCheckItems;
 import com.his.operation.support.OperationGenderRule;
 import com.his.operation.support.SafetyCheckItems;
 import com.his.operation.vo.OperationApplyVO;
+import com.his.operation.vo.OperationChargeSummaryVO;
 import com.his.operation.vo.OperationScheduleMatrixVO;
 import com.his.operation.vo.AiSuggestResultVO;
 import com.his.operation.vo.AiSuggestionVO;
@@ -119,6 +121,8 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     private final OperationGenderRule operationGenderRule;
 
     private final DeptScopeService deptScopeService;
+
+    private final OperationChargeBiller operationChargeBiller;
 
     /**
      * 手术间单日运营窗口分钟数（08:00~18:00 = 600 分钟；利用率口径常量，如需按院方上下班配置改为读字典）。
@@ -1271,6 +1275,19 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         log.info("手术完成 applyNo={} 术式={} {}~{} 首页明细ID={} 病历号={} 录入人={}",
                 entity.getApplyNo(), actualName, start.format(DateFormats.DATETIME), end.format(DateFormats.DATETIME),
                 opVo.getId(), record.getRecordNo(), operatorUser.getRealName());
+
+        // ③ 手术费记账：手术本身也是一笔费用。此前这条链路只记了麻醉费（AN 类），
+        //    手术费一分没记，科室收入里就只剩一块麻醉，手术这台业务等于白做。
+        //    记账走独立事务：记不上不能把"手术完成"这个临床事实回滚掉，
+        //    失败原因留在记账行的 fail_reason 上，回头可以补计（同一张单幂等，补计不会重复收费）。
+        try {
+            OperationChargeSummaryVO charge = operationChargeBiller.billSurgery(entity);
+            log.info("手术费记账 applyNo={} 成功={} 失败={} 合计¥{} {}",
+                    entity.getApplyNo(), charge.getSuccessItems(), charge.getFailedItems(),
+                    charge.getAmount(), charge.getMessages());
+        } catch (Exception e) {
+            log.error("手术费记账异常 applyNo={}（不影响手术完成，可补计）", entity.getApplyNo(), e);
+        }
     }
 
     @Override

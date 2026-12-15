@@ -55,6 +55,32 @@ public class IotDevice extends BaseEntity {
     private String location;
 
     /**
+     * 点位层级：1-区域报警 2-终端监测（仅 device_type=gas）。见 GasPointLevelEnum。
+     */
+    private Integer pointLevel;
+
+    /**
+     * 气体区域类型：1-手术部 2-重症医学科 3-抢救室 4-麻醉恢复室 5-内镜中心 6-产房
+     * 7-新生儿科 8-血液透析 9-介入导管室 10-高压氧 11-普通病区（仅 device_type=gas）。见 GasAreaTypeEnum。
+     */
+    private Integer areaType;
+
+    /**
+     * 手术间ID（sys_operation_room.id）：区域点为空，终端点指明挂在哪一间
+     */
+    private Long roomId;
+
+    /**
+     * 点位位号：区域点是支路覆盖的手术间/床位区间（OR01-OR04、ICU-01~12），终端点是吊塔/治疗带位号
+     */
+    private String pointNo;
+
+    /**
+     * 气源支路：该点位取自哪条二级减压箱出口/立管，报警时用来判断是全院掉压还是单支路故障
+     */
+    private String supplySource;
+
+    /**
      * 固定安装床位号（床垫/在床监测类设备专用，其他类型为空）。
      * 床垫跟床走、不跟患者走：患者转床由 ADT 换床，设备绑定关系不动。
      */

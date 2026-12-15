@@ -363,10 +363,11 @@ const deptBars = computed(() => {
     w: Math.max(4, (Number(r.amount || 0) / max) * 420),
   }));
 });
-// 收入结构六类条形（药品为西药/中成药/饮片归并）
+// 收入结构七类条形（药品为西药/中成药/饮片归并；手术费自成一类，不并进治疗）
 const STRUCTURE_COLORS = {
   registration: '#94a3b8', drug: '#6366f1', exam: '#3b82f6',
-  lab: '#10b981', treatment: '#f59e0b', consumable: '#ec4899', other: '#9ca3af',
+  lab: '#10b981', treatment: '#f59e0b', surgery: '#8b5cf6',
+  consumable: '#ec4899', other: '#9ca3af',
 };
 const structureBars = computed(() => {
   const rows = data.value?.revenueStructure || [];

@@ -10,21 +10,25 @@
       <div class="flex items-center gap-6 ml-auto">
         <div class="text-center">
           <div class="text-[22px] font-bold leading-6">{{ stats.total }}</div>
-          <div class="text-[12px] text-gray-500">气体终端</div>
+          <div class="text-[12px] text-gray-500">点位台账</div>
+        </div>
+        <div class="text-center">
+          <div class="text-[18px] font-semibold leading-6 text-gray-700">{{ stats.area }}</div>
+          <div class="text-[12px] text-gray-500">区域报警</div>
+        </div>
+        <div class="text-center">
+          <div class="text-[18px] font-semibold leading-6 text-gray-700">{{ stats.terminal }}</div>
+          <div class="text-[12px] text-gray-500">终端监测</div>
         </div>
         <div class="text-center">
           <div class="text-[22px] font-bold leading-6 text-[#0E9488]">{{ stats.online }}</div>
-          <div class="text-[12px] text-gray-500">在线</div>
+          <div class="text-[12px] text-gray-500">已联网</div>
         </div>
         <div class="text-center">
           <div class="text-[22px] font-bold leading-6" :class="stats.alarm ? 'text-red-600' : 'text-gray-400'">
             {{ stats.alarm }}
           </div>
           <div class="text-[12px] text-gray-500">压力异常</div>
-        </div>
-        <div class="text-center">
-          <div class="text-[22px] font-bold leading-6 text-[#1269B5]">{{ stats.inUse }}</div>
-          <div class="text-[12px] text-gray-500">正在用气</div>
         </div>
         <div class="text-center">
           <div class="text-[22px] font-bold leading-6" :class="stats.pending ? 'text-orange-600' : 'text-gray-400'">
@@ -37,23 +41,39 @@
       <div class="flex items-center gap-2 text-[12px] text-gray-400">
         <span class="inline-block w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
         自动刷新 10s · {{ lastRefresh || '' }}
+        <span v-if="stats.idle" class="text-gray-400">· {{ stats.idle }} 个点位未接入传感器（台账已建）</span>
       </div>
     </div>
 
-    <!-- 按点位分组：手术室/ICU/抢救室各看各的吊塔与治疗带 -->
+    <!-- 区域筛选：真实医院监测屏按区域报警器分区看，不是一张长列表 -->
+    <div class="bg-white rounded-lg shadow-sm px-4 py-2 mb-4 flex flex-wrap items-center gap-2">
+      <span class="text-[13px] text-gray-500 mr-1">区域</span>
+      <el-radio-group v-model="areaFilter" size="small">
+        <el-radio-button value="ALL">全部 {{ boxes.length }}</el-radio-button>
+        <el-radio-button v-for="a in areaOptions" :key="a.code" :value="String(a.code)">
+          {{ a.text }} {{ a.count }}
+        </el-radio-button>
+      </el-radio-group>
+      <span class="ml-auto text-[12px] text-gray-400">
+        区域报警＝护士站/麻醉值班室报警器（一条二级减压箱支路一个点）· 终端监测＝吊塔/治疗带内置传感器（抽样）
+      </span>
+    </div>
+
+    <!-- 按区域类型分组：手术部/ICU/抢救室/病区各看各的支路（区域报警）与抽样终端 -->
     <div v-loading="loading" class="space-y-4">
-      <div v-for="group in groups" :key="group.deptName" class="bg-white rounded-lg shadow-sm">
+      <div v-for="group in groups" :key="group.key" class="bg-white rounded-lg shadow-sm">
         <div class="flex items-center gap-2 px-4 py-2 border-b border-gray-100">
-          <span class="text-[15px] font-semibold text-gray-800">{{ group.deptName }}</span>
-          <span class="text-[12px] text-gray-400">{{ group.items.length }} 个终端</span>
+          <span class="text-[15px] font-semibold text-gray-800">{{ group.title }}</span>
+          <span class="text-[12px] text-gray-400">{{ group.items.length }} 个点位 · 已接入 {{ group.onlineCount }}</span>
           <el-tag v-if="group.alarmCount" size="small" type="danger" effect="plain" class="ml-auto">
             {{ group.alarmCount }} 个压力异常
           </el-tag>
+          <span v-else-if="!group.onlineCount" class="ml-auto text-[12px] text-gray-400">全部未接入传感器</span>
           <span v-else class="ml-auto text-[12px] text-green-600">压力正常</span>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3 p-3">
-          <div v-for="box in group.items" :key="box.deviceNo"
+          <div v-for="box in groupItems(group)" :key="box.deviceNo"
                class="rounded-lg border overflow-hidden transition hover:shadow-md"
                :class="box.borderClass">
             <div class="flex items-center gap-2 px-3 py-2 border-b" :class="box.headerClass">
@@ -70,7 +90,7 @@
                   <div class="text-[12px] text-gray-500">{{ gas.label }}</div>
                   <div class="mt-0.5">
                     <span class="text-[24px] font-bold leading-7" :class="gas.abnormal ? 'text-red-600' : 'text-[#1269B5]'">
-                      {{ gas.value == null ? '' : gas.value }}
+                      {{ gas.value == null ? '—' : gas.value }}
                     </span>
                     <span class="text-[11px] text-gray-500 ml-0.5">kPa</span>
                   </div>
@@ -80,10 +100,16 @@
                 </div>
               </div>
 
-              <div class="mt-2 text-[13px] text-gray-500 flex items-center gap-3 flex-wrap">
-                <span class="truncate">{{ box.location || '未填写安装位置' }}</span>
+              <div class="mt-2 text-[13px] text-gray-500 flex items-center gap-2 flex-wrap">
+                <el-tag size="small" :type="box.pointLevel === 1 ? 'success' : 'primary'" effect="plain">
+                  {{ box.pointLevelText || '区域报警' }}
+                </el-tag>
+                <span class="truncate">{{ box.pointNo || '未登记位号' }}</span>
                 <span class="ml-auto text-gray-400">更新 {{ box.lastSeen || '' }}</span>
               </div>
+
+              <div class="mt-1 text-[12px] text-gray-500 truncate">{{ box.location || '未填写安装位置' }}</div>
+              <div class="mt-0.5 text-[12px] text-gray-400 truncate">支路 {{ box.supplySource || '未登记' }}</div>
 
               <div class="mt-1 text-[13px] text-gray-500">
                 流量 <b class="text-gray-700">{{ box.flow == null ? '' : box.flow }}</b> L/min
@@ -93,14 +119,21 @@
               </div>
 
               <div v-if="box.alarmText" class="mt-2 text-[13px] text-red-600">{{ box.alarmText }}</div>
-              <div v-else-if="!box.online" class="mt-2 text-[13px] text-red-500">超过 2 分钟未上报，先查网关/供电</div>
+              <div v-else-if="!box.online && box.telemetry" class="mt-2 text-[13px] text-red-500">超过 2 分钟未上报，先查网关/供电</div>
+              <div v-else-if="!box.telemetry" class="mt-2 text-[13px] text-gray-400">台账已建，传感器未接入</div>
 
               <div class="mt-2 flex items-center justify-between text-[12px]">
-                <span class="text-gray-400">O2/VAC/AIR 三路同终端</span>
+                <span class="text-gray-400">O2/VAC/AIR 三路同点位</span>
                 <span v-if="box.telemetry" class="text-[#1269B5] cursor-pointer" @click="openTrend(box)">压力趋势</span>
               </div>
             </div>
           </div>
+        </div>
+
+        <div v-if="group.items.length > GROUP_PREVIEW" class="px-4 pb-3 -mt-1">
+          <span class="text-[12px] text-[#1269B5] cursor-pointer" @click="toggleGroup(group.key)">
+            {{ expandedGroups.has(group.key) ? '收起' : `展开全部 ${group.items.length} 个点位` }}
+          </span>
         </div>
       </div>
     </div>
@@ -172,12 +205,16 @@
 /**
  * 医用气体压力监测（设备科/手术室/病区共用）。
  *
- * 口径对齐 GB 50751《医用气体工程技术规范》与捷锐/Amico 终端报警器：
- *   1) 一个终端三路气（O2/VAC/AIR）同屏，压力是主指标，单位固定 kPa；
+ * 口径对齐 GB 50751《医用气体工程技术规范》与捷锐/Amico 区域报警器工程做法：
+ *   1) 监测主体是「区域报警器」——装在护士站/麻醉值班室，一个区域（一条二级减压箱支路）一个点，
+ *      O2/VAC/AIR 三路同屏；终端级（吊塔/治疗带内置传感器）是选配，只在重点间/隔离间抽样；
+ *      所以点位数量按支路算（几十），不按床位/终端算（上千）；
  *   2) 判异常看区间：O2/AIR 400~500kPa，VAC -70~-40kPa；越界才算异常，不做"看起来差不多"的模糊判断；
- *   3) 减压阀故障先掉压力、后报故障，两个事件都要留处置记录，不能只看当前值。
+ *   3) 减压阀故障先掉压力、后报故障，两个事件都要留处置记录，不能只看当前值；
+ *   4) 台账有、传感器没接的点位也要显示（"未接入"），这是设备科的整改进度，不是缺陷。
  *
- * 数据源：biz_iot_device（点位）+ 时序库最新值（o2Kpa/vacuumKpa/airKpa/flowLpm）+ biz_iot_event。
+ * 数据源：biz_iot_device（点位台账：point_level/area_type/point_no/supply_source）+ 时序库最新值
+ * （o2Kpa/vacuumKpa/airKpa/flowLpm）+ biz_iot_event。
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
@@ -197,6 +234,17 @@ const MIN_ALARM_LEVEL = 2;
 const loading = ref(false);
 const loadError = ref('');
 const lastRefresh = ref('');
+const areaFilter = ref('ALL');
+/** 单组默认只摊 GROUP_PREVIEW 张卡（病区 38 个点位铺开会把屏幕拉成一长条），其余折叠 */
+const GROUP_PREVIEW = 9;
+const expandedGroups = ref(new Set());
+const groupItems = (g) => expandedGroups.value.has(g.key) || g.items.length <= GROUP_PREVIEW
+    ? g.items : g.items.slice(0, GROUP_PREVIEW);
+const toggleGroup = (key) => {
+  const next = new Set(expandedGroups.value);
+  next.has(key) ? next.delete(key) : next.add(key);
+  expandedGroups.value = next;
+};
 const devices = ref([]);
 const latest = ref([]);
 const events = ref([]);
@@ -237,36 +285,55 @@ const boxes = computed(() => devices.value.map(dev => {
     flow,
     online,
     alarm,
-    statusText: !telemetry ? '未上报' : !online ? '离线' : alarm ? '压力异常' : '正常',
-    badgeType: alarm ? 'danger' : !online ? 'info' : 'success',
-    headerClass: alarm ? 'bg-red-50 border-red-100' : 'bg-[#F2F7FC] border-gray-100',
-    borderClass: alarm ? 'border-red-200' : 'border-gray-100',
+    // 台账有、从未上报 = 传感器未接入（设备科整改口径），与"离线"分开：离线是接过又断了
+    statusText: alarm ? '压力异常' : !telemetry ? '未接入' : !online ? '离线' : '正常',
+    badgeType: alarm ? 'danger' : !telemetry ? 'info' : !online ? 'warning' : 'success',
+    headerClass: alarm ? 'bg-red-50 border-red-100' : telemetry ? 'bg-[#F2F7FC] border-gray-100' : 'bg-gray-50 border-gray-100',
+    borderClass: alarm ? 'border-red-200' : telemetry ? 'border-gray-100' : 'border-dashed border-gray-200',
     alarmText: abnormalGas.map(g => `${g.label} ${g.value}${g.unit} 超出 ${g.min}~${g.max}`).join('；'),
     lastSeen: telemetry?.ts ? String(telemetry.ts).slice(11, 19) : '',
   };
 }).sort((a, b) => (b.alarm - a.alarm) || ((a.online ? 1 : 0) - (b.online ? 1 : 0))
     || String(a.deviceNo).localeCompare(String(b.deviceNo))));
 
+/** 区域筛选：全部 / 某一类区域（手术部、ICU、抢救室…） */
+const visibleBoxes = computed(() => areaFilter.value === 'ALL'
+    ? boxes.value
+    : boxes.value.filter(b => String(b.areaType) === areaFilter.value));
+
+const areaOptions = computed(() => {
+  const map = new Map();
+  for (const b of boxes.value) {
+    const code = b.areaType == null ? 11 : b.areaType;
+    if (!map.has(code)) map.set(code, {code, text: b.areaTypeText || '普通病区', count: 0});
+    map.get(code).count += 1;
+  }
+  return [...map.values()].sort((a, b) => a.code - b.code);
+});
+
+/** 按区域类型分组：与真实医院报警主机分区一致，先看区域再看具体支路 */
 const groups = computed(() => {
   const map = new Map();
-  for (const box of boxes.value) {
-    const key = box.deptName || '未归属科室';
-    if (!map.has(key)) map.set(key, []);
-    map.get(key).push(box);
+  for (const box of visibleBoxes.value) {
+    const code = box.areaType == null ? 11 : box.areaType;
+    if (!map.has(code)) map.set(code, {key: String(code), title: box.areaTypeText || '普通病区', items: []});
+    map.get(code).items.push(box);
   }
-  return [...map.entries()].map(([deptName, items]) => ({
-    deptName,
-    items,
-    alarmCount: items.filter(b => b.alarm).length,
-  })).sort((a, b) => (b.alarmCount - a.alarmCount) || (b.items.length - a.items.length)
-      || a.deptName.localeCompare(b.deptName));
+  return [...map.values()].map(g => ({
+    ...g,
+    alarmCount: g.items.filter(b => b.alarm).length,
+    onlineCount: g.items.filter(b => b.telemetry).length,
+  })).sort((a, b) => Number(a.key) - Number(b.key));
 });
 
 const stats = computed(() => ({
   total: boxes.value.length,
+  area: boxes.value.filter(b => b.pointLevel === 1).length,
+  terminal: boxes.value.filter(b => b.pointLevel === 2).length,
   online: boxes.value.filter(b => b.online).length,
   alarm: boxes.value.filter(b => b.alarm).length,
   inUse: boxes.value.filter(b => b.online && b.flow > 0).length,
+  idle: boxes.value.filter(b => !b.telemetry).length,
   pending: pendingTotal.value,
 }));
 

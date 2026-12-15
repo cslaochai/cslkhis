@@ -628,6 +628,31 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
     private void applyDispatch(Emergency emergency) {
         emergency.setTargetSeeMinutes(waitPolicy.deadlineMinutes(emergency.getTriageLevel()));
         if (emergency.getDoctorId() != null) {
+            // 指定的人此刻不在岗（已下班 / 今天没排班）：急诊是值班负责制，派给不在岗的人
+            // 等于把患者挂进一个没人看的名单，下一轮只能靠班次自动承接兜回来，台账还会多出一堆
+            // 「系统承接 1 人」的碎单。所以这里当场按当前在岗排班改派，并留 warn 让上游错派可见
+            //（实测来源：仿真实验室直连 API 仍按白班医生派单，16:00 之后每 5 分钟造一条碎单）。
+            boolean onDutyNow = onDutyErSchedules(emergency.getDeptId()).stream()
+                    .anyMatch(s -> Objects.equals(s.getDoctorId(), emergency.getDoctorId()));
+            if (!onDutyNow) {
+                ErDuty shift = pickOnDutySchedule(emergency.getDeptId());
+                if (shift != null) {
+                    log.warn("[急诊登记] 指定医生 {}（{}）此刻不在岗，按排班改派给当班医生 {}",
+                            emergency.getDoctorId(), emergency.getDoctorName(), shift.getDoctorName());
+                    emergency.setDoctorId(shift.getDoctorId());
+                    emergency.setDoctorName(shift.getDoctorName());
+                    emergency.setAssignType(EmergencyAssignTypeEnum.AUTO_BY_SCHEDULE.getCode());
+                    return;
+                }
+                log.warn("[急诊登记] 指定医生 {} 此刻不在岗，且本科室无当班医生，转入待派单池",
+                        emergency.getDoctorId());
+                emergency.setDoctorId(null);
+                emergency.setDoctorName(null);
+                emergency.setAssignType(EmergencyAssignTypeEnum.POOL.getCode());
+                emergency.setUnassignedReason(TextUtil.cut(
+                        "指定医生此刻不在岗，且本科室无当班排班医生，入待派单池", 200));
+                return;
+            }
             // 医生名同样是快照列：只传 doctorId 的调用（API 直连、别的前端）会留下
             // 「有医生 ID、没有医生名」的行，列表按医生名判定 → 明明是派好了单，
             // 界面却显示成「待派单」。参照数据一律服务端按 ID 补齐。

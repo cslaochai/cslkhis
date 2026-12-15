@@ -2,6 +2,8 @@ package com.his.iot.service.impl;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.his.common.enums.GasAreaTypeEnum;
+import com.his.common.enums.GasPointLevelEnum;
 import com.his.iot.dto.IotDeviceQueryDTO;
 import com.his.iot.entity.IotDevice;
 import com.his.iot.mapper.IotDeviceMapper;
@@ -111,6 +113,14 @@ public class IotDeviceServiceImpl extends ServiceImpl<IotDeviceMapper, IotDevice
         vo.setBedNo(d.getBedNo());
         vo.setEquipmentId(d.getEquipmentId());
         vo.setEnabled(d.getEnabled());
+        // 气体点位的两级口径（区域报警/终端监测）与区域类型：页面按此分组、按此统计覆盖率
+        vo.setPointLevel(d.getPointLevel());
+        vo.setPointLevelText(GasPointLevelEnum.getLabel(d.getPointLevel()));
+        vo.setAreaType(d.getAreaType());
+        vo.setAreaTypeText(GasAreaTypeEnum.getLabel(d.getAreaType()));
+        vo.setRoomId(d.getRoomId());
+        vo.setPointNo(d.getPointNo());
+        vo.setSupplySource(d.getSupplySource());
         return vo;
     }
 }

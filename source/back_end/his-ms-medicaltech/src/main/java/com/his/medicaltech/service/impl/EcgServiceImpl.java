@@ -349,14 +349,10 @@ public class EcgServiceImpl extends ServiceImpl<BizInspectionRecordMapper, BizIn
         report.setReportStatus(ReportStatusEnum.PENDING_REVIEW.getCode());
         report.setRejectReason(null);
         saveOrUpdateReport(report);
-        // 守卫下沉到 WHERE：重复提交并发时，只有「已出结果且无报告签名」的记录能落签名指针，防止重复签名/重复提交
-        int rows = bizInspectionRecordMapper.update(record, new LambdaUpdateWrapper<BizInspectionRecord>()
-                .eq(BizInspectionRecord::getId, record.getId())
-                .ge(BizInspectionRecord::getRecordStatus, InsRecordStatusEnum.RESULTED.getCode())
-                .isNull(BizInspectionRecord::getReportSignId));
-        if (rows == 0) {
-            throw new BusinessException("本报告已有报告医师签名或状态已变化，不能重复提交；如需修改请由审核医师退回后重写");
-        }
+        // 签名指针由签名层锚定回调 applySignAnchor 写回（与影像报告一致），此处 updateById 补写本实体即可；
+        // 重复签名由签名层 blockReason（reportSignId 非空拒签）与上面 337 前置判断兜底，不再用 isNull 条件守卫，
+        // 否则锚定已把指针写成非空，守卫 WHERE 不再命中会误判「重复提交」并回滚整笔事务。
+        bizInspectionRecordMapper.updateById(record);
 
         sysAuditLogService.record(employeeId, UserUtils.getCurrentUser().getRealName(),
                 OperModuleEnum.MEDTECH, "提交报告待审核", "biz_report", report.getId(),

@@ -26,12 +26,12 @@
 | 01-系统基础（组织·用户·岗位·权限·参数·字典） | sys_sign_cert | 58 |
 | 01-系统基础（组织·用户·岗位·权限·参数·字典） | sys_user | 515 |
 | 03-空间与设备主数据（病区·床位·诊室·手术间·设备） | biz_infusion_seat | 23 |
-| 03-空间与设备主数据（病区·床位·诊室·手术间·设备） | biz_iot_device | 112 |
+| 03-空间与设备主数据（病区·床位·诊室·手术间·设备） | biz_iot_device | 160 |
 | 03-空间与设备主数据（病区·床位·诊室·手术间·设备） | biz_robot_station | 18 |
 | 03-空间与设备主数据（病区·床位·诊室·手术间·设备） | sys_bed | 1978 |
 | 03-空间与设备主数据（病区·床位·诊室·手术间·设备） | sys_clinic_room | 120 |
 | 03-空间与设备主数据（病区·床位·诊室·手术间·设备） | sys_equipment | 159 |
-| 03-空间与设备主数据（病区·床位·诊室·手术间·设备） | sys_operation_room | 6 |
+| 03-空间与设备主数据（病区·床位·诊室·手术间·设备） | sys_operation_room | 20 |
 | 03-空间与设备主数据（病区·床位·诊室·手术间·设备） | sys_ward | 85 |
 | 03-空间与设备主数据（病区·床位·诊室·手术间·设备） | sys_ward_dept | 85 |
 | 04-临床字典与项目目录（药品·耗材·诊疗项目·诊断编码） | biz_dip_aux | 4 |
@@ -91,7 +91,7 @@
 | 13-检查影像与报告（PACS·预约·心电·病理·内镜） | biz_radio_report_template | 8 |
 | 13-检查影像与报告（PACS·预约·心电·病理·内镜） | sys_imaging_plain_item | 31 |
 | 14-手术麻醉与日间手术 | biz_day_surgery_item | 19 |
-| 14-手术麻醉与日间手术 | biz_operation_room_equipment | 66 |
+| 14-手术麻醉与日间手术 | biz_operation_room_equipment | 220 |
 | 15-输血与血库 | biz_blood_inventory | 24 |
 | 16-急诊与全院总值班 | biz_duty_type | 4 |
 | 17-药房药库（采购·库存·发药·调拨·盘点·静配） | biz_drug_package | 9 |

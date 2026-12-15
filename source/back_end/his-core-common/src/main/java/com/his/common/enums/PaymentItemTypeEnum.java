@@ -18,7 +18,13 @@ public enum PaymentItemTypeEnum {
     EXAMINATION(5, "检查"),
     LABORATORY_TEST(6, "检验"),
     TREATMENT(7, "治疗"),
-    CONSUMABLE(8, "耗材材料");
+    CONSUMABLE(8, "耗材材料"),
+    /**
+     * 手术费。码值 9 是本系统新增：院内财务与科室收入都要能单独看到「手术」这一块，
+     * 混进 7-治疗会让手术收入与技术劳务治疗费搅在一个池子里，科室核算分不开。
+     * 手术费的价格来自价表（sys_treatment_item），不是按手术级别硬编码。
+     */
+    SURGERY(9, "手术费");
 
     private final Integer code;
     private final String desc;
