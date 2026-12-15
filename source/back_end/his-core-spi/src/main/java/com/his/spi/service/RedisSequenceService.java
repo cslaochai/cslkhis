@@ -570,4 +570,14 @@ public interface RedisSequenceService {
      */
     String generateNarcoticRegisterNo();
 
+    /**
+     * 生成浮动定价申请单号：FP + yyyyMMdd + 4 位序号（sql/523 价格治理）
+     */
+    String generatePriceFloatApplyNo();
+
+    /**
+     * 生成市场调节价备案件号：BF + yyyyMMdd + 4 位序号（sql/523 价格治理）
+     */
+    String generatePriceFilingNo();
+
 }
