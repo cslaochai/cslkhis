@@ -106,10 +106,12 @@
             <span v-else class="text-xs text-slate-400">无时限</span>
           </template>
         </el-table-column>
-        <el-table-column align="center" fixed="right" label="操作" width="110">
+        <el-table-column align="center" fixed="right" label="操作" width="170">
           <template #default="{ row }">
-            <!-- 流程：通过 / 驳回（FlowTaskHandleEdit） -->
+            <!-- 流程：单据 / 通过 / 驳回（FlowTaskHandleEdit）。
+                 审批人得先能看单才知道批不批，所以「单据」放在通过/驳回前面。 -->
             <template v-if="row.source === 'FLOW'">
+              <el-button v-if="bizRouteOf(row.raw)" link type="primary" @click.stop="openBiz(row.raw)">单据</el-button>
               <el-button link type="success" @click.stop="openFlow(row.raw, 'PASS')">通过</el-button>
               <el-button link type="danger" @click.stop="openFlow(row.raw, 'REJECT')">驳回</el-button>
             </template>
@@ -145,7 +147,7 @@
 
 <script lang="js" setup>
 import {computed, onMounted, ref} from 'vue'
-import {useRoute} from 'vue-router'
+import {useRoute, useRouter} from 'vue-router'
 import {Refresh, Search, View} from '@element-plus/icons-vue'
 import {getMessageList, readMessage} from '@/api/system'
 import {flowMyTasks} from '@/api/workflow'
@@ -500,6 +502,24 @@ const openFlow = (task, mode) => {
   handleTask.value = task
   handleMode.value = mode
   handleVisible.value = true
+}
+
+/**
+ * 流程任务对应的业务单据页（click → 带 bizId 打开该单）。
+ * 只登记「有独立单据页面、且审批要看着单批」的流程；
+ * PATIENT_CONSULT 是患者端问答、EMR_QC_REVIEW 暂无页面入口，不在此表 → 不显示「单据」按钮。
+ */
+const FLOW_BIZ_ROUTE = {
+  PURCHASE_ORDER: '/purchase-order',
+}
+const router = useRouter()
+const bizRouteOf = (task) => (task?.businessId ? FLOW_BIZ_ROUTE[task.flowCode] || '' : '')
+const openBiz = (task) => {
+  const path = bizRouteOf(task)
+  if (!path) {
+    return
+  }
+  router.push({path, query: {from: 'flow', bizType: task.flowCode, bizId: String(task.businessId)}})
 }
 
 onMounted(async () => {

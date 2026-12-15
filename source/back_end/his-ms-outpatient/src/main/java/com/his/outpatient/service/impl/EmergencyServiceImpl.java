@@ -259,6 +259,70 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
     }
 
     /**
+     * 待分诊列表：今日已挂急诊号、但还没在分诊台定级的人。
+     * <p>真实流程「先挂号后分诊」的落点：没有分级就没有红黄绿区，这批人不能直接挂上候诊墙，
+     * 否则会以「无级别」占着抢救区的位置；分诊台先列出他们，护士点开补体征、定分级即完成分诊。
+     * <p>判据是「该患者今日没有在科记录（候诊/诊治中/留观）」——与 {@code register} 重复分诊的闸同一口径，
+     * 两处一旦分叉就会出现「列表里有、点进去说已在科」。
+     */
+    @Override
+    public List<EmergencyPendingTriageVO> pendingTriage() {
+        List<AppointInfo> appts = appointInfoMapper.selectList(new LambdaQueryWrapper<AppointInfo>()
+                .eq(AppointInfo::getRegistType, RegistTypeEnum.EMERGENCY.getCode())
+                .eq(AppointInfo::getVisitDate, LocalDate.now())
+                .in(AppointInfo::getRegistStatus,
+                        AppointStatusEnum.REGISTERED.getCode(),
+                        AppointStatusEnum.CHECKED_IN.getCode())
+                .orderByAsc(AppointInfo::getRegistTime));
+        if (appts.isEmpty()) {
+            return List.of();
+        }
+        List<Long> patientIds = appts.stream().map(AppointInfo::getPatientId)
+                .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        Set<Long> inEr = patientIds.isEmpty() ? Set.of()
+                : this.list(new LambdaQueryWrapper<Emergency>()
+                        .in(Emergency::getPatientId, patientIds)
+                        .eq(Emergency::getDelFlag, 0)
+                        .in(Emergency::getEmergencyStatus,
+                                EmergencyStatusEnum.WAITING.getCode(),
+                                EmergencyStatusEnum.TREATING.getCode(),
+                                EmergencyStatusEnum.OBSERVATION.getCode()))
+                .stream().map(Emergency::getPatientId).collect(Collectors.toSet());
+
+        LocalDateTime now = LocalDateTime.now();
+        List<EmergencyPendingTriageVO> result = new ArrayList<>();
+        // 同一患者今日可能有多张急诊号（退号重挂）：只留最新一张，与 fillRegistIds 的「取最新」同口径
+        Set<Long> seen = new HashSet<>();
+        for (int i = appts.size() - 1; i >= 0; i--) {
+            AppointInfo a = appts.get(i);
+            if (seen.contains(a.getPatientId()) || inEr.contains(a.getPatientId())) {
+                continue;
+            }
+            seen.add(a.getPatientId());
+            EmergencyPendingTriageVO vo = new EmergencyPendingTriageVO();
+            vo.setRegistId(a.getId());
+            vo.setRegistNo(a.getRegistNo());
+            vo.setPatientId(a.getPatientId());
+            vo.setPatientNo(a.getPatientNo());
+            vo.setPatientName(a.getPatientName());
+            vo.setGender(a.getGender());
+            vo.setAge(a.getAge());
+            vo.setPhone(a.getPhone());
+            vo.setDeptId(a.getDeptId());
+            vo.setDeptName(a.getDeptName());
+            vo.setDoctorName(a.getDoctorName());
+            vo.setRegistTime(a.getRegistTime());
+            vo.setWaitMinutes(a.getRegistTime() == null ? null
+                    : Duration.between(a.getRegistTime(), now).toMinutes());
+            result.add(vo);
+        }
+        // 等最久的排最前：分诊台是按等待时长叫人的，不是按挂号先后
+        result.sort(Comparator.comparing(EmergencyPendingTriageVO::getRegistTime,
+                Comparator.nullsLast(Comparator.naturalOrder())));
+        return result;
+    }
+
+    /**
      * 批量补急诊号挂号单ID与分诊队列ID（供医生工作站开病历/处方关联就诊次）。
      * <p>急诊登记时同步建了 appoint_info（regist_type=急诊）与 queue，但 emergency 表不存这两个外键，
      * 按患者取最新一条急诊号——同一天重复登记取最后建的那次。队列按该挂号单的 regist_id 关联
@@ -399,6 +463,37 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean register(BizEmergencyUpsertDTO upsertDTO) {
+        // 真实流程是「先挂急诊号 → 分诊台测体征定分级」：患者已在挂号窗口/分诊台挂出急诊号时，
+        // 分诊登记复用它，绝不再建第二条（否则同一患者两张急诊号、两份诊查费）。
+        AppointInfo reusedRegist = null;
+        if (upsertDTO.getRegistId() != null) {
+            reusedRegist = appointInfoMapper.selectById(upsertDTO.getRegistId());
+            if (reusedRegist == null
+                    || !Objects.equals(reusedRegist.getRegistType(), RegistTypeEnum.EMERGENCY.getCode())) {
+                throw new BusinessException("待分诊的急诊号不存在，或不是急诊号");
+            }
+            if (!Objects.equals(reusedRegist.getRegistStatus(), AppointStatusEnum.REGISTERED.getCode())
+                    && !Objects.equals(reusedRegist.getRegistStatus(), AppointStatusEnum.CHECKED_IN.getCode())) {
+                throw new BusinessException("该急诊号" + AppointStatusEnum.getLabel(reusedRegist.getRegistStatus())
+                        + "，无法分诊");
+            }
+            // 同一患者已在急诊在科（候诊/诊治中/留观）时不再分诊，防止重复登记把候诊墙刷出两条
+            long inProgress = this.count(new LambdaQueryWrapper<Emergency>()
+                    .eq(Emergency::getPatientId, reusedRegist.getPatientId())
+                    .eq(Emergency::getDelFlag, 0)
+                    .in(Emergency::getEmergencyStatus,
+                            EmergencyStatusEnum.WAITING.getCode(),
+                            EmergencyStatusEnum.TREATING.getCode(),
+                            EmergencyStatusEnum.OBSERVATION.getCode()));
+            if (inProgress > 0) {
+                throw new BusinessException("该患者已在急诊在科（候诊/诊治中/留观），请勿重复分诊");
+            }
+            // 患者与科室以挂号单为准：分诊只补体征与分级，不改挂号时的就诊科室
+            upsertDTO.setPatientId(reusedRegist.getPatientId());
+            if (upsertDTO.getDeptId() == null) {
+                upsertDTO.setDeptId(reusedRegist.getDeptId());
+            }
+        }
         PatientMasterVO bizPatient;
         // 新患者模式：patientId为空时，先创建患者记录（取号/身份证补全/写入口校验归患者域）
         if (upsertDTO.getPatientId() == null) {
@@ -449,30 +544,35 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         applyDispatch(emergency);
         this.save(emergency);
 
-        // 创建挂号记录（急诊号），保持数据一致性
-        AppointInfo appointInfo = new AppointInfo();
-        appointInfo.setRegistNo(redisSequenceService.generateAppointNo());
-        // 新患者模式下 patientId 为 null，需要先创建患者记录
-        appointInfo.setPatientId(emergency.getPatientId());
-
-        appointInfo.setGender(bizPatient.getGender());
-        appointInfo.setPatientNo(bizPatient.getPatientNo());
-        appointInfo.setPatientName(bizPatient.getPatientName());
-        appointInfo.setGender(bizPatient.getGender());
-        appointInfo.setAge(bizPatient.getAge());
-        appointInfo.setPhone(bizPatient.getPhone());
-        appointInfo.setVisitType(VisitTypeEnum.FIRST_VISIT.getCode());
-        appointInfo.setDeptId(emergency.getDeptId());
-        appointInfo.setDeptName(emergency.getDeptName());
+        // 挂号记录：已有急诊号则复用它（分诊只补体征/分级与派单医生），否则新建一条急诊号
+        AppointInfo appointInfo = reusedRegist != null ? reusedRegist : new AppointInfo();
+        if (reusedRegist == null) {
+            appointInfo.setRegistNo(redisSequenceService.generateAppointNo());
+            // 新患者模式下 patientId 为 null，需要先创建患者记录
+            appointInfo.setPatientId(emergency.getPatientId());
+            appointInfo.setGender(bizPatient.getGender());
+            appointInfo.setPatientNo(bizPatient.getPatientNo());
+            appointInfo.setPatientName(bizPatient.getPatientName());
+            appointInfo.setAge(bizPatient.getAge());
+            appointInfo.setPhone(bizPatient.getPhone());
+            appointInfo.setVisitType(VisitTypeEnum.FIRST_VISIT.getCode());
+            appointInfo.setDeptId(emergency.getDeptId());
+            appointInfo.setDeptName(emergency.getDeptName());
+            appointInfo.setRegistType(RegistTypeEnum.EMERGENCY.getCode()); // 急诊号
+            appointInfo.setRegistSource(1); // 窗口挂号
+            appointInfo.setRegistTime(LocalDateTime.now());
+            appointInfo.setArriveTime(LocalDateTime.now());
+            appointInfo.setVisitDate(LocalDate.now());
+            appointInfo.setRegistStatus(AppointStatusEnum.REGISTERED.getCode()); // 已挂号（未签到，急诊直录不签）
+        }
+        // 派单结果回写挂号单：分诊后才定医生，挂号时长有单无医是正常的（原先生成时直接快照）
         appointInfo.setDoctorId(emergency.getDoctorId());
         appointInfo.setDoctorName(emergency.getDoctorName());
-        appointInfo.setRegistType(RegistTypeEnum.EMERGENCY.getCode()); // 急诊号
-        appointInfo.setRegistSource(1); // 窗口挂号
-        appointInfo.setRegistTime(LocalDateTime.now());
-        appointInfo.setArriveTime(LocalDateTime.now());
-        appointInfo.setVisitDate(LocalDate.now());
-        appointInfo.setRegistStatus(AppointStatusEnum.REGISTERED.getCode()); // 已挂号（未签到，急诊直录不签）
-        appointInfoMapper.insert(appointInfo);
+        if (reusedRegist == null) {
+            appointInfoMapper.insert(appointInfo);
+        } else {
+            appointInfoMapper.updateById(appointInfo);
+        }
 
         // 同步创建就诊队列，让医生工作站可以看到急诊患者。
         // 叫号号码用短号「急+当日5位流水」（如急00035）：原先直接塞整张 JZ2026092600035 单号，

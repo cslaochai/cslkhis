@@ -43,4 +43,13 @@ public interface PurchaseOrderService {
 
     /** 删除（已入库/已验收不可删） */
     void deleteById(Long orderId);
+
+    /**
+     * 重新提交审批：给「待审批但没有在跑的流程实例」的订单补发起一轮。
+     *
+     * <p>为什么需要：审批改成工作流以后，单据状态由流程回写。历史单（接流程之前创建的待审单）、
+     * 以及流程实例被终止过的单，approval_status 还是 0，但待办里已经没有任何任务，
+     * 页面看着"待审批"，实际谁也没法批——不补这一下就永远卡着。
+     */
+    void resubmitApproval(Long orderId);
 }

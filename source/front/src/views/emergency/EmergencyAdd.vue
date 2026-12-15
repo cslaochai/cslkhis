@@ -256,6 +256,12 @@ const props = defineProps({
   // 分诊级别字典由主页面持有（查询条与表格「分诊」列也在用），子组件不许再拉一份
   triageLevelMap: {type: Object, default: () => ({})},
   genderDot: {type: Object, default: () => ({})},
+  /**
+   * 预填种子（从「待分诊」条点进来时用）：{registId, patientId, patientName, patientNo,
+   * gender, age, deptId}。带 registId 表示患者已挂过急诊号 —— 本次只补体征与分级，
+   * 后端复用那张挂号单，不再建第二条（否则同一患者两张急诊号、两份诊查费）。
+   */
+  seed: {type: Object, default: null},
 });
 
 const emit = defineEmits(['update:modelValue', 'saved']);
@@ -266,6 +272,9 @@ const visible = computed({
 });
 
 const addMode = ref('existing'); // 选择已有患者 / 录入新患者
+
+/** 复用的急诊挂号单ID：来自「待分诊」条，非空表示本次只做分诊不定号 */
+const registId = ref(null);
 const addForm = ref({
   patientId: null,
   patientName: '',
@@ -491,10 +500,25 @@ watch(visible, async (open) => {
     deptId: null, doctorId: null, unassignedReason: '',
   };
   addMode.value = 'existing';
+  registId.value = null;
   employeeList.value = [];
   resetVitalForm();
   if (departments.value.length === 0)
     await loadDepartments();
+  // 从待分诊条进来：患者与科室已由挂号单定，护士只补主诉/体征/分级
+  const seed = props.seed;
+  if (seed?.registId) {
+    registId.value = seed.registId;
+    addForm.value.patientId = seed.patientId ?? null;
+    addForm.value.patientName = seed.patientName || '';
+    addForm.value.patientNo = seed.patientNo || '';
+    addForm.value.gender = seed.gender ?? null;
+    addForm.value.age = seed.age ?? 0;
+    addForm.value.phone = seed.phone || '';
+    addForm.value.deptId = seed.deptId ?? null;
+    if (seed.deptId)
+      loadDoctors(seed.deptId);
+  }
 });
 
 const handleAddSubmit = async () => {
@@ -571,6 +595,9 @@ const handleAddSubmit = async () => {
       data.deptName = dept.deptName;
     if (doc)
       data.doctorName = doc.empName;
+    // 复用已挂的急诊号：后端只建分诊记录并沿用这张挂号单，不再新建挂号/不再收费
+    if (registId.value)
+      data.registId = registId.value;
     await registerEmergency(data);
     // 派单结果要说清楚：登记成功不等于有人负责，用户必须知道自己刚才是不是把患者扔进了池子
     ElMessage.success(addForm.value.doctorId

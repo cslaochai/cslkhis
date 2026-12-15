@@ -73,6 +73,8 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
 
     private final EmrFacadeService emrFacadeService;
 
+    private final SystemFacadeService systemFacadeService;
+
     private static String visitDatePastReason(AppointInfo regist, String action) {
         LocalDate visitDate = regist.getVisitDate();
         if (visitDate == null || !visitDate.isBefore(LocalDate.now())) {
@@ -379,6 +381,16 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
         appointInfo.setRevisitSource(revisit ? upsertDTO.getRevisitSource() : null);
 
         boolean noSchedule = revisit && RevisitSourceEnum.needsNoSchedule(upsertDTO.getRevisitSource());
+        // 急诊科室挂号：急诊不排号源（急诊没有「号」这个概念，来诊即挂），凭科室直接挂急诊号。
+        // 与「当日回诊免号源」是两条不同的免号源理由，号别也不同（3-急诊号 vs 1-普通号）：
+        // 合成一个 boolean 的后果是急诊号被打成普通号，分诊台按 regist_type=3 找待分诊的患者会全找不到。
+        DeptBriefVO appointDept = upsertDTO.getDeptId() == null
+                ? null : systemFacadeService.findDepartment(upsertDTO.getDeptId());
+        boolean emergencyRegist = appointDept != null
+                && DeptTypeEnum.contains(appointDept.getDeptType(), DeptTypeEnum.ER);
+        if (emergencyRegist && appointInfo.getScheduleId() != null) {
+            throw new BusinessException("急诊科室不排号源，急诊挂号无需选择号源");
+        }
         if (appointInfo.getScheduleId() != null) {
             if (noSchedule) {
                 throw new BusinessException("当日回诊不占号源，请勿选择排班");
@@ -393,8 +405,8 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
                 validateSlotTime(upsertDTO.getSlotTime(), upsertDTO.getScheduleId());
                 appointInfo.setSlotTime(upsertDTO.getSlotTime());
             }
-        } else if (!noSchedule) {
-            // B类（条件必填）：只有「当日回诊」免号源，其余来源必须选排班，注解无法按来源分支
+        } else if (!noSchedule && !emergencyRegist) {
+            // B类（条件必填）：只有「当日回诊」「急诊科室挂号」免号源，注解无法按来源/科室分支
             throw new BusinessException("请选择号源");
         }
 
@@ -442,6 +454,14 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
             appointInfo.setVisitDate(LocalDate.now());
             // 当日回诊不占号源、无号别可推导：归为普通号(1)
             appointInfo.setRegistType(RegistTypeEnum.NORMAL.getCode());
+        } else if (emergencyRegist) {
+            // 急诊号：科室只能来自入参（急诊不排号源），就诊日恒为当天 —— 急诊不接受预约未来日。
+            // 医生不在这里定：急诊分诊台在「分诊登记」时按当日急诊排班派单（缺岗入待派单池），
+            // 挂号时指定医生会绕过那条排班口径。
+            appointInfo.setDeptId(appointDept.getId());
+            appointInfo.setDeptName(appointDept.getDeptName());
+            appointInfo.setVisitDate(LocalDate.now());
+            appointInfo.setRegistType(RegistTypeEnum.EMERGENCY.getCode());
         } else if (appointInfo.getScheduleId() != null) {
             BizClinicSource source = bizClinicSourceMapper.selectById(appointInfo.getScheduleId());
             if (source == null) {

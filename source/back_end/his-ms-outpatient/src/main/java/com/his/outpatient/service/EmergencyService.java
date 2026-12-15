@@ -28,6 +28,11 @@ public interface EmergencyService extends IService<Emergency> {
     List<BizEmergencyVO> board();
 
     /**
+     * 待分诊：今日已挂急诊号、尚未在分诊台定级的人（先挂号后分诊的落点）
+     */
+    List<EmergencyPendingTriageVO> pendingTriage();
+
+    /**
      * 急诊登记
      */
     boolean register(BizEmergencyUpsertDTO upsertDTO);

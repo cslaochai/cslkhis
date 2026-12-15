@@ -73,4 +73,12 @@ public class AppointUpsertDTO {
      * 挂号备注（可选）：分诊加号写「分诊加号：原因」。服务端按列宽截断，不做长度校验。
      */
     private String remark;
+
+    /**
+     * 就诊科室ID（可选）。
+     * <p>号源挂号由号源带出科室，不必传；<b>急诊科室挂号必须传</b> ——
+     * 急诊不排号源（急诊没有「号」这个概念），凭科室直接挂急诊号（regist_type=3），
+     * 医生由分诊台按当日急诊排班派单。
+     */
+    private Long deptId;
 }

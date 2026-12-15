@@ -769,9 +769,18 @@
                   <span v-else-if="chronicQualified" class="text-[10px] text-slate-400">
                       已认定：{{ chronicDiseaseText }}
                     </span>
-                  <span v-else class="text-[10px] text-amber-600" data-testid="ws-longrx-nochronic">
-                      该患者无已认定的慢病档案，不能开慢病长处方
+                  <!-- 无有效档案：诊断本身命中慢病病种时就地给建档入口，医生不必切到慢病菜单再回来 -->
+                  <template v-else>
+                    <span class="text-[10px] text-amber-600" data-testid="ws-longrx-nochronic">
+                      {{ longRxDiagnosisIsChronic
+                          ? `本次诊断「${recordForm.diagnosisName || recordForm.diagnosis}」属慢病病种，但该患者未认定`
+                          : '该患者无已认定的慢病档案，不能开慢病长处方' }}
                     </span>
+                    <el-button v-if="longRxDiagnosisIsChronic" v-perm="'opd:chronicRecord:add'" link size="small"
+                               type="primary" data-testid="ws-longrx-enroll" @click="openChronicEnroll">
+                      去建档认定
+                    </el-button>
+                  </template>
                 </div>
                 <div class="flex min-h-0 flex-1 flex-col space-y-2 py-1">
                   <!-- 处方明细 -->
@@ -979,7 +988,9 @@
                                   }}剂</template>
                                 <template v-if="p.isLongPrescription === 1"> · 长处方{{
                                     p.longPrescriptionDays
-                                  }}天</template>
+                                  }}天<template v-if="p.longPrescriptionDiseaseName">（{{
+                                      p.longPrescriptionDiseaseName
+                                    }}）</template></template>
                               </span>
                             <el-tooltip v-if="p.doctorSignId" :content="`开方医师 ${p.doctorName} · ${p.doctorSignedTime ? String(p.doctorSignedTime).slice(0, 16).replace('T', ' ') : ''}，签名即锁定`"
                                         effect="plain">
@@ -1589,6 +1600,9 @@
   <!-- 历史就诊（患者级）：弹窗不打断接诊，内含 CDR 全景时间轴与「打开完整时间轴」 -->
   <PatientDetailDialog v-model="showPatientDetail" :patient="currentPatient"
                        :patient-id="currentPatient?.patientId"/>
+
+  <!-- 慢病就地建档：诊断命中慢病病种、患者又无有效档案时由此认定，保存后立即刷新长处方资格 -->
+  <ChronicRecordAdd v-model="chronicEnrollVisible" :preset="chronicEnrollPreset" @saved="onChronicEnrolled"/>
 
   <!-- 费用与医保弹框（原来常驻右栏 + 藏在一个 Tab 里，改为患者条「费用」按需展开） -->
   <el-dialog v-model="showChargeDrawer" title="医保与收费" width="560px">
@@ -2457,7 +2471,7 @@ import {
   searchInspectionItem,
   searchLaboratoryItem
 } from '@/api/system';
-import {DICT_TYPE} from '@/lib/dict-cache';
+import {DICT_TYPE, loadDictDataList} from '@/lib/dict-cache';
 import {getByRegistId, getEmrRecordList, printVisitDocs} from '@/api/emr';
 import {draftEmrText, extractEmrText, predictIcd10 as predictIcd10Ai, transcribeVoice} from '@/api/ai';
 import {localDateStr, shortQueueNo} from '@/lib/utils';
@@ -2502,6 +2516,7 @@ import {
 } from '@/api/patient';
 import {getInspectionDetail, getLaboratoryDetail, getLaboratoryRecordList} from '@/api/medicaltech';
 import {getChronicActiveByPatient} from '@/api/chronic';
+import ChronicRecordAdd from '../chronic/ChronicRecordAdd.vue';
 
 const GENDER_TONE_CLASS = {
   male: 'bg-blue-50 text-blue-600',
@@ -2614,6 +2629,46 @@ const loadChronicQualification = async (patientId) => {
   }
 };
 const currentPatient = ref(null);
+// ========== 慢病就地建档（诊断命中慢病病种 → 当场认定，不再切菜单） ==========
+const chronicDiseaseDict = ref([]);
+const chronicEnrollVisible = ref(false);
+const loadChronicDiseaseDict = async () => {
+  try {
+    chronicDiseaseDict.value = await loadDictDataList(DICT_TYPE.CHRONIC_DISEASE);
+  } catch (e) {
+    console.error('加载慢病病种字典失败', e);
+  }
+};
+// 诊断编码是否为慢病病种（字典 dict_value 即 ICD-10）：只决定给不给建档入口，资格仍以服务端判定为准
+const chronicIcdOf = (code) => {
+  const icd10 = String(code || '').toUpperCase();
+  if (!icd10) return null;
+  return chronicDiseaseDict.value.find((d) => {
+    const icd = String(d.dictValue || '').toUpperCase();
+    return icd && (icd === icd10 || icd10.startsWith(icd + '.'));
+  }) || null;
+};
+const longRxDiagnosisIsChronic = computed(() => !!chronicIcdOf(recordForm.diagnosisCode));
+const chronicEnrollPreset = computed(() => {
+  const p = currentPatient.value;
+  if (!p) return null;
+  const hit = chronicIcdOf(recordForm.diagnosisCode);
+  return {
+    patientId: p.patientId,
+    patientName: p.patientName,
+    patientNo: p.patientNo,
+    diseaseCode: hit?.dictValue || '',
+    diseaseName: hit?.dictLabel || '',
+  };
+});
+const openChronicEnroll = () => {
+  if (!currentPatient.value?.patientId) return ElMessage.warning('请先选择患者');
+  chronicEnrollVisible.value = true;
+};
+const onChronicEnrolled = async () => {
+  chronicEnrollVisible.value = false;
+  await loadChronicQualification(currentPatient.value?.patientId);
+};
 const activeTab = ref('record');
 const queueSearch = ref('');
 const queueFilter = ref('all');
@@ -6209,6 +6264,7 @@ onMounted(() => {
   }
   loadUserInfo();
   loadTcmDicts();
+  loadChronicDiseaseDict();
   loadDoctorStatus();
   loadData();
   maybeResumeDraft();

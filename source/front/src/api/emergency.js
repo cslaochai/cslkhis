@@ -9,6 +9,11 @@ export function getEmergencyBoard() {
   return request.get('/emergency/board')
 }
 
+/** 待分诊：今日已挂急诊号、还没定级的人（先挂号后分诊，分诊台的第一屏） */
+export function getEmergencyPendingTriage() {
+  return request.get('/emergency/pendingTriage')
+}
+
 export function registerEmergency(data) {
   return request.post('/emergency/register', data)
 }

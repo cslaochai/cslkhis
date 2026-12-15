@@ -35,6 +35,13 @@ public interface ChronicRecordService {
     List<ChronicRecordListVO> activeList(Long patientId);
 
     /**
+     * 慢病长处方资格判定：本次诊断必须命中该患者已认定的慢病病种，命中即返回该档案。
+     * 服务端唯一口径 —— 前端只做开关禁用预检，不参与判定。
+     */
+    ChronicRecordListVO assertLongPrescriptionEligible(Long patientId, String diagnosisCode,
+                                                      String diagnosisName, String diagnosisText);
+
+    /**
      * 按患者查慢病档案列表（不按认定状态过滤，作废/待认定都在内，按主键倒序）。
      */
     List<ChronicRecordListVO> listByPatient(Long patientId);

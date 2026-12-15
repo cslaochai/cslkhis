@@ -132,7 +132,13 @@
             </el-select>
           </el-form-item>
           <!-- 号源信息多，单独整行：医生 | 诊室 | 时段 | 余号 | 门诊诊查费，半栏放不出 -->
-          <el-form-item label="选择号源" required>
+          <el-form-item v-if="isEmergencyDept" label="号源">
+            <p class="w-full rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
+              急诊科室不排号源（急诊没有「号」），按科室直接挂急诊号。<br/>
+              挂号后请到<b>急诊分诊工作台</b>测体征、定分级，患者才进入候诊队列。
+            </p>
+          </el-form-item>
+          <el-form-item v-else label="选择号源" required>
             <el-select v-model="newAppointment.scheduleId" :disabled="!availableSchedules.length"
                        :placeholder="schedulePlaceholder"
                        class="w-full" @change="handleScheduleChange">
@@ -144,7 +150,7 @@
               />
             </el-select>
           </el-form-item>
-          <el-form-item label="时间段">
+          <el-form-item v-if="!isEmergencyDept" label="时间段">
             <el-select v-model="newAppointment.slotId" :disabled="!slotRows.length" :loading="slotLoading"
                        class="w-full"
                        clearable placeholder="请选择时间段">
@@ -303,6 +309,17 @@ const newAppointment = ref({
 });
 // 当前挂号所选患者的费别是否在统筹范围（决定医保卡号是否必填/可填）
 const isAppointmentInsuranceFee = computed(() => isInsuranceFeeType(newAppointment.value.medicalInsuranceType));
+/**
+ * 所选科室是否急诊科室（sys_department.dept_type 逗号多值，含 '6'）。
+ * 急诊不排号源 —— 急诊没有「号」这个概念，来诊即挂：选中急诊科室后号源/时间段整块不出，
+ * 直接按科室挂急诊号（regist_type=3），患者随后到分诊台测体征定分级。
+ */
+const isEmergencyDept = computed(() => {
+  const dept = (props.departments || []).find((d) => String(d.id) === String(newAppointment.value.deptId));
+  if (!dept?.deptType)
+    return false;
+  return String(dept.deptType).split(',').map((s) => s.trim()).includes('6');
+});
 // 录入新患者：费别/医保号实时同步到挂号单（结算方式提交时由费别推导，不再单独选）
 watch(
     () => [newPatientForm.value.medicalInsuranceType, newPatientForm.value.medicalInsuranceNo],
@@ -658,7 +675,8 @@ const handleSubmit = async () => {
       ElMessage.warning('请选择预约日期');
       return;
     }
-    if (!newAppointment.value.scheduleId) {
+    // 急诊科室免号源：急诊不排号，只校验科室与日期（后端按 dept_type 含 6 挂 regist_type=3）
+    if (!isEmergencyDept.value && !newAppointment.value.scheduleId) {
       ElMessage.warning('请选择号源');
       return;
     }
@@ -673,7 +691,7 @@ const handleSubmit = async () => {
     //      }
     //   ② 有段时段的截止由段级判据管（不能用班次开始时间误杀还开放的段）：见下面 if (slotId) 块内注释。
     // 号源事实在段上：有段可选时必须选段（后端按段扣号源），不选段会退化为只扣主表的旧路径
-    if (slotRows.value.length && !newAppointment.value.slotId) {
+    if (!isEmergencyDept.value && slotRows.value.length && !newAppointment.value.slotId) {
       ElMessage.warning('请选择时间段');
       return;
     }
@@ -724,6 +742,8 @@ const handleSubmit = async () => {
       // 它不占号源，后端拿到 scheduleId 会以「请勿为当日回诊选择号源」拒掉
       scheduleId: isSameDayReturn.value ? null : newAppointment.value.scheduleId,
       slotId: isSameDayReturn.value ? null : (newAppointment.value.slotId || undefined),
+      // 急诊号免号源：科室由前端带（号源挂号才由号源带出科室），后端按 dept_type 含 6 判急诊
+      deptId: !isSameDayReturn.value && isEmergencyDept.value ? newAppointment.value.deptId : undefined,
       visitType: newAppointment.value.visitType,
       // 挂号来源：本页是挂号窗口/前台导诊的现场挂号，固定「1-窗口挂号」（后端 AppointUpsertDTO 已必填）
       registSource: 1,

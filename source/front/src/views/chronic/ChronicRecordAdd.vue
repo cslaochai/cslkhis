@@ -2,7 +2,8 @@
   <el-dialog v-model="visible" destroy-on-close title="慢病建档（建档即认定）" width="560px">
     <el-form label-width="110px">
       <el-form-item label="患者" required>
-        <PatientSelect v-model="form.patientId" data-testid="chronic-form-patient" @select="onPatientSelect"/>
+        <PatientSelect v-model="form.patientId" :selected-patient="patientEcho" data-testid="chronic-form-patient"
+                       @select="onPatientSelect"/>
       </el-form-item>
       <el-form-item label="慢病病种" required>
         <el-select v-model="form.diseaseCode" data-testid="chronic-form-disease" filterable style="width:100%"
@@ -47,6 +48,8 @@ import {DICT_TYPE, loadDictDataList} from '@/lib/dict-cache'
 const props = defineProps({
   // v-model 控制显隐
   modelValue: {type: Boolean, default: false},
+  // 就地建档预填（医生站/急诊站诊断命中慢病病种时带入患者与病种）；仍可修改，不是只读回显
+  preset: {type: Object, default: null},
 })
 const emit = defineEmits(['update:modelValue', 'saved'])
 
@@ -63,10 +66,27 @@ onMounted(async () => {
 const submitting = ref(false)
 const form = reactive({patientId: null, patientName: '', patientNo: '', diseaseCode: '', diseaseName: '', remark: ''})
 
-// 每次打开清空表单（与拆分前 onCreate 口径一致）
+// 患者框回显：预填只给了 id 时，PatientSelect 的搜索结果集里没有这个人，靠 selectedPatient 静态选项显示「姓名 (患者号)」
+const patientEcho = computed(() => {
+  const p = props.preset
+  if (!p?.patientId) return null
+  return {id: p.patientId, patientName: p.patientName || '', patientNo: p.patientNo || ''}
+})
+
+// 每次打开清空表单（与拆分前 onCreate 口径一致）；带预填时用预填覆盖
 watch(() => props.modelValue, (v) => {
   if (!v) return
   Object.assign(form, {patientId: null, patientName: '', patientNo: '', diseaseCode: '', diseaseName: '', remark: ''})
+  const p = props.preset
+  if (p) {
+    Object.assign(form, {
+      patientId: p.patientId ?? null,
+      patientName: p.patientName || '',
+      patientNo: p.patientNo || '',
+      diseaseCode: p.diseaseCode || '',
+      diseaseName: p.diseaseName || '',
+    })
+  }
 })
 
 const onPatientSelect = (p) => {

@@ -16,8 +16,8 @@
           <span>套餐：{{ detail.packageName }}</span>
           <span>体检日期：{{ fmtDate(detail.checkupDate) || '' }}</span>
           <span>报告编号：{{ detail.reportNo || '—' }}</span>
-          <span>总检医师：{{ detail.writeBy || detail.doctorName || '—' }}</span>
-          <span>终检医师：{{ detail.auditBy || '—' }}</span>
+          <span>总检医师：{{ detail.writeBy || detail.doctorName || '—' }}<img v-if="detail.writeBySignImage" class="doctor-sign" :src="detail.writeBySignImage" alt="总检医师签名" /></span>
+          <span>终检医师：{{ detail.auditBy || '—' }}<img v-if="detail.auditBySignImage" class="doctor-sign" :src="detail.auditBySignImage" alt="终检医师签名" /></span>
           <span>签发时间：{{ fmtDate(detail.issueTime || detail.reportTime) || '—' }}</span>
         </div>
       </div>
@@ -58,9 +58,15 @@
         </el-table>
       </section>
 
-      <!-- 总检结论 -->
+      <!-- 总检结论：异常项数按明细现算，医生结论原文不动 -->
       <section class="conclusion-box">
-        <div class="mb-1 text-sm font-semibold text-gray-800">总检结论</div>
+        <div class="mb-1 flex items-center gap-2">
+          <span class="text-sm font-semibold text-gray-800">总检结论</span>
+          <el-tag :type="abnormalItems.length ? 'danger' : 'success'" effect="plain" size="small"
+                  data-testid="checkup-abnormal-stat">
+            受检 {{ totalItems }} 项 · 异常 {{ abnormalItems.length }} 项
+          </el-tag>
+        </div>
         <p class="whitespace-pre-wrap text-sm leading-6 text-gray-700">{{ detail.conclusion || '—' }}</p>
         <template v-if="detail.suggestion">
           <div class="mb-1 mt-3 text-sm font-semibold text-gray-800">健康建议</div>
@@ -138,7 +144,7 @@
 
       <!-- 异常项目与建议：真实报告单的「异常小结」，比逐行塞建议更易读 -->
       <div v-if="abnormalItems.length" class="sheet-block sheet-advice">
-        <b>异常项目与建议</b>
+        <b>异常项目与建议（共 {{ abnormalItems.length }} 项）</b>
         <ul>
           <li v-for="it in abnormalItems" :key="'a-' + it.id">
             {{ it.groupName ? it.groupName + ' · ' : '' }}{{ it.itemName }}：{{ it.resultValue }}{{ it.unit || '' }}
@@ -149,12 +155,20 @@
 
       <div class="sheet-block sheet-conclusion">
         <b>总检结论</b>
+        <div class="sheet-stat">本次受检 {{ totalItems }} 项，检出异常 {{ abnormalItems.length }} 项</div>
         <p>{{ detail?.conclusion || '—' }}</p>
       </div>
       <div class="sheet-block sheet-sign">
-        <span>总检医师：{{ detail?.writeBy || detail?.doctorName || '—' }}</span>
-        <span>终检医师：{{ detail?.auditBy || '—' }}</span>
-        <span>签发时间：{{ fmtDate(detail?.issueTime || detail?.reportTime) || '—' }}</span>
+        <span class="sign-person">
+          总检医师：{{ detail?.writeBy || detail?.doctorName || '—' }}
+          <img v-if="detail?.writeBySignImage" class="doctor-sign" :src="detail.writeBySignImage" alt="总检医师签名" />
+        </span>
+        <span class="sign-person">
+          终检医师：{{ detail?.auditBy || '—' }}
+          <img v-if="detail?.auditBySignImage" class="doctor-sign" :src="detail.auditBySignImage" alt="终检医师签名" />
+        </span>
+        <span class="sign-time">签发时间：{{ fmtDate(detail?.issueTime || detail?.reportTime) || '—' }}</span>
+        <img class="seal-stamp" src="/seal/checkup_seal.png" alt="体检中心专用章" />
       </div>
       <div class="sheet-block sheet-note">本报告仅反映本次体检所查项目，仅供临床参考；如有异常请到相应专科复诊。</div>
     </div>
@@ -240,6 +254,9 @@ const isNarrative = (group) => group.items.length === 1 && [2, 3].includes(Numbe
 
 /** 打印版「异常项目与建议」汇总：只列异常项，带上建议 */
 const abnormalItems = computed(() => (detail.value?.results || []).filter((it) => Number(it.abnormalFlag) === 1));
+
+/** 受检项数：报告统计只认明细，不读医生结论里的数字（结论是自由文本，可能过时） */
+const totalItems = computed(() => (detail.value?.results || []).length);
 
 /** 从参考范围文本解析上下限（兼容「男120-160/女110-150」「<5」「>2」） */
 const rangeOf = (ref) => {
@@ -745,16 +762,52 @@ const savePdf = async () => {
   padding: 6px 8px;
 }
 
+/* 结论统计行：异常项数按明细现算，与医生结论原文并列 */
+.sheet-stat {
+  margin-top: 3px;
+  color: #6b7280;
+  font-size: 11px;
+}
+
 .sheet-conclusion p {
   margin: 3px 0 0;
   white-space: pre-wrap;
 }
 
 .sheet-sign {
+  position: relative;
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   margin-top: 12px;
   font-size: 12px;
+  min-height: 34mm;
+}
+
+.sign-person {
+  display: inline-flex;
+  align-items: center;
+}
+
+.doctor-sign {
+  width: 20mm;
+  height: auto;
+  margin-left: 2mm;
+  object-fit: contain;
+}
+
+.sign-time {
+  position: relative;
+  z-index: 1;
+}
+
+.seal-stamp {
+  position: absolute;
+  right: 4mm;
+  top: -1mm;
+  width: 30mm;
+  height: 30mm;
+  object-fit: contain;
 }
 
 .sheet-note {

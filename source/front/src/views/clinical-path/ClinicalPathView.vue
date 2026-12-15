@@ -1,24 +1,36 @@
 <template>
-  <div class="p-5">
+  <div class="space-y-6">
     <el-tabs v-model="activeTab" data-testid="cp-tabs" @tab-change="onTabChange">
       <!-- ============ 页签一：路径模板 ============ -->
       <el-tab-pane label="路径模板" name="templates">
-        <div class="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
-          <div class="flex items-center gap-3 flex-wrap">
-            <h3 class="font-semibold text-slate-800 mr-2">路径模板（草稿→使用中→已停用）</h3>
-            <el-input v-model="tplQuery.keyword" class="w-52" clearable data-testid="cp-tpl-keyword"
-                      placeholder="编码/名称/诊断"/>
-            <el-select v-model="tplQuery.status" :fit-input-width="false" class="w-32" clearable placeholder="状态">
-              <el-option v-for="d in statusDict" :key="d.dictValue" :label="d.dictLabel" :value="Number(d.dictValue)"/>
-            </el-select>
-            <el-button :icon="Search" @click="() => { tplQuery.pageNum = 1; loadTpl() }">查询</el-button>
-            <el-button :icon="Refresh" @click="resetTpl">重置</el-button>
-            <el-button v-perm="'qc:clinicalPath:add'" :icon="Plus" data-testid="cp-tpl-add-btn" type="primary"
-                       @click="openTplEdit()">新增模板
-            </el-button>
+        <el-card class="query-card mb-3" shadow="never">
+          <div class="query-grid-wrap">
+            <el-form class="query-grid" label-width="70px">
+              <el-form-item label="关键词">
+                <el-input v-model="tplQuery.keyword" clearable data-testid="cp-tpl-keyword" placeholder="编码/名称/诊断"
+                          @keyup.enter="loadTpl"/>
+              </el-form-item>
+              <el-form-item label="状态">
+                <el-select v-model="tplQuery.status" :fit-input-width="false" clearable placeholder="全部状态">
+                  <el-option v-for="d in statusDict" :key="d.dictValue" :label="d.dictLabel" :value="Number(d.dictValue)"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="适用科室" style="width: 300px">
+                <DeptTreeSelect v-model="tplQuery.deptId" mode="LEAF" placeholder="全部科室" width="100%"/>
+              </el-form-item>
+            </el-form>
+            <div class="query-grid-ops flex items-start gap-2">
+              <el-button :icon="Search" type="primary" @click="() => { tplQuery.pageNum = 1; loadTpl() }">查询</el-button>
+              <el-button :icon="Refresh" @click="resetTpl">重置</el-button>
+              <el-button v-perm="'qc:clinicalPath:add'" :icon="Plus" data-testid="cp-tpl-add-btn" type="primary"
+                         @click="openTplEdit()">新增模板
+              </el-button>
+            </div>
           </div>
+        </el-card>
 
-          <el-table v-loading="tplLoading" :data="tplRows" border data-testid="cp-tpl-table">
+        <el-card class="table-card" shadow="never">
+          <el-table v-loading="tplLoading" :data="tplRows" data-testid="cp-tpl-table">
             <el-table-column label="路径编码" prop="pathwayCode" width="130"/>
             <el-table-column label="路径名称" min-width="180" prop="pathwayName"/>
             <el-table-column label="适用科室" width="130">
@@ -34,7 +46,7 @@
                 <el-tag :type="pathwayStatusTag(row.status)" size="small">{{ statusText(row.status) }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="发布人" prop="publishBy" width="90">
+            <el-table-column label="发布人" prop="publishBy" width="110">
               <template #default="{ row }">{{ row.publishBy || '' }}</template>
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="220">
@@ -58,72 +70,110 @@
             </template>
           </el-table>
 
-          <el-pagination v-model:current-page="tplQuery.pageNum" v-model:page-size="tplQuery.pageSize"
-                         :total="tplTotal" layout="total, prev, pager, next" @current-change="loadTpl"/>
-        </div>
+          <el-pagination v-model:current-page="tplQuery.pageNum" v-model:page-size="tplQuery.pageSize" :page-sizes="PAGE_SIZES"
+                         :total="tplTotal" class="mt-3 justify-end" layout="total, sizes, prev, pager, next"
+                         @current-change="loadTpl" @size-change="() => { tplQuery.pageNum = 1; loadTpl() }"/>
+        </el-card>
       </el-tab-pane>
 
       <!-- ============ 页签二：在径管理 ============ -->
       <el-tab-pane label="在径管理" name="enroll">
         <div class="space-y-4">
-          <div class="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
-            <h3 class="font-semibold text-slate-800">入径登记（在院且无在径记录的患者）</h3>
-            <div class="flex items-center gap-3 flex-wrap">
-              <el-input v-model="candKeyword" class="w-52" clearable data-testid="cp-cand-keyword"
-                        placeholder="姓名/患者号/入院号"
-                        @keyup.enter="loadCandidates"/>
-              <el-button :icon="Search" :loading="candLoading" @click="loadCandidates">查询在院患者</el-button>
-              <el-select v-model="enrollForm.admissionId" :fit-input-width="false" class="w-80" data-testid="cp-enroll-patient-select"
-                         filterable
-                         placeholder="选择患者">
-                <el-option v-for="c in candidates" :key="c.admissionId" :label="`${c.patientName}（${c.patientNo}）${c.admissionNo} ${c.deptName || ''}`"
-                           :value="c.admissionId"/>
-              </el-select>
-              <el-select v-model="enrollForm.pathwayId" :fit-input-width="false" class="w-72" data-testid="cp-enroll-pathway-select"
-                         filterable
-                         placeholder="选择路径模板">
-                <el-option v-for="p in activePathways" :key="p.id" :label="`${p.pathwayName} ${p.version}（${p.pathwayCode}）`"
-                           :value="p.id"/>
-              </el-select>
-              <el-date-picker v-model="enrollForm.enrollDate" :clearable="false" class="w-40"
-                              placeholder="入径日期" type="date" value-format="YYYY-MM-DD"/>
-              <el-button v-perm="'qc:clinicalPath:edit'" :disabled="!enrollForm.admissionId || !enrollForm.pathwayId" :loading="enrolling"
-                         data-testid="cp-enroll-btn"
-                         type="primary" @click="doEnroll">入径
-              </el-button>
+          <el-card shadow="never">
+            <template #header>
+              <span class="font-semibold text-slate-800">入径登记</span>
+              <span class="ml-2 text-xs text-slate-400">在院且无在径记录的患者；一次住院同时仅一条在径</span>
+            </template>
+            <div class="query-grid-wrap">
+              <el-form class="query-grid" label-width="70px" @submit.prevent>
+                <el-form-item label="在院患者">
+                  <el-input v-model="candKeyword" clearable data-testid="cp-cand-keyword" placeholder="姓名/患者号/入院号"
+                            @keyup.enter="loadCandidates"/>
+                </el-form-item>
+                <el-form-item label="路径模板" style="width: 300px">
+                  <el-select v-model="enrollForm.pathwayId" :fit-input-width="false" data-testid="cp-enroll-pathway-select"
+                             filterable placeholder="选择路径模板">
+                    <el-option v-for="p in activePathways" :key="p.id" :label="`${p.pathwayName} ${p.version}（${p.pathwayCode}）`"
+                               :value="p.id"/>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="入径日期">
+                  <el-date-picker v-model="enrollForm.enrollDate" :clearable="false" class="w-full"
+                                  placeholder="入径日期" type="date" value-format="YYYY-MM-DD"/>
+                </el-form-item>
+              </el-form>
+              <div class="query-grid-ops flex items-start gap-2">
+                <el-button :icon="Search" :loading="candLoading" @click="loadCandidates">查询在院患者</el-button>
+                <el-button v-perm="'qc:clinicalPath:edit'" :disabled="!enrollForm.admissionId || !enrollForm.pathwayId" :loading="enrolling"
+                           data-testid="cp-enroll-btn"
+                           type="primary" @click="doEnroll">入径
+                </el-button>
+              </div>
             </div>
-            <el-table v-if="candidates.length" :data="candidates" border max-height="200" size="small">
+            <div class="mt-3 flex items-center gap-2 text-sm" data-testid="cp-picked-patient">
+              <template v-if="pickedCandidate">
+                <span class="text-slate-500">已选患者</span>
+                <span class="font-semibold text-slate-800">{{ pickedCandidate.patientName }}</span>
+                <span class="text-xs text-slate-400">{{ pickedCandidate.patientNo }} · {{ pickedCandidate.admissionNo }} ·
+                  {{ pickedCandidate.deptName }} · {{ pickedCandidate.inpatientDiagnosis || pickedCandidate.diagnosis }}</span>
+                <el-button link size="small" type="primary" @click="clearPicked">重新选择</el-button>
+              </template>
+              <span v-else class="text-xs text-slate-400">在下方在院患者列表点一行选中患者</span>
+            </div>
+            <el-table v-if="candidates.length" :data="candidates" class="mt-2" highlight-current-row
+                      max-height="220" size="small" @row-click="pickCandidate">
               <el-table-column label="患者" prop="patientName" width="110"/>
               <el-table-column label="患者编号" prop="patientNo" width="140"/>
               <el-table-column label="入院记录号" prop="admissionNo" width="150"/>
               <el-table-column label="科室" prop="deptName" width="130"/>
               <el-table-column label="入院时间" prop="admitTime" width="160"/>
               <el-table-column label="入院诊断" min-width="180" prop="diagnosis"/>
+              <el-table-column align="center" fixed="right" width="70">
+                <template #default="{ row }">
+                  <el-button link size="small" type="primary" @click.stop="pickCandidate(row)">
+                    {{ String(row.admissionId) === String(enrollForm.admissionId) ? '已选' : '选中' }}
+                  </el-button>
+                </template>
+              </el-table-column>
             </el-table>
-          </div>
+          </el-card>
 
-          <div class="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
-            <div class="flex items-center gap-3 flex-wrap">
-              <h3 class="font-semibold text-slate-800 mr-2">入径台账</h3>
-              <el-select v-model="enQuery.pathwayId" :fit-input-width="false" class="w-60" clearable filterable
-                         placeholder="模板">
-                <el-option v-for="p in activePathways" :key="p.id" :label="`${p.pathwayName} ${p.version}`"
-                           :value="p.id"/>
-              </el-select>
-              <el-input v-model="enQuery.patientName" class="w-40" clearable data-testid="cp-en-patient-search"
-                        placeholder="患者姓名"/>
-              <el-select v-model="enQuery.status" :fit-input-width="false" class="w-32" clearable placeholder="状态">
-                <el-option v-for="d in enrollStatusDict" :key="d.dictValue" :label="d.dictLabel"
-                           :value="Number(d.dictValue)"/>
-              </el-select>
-              <el-date-picker v-model="enQuery.enrollDate" class="w-40" placeholder="入径日期" type="date"
-                              value-format="YYYY-MM-DD"/>
-              <el-button :icon="Search" @click="() => { enQuery.pageNum = 1; loadEnroll() }">查询</el-button>
-              <el-button :icon="Refresh" @click="resetEn">重置</el-button>
+          <el-card class="query-card" shadow="never">
+            <div class="query-grid-wrap">
+              <el-form class="query-grid" label-width="70px">
+                <el-form-item class="is-daterange" label="入径日期">
+                  <el-date-picker v-model="enQuery.enrollDate" class="w-full" placeholder="全部日期" type="date"
+                                  value-format="YYYY-MM-DD"/>
+                </el-form-item>
+                <el-form-item label="模板">
+                  <el-select v-model="enQuery.pathwayId" :fit-input-width="false" clearable filterable placeholder="全部模板">
+                    <el-option v-for="p in activePathways" :key="p.id" :label="`${p.pathwayName} ${p.version}`"
+                               :value="p.id"/>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="状态">
+                  <el-select v-model="enQuery.status" :fit-input-width="false" clearable placeholder="全部状态">
+                    <el-option v-for="d in enrollStatusDict" :key="d.dictValue" :label="d.dictLabel"
+                               :value="Number(d.dictValue)"/>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="患者">
+                  <el-input v-model="enQuery.patientName" clearable data-testid="cp-en-patient-search" placeholder="患者姓名"
+                            @keyup.enter="() => { enQuery.pageNum = 1; loadEnroll() }"/>
+                </el-form-item>
+              </el-form>
+              <div class="query-grid-ops flex items-start gap-2">
+                <el-button :icon="Search" type="primary"
+                           @click="() => { enQuery.pageNum = 1; loadEnroll() }">查询
+                </el-button>
+                <el-button :icon="Refresh" @click="resetEn">重置</el-button>
+              </div>
             </div>
+          </el-card>
 
-            <el-table v-loading="enLoading" :data="enRows" border data-testid="cp-enroll-table">
-              <el-table-column label="入径单号" prop="enrollNo" width="140"/>
+          <el-card class="table-card" shadow="never">
+            <el-table v-loading="enLoading" :data="enRows" data-testid="cp-enroll-table">
+              <el-table-column label="入径单号" prop="enrollNo" width="160"/>
               <el-table-column label="路径" min-width="190">
                 <template #default="{ row }">{{ row.pathwayName }} <span
                     class="text-xs text-slate-400">{{ row.pathwayCode }} {{ row.version }}</span></template>
@@ -136,7 +186,7 @@
               <el-table-column label="科室" prop="deptName" width="120">
                 <template #default="{ row }">{{ row.deptName || '' }}</template>
               </el-table-column>
-              <el-table-column label="入径日期" prop="enrollDate" width="105"/>
+              <el-table-column label="入径日期" prop="enrollDate" width="120"/>
               <el-table-column align="center" label="路径日" width="90">
                 <template #default="{ row }">
                   <span class="font-semibold text-sky-700">{{ row.currentDay ?? '' }}</span>
@@ -159,66 +209,81 @@
               </template>
             </el-table>
 
-            <el-pagination v-model:current-page="enQuery.pageNum" v-model:page-size="enQuery.pageSize"
-                           :total="enTotal" layout="total, prev, pager, next" @current-change="loadEnroll"/>
-          </div>
+            <el-pagination v-model:current-page="enQuery.pageNum" v-model:page-size="enQuery.pageSize" :page-sizes="PAGE_SIZES"
+                           :total="enTotal" class="mt-3 justify-end" layout="total, sizes, prev, pager, next"
+                           @current-change="loadEnroll" @size-change="() => { enQuery.pageNum = 1; loadEnroll() }"/>
+          </el-card>
         </div>
       </el-tab-pane>
 
       <!-- ============ 页签三：变异分析 ============ -->
       <el-tab-pane label="变异分析" name="analysis">
         <div v-loading="anaLoading" class="space-y-4">
-          <div class="bg-white rounded-lg border border-slate-200 p-4 flex items-center gap-3 flex-wrap">
-            <h3 class="font-semibold text-slate-800 mr-2">变异分析</h3>
-            <el-select v-model="anaPathwayId" :fit-input-width="false" class="w-72" clearable data-testid="cp-ana-pathway-select"
-                       filterable
-                       placeholder="全部模板">
-              <el-option v-for="p in allPathways" :key="p.id" :label="`${p.pathwayName} ${p.version}（${p.pathwayCode}）`"
-                         :value="p.id"/>
-            </el-select>
-            <el-button :icon="Search" @click="loadAnalysis">查询</el-button>
-          </div>
+          <el-card class="query-card" shadow="never">
+            <div class="query-grid-wrap">
+              <el-form class="query-grid" label-width="70px">
+                <el-form-item label="路径模板">
+                  <el-select v-model="anaPathwayId" :fit-input-width="false" clearable data-testid="cp-ana-pathway-select"
+                             filterable placeholder="全部模板">
+                    <el-option v-for="p in allPathways" :key="p.id" :label="`${p.pathwayName} ${p.version}（${p.pathwayCode}）`"
+                               :value="p.id"/>
+                  </el-select>
+                </el-form-item>
+              </el-form>
+              <div class="query-grid-ops flex items-start gap-2">
+                <el-button :icon="Search" type="primary" @click="loadAnalysis">查询</el-button>
+                <el-button :icon="Refresh" @click="() => { anaPathwayId = null; loadAnalysis() }">重置</el-button>
+              </div>
+            </div>
+          </el-card>
 
-          <div class="grid grid-cols-5 gap-3">
-            <div v-for="c in anaCards" :key="c.label" class="bg-white rounded-lg border border-slate-200 px-4 py-3">
-              <div class="text-xs text-slate-500">{{ c.label }}</div>
-              <div :class="c.tone" class="text-2xl font-semibold mt-1">{{ c.value }}</div>
+          <div class="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
+            <div class="grid grid-cols-3 gap-3 lg:grid-cols-5">
+              <div v-for="c in anaCards" :key="c.label" class="text-center">
+                <p :class="c.tone" class="text-xl font-bold leading-tight">{{ c.value }}</p>
+                <p class="mt-0.5 text-xs text-slate-500">{{ c.label }}</p>
+              </div>
             </div>
           </div>
 
-          <div class="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
-            <h3 class="font-semibold text-slate-800">模板维度</h3>
-            <el-table :data="ana?.rows || []" border data-testid="cp-ana-rows" size="small">
+          <el-card class="table-card" shadow="never">
+            <template #header><span class="font-semibold text-slate-800">模板维度</span></template>
+            <el-table :data="ana?.rows || []" data-testid="cp-ana-rows" size="small">
               <el-table-column label="路径编码" prop="pathwayCode" width="130"/>
-              <el-table-column label="路径名称" min-width="180" prop="pathwayName"/>
+              <el-table-column label="路径名称" min-width="240" prop="pathwayName" show-overflow-tooltip/>
               <el-table-column label="版本" prop="version" width="70"/>
               <el-table-column align="right" label="入径数" prop="enrollCount" width="90"/>
               <el-table-column align="right" label="完成" prop="finishCount" width="80"/>
               <el-table-column align="right" label="退径" prop="abortCount" width="80"/>
               <el-table-column align="right" label="变异条数" prop="varianceCount" width="90"/>
+              <el-table-column align="right" label="例均变异" width="90">
+                <template #default="{ row }">
+                  {{ row.enrollCount ? (row.varianceCount / row.enrollCount).toFixed(1) : '—' }}
+                </template>
+              </el-table-column>
               <el-table-column align="right" label="完成率" width="90">
                 <template #default="{ row }">{{ row.finishRate != null ? row.finishRate + '%' : '' }}</template>
               </el-table-column>
             </el-table>
-          </div>
+          </el-card>
 
           <div class="grid grid-cols-2 gap-4">
-            <div class="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
-              <h3 class="font-semibold text-slate-800">变异类型分布</h3>
-              <el-table :data="ana?.typeStats || []" border data-testid="cp-ana-types" max-height="320" size="small">
+            <el-card class="table-card" shadow="never">
+              <template #header><span class="font-semibold text-slate-800">变异类型分布</span></template>
+              <el-table :data="ana?.typeStats || []" data-testid="cp-ana-types" max-height="320" size="small">
                 <el-table-column label="类型" min-width="140">
                   <template #default="{ row }">{{ varianceTypeText(row.varianceType) }}</template>
                 </el-table-column>
                 <el-table-column align="right" label="条数" prop="cnt" width="90"/>
               </el-table>
-            </div>
-            <div class="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
-              <h3 class="font-semibold text-slate-800">变异原因 TOP10</h3>
-              <el-table :data="ana?.topReasons || []" border data-testid="cp-ana-reasons" max-height="320" size="small">
+            </el-card>
+            <el-card class="table-card" shadow="never">
+              <template #header><span class="font-semibold text-slate-800">变异原因 TOP10</span></template>
+              <el-table :data="ana?.topReasons || []" data-testid="cp-ana-reasons" max-height="320" size="small">
                 <el-table-column label="原因" min-width="220" prop="reason" show-overflow-tooltip/>
                 <el-table-column align="right" label="条数" prop="cnt" width="90"/>
               </el-table>
-            </div>
+            </el-card>
           </div>
         </div>
       </el-tab-pane>
@@ -256,6 +321,7 @@ import {
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
+import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import {
   canDeprecate,
   canEditPathway,
@@ -263,7 +329,7 @@ import {
   enrollStatusTag,
   pathwayStatusTag,
 } from '@/lib/pathway';
-import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
+import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import ClinicalPathEnrollDetail from './ClinicalPathEnrollDetail.vue';
 import ClinicalPathTplDetail from './ClinicalPathTplDetail.vue';
 import ClinicalPathTplEdit from './ClinicalPathTplEdit.vue';
@@ -288,6 +354,7 @@ const tplTotal = ref(0);
 const tplQuery = reactive({
   keyword: '',
   status: null,
+  deptId: null,
   pageNum: 1,
   pageSize: DEFAULT_PAGE_SIZE,
 });
@@ -308,6 +375,7 @@ const loadTpl = async () => {
     const res = await listPathwayPage({
       keyword: tplQuery.keyword.trim() || undefined,
       status: tplQuery.status ?? undefined,
+      deptId: tplQuery.deptId ?? undefined,
       pageNum: tplQuery.pageNum,
       pageSize: tplQuery.pageSize,
     });
@@ -325,6 +393,7 @@ const loadTpl = async () => {
 const resetTpl = () => {
   tplQuery.keyword = '';
   tplQuery.status = null;
+  tplQuery.deptId = null;
   tplQuery.pageNum = 1;
   loadTpl();
 };
@@ -433,6 +502,14 @@ const candLoading = ref(false);
 const candKeyword = ref('');
 const enrollForm = reactive({admissionId: null, pathwayId: null, enrollDate: today()});
 const enrolling = ref(false);
+const pickedCandidate = computed(() =>
+    candidates.value.find((c) => String(c.admissionId) === String(enrollForm.admissionId)) || null);
+const pickCandidate = (row) => {
+  enrollForm.admissionId = row.admissionId;
+};
+const clearPicked = () => {
+  enrollForm.admissionId = null;
+};
 const loadCandidates = async () => {
   candLoading.value = true;
   try {
@@ -500,9 +577,18 @@ const anaPathwayId = ref(null);
 const allPathways = ref([]);
 const loadAllPathways = async () => {
   try {
-    const res = await listPathwayPage({pageNum: 1, pageSize: 100});
-    if (res.code === 200)
-      allPathways.value = res.data?.records || [];
+    // 模板已按三甲规模铺到 260+，单页上限 200 不够，循环翻页取全量
+    const collected = [];
+    let pageNum = 1;
+    for (;;) {
+      const res = await listPathwayPage({pageNum, pageSize: 200});
+      const records = res.code === 200 ? (res.data?.records || []) : [];
+      collected.push(...records);
+      const total = Number(res.data?.total || 0);
+      if (!records.length || collected.length >= total || pageNum >= 50) break;
+      pageNum += 1;
+    }
+    allPathways.value = collected;
   } catch (e) {
     console.error('加载模板列表失败', e);
   }

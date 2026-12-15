@@ -12,6 +12,7 @@ import com.his.patient.entity.BizCheckupReport;
 import com.his.patient.entity.BizCheckupResult;
 import com.his.patient.service.CheckupReportPdfService;
 import com.his.spi.service.SignCertFacadeService;
+import com.his.spi.service.SystemFacadeService;
 import com.his.spi.vo.ReportPdfFileVO;
 import com.his.spi.vo.SignCertBriefVO;
 import com.lowagie.text.Document;
@@ -54,6 +55,8 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
     private final SignCertFacadeService signCertFacadeService;
 
     private final UploadProperties uploadProperties;
+
+    private final SystemFacadeService systemFacadeService;
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
@@ -142,15 +145,17 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
             document.add(section("终检意见", report.getAuditOpinion()));
         }
 
-        Paragraph sign = new Paragraph("总检医师：" + TextUtil.trimToEmpty(report.getWriteBy())
-                + "        终检医师：" + TextUtil.trimToEmpty(report.getAuditBy()), normalFont());
-        sign.setSpacingBefore(18);
-        document.add(sign);
-        addSeal(document, "checkup");
+        addSignArea(document, normalFont(),
+                "总检医师", TextUtil.trimToEmpty(report.getWriteBy()),
+                systemFacadeService.getEmployeeSignImage(report.getWriteById()),
+                "终检医师", TextUtil.trimToEmpty(report.getAuditBy()),
+                systemFacadeService.getEmployeeSignImage(report.getAuditById()));
         Paragraph time = new Paragraph("签发时间："
                 + (report.getIssueTime() == null ? "" : report.getIssueTime().format(DATE_FMT))
                 + "        报告编号：" + report.getReportNo(), normalFont());
+        time.setSpacingBefore(10);
         document.add(time);
+        addSeal(document, "checkup");
         Paragraph tip = new Paragraph("本报告依据本次体检结果出具，如有异常请携带本报告至相应专科复查。", smallFont());
         tip.setSpacingBefore(10);
         document.add(tip);
@@ -160,7 +165,7 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
     }
 
     /**
-     * 落款右侧加盖医院公章：右对齐贴在签名区下方，负向上偏移压到落款行；公章缺失或渲染失败时静默降级。
+     * 落款右侧加盖医院公章：负向上偏移压在签发时间行上；公章缺失或渲染失败时静默降级。
      */
     private void addSeal(Document document, String sealKey) {
         byte[] sealBytes = SealImageLoader.getSealBytes(sealKey);
@@ -172,12 +177,63 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
             seal.scaleToFit(110, 110);
             Paragraph p = new Paragraph();
             p.setAlignment(Element.ALIGN_RIGHT);
-            p.setSpacingBefore(-16);
-            p.add(new com.lowagie.text.Chunk(seal, 0, -10));
+            p.setSpacingBefore(-30);
+            p.add(new com.lowagie.text.Chunk(seal, 0, -24));
             document.add(p);
         } catch (Exception e) {
             log.warn("公章渲染失败，仅保留医师落款", e);
         }
+    }
+
+    /**
+     * 落款签名区：左右两列，总检医师 / 终检医师。姓名在前，手写笔迹缩小紧跟其后；未维护笔迹仅打印姓名。
+     */
+    private void addSignArea(Document document, com.lowagie.text.Font normalFont,
+                             String reporterLabel, String reporterName, String reporterImage,
+                             String auditorLabel, String auditorName, String auditorImage) throws Exception {
+        com.lowagie.text.pdf.PdfPTable table = new com.lowagie.text.pdf.PdfPTable(2);
+        table.setWidthPercentage(100);
+        table.setWidths(new float[]{5.0f, 5.0f});
+        com.lowagie.text.pdf.PdfPCell reporterCell = new com.lowagie.text.pdf.PdfPCell();
+        fillSignCell(reporterCell, reporterLabel, reporterName, reporterImage, normalFont);
+        com.lowagie.text.pdf.PdfPCell auditorCell = new com.lowagie.text.pdf.PdfPCell();
+        fillSignCell(auditorCell, auditorLabel, auditorName, auditorImage, normalFont);
+        table.addCell(reporterCell);
+        table.addCell(auditorCell);
+        document.add(table);
+    }
+
+    private void fillSignCell(com.lowagie.text.pdf.PdfPCell cell, String label, String name,
+                              String image, com.lowagie.text.Font normalFont) throws Exception {
+        cell.setBorder(com.lowagie.text.Rectangle.NO_BORDER);
+        cell.setPadding(6);
+        com.lowagie.text.Paragraph p = new com.lowagie.text.Paragraph();
+        p.add(new com.lowagie.text.Phrase(label + "：", normalFont));
+        p.add(new com.lowagie.text.Phrase(TextUtil.trimToEmpty(name), normalFont));
+        if (TextUtil.hasText(image)) {
+            try {
+                com.lowagie.text.Image signImg = imageOf(image, 44, 13);
+                p.add(new com.lowagie.text.Chunk(signImg, 6, -2));
+            } catch (Exception e) {
+                log.warn("医师笔迹渲染失败，仅保留姓名落款", e);
+            }
+        }
+        cell.addElement(p);
+    }
+
+    /**
+     * 把 base64 图片（dataURL 或纯 base64）转成 openpdf Image，按宽高缩小适配。
+     */
+    private com.lowagie.text.Image imageOf(String dataUrl, int width, int height) throws Exception {
+        String base64 = dataUrl;
+        int idx = dataUrl.indexOf("base64,");
+        if (idx >= 0) {
+            base64 = dataUrl.substring(idx + "base64,".length());
+        }
+        byte[] bytes = java.util.Base64.getDecoder().decode(base64);
+        com.lowagie.text.Image image = com.lowagie.text.Image.getInstance(bytes);
+        image.scaleToFit(width, height);
+        return image;
     }
 
     private Paragraph section(String title, String content) throws Exception {

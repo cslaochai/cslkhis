@@ -398,11 +398,18 @@
                           <span class="text-[10px] text-slate-400">1~90 天</span>
                         </template>
                         <el-tooltip v-else-if="!chronicQualified" effect="dark"
-                                    content="该患者无已认定的慢病档案，不能开慢病长处方">
-                        <span class="text-[10px] text-amber-600"
-                              data-testid="emg-doc-longrx-nochronic">无慢病档案</span>
+                                    :content="longRxDiagnosisIsChronic
+                                        ? '本次诊断属慢病病种，但该患者未认定；可就地建档认定后再开'
+                                        : '该患者无已认定的慢病档案，不能开慢病长处方'">
+                          <span class="text-[10px] text-amber-600"
+                                data-testid="emg-doc-longrx-nochronic">无慢病档案</span>
                         </el-tooltip>
-                        <el-tooltip v-else effect="dark" :content="'已认定：' + chronicDiseaseText">
+                        <el-button v-if="!chronicQualified && longRxDiagnosisIsChronic"
+                                   v-perm="'opd:chronicRecord:add'" link size="small" type="primary"
+                                   data-testid="emg-doc-longrx-enroll" @click="openChronicEnroll">
+                          去建档认定
+                        </el-button>
+                        <el-tooltip v-if="chronicQualified" effect="dark" :content="'已认定：' + chronicDiseaseText">
                           <span class="text-[10px] text-slate-400">{{ chronicDiseaseText }}</span>
                         </el-tooltip>
                       </template>
@@ -619,6 +626,9 @@
     <!-- ========== 软签二次确认（PIN 由签名人本人输入，服务端校验通过才解密私钥）========== -->
     <SignPinDialog ref="pinDialogRef" v-model="pinDialogVisible"/>
 
+    <!-- 慢病就地建档：诊断命中慢病病种、患者又无有效档案时由此认定，保存后立即刷新长处方资格 -->
+    <ChronicRecordAdd v-model="chronicEnrollVisible" :preset="chronicEnrollPreset" @saved="onChronicEnrolled"/>
+
     <!-- ========== 医嘱套（复用门诊「药品/耗材套餐」数据；套用=药品进当前处方页签，检查/检验直接提交急诊申请单）========== -->
     <el-dialog v-model="pkgVisible" title="医嘱套" width="640px" destroy-on-close
                data-testid="emg-doc-pkg-dialog">
@@ -765,6 +775,8 @@ import EmergencyObsEdit from '@/views/emergency/EmergencyObsEdit.vue';
 import EmergencyWristband from '@/views/emergency/EmergencyWristband.vue';
 import EmergencyOrderPanel from '@/views/emergency/EmergencyOrderPanel.vue';
 import EmergencyScorePanel from '@/views/emergency/EmergencyScorePanel.vue';
+import ChronicRecordAdd from '@/views/chronic/ChronicRecordAdd.vue';
+import {DICT_TYPE, loadDictDataList} from '@/lib/dict-cache';
 import {getPatientTagListAll, searchIcd10} from '@/api/system';
 import {
   getEmergencyList,
@@ -1422,6 +1434,47 @@ const loadChronicQualification = async (patientId) => {
   }
 };
 
+// ---------- 慢病就地建档（诊断命中慢病病种 → 当场认定，不再切菜单） ----------
+const chronicDiseaseDict = ref([]);
+const chronicEnrollVisible = ref(false);
+const loadChronicDiseaseDict = async () => {
+  try {
+    chronicDiseaseDict.value = await loadDictDataList(DICT_TYPE.CHRONIC_DISEASE);
+  } catch (e) {
+    console.error('加载慢病病种字典失败', e);
+  }
+};
+// 诊断编码是否为慢病病种（字典 dict_value 即 ICD-10）：只决定给不给建档入口，资格仍以服务端判定为准
+const chronicIcdOf = (code) => {
+  const icd10 = String(code || '').toUpperCase();
+  if (!icd10) return null;
+  return chronicDiseaseDict.value.find((d) => {
+    const icd = String(d.dictValue || '').toUpperCase();
+    return icd && (icd === icd10 || icd10.startsWith(icd + '.'));
+  }) || null;
+};
+const longRxDiagnosisIsChronic = computed(() => !!chronicIcdOf(recordForm.diagnosisCode));
+const chronicEnrollPreset = computed(() => {
+  const p = current.value;
+  if (!p) return null;
+  const hit = chronicIcdOf(recordForm.diagnosisCode);
+  return {
+    patientId: p.patientId,
+    patientName: p.patientName,
+    patientNo: p.patientNo,
+    diseaseCode: hit?.dictValue || '',
+    diseaseName: hit?.dictLabel || '',
+  };
+});
+const openChronicEnroll = () => {
+  if (!current.value?.patientId) return ElMessage.warning('请先选择患者');
+  chronicEnrollVisible.value = true;
+};
+const onChronicEnrolled = async () => {
+  chronicEnrollVisible.value = false;
+  await loadChronicQualification(current.value?.patientId);
+};
+
 // ---------- 处方 ----------
 const currentRxType = ref(1);
 const rxLoaded = reactive([]); // 已从服务端加载的处方列表（三个类型各一张）；🔴 必须 reactive——普通数组 length=0/push 不触发 rxDetailCount computed，保存后 tab 计数与摘要条不更新
@@ -1815,6 +1868,7 @@ onMounted(async () => {
   await reloadQueue();
   loadWards();
   loadDiagTpls();
+  loadChronicDiseaseDict();
   pollTimer = setInterval(reloadQueue, 30000);
   await applyMsgDeeplink();
 });

@@ -168,11 +168,19 @@ public class CheckupVO {
         private String writeBy;
         private LocalDateTime writeTime;
         /**
+         * 总检医师手写签名笔迹（base64 PNG，视觉落款）
+         */
+        private String writeBySignImage;
+        /**
          * 终检医师 / 审核时间 / 审核意见
          */
         private String auditBy;
         private LocalDateTime auditTime;
         private String auditOpinion;
+        /**
+         * 终检医师手写签名笔迹（base64 PNG，视觉落款）
+         */
+        private String auditBySignImage;
         private LocalDateTime issueTime;
         /**
          * 异常项目汇总（报告签发快照）

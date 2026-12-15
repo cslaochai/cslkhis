@@ -89,6 +89,18 @@ public class PurchaseOrderController {
     }
 
     /**
+     * 重新提交审批：给「待审批但待办里没有任务」的单据补发起一轮审批。
+     * 用于接流程之前产生的历史待审单，或流程实例被终止后需要重新走审批的单。
+     */
+    @PreAuthorize("hasAuthority('pharmacy:purchase:add')")
+    @Operation(summary = "重新提交审批（补发流程实例）")
+    @PostMapping("/resubmitApproval")
+    public Result<Void> resubmitApproval(@RequestParam Long orderId) {
+        purchaseOrderService.resubmitApproval(orderId);
+        return Result.success();
+    }
+
+    /**
      * 设备验收：按序列号逐台建设备台账（sys_equipment），一台一行；推进明细已验收台数。
      * 设备不走入库单，也没有批次/效期；物流设备（类别 8）建档时同步物联网接入台账。
      */

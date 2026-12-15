@@ -673,6 +673,39 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
     // ---------- 挂号试算（收费预估） ----------
 
     @Override
+    public void uploadOutpatientVisitByRegist(Long registId, String idCard, String deptName, String drName,
+                                              String diagCode, String diagName) {
+        if (registId == null) {
+            return;
+        }
+        try {
+            // 本次门诊就诊的医保登记号落在挂号账单头上（encounterType=1、encounterId=registId），
+            // 2201 失败降级自费的单这里是空的，直接跳过——医保端本来就没有这次就诊。
+            BizSettlementBill bill = bizSettlementBillMapper.selectOne(new LambdaQueryWrapper<BizSettlementBill>()
+                    .eq(BizSettlementBill::getEncounterType, 1)
+                    .eq(BizSettlementBill::getEncounterId, registId)
+                    .isNotNull(BizSettlementBill::getInsuranceMdtrtId)
+                    .orderByDesc(BizSettlementBill::getId)
+                    .last("LIMIT 1"));
+            if (bill == null || !TextUtil.hasText(bill.getInsuranceMdtrtId())) {
+                return;
+            }
+            String mdtrtId = bill.getInsuranceMdtrtId();
+            // tradeNo 带 -DIAG 后缀：2203 允许对同一次就诊多次上送（信息变更），
+            // 用后缀区分「接诊上传」和「病历保存补传」，医保台账上能看出这条是补的
+            InsuranceChannelService.Receipt receipt = insuranceChannelService.uploadVisit(
+                    mdtrtId, idCard, deptName, drName, diagCode, diagName, "VISIT-" + mdtrtId + "-DIAG");
+            if (receipt == null || !receipt.isSuccess()) {
+                log.warn("[病历] 2203 就诊信息补传未成功 mdtrt_id={} diag={} err={}", mdtrtId, diagCode,
+                        receipt == null ? "无响应" : receipt.getErrMsg());
+            }
+        } catch (Exception e) {
+            // 病历已经存进去了，医保报文失败只留痕，不能让结诊失败
+            log.warn("[病历] 2203 就诊信息补传异常 registId={} err={}", registId, e.getMessage());
+        }
+    }
+
+    @Override
     public BigDecimal getCoverageRatio(Integer settlementType, Integer medicalInsuranceType) {
         // 内部政策服务的险种键为费别名称(String)，端口按费别编码(Integer)入参：
         // 编码归一回标准费别名称后委托原服务，保留「精确匹配 → 按结算方式兜底、无配置返回 0」原逻辑。

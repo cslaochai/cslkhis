@@ -25,6 +25,8 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * 慢病建档/认定（M1，医生工作站）。
@@ -116,6 +118,63 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
                 .eq(BizChronicRecord::getPatientId, patientId)
                 .eq(BizChronicRecord::getConfirmStatus, 1)
                 .orderByDesc(BizChronicRecord::getId)));
+    }
+
+    @Override
+    public ChronicRecordListVO assertLongPrescriptionEligible(Long patientId, String diagnosisCode,
+                                                             String diagnosisName, String diagnosisText) {
+        if (patientId == null) {
+            throw new BusinessException("患者信息不完整，不能开慢病长处方");
+        }
+        List<ChronicRecordListVO> actives = activeList(patientId);
+        if (actives.isEmpty()) {
+            throw new BusinessException("该患者无已认定的慢病档案，不能开慢病长处方；请先在「慢病建档与长处方认定」完成认定");
+        }
+        String code = TextUtil.trimToEmpty(diagnosisCode).toUpperCase(Locale.ROOT);
+        String name = TextUtil.trimToEmpty(diagnosisName);
+        String text = TextUtil.trimToEmpty(diagnosisText);
+        // 诊断是病种匹配的唯一入口：没诊断就无从判断「按哪个病种开」，不能默认放行
+        if (code.isEmpty() && name.isEmpty() && text.isEmpty()) {
+            throw new BusinessException("开慢病长处方必须先填写诊断，且诊断需对应已认定的慢病病种");
+        }
+        String nameAndText = name + " " + text;
+        for (ChronicRecordListVO record : actives) {
+            if (matchesDisease(record, code, nameAndText)) {
+                return record;
+            }
+        }
+        String recognized = actives.stream()
+                .map(r -> TextUtil.trimToEmpty(r.getDiseaseName())
+                        + (TextUtil.hasText(r.getDiseaseCode()) ? "（" + r.getDiseaseCode() + "）" : ""))
+                .collect(Collectors.joining("、"));
+        throw new BusinessException("本次诊断「" + (name.isEmpty() ? text : name)
+                + "」不属于该患者已认定的慢病病种（已认定：" + recognized + "），不能开长处方");
+    }
+
+    /**
+     * 诊断与认定病种是否同一疾病。
+     * 编码优先：ICD-10 主码相同或一方是另一方的细分码（I10 与 I10.1 同一病种）。
+     * 名称兜底：诊断常写成「高血压2级」「2型糖尿病」，与档案病种名做子串互含判定（阈长 2 字）。
+     */
+    private boolean matchesDisease(ChronicRecordListVO record, String diagnosisCode, String diagnosisText) {
+        String recordCode = TextUtil.trimToEmpty(record.getDiseaseCode()).toUpperCase(Locale.ROOT);
+        if (!diagnosisCode.isEmpty() && !recordCode.isEmpty()
+                && (diagnosisCode.equals(recordCode)
+                || diagnosisCode.startsWith(recordCode + ".")
+                || recordCode.startsWith(diagnosisCode + "."))) {
+            return true;
+        }
+        String recordName = TextUtil.trimToEmpty(record.getDiseaseName());
+        if (recordName.length() < 2 || diagnosisText.isEmpty()) {
+            return false;
+        }
+        for (String token : diagnosisText.split("[\\s,，、;；/]+")) {
+            String name = token.trim();
+            if (name.length() >= 2 && (name.contains(recordName) || recordName.contains(name))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

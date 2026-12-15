@@ -3,6 +3,28 @@
     <!-- 今日总值班：候诊/留观超时升级阶梯的末级收口人（医生 → 当班 → 科主任 → 总值班） -->
     <DutyOfficerBar/>
 
+    <!-- 待分诊：已挂急诊号、还没定级的人。真实急诊是「先挂号后分诊」——
+         没有分级就没有红黄绿区，这批人不能直接挂上候诊墙，必须先在这里被护士分诊。
+         空则不显示（没人的时候这条不该占分诊台的第一行）。 -->
+    <div v-if="pendingList.length" class="rounded-lg border-2 border-blue-200 bg-blue-50/60 px-4 py-2.5 shadow-sm"
+         data-testid="emg-pending-strip">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-sm font-bold text-blue-800">待分诊</span>
+        <span class="rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white">{{ pendingList.length }}</span>
+        <span class="text-xs text-blue-700/70">已挂急诊号、未测体征定级 —— 点名字直接分诊</span>
+        <button v-for="p in pendingList" :key="p.registId" :data-testid="'emg-pending-' + p.registId"
+                class="ml-1 inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-2.5 py-1 text-xs text-slate-700 shadow-sm transition hover:border-blue-400 hover:bg-blue-50"
+                type="button" @click="openTriage(p)">
+          <span class="font-medium text-slate-900">{{ p.patientName }}</span>
+          <span class="text-slate-400">{{ p.deptName || '急诊' }}</span>
+          <span :class="p.waitMinutes != null && p.waitMinutes >= 10 ? 'font-semibold text-red-600' : 'text-slate-400'">
+            {{ p.waitMinutes != null ? `等${p.waitMinutes}分` : '' }}
+          </span>
+        </button>
+        <span v-if="!canWrite" class="ml-auto text-xs text-slate-400">只读视图：分诊需护士权限</span>
+      </div>
+    </div>
+
     <!-- 在科态势条：一行小字 + 一个数字，代替原来 10 张等权彩色卡。
          分诊台是先扫「谁超时、谁没人接」，不是看 10 个同样大的数字拼图。 -->
     <div class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 shadow-sm">
@@ -342,6 +364,7 @@
     <EmergencyAdd
         v-model="addVisible"
         :gender-dot="GENDER_DOT"
+        :seed="addSeed"
         :triage-level-map="triageLevelMap"
         @saved="reloadAfterSave"
     />
@@ -482,6 +505,7 @@ import {
   getEmergencyBoard,
   getEmergencyHandoverListPage,
   getEmergencyList,
+  getEmergencyPendingTriage,
   getEmergencyStats,
   getEmergencyWardSelectList,
   updateEmergencyStatus
@@ -666,6 +690,21 @@ const loadOf = (employeeId) => loadByDoctor.value[String(employeeId)] || {treati
 
 // 分诊登记弹窗
 const addVisible = ref(false);
+/** 待分诊预填：从待分诊条点进来时带给登记弹窗，带了 registId 就复用那张急诊号 */
+const addSeed = ref(null);
+
+/** 待分诊列表：已挂急诊号、未定级（真实流程「先挂号后分诊」的入口） */
+const pendingList = ref([]);
+const loadPending = async () => {
+  try {
+    const res = await getEmergencyPendingTriage();
+    pendingList.value = res.data || [];
+  } catch (error) {
+    // 后端未重启时接口 404：待分诊条整体不显示即可，不能影响看板
+    console.warn('待分诊接口不可用：', error);
+    pendingList.value = [];
+  }
+};
 
 /** 看板：全量在科患者（后端不分页） */
 const BOARD_FALLBACK_SIZE = 200;
@@ -786,6 +825,25 @@ const obsBoardOptions = computed(() => {
 });
 // 分诊登记
 const handleAdd = () => {
+  addSeed.value = null;
+  addVisible.value = true;
+};
+/** 从待分诊条点某个患者：带挂号单登记，只补体征与分级（不再建第二条急诊号） */
+const openTriage = (p) => {
+  if (!canWrite.value) {
+    ElMessage.warning('当前账号是只读视图，分诊需「急诊分诊护士」权限');
+    return;
+  }
+  addSeed.value = {
+    registId: p.registId,
+    patientId: p.patientId,
+    patientName: p.patientName,
+    patientNo: p.patientNo,
+    gender: p.gender,
+    age: p.age,
+    phone: p.phone,
+    deptId: p.deptId,
+  };
   addVisible.value = true;
 };
 
@@ -804,7 +862,7 @@ const openWristband = (row) => {
 };
 /** 弹框保存后统一刷新：看板与统计卡必须同一口径，少刷一个就是「数字和卡片不一致」 */
 const reloadAfterSave = async () => {
-  await Promise.all([loadStats(), loadBoard()]);
+  await Promise.all([loadStats(), loadBoard(), loadPending()]);
 };
 // 急诊详情：只读弹框（时间轴与 MEWS 趋势都在弹框里，看完板时卡片高度不再变）
 const detailVisible = ref(false);
@@ -948,6 +1006,7 @@ onMounted(() => {
   tick();
   clock = setInterval(tick, 60000);
   loadBoard();
+  loadPending();
   loadStats();
   loadDuty();
   // 病区名册：留观/转住院弹框要用，留观床位那列的小字也要它，一次加载全局共用

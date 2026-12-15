@@ -312,6 +312,19 @@ public interface ChargeFacadeService {
      */
     void uploadOutpatientVisit(String mdtrtId, String idCard, String deptName, String drName, String diagCode);
 
+    /**
+     * 病历保存后补传门诊就诊信息（2203，带诊断）：按挂号单找本次就诊的医保登记号再上送。
+     *
+     * <p>叫号那一刻只有「接诊事实」没有诊断，国标 2203 的诊断是待遇计算和稽核的关键字段，
+     * 所以医生写完病历必须再传一次把诊断补齐。文书模块只需要给 registId，
+     * 就医登记号由收费侧按账单（encounterId=registId）里的 insurance_mdtrt_id 反查，
+     * 免得多一个跨模块查询，也避免文书去碰医保报文细节。
+     *
+     * <p>失败只告警：病历已经存下来了，不能因为医保报文失败把医生的结诊卡住。
+     */
+    void uploadOutpatientVisitByRegist(Long registId, String idCard, String deptName, String drName,
+                                       String diagCode, String diagName);
+
     // ---------- 挂号试算（收费预估） ----------
 
     /**

@@ -100,12 +100,16 @@
           </template>
         </el-table-column>
         <el-table-column label="创建人" prop="createBy" width="90"/>
-        <el-table-column fixed="right" label="操作" width="320">
+        <el-table-column fixed="right" label="操作" width="400">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
             <el-button v-if="canEditAnyOrder(row)" :icon="Edit" link type="primary"
                        v-perm="isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:edit'"
                        @click="openEdit(row)">编辑
+            </el-button>
+            <el-button v-if="Number(row.approvalStatus) === 0" link type="primary"
+                       v-perm="isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:edit'"
+                       @click="resubmit(row)">重新提交审批
             </el-button>
             <el-button v-if="canAcceptEquipment(row)" link type="warning" v-perm="'asset:equipment:add'"
                        @click="openAccept(row)">验收</el-button>
@@ -172,6 +176,7 @@ import {
   generateInbound,
   getPurchaseOrderList,
   getSupplierSelectList,
+  resubmitPurchaseApproval,
 } from '@/api/purchase';
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
@@ -188,6 +193,7 @@ import {
   receiptText,
 } from '@/lib/purchase';
 import {hasPerm} from '@/lib/perm';
+import {useRoute} from 'vue-router';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import PurchaseOrderEdit from './PurchaseOrderEdit.vue';
@@ -198,6 +204,7 @@ import PurchaseOrderDetail from './PurchaseOrderDetail.vue';
 const loading = ref(false);
 const rows = ref([]);
 const total = ref(0);
+const route = useRoute();
 const query = reactive({
   orderNo: '',
   supplierId: null,
@@ -212,7 +219,7 @@ const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight();
 const approvalDict = ref([]);
 const approvalText = (v) => dictLabelText(approvalDict.value, v);
 // 待审批的单据去「统一待办」处理：本页只读状态，不再提供通过/驳回按钮
-const approvalHint = '下单即发起工作流：科主任审批，金额 5 万以上加院领导；审批人在「统一待办」处理';
+const approvalHint = '下单即发起工作流：科主任审批，金额 5 万以上加院领导；审批人在「统一待办」处理。若待办里查不到这张单，点「重新提交审批」补发';
 // 设备类别字典（设备新增/编辑弹窗用，随页面加载一次下传，不在子组件各拉一遍）
 const categoryDict = ref([]);
 
@@ -355,6 +362,31 @@ const remove = async (row) => {
   }
 };
 
+/**
+ * 重新提交审批：给「待审批但统一待办里没有任务」的单据补发起一轮流程。
+ * 典型来源是接工作流之前的历史待审单，以及流程实例被终止过的单——它们状态还是待审批，
+ * 但没有任何待办，不补这一下永远卡在原地。
+ */
+const resubmit = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+        `将重新发起 ${row.orderNo} 的审批流程（科主任审批，超过 5 万再送院领导）。若该单已在审批中，之前这一轮的审批进度会作废。确认继续？`,
+        '重新提交审批',
+        {type: 'warning', confirmButtonText: '重新提交', cancelButtonText: '取消'});
+  } catch {
+    return;
+  }
+  try {
+    const res = await resubmitPurchaseApproval(row.orderId);
+    if (res.code === 200) {
+      ElMessage.success('已重新提交，审批人可在「统一待办」处理');
+      loadList();
+    }
+  } catch (e) {
+    console.error(e);
+  }
+};
+
 // ==================== 详情抽屉（子组件 PurchaseOrderDetail） ====================
 const drawerVisible = ref(false);
 const detailId = ref(null);
@@ -367,5 +399,11 @@ onMounted(() => {
   loadDicts();
   loadSuppliers();
   loadList();
+  // 从「统一待办」的流程任务跳过来时带 bizId：直接打开该单详情，审批人不用再搜单号
+  const bizId = route.query.bizId ? String(route.query.bizId) : '';
+  if (bizId) {
+    detailId.value = bizId;
+    drawerVisible.value = true;
+  }
 });
 </script>

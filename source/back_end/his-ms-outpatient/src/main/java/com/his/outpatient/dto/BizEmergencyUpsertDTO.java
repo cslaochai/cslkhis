@@ -16,6 +16,14 @@ public class BizEmergencyUpsertDTO {
     private String emergencyNo;
 
     /**
+     * 待分诊的急诊挂号单ID（可选）。
+     * <p>真实流程是「先挂急诊号 → 分诊台测体征定分级」：患者在挂号页/窗口已挂急诊号（regist_type=3）时，
+     * 分诊登记必须<b>复用</b>这张挂号单，不能再建一条（否则同一患者两张急诊号、两份诊查费）。
+     * 传了它就以挂号单上的患者/科室为准，patientId 可空。
+     */
+    private Long registId;
+
+    /**
      * 患者ID
      */
     private Long patientId;

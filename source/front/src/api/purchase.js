@@ -69,6 +69,11 @@ export function deletePurchaseOrder(orderId) {
   return request.delete('/purchase/deleteById', { params: { orderId } })
 }
 
+/** 重新提交审批：给「待审批但统一待办里没有任务」的单据补发起一轮流程 */
+export function resubmitPurchaseApproval(orderId) {
+  return request.post('/purchase/resubmitApproval', null, { params: { orderId } })
+}
+
 // ========== 入库单 ==========
 
 /** 分页查询入库单 */

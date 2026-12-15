@@ -44,6 +44,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -366,6 +367,27 @@ public class PurchaseOrderServiceImpl extends ServiceImpl<BizPurchaseOrderMapper
         if (!this.removeById(orderId)) {
             throw new BusinessException("删除采购订单失败");
         }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void resubmitApproval(Long orderId) {
+        BizPurchaseOrder order = this.getById(orderId);
+        if (order == null) {
+            throw new BusinessException("采购订单不存在或已删除");
+        }
+        if (!Objects.equals(0, order.getApprovalStatus())) {
+            throw new BusinessException("只有待审批的订单可以重新提交，当前状态：" + order.getApprovalStatus());
+        }
+        if (PurchaseBizTypeEnum.isEquipment(order.getBizType())) {
+            if (bizPurchaseOrderEquipmentDetailMapper.sumReceivedByOrder(orderId) > 0) {
+                throw new BusinessException("订单已有设备验收，不能再走审批");
+            }
+        } else if (bizDrugInboundMapper.countActiveByPurchaseOrder(orderId) > 0) {
+            throw new BusinessException("订单已生成入库单，不能再走审批");
+        }
+        // 引擎侧 startForBusiness 会先终止该单在跑的旧实例，所以这里天然幂等；重复点=重开一轮
+        submitApprovalFlow(orderId, order.getTotalAmount());
     }
 
     /**

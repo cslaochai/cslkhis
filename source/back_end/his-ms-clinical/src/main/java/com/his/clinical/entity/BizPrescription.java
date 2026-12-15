@@ -182,6 +182,16 @@ public class BizPrescription extends BaseEntity {
     private Integer longPrescriptionDays;
 
     /**
+     * 长处方慢病病种编码（ICD-10）：服务端按本次诊断命中的认定档案回填，前端不传
+     */
+    private String longPrescriptionDiseaseCode;
+
+    /**
+     * 长处方慢病病种名称（认定档案快照）
+     */
+    private String longPrescriptionDiseaseName;
+
+    /**
      * 缴费时间
      */
     private LocalDateTime payTime;

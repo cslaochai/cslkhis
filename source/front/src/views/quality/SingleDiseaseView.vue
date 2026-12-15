@@ -1,129 +1,165 @@
 <template>
-  <div class="page">
+  <div class="space-y-6">
+    <!-- 总览条：口径与列表同源（服务端复算），只做加权汇总，不另算业务指标 -->
+    <div class="rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
+      <div class="grid grid-cols-3 gap-3 lg:grid-cols-6">
+        <div v-for="c in summaryCards" :key="c.label" class="text-center">
+          <p class="text-xl font-bold leading-tight text-slate-800">{{ c.value }}</p>
+          <p class="mt-0.5 text-xs text-slate-500">{{ c.label }}</p>
+        </div>
+      </div>
+    </div>
+
     <el-tabs v-model="activeTab">
-      <!-- 指标总览 -->
+      <!-- 病种指标 -->
       <el-tab-pane label="病种指标" name="metrics">
-        <el-table :data="metrics" data-testid="sd-metrics-table">
-          <el-table-column label="编码" prop="diseaseCode" width="110"/>
-          <el-table-column label="病种" min-width="140" prop="diseaseName"/>
-          <el-table-column label="纳入前缀" prop="icd10Prefix" width="140"/>
-          <el-table-column data-testid="sd-col-cases" label="纳入例数" width="100">
-            <template #default="{ row }">{{ row.caseCount }}</template>
-          </el-table-column>
-          <el-table-column label="治愈率" width="100">
-            <template #default="{ row }" data-testid="sd-col-cure">{{ pct(row.cureRate) }}</template>
-          </el-table-column>
-          <el-table-column label="死亡率" width="100">
-            <template #default="{ row }">{{ pct(row.deathRate) }}</template>
-          </el-table-column>
-          <el-table-column label="平均住院日" width="110">
-            <template #default="{ row }" data-testid="sd-col-los">{{ row.avgInpatientDays }}</template>
-          </el-table-column>
-          <el-table-column label="平均费用" width="130">
-            <template #default="{ row }" data-testid="sd-col-fee">{{ money(row.avgTotalAmount) }}</template>
-          </el-table-column>
-          <el-table-column label="质控通过" width="100">
-            <template #default="{ row }">{{ row.qcPassedCount }}/{{ row.caseCount }}</template>
-          </el-table-column>
-        </el-table>
-        <el-empty v-if="!metrics.length" description="暂无病种目录，请先在「病种目录」页签维护"/>
+        <el-card class="table-card" shadow="never">
+          <el-table :data="metrics" data-testid="sd-metrics-table">
+            <el-table-column label="编码" prop="diseaseCode" width="110"/>
+            <el-table-column label="病种" min-width="200" prop="diseaseName" show-overflow-tooltip/>
+            <el-table-column label="纳入前缀" prop="icd10Prefix" width="130"/>
+            <el-table-column data-testid="sd-col-cases" label="纳入例数" width="100">
+              <template #default="{ row }">{{ row.caseCount }}</template>
+            </el-table-column>
+            <el-table-column align="right" label="治愈例数" width="100">
+              <template #default="{ row }">{{ row.curedCount }}</template>
+            </el-table-column>
+            <el-table-column label="治愈率" width="100">
+              <template #default="{ row }" data-testid="sd-col-cure">{{ pct(row.cureRate) }}</template>
+            </el-table-column>
+            <el-table-column align="right" label="死亡例数" width="100">
+              <template #default="{ row }">{{ row.deathCount }}</template>
+            </el-table-column>
+            <el-table-column label="死亡率" width="100">
+              <template #default="{ row }">{{ pct(row.deathRate) }}</template>
+            </el-table-column>
+            <el-table-column label="平均住院日" width="110">
+              <template #default="{ row }" data-testid="sd-col-los">{{ row.avgInpatientDays }}</template>
+            </el-table-column>
+            <el-table-column label="平均费用" width="130">
+              <template #default="{ row }" data-testid="sd-col-fee">{{ money(row.avgTotalAmount) }}</template>
+            </el-table-column>
+            <el-table-column label="质控通过" width="100">
+              <template #default="{ row }">{{ row.qcPassedCount }}/{{ row.caseCount }}</template>
+            </el-table-column>
+          </el-table>
+          <el-empty v-if="!metrics.length" description="暂无病种目录，请先在「病种目录」页签维护"/>
+        </el-card>
       </el-tab-pane>
 
       <!-- 病种目录 -->
       <el-tab-pane label="病种目录" name="diseases">
-        <div class="toolbar">
-          <el-button v-perm="'qc:singleDisease:add'" data-testid="sd-disease-add" type="primary"
-                     @click="openDiseaseDlg()">新增病种
-          </el-button>
-        </div>
-        <el-table :data="diseases" data-testid="sd-disease-table">
-          <el-table-column label="编码" prop="diseaseCode" width="110"/>
-          <el-table-column label="病种名称" min-width="150" prop="diseaseName"/>
-          <el-table-column label="纳入 ICD 前缀" min-width="140" prop="icd10Prefix"/>
-          <el-table-column label="已纳入" prop="caseCount" width="90"/>
-          <el-table-column label="备注" min-width="120" prop="remark" show-overflow-tooltip/>
-          <el-table-column fixed="right" label="操作" width="200">
-            <template #default="{ row }">
-              <el-button v-perm="'qc:singleDisease:add'" data-testid="sd-disease-edit" link type="primary"
-                         @click.stop="openDiseaseDlg(row)">编辑
-              </el-button>
-              <el-button v-perm="'qc:singleDisease:edit'" data-testid="sd-auto-enroll" link type="success"
-                         @click.stop="doAutoEnroll(row)">自动扫描
-              </el-button>
-              <el-button v-perm="'qc:singleDisease:add'" data-testid="sd-disease-del" link type="danger"
-                         @click.stop="doDeleteDisease(row)">删除
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <el-card class="table-card" shadow="never">
+          <div class="mb-3 flex items-center justify-between">
+            <span class="text-sm text-slate-500">纳入范围按 ICD-10 前缀匹配病案首页主要诊断，多个前缀用逗号分隔</span>
+            <el-button v-perm="'qc:singleDisease:add'" data-testid="sd-disease-add" type="primary"
+                       @click="openDiseaseDlg()">新增病种
+            </el-button>
+          </div>
+          <el-table :data="diseases" data-testid="sd-disease-table">
+            <el-table-column label="编码" prop="diseaseCode" width="110"/>
+            <el-table-column label="病种名称" min-width="150" prop="diseaseName"/>
+            <el-table-column label="纳入 ICD 前缀" min-width="140" prop="icd10Prefix"/>
+            <el-table-column label="已纳入" prop="caseCount" width="90"/>
+            <el-table-column label="备注" min-width="120" prop="remark" show-overflow-tooltip/>
+            <el-table-column fixed="right" label="操作" width="200">
+              <template #default="{ row }">
+                <el-button v-perm="'qc:singleDisease:add'" data-testid="sd-disease-edit" link type="primary"
+                           @click.stop="openDiseaseDlg(row)">编辑
+                </el-button>
+                <el-button v-perm="'qc:singleDisease:edit'" data-testid="sd-auto-enroll" link type="success"
+                           @click.stop="doAutoEnroll(row)">自动扫描
+                </el-button>
+                <el-button v-perm="'qc:singleDisease:add'" data-testid="sd-disease-del" link type="danger"
+                           @click.stop="doDeleteDisease(row)">删除
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-card>
       </el-tab-pane>
 
       <!-- 病例列表 -->
       <el-tab-pane label="病例列表" name="cases">
-        <div class="toolbar">
-          <el-button v-perm="'qc:singleDisease:edit'" data-testid="sd-enroll" type="primary" @click="openEnroll">
-            手工纳入
-          </el-button>
-          <el-select v-model="caseQuery.diseaseId" clearable data-testid="sd-disease-filter" placeholder="病种"
-                     style="width:180px">
-            <el-option v-for="d in diseases" :key="d.id" :label="d.diseaseName" :value="d.id"/>
-          </el-select>
-          <el-select v-model="caseQuery.qcStatus" clearable data-testid="sd-qc-filter" placeholder="质控状态"
-                     style="width:130px">
-            <el-option v-for="(t, k) in QC_STATUS_TEXT" :key="k" :label="t" :value="Number(k)"/>
-          </el-select>
-          <el-select v-model="caseQuery.reportStatus" clearable data-testid="sd-report-filter" placeholder="上报状态"
-                     style="width:130px">
-            <el-option :value="0" label="未上报"/>
-            <el-option :value="1" label="已上报"/>
-          </el-select>
-          <el-input v-model="caseQuery.keyword" clearable data-testid="sd-keyword" placeholder="患者姓名 / 病例编号"
-                    style="width:200px"/>
-          <el-button data-testid="sd-search" @click="loadCases">查询</el-button>
-        </div>
-        <el-table v-loading="loading" :data="casePage.records" data-testid="sd-case-table">
-          <el-table-column label="病例编号" prop="caseNo" width="170"/>
-          <el-table-column label="病种" prop="diseaseName" width="120"/>
-          <el-table-column label="患者" prop="patientName" width="90"/>
-          <el-table-column label="主诊断编码" prop="mainDiagnosisCode" width="110"/>
-          <el-table-column label="主诊断" min-width="140" prop="mainDiagnosisName" show-overflow-tooltip/>
-          <el-table-column label="住院日" prop="inpatientDays" width="80"/>
-          <el-table-column label="费用" width="110">
-            <template #default="{ row }">{{ money(row.totalAmount) }}</template>
-          </el-table-column>
-          <el-table-column label="疗效" width="70">
-            <template #default="{ row }">{{ row.curativeEffect ? CURATIVE[row.curativeEffect] : '' }}</template>
-          </el-table-column>
-          <el-table-column label="质控" width="80">
-            <template #default="{ row }">
-              <el-tooltip :content="row.qcIssues || ''" :disabled="!row.qcIssues">
-                <el-tag :type="QC_TAG[row.qcStatus]" data-testid="sd-row-qc" size="small">
-                  {{ QC_STATUS_TEXT[row.qcStatus] }}
+        <el-card class="query-card mb-3" shadow="never">
+          <div class="query-grid-wrap">
+            <el-form class="query-grid" label-width="70px">
+              <el-form-item label="病种">
+                <el-select v-model="caseQuery.diseaseId" clearable data-testid="sd-disease-filter" placeholder="全部病种">
+                  <el-option v-for="d in diseases" :key="d.id" :label="d.diseaseName" :value="d.id"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="质控状态">
+                <el-select v-model="caseQuery.qcStatus" clearable data-testid="sd-qc-filter" placeholder="全部">
+                  <el-option v-for="(t, k) in QC_STATUS_TEXT" :key="k" :label="t" :value="Number(k)"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="上报状态">
+                <el-select v-model="caseQuery.reportStatus" clearable data-testid="sd-report-filter" placeholder="全部">
+                  <el-option :value="0" label="未上报"/>
+                  <el-option :value="1" label="已上报"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="关键词">
+                <el-input v-model="caseQuery.keyword" clearable data-testid="sd-keyword"
+                          placeholder="患者姓名 / 病例编号" @keyup.enter="doSearch"/>
+              </el-form-item>
+            </el-form>
+            <div class="query-grid-ops flex items-start gap-2">
+              <el-button v-perm="'qc:singleDisease:edit'" data-testid="sd-enroll" type="primary" @click="openEnroll">
+                手工纳入
+              </el-button>
+              <el-button data-testid="sd-search" type="primary" @click="doSearch">查询</el-button>
+              <el-button @click="resetSearch">重置</el-button>
+            </div>
+          </div>
+        </el-card>
+
+        <el-card class="table-card" shadow="never">
+          <el-table v-loading="loading" :data="casePage.records" data-testid="sd-case-table">
+            <el-table-column label="病例编号" prop="caseNo" width="170"/>
+            <el-table-column label="病种" prop="diseaseName" width="190" show-overflow-tooltip/>
+            <el-table-column label="患者" prop="patientName" width="90"/>
+            <el-table-column label="主诊断编码" prop="mainDiagnosisCode" width="110"/>
+            <el-table-column label="主诊断" min-width="140" prop="mainDiagnosisName" show-overflow-tooltip/>
+            <el-table-column label="住院日" prop="inpatientDays" width="80"/>
+            <el-table-column label="费用" width="110">
+              <template #default="{ row }">{{ money(row.totalAmount) }}</template>
+            </el-table-column>
+            <el-table-column label="疗效" width="70">
+              <template #default="{ row }">{{ row.curativeEffect ? CURATIVE[row.curativeEffect] : '' }}</template>
+            </el-table-column>
+            <el-table-column label="质控" width="80">
+              <template #default="{ row }">
+                <el-tooltip :content="row.qcIssues || ''" :disabled="!row.qcIssues">
+                  <el-tag :type="QC_TAG[row.qcStatus]" data-testid="sd-row-qc" size="small">
+                    {{ QC_STATUS_TEXT[row.qcStatus] }}
+                  </el-tag>
+                </el-tooltip>
+              </template>
+            </el-table-column>
+            <el-table-column label="上报" width="80">
+              <template #default="{ row }">
+                <el-tag :type="row.reportStatus === 1 ? 'success' : 'info'" size="small">
+                  {{ row.reportStatus === 1 ? '已上报' : '未上报' }}
                 </el-tag>
-              </el-tooltip>
-            </template>
-          </el-table-column>
-          <el-table-column label="上报" width="80">
-            <template #default="{ row }">
-              <el-tag :type="row.reportStatus === 1 ? 'success' : 'info'" size="small">
-                {{ row.reportStatus === 1 ? '已上报' : '未上报' }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column fixed="right" label="操作" width="160">
-            <template #default="{ row }">
-              <el-button v-if="row.qcStatus === 0 || row.qcStatus === 2" v-perm="'qc:singleDisease:edit'"
-                         data-testid="sd-qc" link type="primary" @click.stop="openQc(row)">质控
-              </el-button>
-              <el-button v-if="row.qcStatus === 1 && row.reportStatus === 0" v-perm="'qc:singleDisease:edit'"
-                         data-testid="sd-report" link type="success" @click.stop="doReport(row)">上报
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-        <el-pagination v-model:current-page="caseQuery.pageNum" v-model:page-size="caseQuery.pageSize"
-                       :page-sizes="PAGE_SIZES" :total="casePage.total" data-testid="sd-pagination"
-                       layout="total, sizes, prev, pager, next" @change="loadCases"/>
+              </template>
+            </el-table-column>
+            <el-table-column fixed="right" label="操作" width="160">
+              <template #default="{ row }">
+                <el-button v-if="row.qcStatus === 0 || row.qcStatus === 2" v-perm="'qc:singleDisease:edit'"
+                           data-testid="sd-qc" link type="primary" @click.stop="openQc(row)">质控
+                </el-button>
+                <el-button v-if="row.qcStatus === 1 && row.reportStatus === 0" v-perm="'qc:singleDisease:edit'"
+                           data-testid="sd-report" link type="success" @click.stop="doReport(row)">上报
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-pagination v-model:current-page="caseQuery.pageNum" v-model:page-size="caseQuery.pageSize" :page-sizes="PAGE_SIZES"
+                         :total="casePage.total" class="mt-3 justify-end" data-testid="sd-pagination"
+                         layout="total, sizes, prev, pager, next" @current-change="loadCases" @size-change="onSizeChange"/>
+        </el-card>
       </el-tab-pane>
     </el-tabs>
 
@@ -140,12 +176,12 @@
 
 <script setup>
 /**
- * 单病种质控（M4，菜单 2183，挂病历与质量安全）
+ * 单病种质控（M4，挂在「专项质控」页签下）
  *
  * 链路：病种目录（ICD 前缀纳入）→ 病例纳入（首页快照，自动扫描/手工）→ 质控判级 → 上报打标 → 病种指标。
- * 指标口径：治愈率=治愈/纳入；死亡率=死亡/纳入；平均住院日/费用按纳入例数，服务端复算。
+ * 指标口径：治愈率=治愈/纳入；死亡率=死亡/纳入；平均住院日/费用按纳入例数，服务端复算；顶部总览只做加权汇总。
  */
-import {onMounted, ref} from 'vue';
+import {computed, onMounted, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import SingleDiseaseEdit from './SingleDiseaseEdit.vue';
@@ -173,6 +209,23 @@ const caseQuery = ref({
   qcStatus: null, reportStatus: null, keyword: ''
 });
 const loading = ref(false);
+
+// 顶部总览：按病种指标加权汇总（分母为纳入例数，不做二次业务计算）
+const summaryCards = computed(() => {
+  const rows = metrics.value || [];
+  const total = rows.reduce((s, r) => s + Number(r.caseCount || 0), 0);
+  const weight = (pick) => total === 0 ? 0 : rows.reduce((s, r) => s + Number(pick(r) || 0) * Number(r.caseCount || 0), 0) / total;
+  const qcPassed = rows.reduce((s, r) => s + Number(r.qcPassedCount || 0), 0);
+  return [
+    {label: '纳入病种', value: rows.length},
+    {label: '纳入病例', value: total},
+    {label: '质控通过率', value: total === 0 ? '—' : (qcPassed / total * 100).toFixed(1) + '%'},
+    {label: '治愈率', value: total === 0 ? '—' : (weight(r => r.cureRate) * 100).toFixed(1) + '%'},
+    {label: '平均住院日', value: total === 0 ? '—' : weight(r => r.avgInpatientDays).toFixed(2)},
+    {label: '平均费用', value: total === 0 ? '—' : money(weight(r => r.avgTotalAmount))}
+  ];
+});
+
 const loadAll = async () => {
   const [d, m] = await Promise.all([listDiseases(), getMetrics()]);
   diseases.value = d?.data || [];
@@ -191,6 +244,23 @@ onMounted(async () => {
   await loadAll();
   await loadCases();
 });
+
+const doSearch = () => {
+  caseQuery.value.pageNum = 1;
+  loadCases();
+};
+const resetSearch = () => {
+  caseQuery.value = {
+    pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, diseaseId: null,
+    qcStatus: null, reportStatus: null, keyword: ''
+  };
+  loadCases();
+};
+const onSizeChange = () => {
+  caseQuery.value.pageNum = 1;
+  loadCases();
+};
+
 // ---------------- 目录维护 ----------------
 const diseaseDlg = ref(false);
 const diseaseRow = ref(null);
@@ -253,12 +323,3 @@ const doReport = (row) => {
 const pct = (v) => (Number(v || 0) * 100).toFixed(1) + '%';
 const money = (v) => '¥' + Number(v || 0).toLocaleString('zh-CN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 </script>
-
-<style scoped>
-.toolbar {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 12px;
-  flex-wrap: wrap;
-}
-</style>

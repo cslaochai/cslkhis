@@ -43,6 +43,13 @@ public class EmergencyController {
         return Result.success(emergencyService.board());
     }
 
+    @Operation(summary = "待分诊列表（已挂急诊号、未定级；分诊台登记前的入口）")
+    @GetMapping("/pendingTriage")
+    @PreAuthorize("hasAuthority('opd:emergency:list')")
+    public Result<List<EmergencyPendingTriageVO>> pendingTriage() {
+        return Result.success(emergencyService.pendingTriage());
+    }
+
     @PreAuthorize("hasAuthority('opd:emergency:add')")
     @Operation(summary = "急诊登记")
     @PostMapping("/register")

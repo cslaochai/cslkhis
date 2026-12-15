@@ -11,6 +11,7 @@ import com.his.clinical.entity.*;
 import com.his.clinical.event.ClinicSubmittedEvent;
 import com.his.clinical.mapper.*;
 import com.his.clinical.service.AiDraftDiffService;
+import com.his.clinical.service.ChronicRecordService;
 import com.his.clinical.service.EmrService;
 import com.his.clinical.service.EmrHandoverService;
 import com.his.clinical.service.EmrSignatureService;
@@ -86,7 +87,7 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
     private final BizMedicalRecordArchiveMapper bizMedicalRecordArchiveMapper;
     private final QualityControlService qualityControlService;
     private final BizFollowupTaskMapper bizFollowupTaskMapper;
-    private final BizChronicRecordMapper bizChronicRecordMapper;
+    private final ChronicRecordService chronicRecordService;
     private final MedicalTechFacadeService medicalTechFacadeService;
     private final AiDraftDiffService aiDraftDiffService;
     private final com.his.spi.service.StockFacadeService stockFacadeService;
@@ -1715,15 +1716,15 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                     if (days == null || days < 1 || days > 90) {
                         throw new BusinessException("长处方用药天数必须在 1~90 天之间");
                     }
-                    Long chronicCount = bizChronicRecordMapper.selectCount(
-                            new LambdaQueryWrapper<BizChronicRecord>()
-                                    .eq(BizChronicRecord::getPatientId, patientInfo.getId())
-                                    .eq(BizChronicRecord::getConfirmStatus, 1));
-                    if (chronicCount == null || chronicCount == 0) {
-                        throw new BusinessException("该患者无已认定的慢病档案，不能开慢病长处方");
-                    }
+                    // 病种口径：本次诊断必须命中该患者已认定的慢病病种（不是「有任一档案就放行」）。
+                    // 命中的病种随处方留痕，审方/发药/点评/统计都按这一列追溯到底开的是哪个病种。
+                    ChronicRecordListVO chronicDisease = chronicRecordService.assertLongPrescriptionEligible(
+                            patientInfo.getId(), bizMedicalRecord.getDiagnosisCode(),
+                            bizMedicalRecord.getDiagnosisName(), bizMedicalRecord.getDiagnosis());
                     prescription.setIsLongPrescription(YesOrNoEnum.YES.getCode());
                     prescription.setLongPrescriptionDays(days);
+                    prescription.setLongPrescriptionDiseaseCode(chronicDisease.getDiseaseCode());
+                    prescription.setLongPrescriptionDiseaseName(chronicDisease.getDiseaseName());
                 } else {
                     prescription.setIsLongPrescription(YesOrNoEnum.NO.getCode());
                 }
@@ -1979,6 +1980,16 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                             alertDeptName, alertDoctorId, alertDoctorName);
                 }
             }
+        }
+
+        // 病历写完（草稿或结诊）就把诊断补报医保（2203）。
+        // 叫号接诊那一刻只传了「接诊事实」，诊断还没出；国标 2203 的诊断是待遇计算与稽核的
+        // 关键字段，缺了医保端算不出门特待遇、稽核判「就诊信息不完整」。
+        // 这里只补诊断、不改就诊事实；失败只告警，绝不回滚病历。
+        if (recordSaveDTO.getRegistId() != null && TextUtil.hasText(recordSaveDTO.getDiagnosisCode())) {
+            chargeFacadeService.uploadOutpatientVisitByRegist(recordSaveDTO.getRegistId(),
+                    patientInfo.getIdCard(), bizMedicalRecord.getDeptName(), bizMedicalRecord.getDoctorName(),
+                    recordSaveDTO.getDiagnosisCode(), recordSaveDTO.getDiagnosisName());
         }
 
         return recordId;

@@ -340,6 +340,8 @@ CREATE TABLE `biz_prescription` (
   `payment_status` tinyint COMMENT '缴费状态（0-未缴费 1-已缴费 2-已退费）',
   `is_long_prescription` tinyint NOT NULL DEFAULT '0' COMMENT '长处方（0-否 1-是）',
   `long_prescription_days` int COMMENT '长处方用药天数',
+  `long_prescription_disease_code` varchar(32) DEFAULT NULL COMMENT '长处方慢病病种编码（ICD-10，按认定档案回填）',
+  `long_prescription_disease_name` varchar(100) DEFAULT NULL COMMENT '长处方慢病病种名称（认定档案快照）',
   `pay_time` datetime COMMENT '缴费时间',
   `pay_amount` decimal(10,2) COMMENT '实付金额',
   `pay_method` tinyint COMMENT '支付方式（1-现金 2-微信 3-支付宝 4-医保卡 5-余额）',

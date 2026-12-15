@@ -26,6 +26,7 @@ import com.his.patient.vo.CheckupVO;
 import com.his.spi.vo.ReportPdfFileVO;
 import com.his.spi.service.PublicHealthFacadeService;
 import com.his.spi.service.RedisSequenceService;
+import com.his.spi.service.SystemFacadeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -58,6 +59,8 @@ public class CheckupReportServiceImpl implements CheckupReportService {
     private final RedisSequenceService redisSequenceService;
 
     private final PublicHealthFacadeService publicHealthFacadeService;
+
+    private final SystemFacadeService systemFacadeService;
 
     private final CheckupReportPdfService checkupReportPdfService;
 
@@ -283,9 +286,11 @@ public class CheckupReportServiceImpl implements CheckupReportService {
             vo.setSuggestion(report.getSuggestion());
             vo.setWriteBy(report.getWriteBy());
             vo.setWriteTime(report.getWriteTime());
+            vo.setWriteBySignImage(systemFacadeService.getEmployeeSignImage(report.getWriteById()));
             vo.setAuditBy(report.getAuditBy());
             vo.setAuditTime(report.getAuditTime());
             vo.setAuditOpinion(report.getAuditOpinion());
+            vo.setAuditBySignImage(systemFacadeService.getEmployeeSignImage(report.getAuditById()));
             vo.setIssueTime(report.getIssueTime());
             vo.setAbnormalSummary(report.getAbnormalSummary());
             vo.setInfectiousSummary(report.getInfectiousSummary());
