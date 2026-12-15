@@ -186,6 +186,17 @@
         </div>
       </div>
 
+      <!-- ===== 未入径提示：入院 24h 内主管医生按病种选择路径（软约束，不入径不影响开医嘱） ===== -->
+      <div v-else-if="!isNurse && !isAdmin && admissionId && currentAdmission"
+           class="shrink-0 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-5 py-2 text-sm"
+           data-testid="cp-ws-noenroll">
+        <span class="text-slate-600">本患者未入临床路径</span>
+        <span class="text-xs text-slate-400">入院 24 小时内可按病种选择路径；入径后每日提示本日计划、偏离时登记变异，不拦医嘱</span>
+        <el-button v-perm="'qc:clinicalPath:edit'" :icon="Plus" class="ml-auto" data-testid="cp-ws-enroll-btn"
+                   size="small" type="primary" plain @click="openEnrollDialog">选择路径入径
+        </el-button>
+      </div>
+
       <!-- 工作区主体：页签即动作队列。ws-fill 让卡片撑满剩余高度、表格在自己的面板内滚
            （样式见文件末尾），否则 4 条医嘱下面是一片屏幕空白，不像工作站。 -->
       <el-tabs v-model="activeTab" class="ws-fill rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
@@ -1294,6 +1305,36 @@
 
     <!-- 软签二次确认：医嘱开立与校对各落一次签名，由签名人本人输入 PIN -->
     <SignPinDialog ref="pinDialogRef" v-model="pinDialogVisible"/>
+
+    <!-- 入院 24h 内选路径入径：只登记在径，不生成医嘱、不拦开单 -->
+    <el-dialog v-model="enrollDlgVisible" title="选择临床路径入径" width="560px">
+      <el-form label-width="90px">
+        <el-form-item label="患者">
+          <span class="text-slate-800">{{ currentAdmission?.patientName || '' }}</span>
+          <span class="ml-2 text-xs text-slate-400">{{ currentAdmission?.admissionNo || admissionId }}</span>
+        </el-form-item>
+        <el-form-item label="路径模板">
+          <el-select v-model="enrollForm.pathwayId" :fit-input-width="false" class="w-full" filterable
+                     placeholder="输入病种名称检索（默认本科室模板）" data-testid="cp-ws-pathway-select">
+            <el-option v-for="p in enrollPathways" :key="p.id"
+                       :label="`${p.pathwayName} ${p.version}（${p.pathwayCode}）`" :value="p.id"/>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="入径日期">
+          <el-date-picker v-model="enrollForm.enrollDate" class="w-full" placeholder="入径日期"
+                          type="date" value-format="YYYY-MM-DD"/>
+        </el-form-item>
+        <div class="pl-[90px] text-xs text-slate-400">
+          共 {{ enrollPathways.length }} 张使用中模板（{{ myDeptName || '全院' }}）；入径后按路径日提示计划，不入径也可继续诊疗
+        </div>
+      </el-form>
+      <template #footer>
+        <el-button @click="enrollDlgVisible = false">取消</el-button>
+        <el-button :disabled="!enrollForm.pathwayId" :loading="enrolling" type="primary" @click="submitEnroll">
+          确认入径
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -1337,7 +1378,7 @@ import {
   upsertOrderTemplate,
   verifyInpatientOrder,
 } from '@/api/inpatientOrder';
-import {getActiveEnrollByAdmission, pathwayOrderCheck, varianceUpsert} from '@/api/pathway';
+import {enrollUpsert, getActiveEnrollByAdmission, getActivePathwayList, pathwayOrderCheck, varianceUpsert} from '@/api/pathway';
 
 const props = defineProps({
   mode: {type: String, required: false, default: 'doctor'}
@@ -1717,6 +1758,51 @@ const pathPlanSteps = computed(() => {
     return [];
   return (e.steps || []).filter((s) => s.dayNo === e.currentDay);
 });
+
+// ---- 入院 24h 内选路径入径（主管医生在医生站完成，不再去质控页代录） ----
+const enrollDlgVisible = ref(false);
+const enrolling = ref(false);
+const enrollPathways = ref([]);
+const enrollForm = reactive({pathwayId: null, enrollDate: todayStr()});
+const openEnrollDialog = async () => {
+  enrollForm.pathwayId = null;
+  enrollForm.enrollDate = todayStr();
+  enrollDlgVisible.value = true;
+  try {
+    // 本科室模板优先；科室没有可用模板时退回全院，避免下拉空着没法入径
+    const deptRes = myDeptId.value ? await getActivePathwayList({deptId: myDeptId.value}) : {data: []};
+    let list = deptRes?.data || [];
+    if (!list.length)
+      list = (await getActivePathwayList({}))?.data || [];
+    enrollPathways.value = list;
+  } catch (e) {
+    console.error('加载路径模板失败', e);
+    enrollPathways.value = [];
+  }
+};
+const submitEnroll = async () => {
+  if (!admissionId.value || !enrollForm.pathwayId)
+    return;
+  enrolling.value = true;
+  try {
+    // admissionId 是雪花串，按字符串下发由后端反序列化为 Long，前端不做 Number 转换（19 位会丢精度）
+    const res = await enrollUpsert({
+      admissionId: String(admissionId.value),
+      pathwayId: enrollForm.pathwayId,
+      enrollDate: enrollForm.enrollDate,
+    });
+    if (res.code === 200) {
+      ElMessage.success('已入径，本日计划见页头横幅');
+      enrollDlgVisible.value = false;
+      await loadPathwayEnroll();
+    }
+  } catch (e) {
+    console.error('入径失败', e);
+  } finally {
+    enrolling.value = false;
+  }
+};
+
 const checkPathwayDeviation = async (items) => {
   if (!admissionId.value)
     return;
