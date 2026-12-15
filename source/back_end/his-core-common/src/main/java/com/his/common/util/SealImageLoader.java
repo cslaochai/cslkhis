@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 医院印章图片加载器：印章图随工程打包在 classpath（static/seal/{章种}.png），
  * 供报告 / 处方笺 / 值班表 PDF 落款加盖使用。
  *
- * <p>章种 key：hospital=行政公章、medical=医务专用、finance=收费专用、outpatient=门诊专用、
+ * <p>章种 key：medical=医务专用、finance=收费专用、outpatient=门诊专用、
  * settle=结算专用、checkup=体检中心专用。图片字节读取一次后按章种缓存；读取失败返回 null，调用方按「无章可盖」降级，
  * 不阻断 PDF 生成。
  */
