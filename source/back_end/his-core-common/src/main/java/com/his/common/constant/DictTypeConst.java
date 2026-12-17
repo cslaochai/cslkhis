@@ -11,6 +11,11 @@ public interface DictTypeConst {
     public static final String ADMIT_CONDITION = "his_admit_condition";
 
     /**
+     * 员工资格证书类型
+     */
+    public static final String EMP_CERT_TYPE = "his_emp_cert_type";
+
+    /**
      * 抗菌药物处方权状态
      */
     public static final String ANTIBIOTIC_AUTH_STATUS = "his_antibiotic_auth_status";
@@ -167,8 +172,7 @@ public interface DictTypeConst {
      *
      * <p>值班类型拿它做资质校验：医疗总值班要求正/副主任，护理总值班要求护士长。
      */
-    public static final String HOSPITAL_POSITION = "hospital_position";
-
+    
     /**
      * 目标性监测类型
      */

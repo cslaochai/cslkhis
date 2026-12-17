@@ -93,7 +93,7 @@
             </el-button>
           </div>
 
-          <el-table v-loading="loading" :data="rows" data-testid="p4-op-table" style="width: 100%">
+          <el-table v-loading="loading" :data="rows" data-testid="p4-op-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
             <el-table-column label="手术单号" prop="applyNo" width="150"/>
             <el-table-column label="患者" min-width="140">
               <template #default="{ row }">
@@ -216,57 +216,63 @@
                 >
                   {{ row.operationStatus === 0 ? '排台' : '改期' }}
                 </el-button>
-                <el-button :icon="CircleCheck"
-                    v-if="row.canPreopCheck"
-                    v-perm="'ipd:surgery:preopCheck'"
-                    data-testid="p4-op-preopcheck"
-                    link
-                    type="warning"
-                    @click="openPreopCheck(row)"
-                >
-                  术前核对
-                </el-button>
-                <el-button :icon="Plus"
-                    v-if="row.canFinish"
-                    v-perm="'ipd:surgery:finish'"
-                    data-testid="p4-op-finish"
-                    link
-                    type="success"
-                    @click="openFinish(row)"
-                >
-                  登记完成
-                </el-button>
-                <el-button :icon="Edit"
-                    v-if="row.canEdit"
-                    v-perm="'ipd:surgery:edit'"
-                    data-testid="p4-op-edit"
-                    link
-                    type="primary"
-                    @click="openApply(row)"
-                >
-                  修改
-                </el-button>
-                <el-button :icon="CircleClose"
-                    v-if="row.canCancel"
-                    v-perm="'ipd:surgery:delete'"
-                    data-testid="p4-op-cancel"
-                    link
-                    type="danger"
-                    @click="handleCancel(row)"
-                >
-                  取消
-                </el-button>
-                <el-button :icon="CircleCheck"
-                    v-if="row.operationStatus === 1 || row.operationStatus === 2"
-                    v-perm="['ipd:surgery:preopCheck', 'ipd:anesthesia:edit']"
-                    data-testid="p134-op-safety"
-                    link
-                    type="primary"
-                    @click="openSafety(row)"
-                >
-                  三方核查
-                </el-button>
-                <el-button :icon="View" data-testid="p4-op-detail" link type="info" @click="openDetail(row)">详情</el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        :icon="CircleCheck"
+                        v-if="row.canPreopCheck"
+                        v-perm="'ipd:surgery:preopCheck'"
+                        data-testid="p4-op-preopcheck"
+                        @click="openPreopCheck(row)"
+                        divided
+                    >术前核对</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="Plus"
+                        v-if="row.canFinish"
+                        v-perm="'ipd:surgery:finish'"
+                        data-testid="p4-op-finish"
+                        @click="openFinish(row)"
+                    >登记完成</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="Edit"
+                        v-if="row.canEdit"
+                        v-perm="'ipd:surgery:edit'"
+                        data-testid="p4-op-edit"
+                        @click="openApply(row)"
+                    >修改</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="CircleClose"
+                        v-if="row.canCancel"
+                        v-perm="'ipd:surgery:delete'"
+                        data-testid="p4-op-cancel"
+                        @click="handleCancel(row)"
+                    ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="CircleCheck"
+                        v-if="row.operationStatus === 1 || row.operationStatus === 2"
+                        v-perm="['ipd:surgery:preopCheck', 'ipd:anesthesia:edit']"
+                        data-testid="p134-op-safety"
+                        @click="openSafety(row)"
+                    >三方核查</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="List"
+                        v-if="(row.operationStatus === 1 || row.operationStatus === 2) && Number(row.operationLevel || 1) >= 2"
+                        v-perm="'ipd:operationCount:list'"
+                        data-testid="p4-op-count"
+                        @click="goCount(row)"
+                    >器械清点</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="View"
+                        data-testid="p4-op-detail"
+                        @click="openDetail(row)"
+                    >详情</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
             <template #empty>
@@ -386,6 +392,17 @@
                       安全核查
                     </el-button>
                     <el-button
+                        v-if="(op.operationStatus === 1 || op.operationStatus === 2) && Number(op.operationLevel || 1) >= 2"
+                        v-perm="'ipd:operationCount:list'"
+                        data-testid="p134-mx-count"
+                        link
+                        size="small"
+                        type="primary"
+                        @click="goCount(op)"
+                    >
+                      器械清点
+                    </el-button>
+                    <el-button
                         v-if="op.canSchedule"
                         v-perm="'ipd:surgery:schedule'"
                         link
@@ -502,7 +519,7 @@
           </el-col>
         </el-row>
 
-        <el-table :data="utilRows" border stripe size="small" data-testid="p134-util-table" style="width: 100%">
+        <el-table :data="utilRows" border stripe size="small" data-testid="p134-util-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
           <el-table-column prop="roomName" label="手术间" min-width="130" />
           <el-table-column prop="roomCode" label="编码" width="90" />
           <el-table-column prop="location" label="位置" min-width="120" show-overflow-tooltip />
@@ -586,6 +603,12 @@
         :surgeons="surgeonOptions"
         @saved="refreshAfterSafety"
     />
+
+    <OperationCountDialog
+        v-model="countVisible"
+        :apply="countApply"
+        @saved="refreshAfterChange"
+    />
   </div>
 </template>
 
@@ -613,11 +636,13 @@
  * 8. 所有 ID 都是字符串（雪花ID），不要 Number()。
  */
 import {computed, onMounted, reactive, ref} from 'vue';
+import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Setting, Warning, View, CircleCheck, CircleClose, Edit, Calendar, Lock} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Setting, Warning, View, CircleCheck, CircleClose, Edit, Calendar, Lock, MoreFilled, ArrowDown, List} from '@element-plus/icons-vue'
 import {
   cancelOperation,
   confirmOperationSchedule,
+  getOperationApplyDetail,
   getOperationApplyListPage,
   getOperationRoomList,
   getOperationRoomUtilization,
@@ -640,6 +665,10 @@ import SurgeryFinish from './SurgeryFinish.vue';
 import SurgeryPreopCheck from './SurgeryPreopCheck.vue';
 import SurgeryRoomAssign from './SurgeryRoomAssign.vue';
 import SurgerySafetyCheck from './SurgerySafetyCheck.vue';
+import OperationCountDialog from './OperationCountDialog.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const fmt = (v) => (v ? String(v).replace('T', ' ') : '');
 const text = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
@@ -911,6 +940,26 @@ const openSafety = (row) => {
   safetyRow.value = row;
   safetyVisible.value = true;
 };
+// 手术清点记录随台次弹框打开（不是独立页面）：从台次行进，或由清点待办深链进来自动定位该台
+const countVisible = ref(false);
+const countApply = ref(null);
+const goCount = (row) => {
+  countApply.value = row;
+  countVisible.value = true;
+};
+const route = useRoute();
+const openCountFromRoute = async () => {
+  const isCountLink = route.query.bizType === 'op-count' || route.query.count === '1';
+  const applyId = route.query.applyId || route.query.bizId;
+  if (!isCountLink || !applyId) return;
+  try {
+    const res = await getOperationApplyDetail(String(applyId));
+    const row = res.data || null;
+    if (row) goCount(row);
+  } catch (e) {
+    console.error('按待办定位手术台次失败:', e);
+  }
+};
 // ---------------- 手术间利用率（P134.1.3） ----------------
 const utilRange = ref([today(), today()]);
 const utilRows = ref([]);
@@ -946,6 +995,7 @@ const onTabChangeUtil = (name) => {
 onMounted(async () => {
   await loadBaseData();
   await Promise.all([loadList(), loadUnfinishedCount()]);
+  await openCountFromRoute();
 });
 </script>
 

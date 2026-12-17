@@ -34,7 +34,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="referral-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="referral-table" stripe>
         <el-table-column label="转诊单号" prop="referralNo" width="200"/>
         <el-table-column label="患者" prop="patientName" width="110">
           <template #default="{ row }">{{ row.patientName }}<span class="text-gray-400 ml-1">{{ row.patientNo }}</span>

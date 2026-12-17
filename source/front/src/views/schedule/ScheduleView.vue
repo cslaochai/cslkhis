@@ -406,8 +406,8 @@
 
           <!-- 表格铺满剩余高度，行多时表格内部滚动，分页常驻底部 -->
           <div class="min-h-0 flex-1">
-            <el-table v-loading="tplLoading" :data="templates" :height="tplTableHeight" border data-testid="tpl-table"
-                      stripe style="width: 100%">
+            <el-table v-loading="tplLoading" :data="templates" border data-testid="tpl-table"
+                      stripe style="width: 100%" data-fill-table :height="tableMaxHeight">
               <el-table-column label="科室" min-width="110" prop="deptName"/>
               <el-table-column label="人员" min-width="100" prop="doctorName"/>
               <el-table-column align="center" label="星期几" min-width="90">
@@ -486,9 +486,21 @@
                              @click="handleTplEdit(row)">
                     编辑
                   </el-button>
-                  <el-button v-perm="'outpatient:schedule:delete'" :icon="Delete" link type="danger"
-                             @click="handleTplDelete(row)">删除
-                  </el-button>
+                  <el-dropdown trigger="click">
+                    <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                      更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                    </el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                      <el-dropdown-item
+                          v-perm="'outpatient:schedule:delete'"
+                          :icon="Delete"
+                          @click="handleTplDelete(row)"
+                          divided
+                      ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
                 </template>
               </el-table-column>
               <template #empty>
@@ -532,7 +544,7 @@
             <el-button :icon="Search" data-testid="log-search" type="primary" @click="handleLogSearch">查询</el-button>
             <el-button @click="handleLogReset">重置</el-button>
           </div>
-          <el-table v-loading="logLoading" :data="logList" border data-testid="log-table" size="default">
+          <el-table v-loading="logLoading" :data="logList" border data-testid="log-table" size="default" data-fill-table :height="tableMaxHeight">
             <el-table-column label="排班日期" min-width="110">
               <template #default="{row}">{{ row.scheduleDate || '' }}</template>
             </el-table-column>
@@ -727,7 +739,7 @@
 
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
-import {Delete, Edit, Plus, Refresh, Search, CircleCheck, CircleClose} from '@element-plus/icons-vue';
+import {Delete, Edit, Plus, Refresh, Search, CircleCheck, CircleClose, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   addScheduleSource,
@@ -770,6 +782,9 @@ import ScheduleAdd from './ScheduleAdd.vue';
 import ScheduleEdit from './ScheduleEdit.vue';
 import ScheduleRestEdit from './ScheduleRestEdit.vue';
 import ScheduleTplEdit from './ScheduleTplEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const departments = ref([]);
 const titleMap = ref({});
@@ -1792,10 +1807,6 @@ const loadTitleDict = async () => {
   } catch {
   }
 };
-const tplTableHeight = ref(420);
-const calcTplTableHeight = () => {
-  tplTableHeight.value = Math.max(240, window.innerHeight - 352);
-};
 const panelCard = ref(null);
 const panelTableWrap = ref(null);
 const panelCardHeight = ref(420);
@@ -1814,7 +1825,6 @@ const calcPanelTableHeight = () => {
 // 模板页签 lazy：切过去才挂载，首次进入要补一次加载；resize 时重算表格高度
 watch(activeView, (val) => {
   if (val === 'template') {
-    calcTplTableHeight();
     loadTemplates();
   }
   if (val === 'logs') {
@@ -1827,11 +1837,9 @@ watch(() => [doctorRows.value.length, doctorSummary.value.length, onDutyGroups.v
   nextTick(calcPanelTableHeight);
 });
 const onWindowResize = () => {
-  calcTplTableHeight();
   calcPanelTableHeight();
 };
 onMounted(() => {
-  calcTplTableHeight();
   window.addEventListener('resize', onWindowResize);
   loadShiftMap();
   // 必须先拿到科室下拉 → 再把「我的科室」落到真实 option 上 → 再拉面板。

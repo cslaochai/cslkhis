@@ -41,7 +41,6 @@ Page({
             genderText: genderText(p.gender),
             phone: p.phone,
             idCardMasked: p.idCard ? p.idCard.replace(/^(.{6}).*(.{4})$/, '$1********$2') : '',
-            balance: p.balance != null ? p.balance.toFixed(2) : '0.00',
             visitCount: p.visitCount || 0
           }
         })

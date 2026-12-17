@@ -106,7 +106,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="p4-transfer-table" stripe
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="p4-transfer-table" stripe
                 style="width: 100%">
         <el-table-column label="转科单号" prop="transferNo" width="150"/>
         <el-table-column label="患者" min-width="140">

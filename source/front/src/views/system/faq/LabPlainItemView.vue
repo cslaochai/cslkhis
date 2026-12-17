@@ -34,7 +34,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
         <el-table-column label="分组" prop="groupName" width="100"/>
         <el-table-column label="检验项目名" prop="itemName" show-overflow-tooltip width="140"/>
         <el-table-column label="白话名" prop="plainName" show-overflow-tooltip width="130"/>

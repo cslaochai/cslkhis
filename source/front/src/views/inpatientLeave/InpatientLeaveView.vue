@@ -58,7 +58,7 @@
 
     <!-- 台账 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="lv-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="lv-table" stripe>
         <el-table-column label="单号" min-width="160" prop="leaveNo"/>
         <el-table-column label="患者" min-width="190">
           <template #default="{ row }">
@@ -103,14 +103,30 @@
             </el-button>
             <el-button :icon="CircleCheck" link v-if="Number(row.leaveStatus) === NS.PENDING" v-perm="'ipd:leave:edit'" :data-testid="'lv-approve-' + row.leaveNo" type="primary" @click.stop="openApprove(row)">审批
             </el-button>
-            <el-button :icon="CircleClose" link v-if="[NS.PENDING, NS.APPROVED].includes(Number(row.leaveStatus))" v-perm="'ipd:leave:edit'"
-                       :data-testid="'lv-cancel-' + row.leaveNo" type="danger"
-                       @click.stop="openCancel(row)">取消
-            </el-button>
-            <el-button link type="primary" v-if="Number(row.leaveStatus) === NS.APPROVED" v-perm="'ipd:leave:print'"
-                       :data-testid="'lv-print-' + row.leaveNo" :icon="Printer" @click.stop="onPrint(row)">
-              备案单
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="[NS.PENDING, NS.APPROVED].includes(Number(row.leaveStatus))"
+                    v-perm="'ipd:leave:edit'"
+                    :data-testid="'lv-cancel-' + row.leaveNo"
+                    @click.stop="openCancel(row)"
+                    divided
+                ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
+                <el-dropdown-item
+                    v-if="Number(row.leaveStatus) === NS.APPROVED"
+                    v-perm="'ipd:leave:print'"
+                    :data-testid="'lv-print-' + row.leaveNo"
+                    :icon="Printer"
+                    @click.stop="onPrint(row)"
+                >备案单</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -155,7 +171,18 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {Plus, Printer, Refresh, Search, CircleClose, CircleCheck, Edit, View} from '@element-plus/icons-vue'
+import {
+  Plus,
+  Printer,
+  Refresh,
+  Search,
+  CircleClose,
+  CircleCheck,
+  Edit,
+  View,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {patientGenderText} from '@/lib/patientGender'

@@ -65,7 +65,7 @@
 
     <!-- 列表 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="report-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="report-table" stripe>
         <el-table-column label="报卡编号" min-width="170" prop="reportNo"/>
         <el-table-column label="患者" min-width="150">
           <template #default="{ row }">{{ row.patientName }} / {{ row.patientNo }}</template>
@@ -112,10 +112,28 @@
             <el-button :icon="Upload" link v-if="Number(row.reportStatus) === 2" :data-testid="'direct-' + row.reportNo"
                        type="success" @click="onDirect(row)">直报
             </el-button>
-            <el-button :icon="Edit" link type="primary" v-if="[1, 4].includes(Number(row.reportStatus))" v-perm="'emr:infectiousReport:edit'"
-                       :data-testid="'edit-' + row.reportNo" @click="onEdit(row)">修改
-            </el-button>
-            <el-button :icon="View" link type="primary" :data-testid="'detail-' + row.reportNo" @click="showDetail(row)">详情</el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="Edit"
+                    v-if="[1, 4].includes(Number(row.reportStatus))"
+                    v-perm="'emr:infectiousReport:edit'"
+                    :data-testid="'edit-' + row.reportNo"
+                    @click="onEdit(row)"
+                    divided
+                >修改</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="View"
+                    :data-testid="'detail-' + row.reportNo"
+                    @click="showDetail(row)"
+                >详情</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -183,7 +201,18 @@
  */
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Refresh, Search, Warning, View, Edit, Upload, RefreshLeft, CircleCheck} from '@element-plus/icons-vue'
+import {
+  Refresh,
+  Search,
+  Warning,
+  View,
+  Edit,
+  Upload,
+  RefreshLeft,
+  CircleCheck,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import PatientSelect from '@/components/his/PatientSelect.vue'
 import request from '@/api/request'
 import {getDictDataMapList} from '@/api/system'

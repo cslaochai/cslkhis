@@ -66,7 +66,7 @@
 
     <!-- 列表 -->
     <el-card v-loading="loading" class="table-card" shadow="never">
-      <el-table :data="rows" :max-height="tableMaxHeight" stripe>
+      <el-table :data="rows" :height="tableMaxHeight" stripe>
         <el-table-column label="危急值号" prop="criticalNo" width="200"/>
         <el-table-column label="上报时间" width="150">
           <template #default="{ row }">

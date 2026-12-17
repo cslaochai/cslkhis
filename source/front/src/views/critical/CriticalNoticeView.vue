@@ -60,7 +60,7 @@
 
     <!-- 台账 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="cn-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="cn-table" stripe>
         <el-table-column label="单号" min-width="140" prop="noticeNo"/>
         <el-table-column label="患者" min-width="100">
           <template #default="{ row }">{{ row.patientName }}（{{ row.admissionNo || '' }}）</template>
@@ -110,21 +110,46 @@
             </el-button>
             <el-button :icon="EditPen" link v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-issue-' + row.noticeNo" type="primary" @click.stop="onIssue(row)">签发
             </el-button>
-            <el-button :icon="Stamp" link v-if="Number(row.noticeStatus) === NS.ISSUED && Number(row.signStatus) === 1 && Number(row.seniorSignStatus) !== 1"
-                       v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-senior-' + row.noticeNo" type="warning" @click.stop="onSeniorReview(row)">上级审签
-            </el-button>
-            <el-button :icon="CircleCheck" link v-if="Number(row.noticeStatus) === NS.ISSUED" v-perm="'ipd:criticalNotice:edit'"
-                       :disabled="Number(row.signStatus) !== 1 || Number(row.seniorSignStatus) !== 1"
-                       :title="Number(row.seniorSignStatus) === 1 ? '' : '须先由主治及以上上级医师完成电子审签，才能由家属签收'"
-                       :data-testid="'cn-ack-' + row.noticeNo" type="success" @click.stop="openAck(row)">签收
-            </el-button>
-            <el-button link type="primary" v-if="Number(row.noticeStatus) === NS.ACKED" v-perm="'ipd:criticalNotice:print'" :data-testid="'cn-print-' + row.noticeNo"
-                       :icon="Printer" @click.stop="onPrint(row)">回执
-            </el-button>
-            <el-button :icon="CircleClose" link v-if="[NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))"
-                       v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-void-' + row.noticeNo"
-                       type="danger" @click.stop="openVoid(row)">作废
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="Stamp"
+                    v-if="Number(row.noticeStatus) === NS.ISSUED && Number(row.signStatus) === 1 && Number(row.seniorSignStatus) !== 1"
+                    v-perm="'ipd:criticalNotice:edit'"
+                    :data-testid="'cn-senior-' + row.noticeNo"
+                    @click.stop="onSeniorReview(row)"
+                    divided
+                >上级审签</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="Number(row.noticeStatus) === NS.ISSUED"
+                    v-perm="'ipd:criticalNotice:edit'"
+                    :disabled="Number(row.signStatus) !== 1 || Number(row.seniorSignStatus) !== 1"
+                    :title="Number(row.seniorSignStatus) === 1 ? '' : '须先由主治及以上上级医师完成电子审签，才能由家属签收'"
+                    :data-testid="'cn-ack-' + row.noticeNo"
+                    @click.stop="openAck(row)"
+                >签收</el-dropdown-item>
+                <el-dropdown-item
+                    v-if="Number(row.noticeStatus) === NS.ACKED"
+                    v-perm="'ipd:criticalNotice:print'"
+                    :data-testid="'cn-print-' + row.noticeNo"
+                    :icon="Printer"
+                    @click.stop="onPrint(row)"
+                >回执</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="[NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))"
+                    v-perm="'ipd:criticalNotice:edit'"
+                    :data-testid="'cn-void-' + row.noticeNo"
+                    @click.stop="openVoid(row)"
+                ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -172,7 +197,20 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {Plus, Printer, Refresh, Search, CircleClose, CircleCheck, EditPen, Edit, View, Stamp} from '@element-plus/icons-vue'
+import {
+  Plus,
+  Printer,
+  Refresh,
+  Search,
+  CircleClose,
+  CircleCheck,
+  EditPen,
+  Edit,
+  View,
+  Stamp,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'

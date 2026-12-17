@@ -33,7 +33,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
         <el-table-column label="流程编码" prop="flowCode" width="200"/>
         <el-table-column label="流程名称" prop="flowName" min-width="150"/>
         <el-table-column label="说明" prop="flowDesc" min-width="260" show-overflow-tooltip/>
@@ -58,9 +58,21 @@
                 @click="handlePublish(row)"
             >发布
             </el-button>
-            <el-button v-perm="'workflow:definition:config'" :icon="Delete" link type="danger"
-                       @click="handleDelete(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    v-perm="'workflow:definition:config'"
+                    :icon="Delete"
+                    @click="handleDelete(row)"
+                    divided
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -86,7 +98,17 @@
 import {onMounted, ref} from 'vue'
 import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Edit, Plus, Refresh, Search, Promotion, View} from '@element-plus/icons-vue'
+import {
+  Delete,
+  Edit,
+  Plus,
+  Refresh,
+  Search,
+  Promotion,
+  View,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {
   flowDefinitionDelete,
   flowDefinitionListPage,

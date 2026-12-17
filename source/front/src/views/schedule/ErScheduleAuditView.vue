@@ -63,7 +63,7 @@
 
     <el-card class="table-card" shadow="never">
       <div data-testid="er-audit-table">
-        <el-table v-loading="loading" :data="pagedRows" :max-height="tableMaxHeight" stripe
+        <el-table v-loading="loading" :data="pagedRows" :height="tableMaxHeight" stripe
                   @selection-change="handleSelectionChange">
           <el-table-column type="selection" width="45"/>
           <el-table-column label="排班日期" min-width="130">

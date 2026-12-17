@@ -149,11 +149,6 @@ public class UserDetailVO {
     private String idCard;
 
     /**
-     * 职位
-     */
-    private String position;
-
-    /**
      * 角色编码列表（由岗位镜像派生，只读回显用）
      */
     private List<String> roleCodes;

@@ -56,12 +56,12 @@ public class BizDutyType extends BaseEntity {
     private Integer requiredStaffType;
 
     /**
-     * 允许的职务码值（字典 hospital_position，逗号分隔，空-不限）
+     * 允许的角色ID（逗号分隔，空-不限）
      *
-     * <p>制度要求：医疗总值班由临床、医技科室正/副主任担任，护理总值班由护士长担任。
-     * 存码值不存文案：文案会随字典改，码值不会。
+     * <p>制度要求：医疗总值班由科主任担任，护理总值班由护士长/科护士长/护理部主任担任。
+     * 员工的职务由岗位（角色×科室）承载，不再另设员工档案职位字段。
      */
-    private String requiredPositions;
+    private String requiredRoles;
 
     /**
      * 是否需要院领导带班层（1-是 0-否）

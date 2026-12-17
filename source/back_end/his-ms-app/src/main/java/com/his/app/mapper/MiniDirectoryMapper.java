@@ -45,7 +45,7 @@ public interface MiniDirectoryMapper {
      */
     @Select("""
             SELECT id, patient_no, patient_name, gender, birth_date,
-                   age, phone, id_card, balance, visit_count
+                   age, phone, id_card, visit_count
             FROM biz_patient
             WHERE id = #{patientId} AND del_flag = 0
             LIMIT 1

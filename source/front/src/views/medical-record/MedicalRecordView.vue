@@ -62,7 +62,7 @@
           移交代补（{{ selectedRows.length }}）
         </el-button>
       </div>
-      <el-table :data="records" :max-height="tableMaxHeight" empty-text="暂无病历记录" stripe style="width: 100%"
+      <el-table :data="records" :height="tableMaxHeight" empty-text="暂无病历记录" stripe style="width: 100%"
                 @selection-change="onSelectionChange">
         <el-table-column v-if="viewMode === 'all'" type="selection" width="46" :selectable="selectDraftable"/>
         <el-table-column label="病历号" prop="recordNo" width="180"/>

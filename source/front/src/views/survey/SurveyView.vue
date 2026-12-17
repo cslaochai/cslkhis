@@ -58,22 +58,32 @@
       <el-tabs v-model="activeTab">
         <!-- ============ 看板明细 ============ -->
         <el-tab-pane label="满意度看板" name="board">
-          <div class="filter-bar">
-            <el-select v-model="statQuery.templateId" :fit-input-width="false" clearable filterable placeholder="问卷"
-                       style="width: 240px">
-              <el-option v-for="t in tpRows" :key="t.id" :label="t.templateName" :value="t.id"/>
-            </el-select>
-            <el-select v-model="statQuery.scene" :fit-input-width="false" clearable placeholder="场景"
-                       style="width: 140px">
-              <el-option v-for="d in dicts.scene" :key="d.dictValue" :label="d.dictLabel" :value="Number(d.dictValue)"/>
-            </el-select>
-            <el-date-picker v-model="statQuery.dateRange" end-placeholder="发放截止" start-placeholder="发放起始"
-                            style="width: 240px" type="daterange" value-format="YYYY-MM-DD"/>
-            <el-button :icon="Search" type="primary" @click="loadStat">查询</el-button>
-            <el-button :icon="Refresh"
-                       @click="statQuery.templateId = null; statQuery.scene = null; statQuery.dateRange = null; loadStat()">
-              重置
-            </el-button>
+          <div class="query-grid-wrap">
+            <el-form class="query-grid" label-width="70px">
+              <el-form-item label="问卷">
+                <el-select v-model="statQuery.templateId" :fit-input-width="false" clearable filterable
+                           placeholder="全部问卷">
+                  <el-option v-for="t in tpRows" :key="t.id" :label="t.templateName" :value="t.id"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="场景">
+                <el-select v-model="statQuery.scene" :fit-input-width="false" clearable placeholder="全部场景">
+                  <el-option v-for="d in dicts.scene" :key="d.dictValue" :label="d.dictLabel"
+                             :value="Number(d.dictValue)"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item class="is-daterange" label="发放日期">
+                <el-date-picker v-model="statQuery.dateRange" end-placeholder="结束" range-separator="至"
+                                start-placeholder="开始" type="daterange" value-format="YYYY-MM-DD"/>
+              </el-form-item>
+            </el-form>
+            <div class="query-grid-ops">
+              <el-button :icon="Search" type="primary" @click="loadStat">查询</el-button>
+              <el-button :icon="Refresh"
+                         @click="statQuery.templateId = null; statQuery.scene = null; statQuery.dateRange = null; loadStat()">
+                重置
+              </el-button>
+            </div>
           </div>
 
           <div class="two-col">
@@ -123,10 +133,10 @@
 
           <div class="block-title mt-4">按日回收</div>
           <el-table v-loading="statLoading" :data="stat?.byDay || []" border max-height="260" size="small" stripe>
-            <el-table-column label="日期" prop="name" width="140"/>
-            <el-table-column align="right" label="发放数" prop="count" width="110"/>
-            <el-table-column align="right" label="均分" prop="avgScore" width="110"/>
-            <el-table-column align="right" label="回收率" prop="rate" width="110">
+            <el-table-column label="日期" min-width="160" prop="name"/>
+            <el-table-column align="right" label="发放数" min-width="110" prop="count"/>
+            <el-table-column align="right" label="均分" min-width="110" prop="avgScore"/>
+            <el-table-column align="right" label="回收率" min-width="110" prop="rate">
               <template #default="{ row }">{{ row.rate }}%</template>
             </el-table-column>
           </el-table>
@@ -134,47 +144,61 @@
 
         <!-- ============ 发放与回收 ============ -->
         <el-tab-pane label="发放与回收" name="dispatch">
-          <div class="filter-bar">
-            <el-input v-model="dpQuery.keyword" clearable placeholder="单号 / 患者姓名 / 患者编号" style="width: 220px"
-                      @keyup.enter="dpQuery.pageNum = 1; loadDispatch()"/>
-            <el-select v-model="dpQuery.dispatchStatus" :fit-input-width="false" clearable placeholder="回收状态"
-                       style="width: 150px">
-              <el-option v-for="d in dicts.dispatchStatus" :key="d.dictValue" :label="d.dictLabel"
-                         :value="Number(d.dictValue)"/>
-            </el-select>
-            <el-select v-model="dpQuery.channel" :fit-input-width="false" clearable placeholder="渠道"
-                       style="width: 130px">
-              <el-option v-for="d in dicts.channel" :key="d.dictValue" :label="d.dictLabel"
-                         :value="Number(d.dictValue)"/>
-            </el-select>
-            <el-date-picker v-model="dpQuery.dateRange" end-placeholder="发放截止" start-placeholder="发放起始"
-                            style="width: 240px" type="daterange" value-format="YYYY-MM-DD"/>
-            <el-checkbox v-model="dpQuery.overdueOnly" @change="dpQuery.pageNum = 1; loadDispatch()">仅已过期未回收
-            </el-checkbox>
-            <el-button :icon="Search" type="primary" @click="dpQuery.pageNum = 1; loadDispatch()">查询</el-button>
-            <el-button :icon="Refresh" @click="resetDispatch">重置</el-button>
+          <div class="query-grid-wrap">
+            <el-form class="query-grid" label-width="70px">
+              <el-form-item label="关键词">
+                <el-input v-model="dpQuery.keyword" clearable placeholder="单号 / 患者姓名 / 患者编号"
+                          @keyup.enter="dpQuery.pageNum = 1; loadDispatch()"/>
+              </el-form-item>
+              <el-form-item label="回收状态">
+                <el-select v-model="dpQuery.dispatchStatus" :fit-input-width="false" clearable placeholder="全部状态">
+                  <el-option v-for="d in dicts.dispatchStatus" :key="d.dictValue" :label="d.dictLabel"
+                             :value="Number(d.dictValue)"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="渠道">
+                <el-select v-model="dpQuery.channel" :fit-input-width="false" clearable placeholder="全部渠道">
+                  <el-option v-for="d in dicts.channel" :key="d.dictValue" :label="d.dictLabel"
+                             :value="Number(d.dictValue)"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item class="is-daterange" label="发放日期">
+                <el-date-picker v-model="dpQuery.dateRange" end-placeholder="结束" range-separator="至"
+                                start-placeholder="开始" type="daterange" value-format="YYYY-MM-DD"/>
+              </el-form-item>
+              <el-form-item>
+                <el-checkbox v-model="dpQuery.overdueOnly" @change="dpQuery.pageNum = 1; loadDispatch()">仅已过期未回收
+                </el-checkbox>
+              </el-form-item>
+            </el-form>
+            <div class="query-grid-ops">
+              <el-button :icon="Search" type="primary" @click="dpQuery.pageNum = 1; loadDispatch()">查询</el-button>
+              <el-button :icon="Refresh" @click="resetDispatch">重置</el-button>
+            </div>
           </div>
           <el-table v-loading="dpLoading" :data="dpRows" border data-testid="survey-dispatch-table" size="small"
-                    stripe>
-            <el-table-column label="发放单号" prop="dispatchNo" width="170"/>
-            <el-table-column label="问卷" prop="templateName" show-overflow-tooltip width="180"/>
-            <el-table-column label="患者" prop="patientName" width="110">
-              <template #default="{ row }">{{ row.patientName }}<span
-                  class="text-gray-400 text-xs ml-1">{{ row.patientNo }}</span></template>
+                    stripe data-fill-table :height="tableMaxHeight" style="width: 100%">
+            <el-table-column label="发放单号" prop="dispatchNo" width="160"/>
+            <el-table-column label="问卷" min-width="170" prop="templateName" show-overflow-tooltip/>
+            <el-table-column label="患者" min-width="140" prop="patientName">
+              <template #default="{ row }">
+                <div>{{ row.patientName }}</div>
+                <div class="text-gray-400 text-xs">{{ row.patientNo }}</div>
+              </template>
             </el-table-column>
-            <el-table-column label="联系电话" prop="phoneMasked" width="120">
+            <el-table-column label="联系电话" prop="phoneMasked" width="115">
               <template #default="{ row }">{{ row.phoneMasked || '' }}</template>
             </el-table-column>
-            <el-table-column label="科室" prop="deptName" show-overflow-tooltip width="130">
+            <el-table-column label="科室" min-width="100" prop="deptName" show-overflow-tooltip>
               <template #default="{ row }">{{ row.deptName || '' }}</template>
             </el-table-column>
-            <el-table-column label="来源" width="100">
+            <el-table-column label="来源" width="85">
               <template #default="{ row }">{{ sourceText(row.sourceType) }}</template>
             </el-table-column>
-            <el-table-column label="渠道" width="100">
+            <el-table-column label="渠道" width="85">
               <template #default="{ row }">{{ channelText(row.channel) }}</template>
             </el-table-column>
-            <el-table-column label="回收状态" width="120">
+            <el-table-column label="回收状态" width="110">
               <template #default="{ row }">
                 <el-tag :type="dispatchTag(row.dispatchStatus)" size="small">{{
                     dispatchStatusText(row.dispatchStatus)
@@ -183,10 +207,10 @@
                 <el-tag v-if="row.overdue" class="ml-1" size="small" type="danger">逾期</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="截止时间" width="150">
+            <el-table-column label="截止时间" width="145">
               <template #default="{ row }">{{ fmtTime(row.expireTime) }}</template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="250">
+            <el-table-column fixed="right" label="操作" width="240">
               <template #default="{ row }">
                 <el-button :icon="View" link type="primary" @click.stop="openDispatchDetail(row)">详情</el-button>
                 <el-button :icon="EditPen" v-if="row.canFill" v-perm="'qc:survey:edit'" link type="primary"
@@ -195,10 +219,16 @@
                 <el-button :icon="Bell" v-if="row.canPush" v-perm="'qc:survey:add'" link type="warning"
                            @click.stop="mark(row, 1)">标记已推送
                 </el-button>
-                <el-button :icon="CloseBold" v-if="row.canRefuse" v-perm="'qc:survey:add'" link type="info"
-                           @click.stop="mark(row, 2)">标记拒答
-                </el-button>
-                <span v-if="!row.canFill && !row.canPush && !row.canRefuse" class="text-gray-400 text-xs">已闭环</span>
+                <el-dropdown v-if="row.canRefuse && hasPerm('qc:survey:add')" trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item :icon="CloseBold" @click.stop="mark(row, 2)">标记拒答</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -212,50 +242,64 @@
 
         <!-- ============ 答卷台账 ============ -->
         <el-tab-pane label="答卷台账" name="answer">
-          <div class="filter-bar">
-            <el-input v-model="anQuery.keyword" clearable placeholder="答卷号 / 患者" style="width: 200px"
-                      @keyup.enter="anQuery.pageNum = 1; loadAnswer()"/>
-            <el-select v-model="anQuery.templateId" :fit-input-width="false" clearable filterable placeholder="问卷"
-                       style="width: 220px">
-              <el-option v-for="t in tpRows" :key="t.id" :label="t.templateName" :value="t.id"/>
-            </el-select>
-            <el-select v-model="anQuery.answerStatus" :fit-input-width="false" clearable placeholder="状态"
-                       style="width: 120px">
-              <el-option v-for="d in dicts.answerStatus" :key="d.dictValue" :label="d.dictLabel"
-                         :value="Number(d.dictValue)"/>
-            </el-select>
-            <el-date-picker v-model="anQuery.dateRange" end-placeholder="填报截止" start-placeholder="填报起始"
-                            style="width: 240px" type="daterange" value-format="YYYY-MM-DD"/>
-            <el-checkbox v-model="anQuery.lowScoreOnly" @change="anQuery.pageNum = 1; loadAnswer()">仅低分</el-checkbox>
-            <el-button :icon="Search" type="primary" @click="anQuery.pageNum = 1; loadAnswer()">查询</el-button>
-            <el-button :icon="Refresh" @click="resetAnswer">重置</el-button>
+          <div class="query-grid-wrap">
+            <el-form class="query-grid" label-width="70px">
+              <el-form-item label="关键词">
+                <el-input v-model="anQuery.keyword" clearable placeholder="答卷号 / 患者"
+                          @keyup.enter="anQuery.pageNum = 1; loadAnswer()"/>
+              </el-form-item>
+              <el-form-item label="问卷">
+                <el-select v-model="anQuery.templateId" :fit-input-width="false" clearable filterable
+                           placeholder="全部问卷">
+                  <el-option v-for="t in tpRows" :key="t.id" :label="t.templateName" :value="t.id"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="状态">
+                <el-select v-model="anQuery.answerStatus" :fit-input-width="false" clearable placeholder="全部状态">
+                  <el-option v-for="d in dicts.answerStatus" :key="d.dictValue" :label="d.dictLabel"
+                             :value="Number(d.dictValue)"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item class="is-daterange" label="填报日期">
+                <el-date-picker v-model="anQuery.dateRange" end-placeholder="结束" range-separator="至"
+                                start-placeholder="开始" type="daterange" value-format="YYYY-MM-DD"/>
+              </el-form-item>
+              <el-form-item>
+                <el-checkbox v-model="anQuery.lowScoreOnly" @change="anQuery.pageNum = 1; loadAnswer()">仅低分
+                </el-checkbox>
+              </el-form-item>
+            </el-form>
+            <div class="query-grid-ops">
+              <el-button :icon="Search" type="primary" @click="anQuery.pageNum = 1; loadAnswer()">查询</el-button>
+              <el-button :icon="Refresh" @click="resetAnswer">重置</el-button>
+            </div>
           </div>
           <el-table v-loading="anLoading" :data="anRows" border data-testid="survey-answer-table" size="small"
-                    stripe>
-            <el-table-column label="答卷号" prop="answerNo" width="170"/>
-            <el-table-column label="问卷" prop="templateName" show-overflow-tooltip width="170"/>
-            <el-table-column label="患者" prop="patientName" width="110"/>
-            <el-table-column label="科室" prop="deptName" show-overflow-tooltip width="130">
+                    stripe data-fill-table :height="tableMaxHeight" style="width: 100%">
+            <el-table-column label="答卷号" prop="answerNo" width="160"/>
+            <el-table-column label="问卷" min-width="160" prop="templateName" show-overflow-tooltip/>
+            <el-table-column label="患者" prop="patientName" width="100"/>
+            <el-table-column label="科室" min-width="110" prop="deptName" show-overflow-tooltip>
               <template #default="{ row }">{{ row.deptName || '' }}</template>
             </el-table-column>
-            <el-table-column align="right" label="均分" width="80">
+            <el-table-column align="right" label="均分" width="70">
               <template #default="{ row }">{{ row.avgScore ?? '' }}</template>
             </el-table-column>
-            <el-table-column align="right" label="百分制" width="90">
+            <el-table-column align="right" label="百分制" width="80">
               <template #default="{ row }">
                 <el-tag :type="scoreTag(row.score100)" size="small">{{ row.score100 ?? '' }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column align="right" label="NPS" width="80">
+            <el-table-column align="right" label="NPS" width="65">
               <template #default="{ row }">{{ row.nps ?? '' }}</template>
             </el-table-column>
-            <el-table-column label="填报方式" width="110">
+            <el-table-column label="填报方式" width="100">
               <template #default="{ row }">{{ fillSourceText(row.fillSource) }}</template>
             </el-table-column>
-            <el-table-column label="填报时间" width="150">
+            <el-table-column label="填报时间" width="140">
               <template #default="{ row }">{{ fmtTime(row.fillTime) }}</template>
             </el-table-column>
-            <el-table-column label="状态" width="150">
+            <el-table-column label="状态" width="130">
               <template #default="{ row }">
                 <el-tag :type="Number(row.answerStatus) === 1 ? 'success' : 'info'" size="small">
                   {{ answerStatusText(row.answerStatus) }}
@@ -263,7 +307,7 @@
                 <el-tag v-if="row.disputeCaseId" class="ml-1" size="small" type="danger">已转投诉</el-tag>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="130">
+            <el-table-column fixed="right" label="操作" width="110">
               <template #default="{ row }">
                 <el-button :icon="View" link type="primary" @click.stop="openAnswer(row)">详情</el-button>
                 <el-button :icon="CircleClose" v-if="row.canVoid" v-perm="'qc:survey:edit'" link type="danger"
@@ -282,24 +326,33 @@
 
         <!-- ============ 问卷模板 ============ -->
         <el-tab-pane label="问卷模板" name="template">
-          <div class="filter-bar">
-            <el-input v-model="tpQuery.keyword" clearable placeholder="名称 / 编号" style="width: 200px"
-                      @keyup.enter="tpQuery.pageNum = 1; loadTemplate()"/>
-            <el-select v-model="tpQuery.scene" :fit-input-width="false" clearable placeholder="场景"
-                       style="width: 140px">
-              <el-option v-for="d in dicts.scene" :key="d.dictValue" :label="d.dictLabel" :value="Number(d.dictValue)"/>
-            </el-select>
-            <el-select v-model="tpQuery.status" :fit-input-width="false" clearable placeholder="状态"
-                       style="width: 120px">
-              <el-option v-for="d in dicts.tplStatus" :key="d.dictValue" :label="d.dictLabel"
-                         :value="Number(d.dictValue)"/>
-            </el-select>
-            <el-button :icon="Search" type="primary" @click="tpQuery.pageNum = 1; loadTemplate()">查询</el-button>
-            <el-button :icon="Refresh" @click="resetTemplate">重置</el-button>
-            <el-button v-perm="'qc:survey:add'" :icon="Plus" type="primary" @click="openTemplateCreate">新建问卷
-            </el-button>
+          <div class="query-grid-wrap">
+            <el-form class="query-grid" label-width="70px">
+              <el-form-item label="关键词">
+                <el-input v-model="tpQuery.keyword" clearable placeholder="名称 / 编号"
+                          @keyup.enter="tpQuery.pageNum = 1; loadTemplate()"/>
+              </el-form-item>
+              <el-form-item label="场景">
+                <el-select v-model="tpQuery.scene" :fit-input-width="false" clearable placeholder="全部场景">
+                  <el-option v-for="d in dicts.scene" :key="d.dictValue" :label="d.dictLabel"
+                             :value="Number(d.dictValue)"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="状态">
+                <el-select v-model="tpQuery.status" :fit-input-width="false" clearable placeholder="全部状态">
+                  <el-option v-for="d in dicts.tplStatus" :key="d.dictValue" :label="d.dictLabel"
+                             :value="Number(d.dictValue)"/>
+                </el-select>
+              </el-form-item>
+            </el-form>
+            <div class="query-grid-ops">
+              <el-button :icon="Search" type="primary" @click="tpQuery.pageNum = 1; loadTemplate()">查询</el-button>
+              <el-button :icon="Refresh" @click="resetTemplate">重置</el-button>
+              <el-button v-perm="'qc:survey:add'" :icon="Plus" type="primary" @click="openTemplateCreate">新建问卷
+              </el-button>
+            </div>
           </div>
-          <el-table v-loading="tpLoading" :data="tpRows" border data-testid="survey-template-table" size="small" stripe>
+          <el-table v-loading="tpLoading" :data="tpRows" border data-testid="survey-template-table" size="small" stripe data-fill-table :height="tableMaxHeight" style="width: 100%">
             <el-table-column label="问卷编号" prop="templateNo" width="150"/>
             <el-table-column label="问卷名称" min-width="200" prop="templateName" show-overflow-tooltip/>
             <el-table-column label="场景" width="110">
@@ -337,10 +390,6 @@
                            :page-sizes="PAGE_SIZES" :total="tpTotal"
                            layout="total, sizes, prev, pager, next, jumper"
                            @size-change="tpQuery.pageNum = 1; loadTemplate()" @current-change="loadTemplate"/>
-          </div>
-          <div class="text-xs text-gray-400 mt-2">
-            同一场景只会启用一张卷（自动发放取「启用中」的那张），所以「停用旧卷 + 启用新卷」要连着做。
-            已发放过的问卷不能删除，只能停用 —— 历史答卷要能回答「当时问的是哪张卷」。
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -398,7 +447,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, View, CloseBold, Bell, EditPen} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, View, CloseBold, Bell, EditPen, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   deleteTemplate,
   getSurveyStat,
@@ -414,10 +463,14 @@ import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {hasPerm} from '@/lib/perm';
 import SurveyAnswerDetail from './SurveyAnswerDetail.vue';
 import SurveyDispatchDetail from './SurveyDispatchDetail.vue';
 import SurveyFillEdit from './SurveyFillEdit.vue';
 import SurveyTemplateEdit from './SurveyTemplateEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('board');
 const fmtTime = (v) => (v ? String(v).slice(0, 16).replace('T', ' ') : '');
@@ -795,14 +848,6 @@ onMounted(async () => {
 
 .stat-foot {
   margin-top: 10px;
-}
-
-.filter-bar {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-  align-items: center;
 }
 
 .pager {

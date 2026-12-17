@@ -23,7 +23,7 @@
         </el-tab-pane>
       </el-tabs>
 
-      <el-table :data="rows" size="small" style="width: 100%">
+      <el-table :data="rows" size="small" style="width: 100%" data-fill-table :height="tableMaxHeight">
         <el-table-column label="记录号" prop="recordNo" width="170"/>
         <el-table-column label="患者" width="140">
           <template #default="{ row }">
@@ -83,12 +83,28 @@
                        @click="openWrite(row)">
               {{ row.reportId ? '查看/修改' : '写报告' }}
             </el-button>
-            <el-button :icon="CircleCheck" v-if="row.reportStatus === 1" v-perm="'medtech:ecg:audit'" link type="warning"
-                       @click="openAudit(row)">审核
-            </el-button>
-            <el-button :icon="Promotion" v-if="row.reportStatus === 3" v-perm="'medtech:ecg:publish'" link type="success"
-                       @click="doPublish(row)">发布
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="row.reportStatus === 1"
+                    v-perm="'medtech:ecg:audit'"
+                    @click="openAudit(row)"
+                    divided
+                >审核</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Promotion"
+                    v-if="row.reportStatus === 3"
+                    v-perm="'medtech:ecg:publish'"
+                    @click="doPublish(row)"
+                >发布</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -188,7 +204,7 @@
  * 这些闸门都在服务端 EcgServiceImpl 里，前端只负责把流程走通、把波形画出来。
  */
 import {computed, onMounted, ref} from 'vue';
-import {Check, Close, Promotion, Search, CircleCheck, View, Operation, VideoPlay} from '@element-plus/icons-vue';
+import {Check, Close, Promotion, Search, CircleCheck, View, Operation, VideoPlay, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   ecgAudit,
@@ -204,6 +220,9 @@ import SignPinDialog from '@/components/his/SignPinDialog.vue';
 import EcgWorkstationCollect from './EcgWorkstationCollect.vue';
 import EcgWorkstationWrite from './EcgWorkstationWrite.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 // 分栏：collectPending=记录状态 1~3（签到/采集是本站职责）；onlyUnwritten=已出结果但还没报告
 const TABS = [
   {key: 'collect', label: '待采集', collectPending: true, reportStatus: null, onlyUnwritten: null},

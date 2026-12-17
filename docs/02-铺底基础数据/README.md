@@ -99,7 +99,6 @@
 | 17-药房药库（采购·库存·发药·调拨·盘点·静配） | biz_drug_stock | 437 |
 | 18-耗材与消毒供应（CSSD） | biz_consumable_stock | 24 |
 | 19-收费四层（记账·结算·支付·票据） | biz_arrears_policy | 1 |
-| 19-收费四层（记账·结算·支付·票据） | biz_fund_account | 41 |
 | 19-收费四层（记账·结算·支付·票据） | sys_charge_policy | 2 |
 | 19-收费四层（记账·结算·支付·票据） | sys_charge_policy_price | 7 |
 | 21-专项质控与专科管理（路径·抗菌药物·VTE·营养·体检·透析·监护） | biz_pathway | 19 |

@@ -75,7 +75,7 @@
 
     <!-- 表格卡：专册列表 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="narco-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="narco-table" stripe>
         <el-table-column fixed label="登记号" prop="registerNo" show-overflow-tooltip width="160"/>
         <el-table-column label="患者" prop="patientName" show-overflow-tooltip width="110">
           <template #default="{ row }">

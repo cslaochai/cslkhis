@@ -142,10 +142,6 @@ public interface BizCodeConst {
      */
     String REFUND_TXN_NO_KEY_PREFIX = "REFUND_TXN";
     /**
-     * 账户（余额）变动流水号
-     */
-    String FUND_TXN_NO_KEY_PREFIX = "FUND_TXN";
-    /**
      * 发票号（L4 票据，票号是财政序列）
      */
     String INVOICE_NO_KEY_PREFIX = "INVOICE";
@@ -631,10 +627,6 @@ public interface BizCodeConst {
      * 退款流水号前缀
      */
     String REFUND_TXN_NO_PREFIX = "RT";
-    /**
-     * 账户余额流水号前缀
-     */
-    String FUND_TXN_NO_PREFIX = "AT";
     /**
      * 发票号前缀
      */

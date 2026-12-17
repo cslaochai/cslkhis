@@ -35,7 +35,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="checkup-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="checkup-table" stripe>
         <el-table-column label="体检编号" prop="recordNo" width="200"/>
         <el-table-column label="体检人" prop="patientName" width="100"/>
         <el-table-column label="性别" prop="gender" width="60">
@@ -69,10 +69,14 @@
         <el-table-column label="报告时间" width="140">
           <template #default="{ row }">{{ fmtReportTime(row.reportTime) }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="215">
+        <el-table-column fixed="right" label="操作" width="300">
           <template #default="{ row }">
             <el-button :icon="View" v-if="row.recordStatus === 4" v-perm="'checkup:record:list'" data-testid="checkup-report-btn"
                        link type="primary" @click="openReport(row)">查看报告
+            </el-button>
+            <el-button :icon="Download" v-if="row.recordStatus === 4" v-perm="'checkup:record:list'"
+                       :loading="downloadingId === row.id" data-testid="checkup-download-btn"
+                       link type="primary" @click.stop="downloadReport(row)">下载报告
             </el-button>
             <el-button :icon="canEditResult ? Document : View" v-else v-perm="'checkup:record:list'" link type="primary" @click="openDetail(row)">
               {{ canEditResult ? '结果' : '查看' }}
@@ -80,17 +84,34 @@
             <el-button :icon="VideoPlay" v-if="row.recordStatus === 1" v-perm="'checkup:record:edit'" link type="warning"
                        @click="startOne(row)">开始体检
             </el-button>
-            <el-button :icon="row.reportStatus === 3 ? Operation : Operation" v-if="row.recordStatus === 3 && row.reportStatus !== 1"
-                       v-perm="'checkup:record:conclude'" link type="success" @click="openConclude(row)">
-              {{ row.reportStatus === 3 ? '重新总检' : '总检' }}
-            </el-button>
-            <el-button :icon="EditPen" v-if="row.recordStatus === 3 && row.reportStatus === 1"
-                       v-perm="'checkup:report:audit'" link type="success" @click="openAudit(row)">
-              终审签发
-            </el-button>
-            <el-button :icon="Delete" v-if="row.recordStatus === 1" v-perm="'checkup:record:delete'" link type="danger"
-                       @click="deleteOne(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="row.reportStatus === 3 ? Operation : Operation"
+                    v-if="row.recordStatus === 3 && row.reportStatus !== 1"
+                    v-perm="'checkup:record:conclude'"
+                    @click="openConclude(row)"
+                    divided
+                >{{ row.reportStatus === 3 ? '重新总检' : '总检' }}</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="EditPen"
+                    v-if="row.recordStatus === 3 && row.reportStatus === 1"
+                    v-perm="'checkup:report:audit'"
+                    @click="openAudit(row)"
+                >终审签发</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-if="row.recordStatus === 1"
+                    v-perm="'checkup:record:delete'"
+                    @click="deleteOne(row)"
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -130,11 +151,12 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, Delete, EditPen, Operation, VideoPlay, Document, View} from '@element-plus/icons-vue';
+import {Refresh, Search, Delete, EditPen, Operation, VideoPlay, Document, View, Download, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   checkupRecordDelete,
   checkupRecordListPage,
   checkupRecordStart,
+  fetchCheckupReportPdf,
 } from '@/api/checkup';
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
@@ -264,6 +286,28 @@ const openReport = (row) => {
   reportId.value = row.id;
   reportRow.value = row;
   reportVisible.value = true;
+};
+const downloadingId = ref(null);
+/** 直接从列表下载归档报告 PDF，文件名由后端 Content-Disposition 给出：{姓名}_{套餐名}_{日期}.pdf */
+const downloadReport = async (row) => {
+  if (downloadingId.value != null) return;
+  downloadingId.value = row.id;
+  try {
+    const {blob, fileName} = await fetchCheckupReportPdf(row.id);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (e) {
+    console.error('下载体检报告 PDF 失败', e);
+    ElMessage.error(e?.message || '报告下载失败');
+  } finally {
+    downloadingId.value = null;
+  }
 };
 const auditVisible = ref(false);
 const auditRow = ref(null);

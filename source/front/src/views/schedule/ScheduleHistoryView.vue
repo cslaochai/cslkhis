@@ -30,7 +30,7 @@
     </el-card>
 
     <el-card shadow="never">
-      <el-table v-loading="loading" :data="tableData" stripe border>
+      <el-table v-loading="loading" :data="tableData" stripe border data-fill-table :height="tableMaxHeight">
         <el-table-column label="排班日期" prop="scheduleDate" width="110"/>
         <el-table-column label="人员" prop="employeeName" width="100"/>
         <el-table-column label="工号" prop="empCode" width="90"/>
@@ -63,6 +63,9 @@ import {onMounted, ref} from 'vue'
 import {Refresh, Search} from '@element-plus/icons-vue'
 import {getScheduleChangeLogPage} from '@/api/staffSchedule'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const loading = ref(false)
 const tableData = ref([])

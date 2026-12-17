@@ -30,10 +30,11 @@ import com.his.outpatient.vo.DutyOfficerVO;
 import com.his.outpatient.vo.DutyRosterVO;
 import com.his.outpatient.vo.DutyTypeVO;
 import com.his.outpatient.vo.DutyWorkloadVO;
-import com.his.spi.service.DictCacheService;
 import com.his.spi.service.SystemFacadeService;
 import com.his.spi.vo.DeptBriefVO;
 import com.his.spi.vo.EmployeeBriefVO;
+import com.his.spi.vo.EmployeePostBriefVO;
+import com.his.spi.vo.RoleBriefVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -73,11 +74,6 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
     private final BizShiftMapper bizShiftMapper;
 
     private final SystemFacadeService systemFacadeService;
-
-    /**
-     * 字典：职务码值（hospital_position）翻译，资质校验的报错要说人话
-     */
-    private final DictCacheService dictCacheService;
 
     /**
      * 值班类型（值班线）：归口科室判定与资质校验的唯一实现方
@@ -722,17 +718,17 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
     }
 
     /**
-     * 资质校验：值班类型声明了允许的职务码值（字典 hospital_position），不符不许排。
+     * 资质校验：值班类型声明了允许的角色ID，员工当前岗位角色不在其中则不许排。
      *
-     * <p>对标厂商的 credential check：医疗总值班只允许科室正/副主任，护理总值班只允许护士长，
-     * 排错人等于夜里全院找不到能做决定的人。类型没配职务要求时视为不限。
+     * <p>对标厂商的 credential check：医疗总值班只允许科主任，护理总值班只允许护士长/科护士长/护理部主任。
+     * 职务由「岗位（角色×科室）」承载，类型没配角色要求时视为不限。
      */
     private void assertQualified(BizDutyType type, EmployeeBriefVO emp) {
-        if (!TextUtil.hasText(type.getRequiredPositions())) {
+        if (!TextUtil.hasText(type.getRequiredRoles())) {
             return;
         }
         List<String> allowed = new ArrayList<>();
-        for (String code : type.getRequiredPositions().split(",")) {
+        for (String code : type.getRequiredRoles().split(",")) {
             if (TextUtil.hasText(code)) {
                 allowed.add(code.trim());
             }
@@ -740,29 +736,53 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
         if (allowed.isEmpty()) {
             return;
         }
-        String position = TextUtil.trimToNull(emp.getPosition());
-        if (position == null) {
-            throw new BusinessException("「" + emp.getEmpName() + "」员工档案没有职务信息，无法确认是否具备"
-                    + type.getTypeName() + "资质，请先在员工档案补全职务");
+        List<EmployeePostBriefVO> posts = systemFacadeService.listEmployeePosts(emp.getId());
+        List<Long> roleIds = new ArrayList<>();
+        for (EmployeePostBriefVO post : posts) {
+            if (post.getRoleId() != null) {
+                roleIds.add(post.getRoleId());
+            }
         }
-        if (!allowed.contains(position)) {
-            throw new BusinessException("「" + type.getTypeName() + "」要求职务为"
-                    + positionText(type.getRequiredPositions()) + "，而「" + emp.getEmpName() + "」是"
-                    + positionText(position) + "，排上去这个位顶不了事");
+        if (roleIds.isEmpty()) {
+            throw new BusinessException("「" + emp.getEmpName() + "」未配置岗位，无法确认是否具备"
+                    + type.getTypeName() + "资质，请先在岗位调配中配置岗位");
+        }
+        boolean matched = false;
+        for (Long roleId : roleIds) {
+            if (allowed.contains(String.valueOf(roleId))) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) {
+            throw new BusinessException("「" + type.getTypeName() + "」要求岗位角色为"
+                    + rolesText(type.getRequiredRoles()) + "，而「" + emp.getEmpName() + "」当前岗位角色是"
+                    + rolesText(roleIds.stream().distinct().map(String::valueOf).collect(Collectors.joining(",")))
+                    + "，排上去这个位顶不了事");
         }
     }
 
     /**
-     * 职务码值 → 文案（字典 hospital_position）
+     * 角色ID → 角色名称
      */
-    private String positionText(String codes) {
+    private String rolesText(String codes) {
+        if (!TextUtil.hasText(codes)) {
+            return "不限";
+        }
         List<String> labels = new ArrayList<>();
         for (String code : codes.split(",")) {
             String trimmed = code.trim();
             if (trimmed.isEmpty()) {
                 continue;
             }
-            labels.add(dictCacheService.getDicDataLabel(DictTypeConst.HOSPITAL_POSITION, trimmed));
+            String label = null;
+            if (trimmed.matches("\\d{1,19}")) {
+                RoleBriefVO role = systemFacadeService.findRole(Long.valueOf(trimmed));
+                if (role != null && TextUtil.hasText(role.getRoleName())) {
+                    label = role.getRoleName();
+                }
+            }
+            labels.add(TextUtil.hasText(label) ? label : trimmed);
         }
         return String.join("/", labels);
     }

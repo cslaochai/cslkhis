@@ -5,6 +5,7 @@ import com.his.platform.vo.SysDepartList;
 import com.his.platform.entity.SysEmployeePost;
 import com.his.platform.vo.EmployeePostVO;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
@@ -44,5 +45,19 @@ public interface SysEmployeePostMapper extends BaseMapper<SysEmployeePost> {
             + "group by a.dept_id, b.dept_code, b.dept_name "
             + "order by b.sort_order")
     List<SysDepartList> getEmployeeDepts(Long employeeId);
+
+    /**
+     * 按角色编码查在职且岗位在有效期内的员工ID（证书到期预警接收人）。
+     */
+    @Select("<script>"
+            + "select distinct a.employee_id from sys_employee_post a "
+            + "inner join sys_role r on r.id = a.role_id and r.del_flag = 0 "
+            + "inner join sys_employee e on e.id = a.employee_id and e.status = 1 "
+            + "where r.role_code in "
+            + "<foreach collection='roleCodes' item='code' open='(' separator=',' close=')'>#{code}</foreach> "
+            + "and (a.effective_date is null or a.effective_date &lt;= curdate()) "
+            + "and (a.expire_date is null or a.expire_date &gt;= curdate())"
+            + "</script>")
+    List<Long> selectActiveEmployeeIdsByRoleCodes(@Param("roleCodes") List<String> roleCodes);
 
 }

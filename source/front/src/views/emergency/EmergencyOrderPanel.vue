@@ -94,7 +94,7 @@
       <!-- ===================== 危急值 ===================== -->
       <el-tab-pane :label="'危急值' + (criticalList.length ? '（' + criticalList.length + '）' : '')" name="critical">
         <el-alert v-if="criticalPending > 0" type="error" show-icon :closable="false" class="!mb-2"
-                  :title="`该患者有 ${criticalPending} 条危急值待处置确认，请及时处理并到危急值管理页闭环`"
+                  :title="`该患者有 ${criticalPending} 条危急值未闭环，请当场接收并写清处置措施`"
                   data-testid="emg-critical-alert"/>
         <el-table :data="criticalList" size="small" empty-text="该患者暂无危急值记录"
                   data-testid="emg-critical-table" :max-height="360">
@@ -123,8 +123,60 @@
           <el-table-column label="处置措施" min-width="120" show-overflow-tooltip>
             <template #default="{row}"><span class="text-xs">{{ row.handleMeasure || '' }}</span></template>
           </el-table-column>
+          <!-- 就地闭环：急诊病人不能为了点一下"接收"跳去别的页面，处置措施同样在此留痕 -->
+          <el-table-column fixed="right" label="操作" width="104" align="center">
+            <template #default="{row}">
+              <el-button v-if="row.status === 1" v-perm="'medtech:criticalValue:edit'" :loading="receiving"
+                         data-testid="emg-critical-receive" link size="small" type="primary"
+                         @click="onCriticalReceive(row)">接收
+              </el-button>
+              <el-button v-if="row.status === 1 || row.status === 2" v-perm="'medtech:criticalValue:edit'"
+                         data-testid="emg-critical-handle" link size="small" type="warning"
+                         @click="openCriticalHandle(row)">处置
+              </el-button>
+              <span v-if="row.status === 3" class="text-xs text-slate-400">已闭环</span>
+              <span v-else-if="row.status === 4" class="text-xs text-slate-400">已作废</span>
+            </template>
+          </el-table-column>
         </el-table>
-        <div class="mt-1 text-[11px] text-slate-400">危急值闭环（接收/处置/升级）在「危急值管理」页操作，此处只读提醒。</div>
+        <div class="mt-1 text-[11px] text-slate-400">
+          接收 = 我已知晓这条结果；处置 = 写清做了什么（含复查/会诊/调整治疗），提交即闭环。
+          超时未处置由系统每 5 分钟自动升级，全量统计在「危急值管理」页。
+        </div>
+
+        <!-- 处置：处置措施必填，空着提交等于假闭环 -->
+        <el-dialog v-model="criticalHandleVisible" destroy-on-close title="记录危急值处置" width="560px"
+                   data-testid="emg-critical-handle-dialog">
+          <div v-if="criticalHandleTarget" class="space-y-3">
+            <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2">
+              <div class="font-medium text-slate-800">{{ criticalHandleTarget.criticalDesc || criticalHandleTarget.itemName }}</div>
+              <div class="mt-0.5 text-xs text-slate-500">
+                患者 {{ criticalHandleTarget.patientName }} · 结果
+                <span class="font-bold text-red-600">{{ criticalHandleTarget.resultValue }}{{ criticalHandleTarget.resultUnit || '' }}</span>
+                · 上报 {{ (criticalHandleTarget.reportTime || '').replace('T', ' ') }}
+              </div>
+            </div>
+            <div>
+              <label class="mb-1 block text-sm text-slate-600">处置措施 <span class="text-red-500">*</span></label>
+              <el-input v-model="criticalMeasure" :rows="3" maxlength="500" show-word-limit type="textarea"
+                        placeholder="如：已通知床位医师并复查血气，调整氧疗参数" data-testid="emg-critical-measure"/>
+              <div class="mt-1 flex flex-wrap gap-1">
+                <el-button v-for="p in CRITICAL_MEASURE_PRESETS" :key="p" link size="small" type="primary"
+                           @click="criticalMeasure = p">{{ p }}
+                </el-button>
+              </div>
+            </div>
+            <div class="text-[11px] text-slate-400">
+              未接收直接处置也是允许的，系统会把接收人记为当前操作人。
+            </div>
+          </div>
+          <template #footer>
+            <el-button :loading="criticalHandling" type="primary" data-testid="emg-critical-handle-submit"
+                       @click="submitCriticalHandle">提交
+            </el-button>
+            <el-button @click="criticalHandleVisible = false">取消</el-button>
+          </template>
+        </el-dialog>
       </el-tab-pane>
 
       <!-- ===================== 用血 ===================== -->
@@ -273,7 +325,10 @@ import {
 } from '@/api/doctor';
 import {searchInspectionItem, searchLaboratoryItem} from '@/api/system';
 import {getInspectionTemplates, getLaboratoryTemplates} from '@/api/doctor';
-import {getInspectionDetail, getLaboratoryDetail, getCriticalValueListPage} from '@/api/medicaltech';
+import {
+  getInspectionDetail, getLaboratoryDetail, getCriticalValueListPage,
+  receiveCriticalValue, handleCriticalValue,
+} from '@/api/medicaltech';
 import InspectionDetail from '@/views/lab/InspectionDetail.vue';
 import LaboratoryDetail from '@/views/lab/LaboratoryDetail.vue';
 import ExamImagePanel from '@/components/his/ExamImagePanel.vue';
@@ -514,7 +569,7 @@ const onInpatientSaved = () => {
   ElMessage.success('住院类申请已提交');
 };
 
-// ---------- 危急值（当前患者，只读；闭环在危急值管理页） ----------
+// ---------- 危急值（当前患者；接收/处置就地闭环，升级由后端定时扫） ----------
 const criticalList = ref([]);
 const criticalPending = computed(() => criticalList.value.filter((r) => r.status === 1 || r.status === 2).length);
 const loadCritical = async () => {
@@ -523,6 +578,48 @@ const loadCritical = async () => {
     const res = await getCriticalValueListPage({patientId: patientId.value, pageNum: 1, pageSize: 50});
     criticalList.value = res.data?.records || [];
   } catch (e) { criticalList.value = []; }
+};
+
+const receiving = ref(false);
+const onCriticalReceive = async (row) => {
+  receiving.value = true;
+  try {
+    await receiveCriticalValue(row.id);
+    ElMessage.success('已接收，别忘补处置措施');
+    await loadCritical();
+  } catch (e) /* 错误已由全局拦截器提示 */ {
+  } finally {
+    receiving.value = false;
+  }
+};
+
+// 处置：措施必填（后端 handleMeasure 非空校验），预置几条急诊高频措辞省打字
+const CRITICAL_MEASURE_PRESETS = ['已通知床位医师并复查', '已调整治疗方案', '已请专科急会诊', '已复采标本复核'];
+const criticalHandleVisible = ref(false);
+const criticalHandleTarget = ref(null);
+const criticalMeasure = ref('');
+const criticalHandling = ref(false);
+const openCriticalHandle = (row) => {
+  criticalHandleTarget.value = row;
+  criticalMeasure.value = row.handleMeasure || '';
+  criticalHandleVisible.value = true;
+};
+const submitCriticalHandle = async () => {
+  const measure = (criticalMeasure.value || '').trim();
+  if (!measure) {
+    ElMessage.warning('处置措施必填：写清做了什么才算闭环');
+    return;
+  }
+  criticalHandling.value = true;
+  try {
+    await handleCriticalValue(criticalHandleTarget.value.id, measure);
+    ElMessage.success('已闭环');
+    criticalHandleVisible.value = false;
+    await loadCritical();
+  } catch (e) /* 错误已由全局拦截器提示 */ {
+  } finally {
+    criticalHandling.value = false;
+  }
 };
 
 // ---------- 检查/检验模板 chips（复用医生个人模板，点击整单预填） ----------

@@ -230,7 +230,6 @@ CREATE TABLE `sys_employee` (
   `ward_id` bigint COMMENT '病区ID（护理人员用；医生为空，医生归属科室+医疗组）',
   `group_id` bigint COMMENT '医疗组ID（医生用；sys_med_group.id）',
   `title` varchar(50) COMMENT '职称',
-  `position` varchar(50) COMMENT '职位',
   `specialty` varchar(200) COMMENT '专业特长',
   `education` varchar(50) COMMENT '学历',
   `avatar` varchar(200) COMMENT '头像地址',
@@ -304,6 +303,54 @@ CREATE TABLE `sys_employee_qualification` (
   UNIQUE KEY `uk_emp_cert_type_no` (`employee_id`,`cert_type`,`cert_no`) COMMENT '同一人同类型证书编号唯一；本表删除走物理删，软删会占键',
   KEY `idx_valid_until` (`valid_until`) COMMENT '后续资质到期扫描用（到期提醒清单按有效期筛）'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='员工资格证书';
+
+-- ----------------------------
+-- sys_employee_qualification_renewal  员工资格证书换证记录
+-- ----------------------------
+CREATE TABLE `sys_employee_qualification_renewal` (
+  `id` bigint NOT NULL COMMENT '主键（雪花ID）',
+  `qualification_id` bigint NOT NULL COMMENT '资格证书ID',
+  `employee_id` bigint NOT NULL COMMENT '员工ID',
+  `cert_type` varchar(8) NOT NULL COMMENT '证书类型（1-医师资格证 2-医师执业证 3-护士执业证 4-药师资格证 5-技术职称聘书 9-其他）',
+  `old_cert_no` varchar(64) NOT NULL COMMENT '原证书编号',
+  `new_cert_no` varchar(64) NOT NULL COMMENT '新证书编号',
+  `old_issue_date` date COMMENT '原发证日期',
+  `new_issue_date` date COMMENT '新发证日期',
+  `old_valid_until` date COMMENT '原有效期至',
+  `new_valid_until` date COMMENT '新有效期至',
+  `issue_org` varchar(8) COMMENT '发证机关',
+  `remark` varchar(512) COMMENT '换证备注',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  KEY `idx_qualification` (`qualification_id`),
+  KEY `idx_employee` (`employee_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='员工资格证书换证记录';
+
+-- ----------------------------
+-- sys_employee_qualification_notify  员工资格证书到期预警发送记录
+-- ----------------------------
+CREATE TABLE `sys_employee_qualification_notify` (
+  `id` bigint NOT NULL COMMENT '主键（雪花ID）',
+  `qualification_id` bigint NOT NULL COMMENT '资格证书ID',
+  `employee_id` bigint NOT NULL COMMENT '员工ID',
+  `cert_type` varchar(8) NOT NULL COMMENT '证书类型（1-医师资格证 2-医师执业证 3-护士执业证 4-药师资格证 5-技术职称聘书 9-其他）',
+  `stage` tinyint NOT NULL COMMENT '预警阶段（1-临期 2-已过期）',
+  `valid_until` date NOT NULL COMMENT '发送时的证书有效期至',
+  `receiver_scope` varchar(16) NOT NULL COMMENT '接收范围（MEDICAL-医务科 NURSING-护理部）',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_cert_stage_valid` (`qualification_id`,`stage`,`valid_until`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='员工资格证书到期预警发送记录';
 
 -- ----------------------------
 -- sys_employee_tech_auth  医疗技术授权台账

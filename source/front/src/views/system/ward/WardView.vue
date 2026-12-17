@@ -50,7 +50,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
         <el-table-column label="病区编码" prop="wardCode" width="110"/>
         <el-table-column label="病区名称" min-width="170" prop="wardName"/>
         <el-table-column label="本位科室" min-width="130">

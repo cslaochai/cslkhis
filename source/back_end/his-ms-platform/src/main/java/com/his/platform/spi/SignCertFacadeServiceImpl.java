@@ -326,7 +326,15 @@ public class SignCertFacadeServiceImpl implements SignCertFacadeService {
             log.error("证书信任包打包失败 certNo={}", cert.getCertNo(), e);
             throw new BusinessException("证书信任包打包失败：" + e.getMessage());
         }
-        return new SignCertPackageVO("cert-trust-" + cert.getCertNo() + ".zip", bos.toByteArray());
+        String empName = TextUtil.hasText(cert.getEmpName()) ? cert.getEmpName() : "holder";
+        String empCode = TextUtil.hasText(cert.getEmpCode()) ? cert.getEmpCode() : cert.getCertNo();
+        return new SignCertPackageVO(safeFilePart(empName) + "_" + safeFilePart(empCode) + "_证书信任包.zip",
+                bos.toByteArray());
+    }
+
+    /** 文件名段清洗：去掉路径分隔符与 Windows 非法字符，避免下载名被截断或带目录 */
+    private String safeFilePart(String s) {
+        return s == null ? "" : s.replaceAll("[\\\\/:*?\"<>|\\r\\n]", "_");
     }
 
     /** 证据清单 manifest：证书身份、签发信息、链校验结论与缺口引用 */

@@ -157,12 +157,11 @@
           <el-table
               v-loading="subjectLoading"
               :data="subjectTree"
-              :height="tableBodyHeight"
+             
               :tree-props="{children: 'children'}"
               data-testid="subject-tree-table"
               default-expand-all
-              row-key="subjectCode"
-          >
+              row-key="subjectCode" data-fill-table :height="tableMaxHeight">
             <el-table-column label="上报科室代码" width="150">
               <template #default="{ row }">
                 <span class="font-mono">{{ reportCode(row.subjectCode) }}</span>
@@ -243,7 +242,7 @@
 </template>
 
 <script lang="js" setup>
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
+import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {Plus, Search, Expand, Fold, Refresh, Delete, Edit, Star} from '@element-plus/icons-vue'
 import {
@@ -257,6 +256,9 @@ import {
 } from '@/api/system'
 import MedSubjectAdd from '@/views/system/medSubject/MedSubjectAdd.vue'
 import SubjectEdit from '@/views/system/medSubject/SubjectEdit.vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('map')
 
@@ -346,12 +348,7 @@ const handleRefresh = async () => {
 const subjectTree = ref([])
 const subjectLoading = ref(false)
 
-// 科目表撑满右侧面板剩余高度（面板高度 = calc(100vh - 200px) 减去标题行与页脚）
-const viewportHeight = ref(window.innerHeight)
-const onViewportResize = () => {
-  viewportHeight.value = window.innerHeight
-}
-const tableBodyHeight = computed(() => Math.max(320, viewportHeight.value - 300))
+// 科目表高度由 useTableMaxHeight 按视口撑满
 
 // 下拉按一级科目分组：科室通常直接挂二级科目（03.01），一级科目兜底（如 02 全科医疗科）
 const subjectGroups = computed(() => subjectTree.value
@@ -369,16 +366,12 @@ const subjectRow = ref(null)
 const subjectParent = ref(null)
 
 onMounted(async () => {
-  window.addEventListener('resize', onViewportResize)
   await Promise.all([loadDeptTree(), loadSubjectTree(), loadUnmapped(), loadMappedDeptIds()])
   // 进页面直接落到第一个未配科室，避免空白页；没有未配的就落到第一个可维护科室
   const first = unmappedDepts.value[0]?.deptId || firstSubjectDeptId(deptTree.value)
   if (first) await selectDept(String(first))
 })
 
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', onViewportResize)
-})
 
 const loadDeptTree = async () => {
   try {

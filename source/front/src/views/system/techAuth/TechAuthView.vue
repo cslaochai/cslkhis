@@ -28,7 +28,7 @@
             </el-button>
           </div>
 
-          <el-table v-loading="loading" :data="list" data-testid="ta-ledger-table" style="width: 100%">
+          <el-table v-loading="loading" :data="list" data-testid="ta-ledger-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
             <el-table-column label="医师" prop="employeeName" width="150"/>
             <el-table-column label="科室" prop="deptName" show-overflow-tooltip width="150"/>
             <el-table-column label="职称" prop="title" width="120"/>
@@ -78,12 +78,28 @@
                 <el-button v-if="row.canApprove" v-perm="'org:techAuth:edit'" :icon="Close" link type="warning"
                            @click="handleApprove(row, false)">驳回
                 </el-button>
-                <el-button v-if="row.canRevoke" v-perm="'org:techAuth:edit'" :icon="CircleClose" link type="danger"
-                           @click="handleRevoke(row)">收回
-                </el-button>
-                <el-button v-if="row.canEdit" v-perm="'org:techAuth:delete'" :icon="Delete" link type="danger"
-                           @click="handleDelete(row)">删除
-                </el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        v-if="row.canRevoke"
+                        v-perm="'org:techAuth:edit'"
+                        :icon="CircleClose"
+                        @click="handleRevoke(row)"
+                        divided
+                    ><span style="color: var(--el-color-danger)">收回</span></el-dropdown-item>
+                    <el-dropdown-item
+                        v-if="row.canEdit"
+                        v-perm="'org:techAuth:delete'"
+                        :icon="Delete"
+                        @click="handleDelete(row)"
+                    ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -99,7 +115,7 @@
 
         <!-- ============ 我的授权 ============ -->
         <el-tab-pane label="我的授权" name="mine">
-          <el-table v-loading="mineLoading" :data="mineList" data-testid="ta-mine-table" style="width: 100%">
+          <el-table v-loading="mineLoading" :data="mineList" data-testid="ta-mine-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
             <el-table-column label="授权类别" width="140">
               <template #default="{ row }">{{ row.authCategoryText }}</template>
             </el-table-column>
@@ -148,7 +164,7 @@
             </el-select>
             <el-button :icon="Search" type="primary" @click="loadOverride">查询</el-button>
           </div>
-          <el-table v-loading="ovLoading" :data="ovList" data-testid="ta-override-table" style="width: 100%">
+          <el-table v-loading="ovLoading" :data="ovList" data-testid="ta-override-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
             <el-table-column label="来源单据" width="200">
               <template #default="{ row }">{{ row.sourceTypeText }} {{ row.sourceNo || '' }}</template>
             </el-table-column>
@@ -208,7 +224,7 @@
 
 <script setup>
 import {onMounted, ref} from 'vue';
-import {Check, CircleClose, Close, Delete, Edit, Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Check, CircleClose, Close, Delete, Edit, Plus, Refresh, Search, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   approveTechAuth,
@@ -222,6 +238,9 @@ import {
 import {loadDictDataMap} from '@/lib/dict-cache';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import TechAuthEdit from './TechAuthEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('ledger');
 const loading = ref(false);

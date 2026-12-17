@@ -55,7 +55,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="refund-flow-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="refund-flow-table" stripe>
         <el-table-column class-name="font-mono" label="退费单号" min-width="180" prop="refundNo"/>
         <el-table-column label="患者" min-width="100">
           <template #default="{ row }">{{ row.patientName || '' }}</template>

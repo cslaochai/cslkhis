@@ -29,7 +29,7 @@
 
     <!-- 患者列表 -->
     <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
-      <el-table v-loading="loading" :data="records" style="width: 100%">
+      <el-table v-loading="loading" :data="records" style="width: 100%" data-fill-table :height="tableMaxHeight">
         <el-table-column label="患者" min-width="160">
           <template #default="{ row }">
             <div class="flex items-center gap-2">
@@ -362,6 +362,9 @@ import {getRecordDetail, getRecordListPage} from '@/api/emr';
 import {patientAvatarTone, patientGenderSymbol, patientGenderText} from '@/lib/patientGender';
 import {recordStatusTagType, recordStatusText} from '@/lib/recordStatus';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const GENDER_DOT = {male: 'bg-blue-500', female: 'bg-pink-500', unknown: 'bg-slate-400'};
 const loading = ref(false);

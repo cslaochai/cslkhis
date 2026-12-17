@@ -29,7 +29,7 @@
 
     <!-- 表格区域 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
         <el-table-column label="角色编码" prop="roleCode" width="120"/>
         <el-table-column label="角色名称" prop="roleName" width="150"/>
         <el-table-column label="角色类型" prop="roleType" width="120">
@@ -60,9 +60,22 @@
                        @click="handleConfigWorkbench(row)">工作台配置
             </el-button>
             <el-button :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-button v-if="row.roleType !== 1" v-perm="'system:role:delete'" :icon="Delete" link type="danger"
-                       @click="handleDelete(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    v-if="row.roleType !== 1"
+                    v-perm="'system:role:delete'"
+                    :icon="Delete"
+                    @click="handleDelete(row)"
+                    divided
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -95,7 +108,18 @@
 <script lang="js" setup>
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Edit, Grid, Plus, Refresh, RefreshRight, Search, Setting} from '@element-plus/icons-vue'
+import {
+  Delete,
+  Edit,
+  Grid,
+  Plus,
+  Refresh,
+  RefreshRight,
+  Search,
+  Setting,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {deleteRole, getRoleListPage, refreshAllRolePermissionCache} from '@/api/system'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'

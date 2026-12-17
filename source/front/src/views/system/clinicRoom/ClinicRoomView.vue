@@ -35,7 +35,7 @@
 
     <!-- 表格区域 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
         <el-table-column label="诊室编号" prop="code" width="200"/>
         <el-table-column label="诊室名称" min-width="150" prop="name"/>
         <el-table-column label="地理位置" min-width="180" prop="location"/>

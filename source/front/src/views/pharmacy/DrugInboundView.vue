@@ -64,7 +64,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="inbound-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="inbound-table" stripe>
         <el-table-column label="入库单号" prop="inboundNo" width="150"/>
         <el-table-column align="center" label="类型" width="100">
           <template #default="{ row }">{{ typeText(row.inboundType) }}</template>
@@ -94,12 +94,28 @@
             <el-button :icon="Box" v-if="canStockIn(row)" v-perm="'pharmacy:inbound:edit'" data-testid="inbound-stockin-btn" link
                        type="warning" @click="doStockIn(row)">入库
             </el-button>
-            <el-button :icon="CircleClose" v-if="canCancelInbound(row)" v-perm="'pharmacy:inbound:delete'" link type="info"
-                       @click="doCancel(row)">取消
-            </el-button>
-            <el-button :icon="Delete" v-if="canDeleteInbound(row)" v-perm="'pharmacy:inbound:delete'" link type="danger"
-                       @click="doDelete(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="canCancelInbound(row)"
+                    v-perm="'pharmacy:inbound:delete'"
+                    @click="doCancel(row)"
+                    divided
+                >取消</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-if="canDeleteInbound(row)"
+                    v-perm="'pharmacy:inbound:delete'"
+                    @click="doDelete(row)"
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -142,7 +158,7 @@
 import {onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, RefreshRight, Search, View, Delete, CircleClose, Box} from '@element-plus/icons-vue';
+import {Refresh, RefreshRight, Search, View, Delete, CircleClose, Box, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   cancelInbound,
   deleteInbound,

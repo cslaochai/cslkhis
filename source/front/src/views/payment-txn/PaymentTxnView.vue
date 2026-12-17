@@ -63,7 +63,7 @@
 
     <!-- 表格卡：数据列 min-width 摊满卡片宽度；body 置 0 内边距让表格全幅贴边 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="txn-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="txn-table" stripe>
         <el-table-column class-name="font-mono" label="流水号" min-width="160" prop="txnNo"/>
         <el-table-column label="方向" min-width="80">
           <template #default="{ row }">

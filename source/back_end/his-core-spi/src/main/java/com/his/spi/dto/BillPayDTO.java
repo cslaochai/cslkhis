@@ -57,7 +57,7 @@ public class BillPayDTO implements ValidateParams {
     public static class PayItem {
 
         /**
-         * 支付方式（1-现金 2-微信 3-支付宝 4-医保个人账户 5-院内余额 6-银行卡 7-转账）
+         * 支付方式（1-现金 2-微信 3-支付宝 4-医保个人账户 6-银行卡 7-转账）
          */
         @NotNull(message = "缺少支付方式")
         @AllowedValues(values = {"1", "2", "3", "4", "5", "6", "7"}, message = "支付方式不合法")

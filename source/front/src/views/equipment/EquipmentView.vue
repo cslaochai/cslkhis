@@ -47,7 +47,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="equipment-table"
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="equipment-table"
                 stripe>
         <el-table-column label="资产编号" prop="equipmentCode" width="120"/>
         <el-table-column label="设备名称" min-width="140" prop="equipmentName" show-overflow-tooltip/>
@@ -123,10 +123,26 @@
             <el-button :icon="Plus" v-perm="'asset:equipment:maintain'" link type="primary" @click="openMaintain(row)">
               维保登记
             </el-button>
-            <el-button :icon="Plus" v-perm="'asset:equipment:add'" link type="success" @click="openMetering(row)">
-              计量登记
-            </el-button>
-            <el-button :icon="Document" link type="primary" v-perm="'asset:equipment:maintain'" @click="openDetail(row)">记录</el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="Plus"
+                    v-perm="'asset:equipment:add'"
+                    @click="openMetering(row)"
+                    divided
+                >计量登记</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Document"
+                    v-perm="'asset:equipment:maintain'"
+                    @click="openDetail(row)"
+                >记录</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -176,7 +192,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Document, CircleClose, CircleCheck, Edit} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Document, CircleClose, CircleCheck, Edit, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {equipmentListPage, updateEquipmentRentable, updateEquipmentStatus} from '@/api/equipment';
 import EquipmentEdit from './EquipmentEdit.vue';
 import EquipmentMaintainAdd from './EquipmentMaintainAdd.vue';

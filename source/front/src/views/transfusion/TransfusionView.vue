@@ -131,7 +131,7 @@
         <el-button @click="resetFilters">重置</el-button>
       </div>
 
-      <el-table v-loading="loading" :data="rows" data-testid="p4-tf-table" style="width: 100%">
+      <el-table v-loading="loading" :data="rows" data-testid="p4-tf-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
         <el-table-column label="用血单号" prop="applyNo" width="150"/>
         <el-table-column label="患者" min-width="140">
           <template #default="{ row }">
@@ -269,57 +269,56 @@
             >
               发血
             </el-button>
-            <el-button :icon="VideoPlay"
-                v-if="row.canStart"
-                v-perm="'medtech:transfusion:execute'"
-                data-testid="p4-tf-start"
-                link
-                type="primary"
-                @click="openStart(row)"
-            >
-              开始输注
-            </el-button>
-            <el-button :icon="Plus"
-                v-if="row.canFinish"
-                v-perm="'medtech:transfusion:execute'"
-                data-testid="p4-tf-finish"
-                link
-                type="success"
-                @click="openFinish(row)"
-            >
-              登记完成
-            </el-button>
-            <el-button :icon="CircleCheck"
-                v-if="row.canReportReaction"
-                v-perm="'medtech:transfusion:execute'"
-                data-testid="p4-tf-reaction"
-                link
-                type="danger"
-                @click="openReaction(row)"
-            >
-              上报反应
-            </el-button>
-            <el-button :icon="Edit"
-                v-if="row.canEdit"
-                v-perm="'medtech:transfusion:edit'"
-                data-testid="p4-tf-edit"
-                link
-                type="primary"
-                @click="openApply(row)"
-            >
-              修改
-            </el-button>
-            <el-button :icon="CircleClose"
-                v-if="row.canCancel"
-                v-perm="'medtech:transfusion:delete'"
-                data-testid="p4-tf-cancel"
-                link
-                type="danger"
-                @click="handleCancel(row)"
-            >
-              取消
-            </el-button>
-            <el-button :icon="View" data-testid="p4-tf-detail" link type="info" @click="openDetail(row)">详情</el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="VideoPlay"
+                    v-if="row.canStart"
+                    v-perm="'medtech:transfusion:execute'"
+                    data-testid="p4-tf-start"
+                    @click="openStart(row)"
+                    divided
+                >开始输注</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Plus"
+                    v-if="row.canFinish"
+                    v-perm="'medtech:transfusion:execute'"
+                    data-testid="p4-tf-finish"
+                    @click="openFinish(row)"
+                >登记完成</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="row.canReportReaction"
+                    v-perm="'medtech:transfusion:execute'"
+                    data-testid="p4-tf-reaction"
+                    @click="openReaction(row)"
+                ><span style="color: var(--el-color-danger)">上报反应</span></el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Edit"
+                    v-if="row.canEdit"
+                    v-perm="'medtech:transfusion:edit'"
+                    data-testid="p4-tf-edit"
+                    @click="openApply(row)"
+                >修改</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="row.canCancel"
+                    v-perm="'medtech:transfusion:delete'"
+                    data-testid="p4-tf-cancel"
+                    @click="handleCancel(row)"
+                ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
+                <el-dropdown-item
+                    :icon="View"
+                    data-testid="p4-tf-detail"
+                    @click="openDetail(row)"
+                >详情</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -434,7 +433,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Warning, View, CircleClose, Edit, CircleCheck, VideoPlay, FirstAidKit} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Warning, View, CircleClose, Edit, CircleCheck, VideoPlay, FirstAidKit, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   cancelTransfusion,
   getBloodComponentList,
@@ -451,6 +450,9 @@ import TransfusionFinish from './TransfusionFinish.vue';
 import TransfusionIssue from './TransfusionIssue.vue';
 import TransfusionReaction from './TransfusionReaction.vue';
 import TransfusionStart from './TransfusionStart.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const fmt = (v) => (v ? String(v).replace('T', ' ') : '');
 const text = (v) => (v === null || v === undefined || v === '' ? '' : String(v));

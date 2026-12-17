@@ -57,7 +57,7 @@
       <el-tab-pane label="排班列表" name="list">
     <el-card class="table-card" shadow="never">
       <div data-testid="duty-table">
-        <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+        <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
           <el-table-column label="值班日期" prop="dutyDate" width="120"/>
           <el-table-column label="值班线" prop="dutyTypeName" width="130">
             <template #default="{ row }">
@@ -200,7 +200,7 @@
                 总时长 {{ workloadResult.totalHours ?? 0 }} 小时
               </span>
             </div>
-            <el-table v-loading="workloadLoading" :data="workloadResult.rows" :max-height="tableMaxHeight" stripe>
+            <el-table v-loading="workloadLoading" :data="workloadResult.rows" :height="tableMaxHeight" stripe>
               <el-table-column label="工号" prop="empCode" width="100"/>
               <el-table-column label="姓名" prop="employeeName" width="100"/>
               <el-table-column label="原属科室" prop="deptName" min-width="140"/>
@@ -229,7 +229,7 @@
                 告警 {{ checkResult.alertCount ?? 0 }} 条 · 提示 {{ checkResult.hintCount ?? 0 }} 条
               </span>
             </div>
-            <el-table v-loading="checkLoading" :data="checkResult.warnings" :max-height="tableMaxHeight" stripe>
+            <el-table v-loading="checkLoading" :data="checkResult.warnings" :height="tableMaxHeight" stripe>
               <el-table-column label="级别" width="80">
                 <template #default="{ row }">
                   <el-tag :type="Number(row.level) === 1 ? 'danger' : 'warning'" size="small">

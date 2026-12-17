@@ -25,7 +25,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe>
         <el-table-column label="术式编码" prop="itemCode" width="120"/>
         <el-table-column label="术式名称" min-width="200" prop="itemName" show-overflow-tooltip/>
         <el-table-column label="适用科室" prop="deptName" show-overflow-tooltip width="160"/>

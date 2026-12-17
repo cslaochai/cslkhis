@@ -15,7 +15,7 @@
     </div>
 
     <div class="rounded-xl border border-slate-200 bg-white p-3">
-      <el-table v-loading="loading" :data="rows" data-testid="cssd-my-table" stripe>
+      <el-table v-loading="loading" :data="rows" data-testid="cssd-my-table" stripe data-fill-table :height="tableMaxHeight">
         <el-table-column label="器械包条码" prop="packNo" width="170"/>
         <el-table-column label="器械包名称" min-width="140" prop="packName" show-overflow-tooltip/>
         <el-table-column label="灭菌方式" width="110">
@@ -84,6 +84,9 @@ import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import CssdApplyEdit from '@/views/cssd/CssdApplyEdit.vue';
 import CssdTraceDetail from '@/views/cssd/CssdTraceDetail.vue';
 import WasteRegisterAdd from '@/views/waste/WasteRegisterAdd.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const statusDict = ref([]);
 const methodDict = ref([]);

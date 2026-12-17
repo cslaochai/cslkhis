@@ -200,9 +200,11 @@
                 <el-table-column label="业务数据" width="110">
                   <template #default="{ row }">{{ row.totalDataCount }} 条</template>
                 </el-table-column>
-                <el-table-column fixed="right" label="操作" width="90">
+                <el-table-column fixed="right" label="操作" width="190">
                   <template #default="{ row }">
                     <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+                    <!-- 360 全景时间轴：只在患者上下文打开，不做独立菜单入口 -->
+                    <el-button :icon="DataLine" link type="primary" @click.stop="openCdr(row)">360</el-button>
                   </template>
                 </el-table-column>
               </el-table>
@@ -250,7 +252,7 @@
             </el-tag>
           </div>
 
-          <el-table v-if="listLoaded" v-loading="loading" :data="rows" data-testid="p5-empi-table" size="small">
+          <el-table v-if="listLoaded" v-loading="loading" :data="rows" data-testid="p5-empi-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="患者号" prop="patientNo" width="140"/>
             <el-table-column label="姓名" prop="patientName" width="130"/>
             <el-table-column label="性别/年龄" width="100">
@@ -280,9 +282,10 @@
                 <span v-else class="text-xs text-slate-400">主档</span>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="90">
+            <el-table-column fixed="right" label="操作" width="190">
               <template #default="{ row }">
                 <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+                <el-button :icon="DataLine" link type="primary" @click.stop="openCdr(row)">360</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -328,7 +331,7 @@
             <span class="text-xs text-slate-400">审计只增不删：已撤销的记录仍在这里</span>
           </div>
 
-          <el-table v-loading="loading" :data="logs" data-testid="p5-empi-log-table" size="small">
+          <el-table v-loading="loading" :data="logs" data-testid="p5-empi-log-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="合并单号" prop="mergeNo" width="150"/>
             <el-table-column label="主档（保留）" min-width="170">
               <template #default="{ row }">{{ row.masterNo }} {{ row.masterName }}</template>
@@ -465,6 +468,9 @@
 
     <!-- ============ 详情抽屉（已拆至 PatientIndexDetail.vue，组件按 id 自取详情） ============ -->
     <PatientIndexDetail v-model="detailVisible" :id="detailId"/>
+
+    <!-- 360 全景时间轴：从主索引行打开，看这个人完整的就诊链路 -->
+    <PatientCdrDialog v-model="cdrVisible" :patient-id="cdrPatientId"/>
   </div>
 </template>
 
@@ -481,7 +487,7 @@
  *   - 合并**可撤销**，所以每次合并都要求写清依据。
  */
 import {computed, onMounted, reactive, ref} from 'vue';
-import {Link, RefreshLeft, Search, WarnTriangleFilled, View} from '@element-plus/icons-vue';
+import {Link, RefreshLeft, Search, WarnTriangleFilled, View, DataLine} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {hasPerm} from '@/lib/perm';
@@ -496,6 +502,10 @@ import {
   revertPatientMerge,
 } from '@/api/patientIndex';
 import PatientIndexDetail from './PatientIndexDetail.vue';
+import PatientCdrDialog from '@/components/his/PatientCdrDialog.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('quality');
 const loading = ref(false);
@@ -710,6 +720,13 @@ const detailId = ref(null);
 const openDetail = (row) => {
   detailId.value = row.id;
   detailVisible.value = true;
+};
+// 360 全景时间轴：从主索引行直入，患者由 row.id 带入
+const cdrVisible = ref(false);
+const cdrPatientId = ref(null);
+const openCdr = (row) => {
+  cdrPatientId.value = row.id;
+  cdrVisible.value = true;
 };
 // ---------- 初始化 ----------
 // 进页面只取"轻"的三项（字典 / 概览 / 合并历史）。

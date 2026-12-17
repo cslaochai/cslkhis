@@ -43,7 +43,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="waste-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="waste-table" stripe>
         <el-table-column label="交接单号" prop="wasteNo" width="170"/>
         <el-table-column label="类别" width="110">
           <template #default="{ row }">{{ typeText(row.wasteType) }}</template>

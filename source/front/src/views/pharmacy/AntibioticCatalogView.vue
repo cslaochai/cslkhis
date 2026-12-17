@@ -22,7 +22,7 @@
           <el-button @click="resetCatalog">重置</el-button>
         </div>
 
-        <el-table :data="catalogRows" border stripe v-loading="catalogLoading" data-testid="catalog-table">
+        <el-table :data="catalogRows" border stripe v-loading="catalogLoading" data-testid="catalog-table" data-fill-table :height="tableMaxHeight">
           <el-table-column prop="drugName" label="药品名称" min-width="160" show-overflow-tooltip />
           <el-table-column prop="specification" label="规格" width="130" />
           <el-table-column prop="dosageForm" label="剂型" width="90" />
@@ -79,7 +79,7 @@
             data-testid="btn-new-alias"
             @click="openAliasDialog()">新增别名</el-button>
         </div>
-        <el-table :data="aliasRows" border stripe v-loading="aliasLoading" data-testid="alias-table">
+        <el-table :data="aliasRows" border stripe v-loading="aliasLoading" data-testid="alias-table" data-fill-table :height="tableMaxHeight">
           <el-table-column prop="aliasName" label="别名（医嘱写法）" min-width="220" show-overflow-tooltip />
           <el-table-column prop="drugName" label="指向药品" min-width="180" show-overflow-tooltip />
           <el-table-column label="该药分级" width="140">
@@ -122,6 +122,9 @@ import {
 import AntibioticCatalogLevelEdit from './AntibioticCatalogLevelEdit.vue'
 import AntibioticCatalogAliasEdit from './AntibioticCatalogAliasEdit.vue'
 import {Delete, Edit} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('catalog')
 

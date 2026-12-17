@@ -76,7 +76,7 @@
             <div class="flex-1"/>
             <el-button v-perm="'medtech:bloodBank:add'" type="primary" @click="openInbound">血袋入库</el-button>
           </div>
-          <el-table v-loading="invLoading" :data="invRows" data-testid="blood-inventory-table" size="small">
+          <el-table v-loading="invLoading" :data="invRows" data-testid="blood-inventory-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="血袋号" prop="bagNo" width="140"/>
             <el-table-column label="血型" width="100">
               <template #default="{ row }">{{ bloodTypeText(row.bloodType) }} / {{ rhText(row.rhType) }}</template>
@@ -114,10 +114,22 @@
                              @click="cancelReserve(row)">取消预留
                   </el-button>
                 </template>
-                <el-button :icon="Delete" v-if="[1, 2].includes(Number(row.status))" v-perm="'medtech:bloodBank:delete'" link type="danger" @click="scrap(row)">报废
-                </el-button>
-                <el-button :icon="CircleClose" v-if="[1, 2].includes(Number(row.status))" v-perm="'medtech:bloodBank:delete'" link type="info" @click="returnBag(row)">退回
-                </el-button>
+                <el-dropdown v-if="[1, 2].includes(Number(row.status))" trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item :icon="Delete" v-perm="'medtech:bloodBank:delete'"
+                                        @click="scrap(row)">
+                        <span style="color: var(--el-color-danger)">报废</span>
+                      </el-dropdown-item>
+                      <el-dropdown-item :icon="CircleClose" v-perm="'medtech:bloodBank:delete'"
+                                        @click="returnBag(row)">退回
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -147,7 +159,7 @@
             <div class="flex-1"/>
             <el-button v-perm="'medtech:bloodBank:add'" type="primary" @click="openCmCreate">新建配血单</el-button>
           </div>
-          <el-table v-loading="cmLoading" :data="cmRows" data-testid="crossmatch-table" size="small">
+          <el-table v-loading="cmLoading" :data="cmRows" data-testid="crossmatch-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="配血编号" prop="matchNo" width="150"/>
             <el-table-column label="患者" prop="patientName" width="90"/>
             <el-table-column label="患者血型" width="110">
@@ -215,7 +227,7 @@
                        @click="logQuery.bagNo = ''; logQuery.bizType = null; logQuery.pageNum = 1; loadLogs()">重置
             </el-button>
           </div>
-          <el-table v-loading="logLoading" :data="logRows" data-testid="blood-log-table" size="small">
+          <el-table v-loading="logLoading" :data="logRows" data-testid="blood-log-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="血袋号" prop="bagNo" width="140"/>
             <el-table-column label="业务" width="100">
               <template #default="{ row }">
@@ -265,7 +277,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, CircleCheck, VideoPlay, Delete, FirstAidKit, Lock} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleClose, CircleCheck, VideoPlay, Delete, FirstAidKit, Lock, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   bloodCancelReserve,
   bloodIssue,
@@ -286,6 +298,9 @@ import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import BloodBankInboundAdd from './BloodBankInboundAdd.vue';
 import BloodBankCrossmatchAdd from './BloodBankCrossmatchAdd.vue';
 import BloodBankCrossmatchExecuteEdit from './BloodBankCrossmatchExecuteEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('inventory');
 // ---------------- 字典 ----------------

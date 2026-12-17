@@ -81,6 +81,14 @@
           <span data-testid="emg-doc-count-critical">危重 <b class="text-red-600">{{ criticalCount }}</b></span>
           <span data-testid="emg-doc-count-pool">待派 <b class="text-slate-800">{{ poolCount }}</b></span>
           <span data-testid="emg-doc-count-all">在科 <b class="text-slate-800">{{ allCount }}</b></span>
+          <!-- 下班交班：不依赖「当前选中谁」，到点整批移交（值班医师负责制的过户口） -->
+          <el-button v-perm="'opd:emergency:handover'" type="warning" link size="small" class="!ml-auto"
+                     title="下班交班：把名下未闭环患者移交下一班"
+                     data-testid="emg-doc-btn-handover" @click="openHandover">交班
+          </el-button>
+          <el-button link size="small" title="交班台账：谁交给谁、交了几个人"
+                     data-testid="emg-doc-btn-ledger" @click="hoLedgerVisible = true">台账
+          </el-button>
         </div>
         <!-- 分区 / 状态筛选（纯前端，零后端改动） -->
         <div class="shrink-0 border-t border-slate-100 px-3 py-1.5">
@@ -531,9 +539,6 @@
                 <el-button :icon="Promotion" type="success" v-perm="'opd:emergencyDoctor:edit'"
                            data-testid="emg-doc-btn-admit" @click="openAdmit">转住院
                 </el-button>
-                <el-button :icon="Switch" type="warning" v-perm="'opd:emergency:handover'"
-                           data-testid="emg-doc-btn-handover" @click="openHandover">交班清零
-                </el-button>
                 <el-button :icon="Postcard" v-perm="'opd:emergencyDoctor:edit'"
                            data-testid="emg-doc-btn-wristband" @click="openWristband">打印留观腕带
                 </el-button>
@@ -651,10 +656,14 @@
       </el-table>
     </el-dialog>
 
+    <!-- 交班清零：与「选中谁」无关（下班整批移交），必须挂在 current 之外 -->
+    <EmergencyHandoverEdit v-model="hoVisible" @saved="onActionSaved"/>
+    <!-- 交班台账：只读凭证，与分诊台共用一份组件 -->
+    <EmergencyHandoverLedger v-model="hoLedgerVisible"/>
+
     <template v-if="current">
       <EmergencyReevalEdit v-model="reevalVisible" :row="current" :triage-level-map="triageLevelMap"
                            @saved="onActionSaved"/>
-      <EmergencyHandoverEdit v-model="hoVisible" @saved="onActionSaved"/>
       <EmergencyAdmitEdit v-model="admitVisible" :row="current" :wards="wards" @saved="onActionSaved"/>
       <EmergencyObsEdit v-model="obsVisible" :row="current" :wards="wards" @saved="onActionSaved"/>
       <EmergencyWristband v-model="wristbandVisible" :row="current" :triage-level-map="triageLevelMap"/>
@@ -771,6 +780,7 @@ import EmergencyTimeline from '@/views/emergency/EmergencyTimeline.vue';
 import EmergencyMewsTrend from '@/views/emergency/EmergencyMewsTrend.vue';
 import EmergencyReevalEdit from '@/views/emergency/EmergencyReevalEdit.vue';
 import EmergencyHandoverEdit from '@/views/emergency/EmergencyHandoverEdit.vue';
+import EmergencyHandoverLedger from '@/views/emergency/EmergencyHandoverLedger.vue';
 import EmergencyAdmitEdit from '@/views/emergency/EmergencyAdmitEdit.vue';
 import EmergencyObsEdit from '@/views/emergency/EmergencyObsEdit.vue';
 import EmergencyWristband from '@/views/emergency/EmergencyWristband.vue';
@@ -1229,6 +1239,8 @@ const hoVisible = ref(false);
 const openHandover = () => {
   hoVisible.value = true;
 };
+// 交班台账（只读凭证）：翻一下上一班交了什么、谁接的
+const hoLedgerVisible = ref(false);
 const admitVisible = ref(false);
 const openAdmit = async () => {
   if (wards.value.length === 0) await loadWards();

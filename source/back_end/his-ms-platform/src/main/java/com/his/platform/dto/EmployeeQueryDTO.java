@@ -51,11 +51,6 @@ public class EmployeeQueryDTO extends PageParam {
     private String title;
 
     /**
-     * 职位字典码值，精确匹配
-     */
-    private String position;
-
-    /**
      * 学历字典码值，精确匹配
      */
     private String education;

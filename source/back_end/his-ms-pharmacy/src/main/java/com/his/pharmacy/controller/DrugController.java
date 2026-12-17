@@ -24,7 +24,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/system/drug")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyAuthority('opd:doctorWorkstation:list', 'pharmacy:stock:list', 'pharmacy:purchase:list')")
 public class DrugController {
 
     private final SysDrugService sysDrugService;
@@ -32,8 +31,10 @@ public class DrugController {
     /**
      * 按名称、类别等条件分页查询药品目录。
      * 用于药品字典维护环节的列表取数；开方、入库等岗位选药走下拉接口，不用这份分页。
+     * 权限码：药品字典页 pharmacy:drugDict:list；沿用旧码是为兼容库存/采购岗位的既有调用。
      */
     @Operation(summary = "分页查询药品列表")
+    @PreAuthorize("hasAnyAuthority('pharmacy:drugDict:list', 'pharmacy:stock:list', 'pharmacy:purchase:list', 'opd:doctorWorkstation:list')")
     @PostMapping("/listPage")
     public Result<PageResult<SysDrugVO>> listPage(@Valid @RequestBody SysDrugPageQueryDTO queryDTO) {
         return Result.success(sysDrugService.listPage(queryDTO));
@@ -55,6 +56,7 @@ public class DrugController {
      * 供药品维护环节的表单回显，以及只拿到药品标识就要补齐本品属性的节点使用。
      */
     @Operation(summary = "获取药品详情")
+    @PreAuthorize("hasAnyAuthority('pharmacy:drugDict:list', 'pharmacy:stock:list', 'pharmacy:purchase:list', 'opd:doctorWorkstation:list')")
     @GetMapping("/getById")
     public Result<SysDrugVO> getInfo(@RequestParam Long drugId) {
         return Result.success(sysDrugService.getInfo(drugId));
@@ -64,7 +66,7 @@ public class DrugController {
      * 新增或修改药品，传主键即改、不传即建。
      * 用于药品字典维护环节写入主数据；药房库存与采购都只认这里维护出来的药品。
      */
-    @PreAuthorize("hasAuthority('pharmacy:stock:add')")
+    @PreAuthorize("hasAnyAuthority('pharmacy:drugDict:add', 'pharmacy:stock:add')")
     @Operation(summary = "新增或修改药品")
     @PostMapping("/drugUpsert")
     public Result<Void> drugUpsert(@Valid @RequestBody SysDrugUpsertDTO upsertDTO) {
@@ -76,7 +78,7 @@ public class DrugController {
      * 按药品主键删除药品。
      * 用于药品字典维护环节下架不再使用的药；已被处方、库存或采购引用过的药品不应当从这里删。
      */
-    @PreAuthorize("hasAuthority('pharmacy:stock:delete')")
+    @PreAuthorize("hasAnyAuthority('pharmacy:drugDict:delete', 'pharmacy:stock:delete')")
     @Operation(summary = "删除药品")
     @DeleteMapping("/deleteById")
     public Result<Void> remove(@RequestParam Long drugId) {

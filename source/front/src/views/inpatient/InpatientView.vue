@@ -231,7 +231,7 @@
 
     <!-- 列表 -->
     <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
-      <el-table v-loading="loading" :data="rows" style="width: 100%">
+      <el-table v-loading="loading" :data="rows" style="width: 100%" data-fill-table :height="tableMaxHeight">
         <el-table-column label="住院号" prop="admissionNo" width="168" class-name="col-admission-no"/>
         <el-table-column label="患者" min-width="140">
           <template #default="{ row }">
@@ -290,25 +290,32 @@
                 @click="openWristband(row)"
             >腕带
             </el-button>
-            <el-button
-                v-if="canTransfer"
-                v-perm="'ipd:inpatient:edit'"
-                :disabled="row.admitStatus !== 1" :icon="Warning" link
-                type="primary"
-                @click="openTransfer(row)"
-            >换床
-            </el-button>
             <!-- 出院只给医师岗，并且只给这个患者的主管医师（科主任可代办）：别的医生的病人按钮灰掉 -->
-            <el-button
-                v-if="canDischarge"
-                v-perm="'ipd:inpatient:edit'"
-                :disabled="!!dischargeBlockReason(row)"
-                :icon="Check" link
-                :title="dischargeBlockReason(row)"
-                type="danger"
-                @click="confirmDischargeFromList(row)"
-            >出院
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    v-if="canTransfer"
+                    v-perm="'ipd:inpatient:edit'"
+                    :disabled="row.admitStatus !== 1"
+                    :icon="Warning"
+                    @click="openTransfer(row)"
+                    divided
+                >换床</el-dropdown-item>
+                <el-dropdown-item
+                    v-if="canDischarge"
+                    v-perm="'ipd:inpatient:edit'"
+                    :disabled="!!dischargeBlockReason(row)"
+                    :icon="Check"
+                    :title="dischargeBlockReason(row)"
+                    @click="confirmDischargeFromList(row)"
+                ><span style="color: var(--el-color-danger)">出院</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -367,8 +374,10 @@ import {
   Tickets,
   User,
   View,
-  Warning
-} from '@element-plus/icons-vue';
+  Warning,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   getInpatientListPage,
@@ -394,6 +403,9 @@ import {STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 import {getEmployeeList} from '@/api/system';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {admitWayMap, money, orderStatusMap, summaryStatusMap, textOf} from '@/lib/inpatient';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 // 性别文案统一走 lib/patientGender：0 是历史脏码值，渲染成「未知(0)」而不是"女"
 const genderText = (g) => patientGenderText(g);
 // 住院处/病区护士站口径：

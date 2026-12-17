@@ -25,8 +25,6 @@ export const DICT_TYPE = {
     PAY_DIRECTION: 'his_pay_direction',          // 资金方向（1收款 2退款），流水金额带符号
     PAY_TXN_STATUS: 'his_pay_txn_status',        // 流水状态（1成功 2已冲正）
     TXN_SOURCE: 'his_txn_source',                // 流水来源（1收费台 … 9手工补账）
-    ACCOUNT_OWNER_TYPE: 'his_account_owner_type',// 资金账户主体（1患者门诊余额）
-    ACCOUNT_TXN_TYPE: 'his_account_txn_type',    // 资金账户流水类型（3余额支付 4余额退费 6手工调整）
 
     // 挂号相关
     REGIST_TYPE: 'his_regist_type',              // 挂号类型
@@ -60,8 +58,7 @@ export const DICT_TYPE = {
 
     // 医院相关
     SYS_HOSPITAL_TITLE: 'sys_hospital_title',    // 医院职称（101 医士 … 401 主任医师；501+ 非卫技系列）
-    HOSPITAL_POSITION: 'hospital_position',      // 医院职位
-
+    
     PURCHASE_APPROVAL_STATUS: 'his_purchase_approval_status', // 采购审批状态（0待审批/1已通过/2已驳回）
     INBOUND_STATUS: 'his_inbound_status',        // 药品入库状态（1待审核/2已审核/3已入库/4已取消）
     DRUG_INBOUND_TYPE: 'his_drug_inbound_type',  // 药品入库类型（1采购/2退货/3盘盈/4其他）

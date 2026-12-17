@@ -17,10 +17,10 @@
           <el-option v-for="s in STAFF_TYPES" :key="s.value" :label="s.label" :value="s.value"/>
         </el-select>
       </el-form-item>
-      <el-form-item label="资质要求（职务）">
-        <el-select v-model="positionCodes" multiple collapse-tags collapse-tags-tooltip filterable
+      <el-form-item label="资质要求（角色）">
+        <el-select v-model="roleIds" multiple collapse-tags collapse-tags-tooltip filterable
                    placeholder="不限（留空＝任何人都能排）" style="width: 100%">
-          <el-option v-for="p in positionOptions" :key="p.value" :label="p.label" :value="p.value"/>
+          <el-option v-for="r in roleOptions" :key="r.value" :label="r.label" :value="r.value"/>
         </el-select>
       </el-form-item>
       <el-form-item label="院领导带班层">
@@ -55,7 +55,7 @@
 import {computed, onMounted, reactive, ref, watch} from 'vue'
 import {ElMessage} from 'element-plus'
 import {dutyTypeUpsert} from '@/api/dutyType'
-import {getDictDataList} from '@/api/system'
+import {getRoleList} from '@/api/system'
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue'
 
 const props = defineProps({
@@ -82,9 +82,9 @@ const STAFF_TYPES = [
 const submitLoading = ref(false)
 const dialogTitle = ref('新增值班类型')
 const formRef = ref(null)
-const positionOptions = ref([])
-// 资质职务是逗号分隔的码值串，表单里用数组承接（多选）
-const positionCodes = ref([])
+const roleOptions = ref([])
+// 资质角色是逗号分隔的角色ID串，表单里用数组承接（多选）
+const roleIds = ref([])
 
 const formData = reactive({
   id: null,
@@ -106,13 +106,13 @@ const rules = {
 
 onMounted(async () => {
   try {
-    const dictRes = await getDictDataList(['hospital_position'])
-    positionOptions.value = (dictRes?.data || []).map((d) => ({
-      value: String(d.dictValue),
-      label: d.dictLabel,
+    const roleRes = await getRoleList({})
+    roleOptions.value = (roleRes?.data || []).map((r) => ({
+      value: String(r.id),
+      label: r.roleName,
     }))
   } catch {
-    positionOptions.value = []
+    roleOptions.value = []
   }
 })
 
@@ -129,8 +129,8 @@ watch(visible, (open) => {
   formData.sortNo = row?.sortNo ?? 1
   formData.status = row?.status ?? 1
   formData.remark = row?.remark || ''
-  positionCodes.value = row?.requiredPositions
-      ? String(row.requiredPositions).split(',').map((x) => x.trim()).filter(Boolean)
+  roleIds.value = row?.requiredRoles
+      ? String(row.requiredRoles).split(',').map((x) => x.trim()).filter(Boolean)
       : []
 })
 
@@ -145,7 +145,7 @@ const handleSubmit = async () => {
   try {
     const res = await dutyTypeUpsert({
       ...formData,
-      requiredPositions: positionCodes.value.length ? positionCodes.value.join(',') : null,
+      requiredRoles: roleIds.value.length ? roleIds.value.join(',') : null,
     })
     if (res.code === 200) {
       ElMessage.success(formData.id ? '修改成功' : '新增成功')

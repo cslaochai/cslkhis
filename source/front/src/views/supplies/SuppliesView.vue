@@ -29,7 +29,7 @@
           <el-button :icon="Search" type="primary" @click="loadStock">查询</el-button>
           <el-button :icon="Refresh" @click="stockKeyword = ''; stockStatusFilter = null; loadStock()">重置</el-button>
         </div>
-        <el-table v-loading="loading" :data="stockList" style="width: 100%">
+        <el-table v-loading="loading" :data="stockList" style="width: 100%" data-fill-table :height="tableMaxHeight">
           <el-table-column class-name="font-mono text-xs" label="编码" prop="consumableCode" width="110"/>
           <el-table-column label="耗材名称" min-width="150" prop="consumableName" show-overflow-tooltip/>
           <el-table-column align="center" label="类别" width="100">
@@ -79,7 +79,7 @@
           <el-button :icon="Search" type="primary" @click="loadConsume">查询</el-button>
           <el-button :icon="Refresh" @click="consumeKeyword = ''; loadConsume()">重置</el-button>
         </div>
-        <el-table v-loading="loading" :data="consumeList" style="width: 100%">
+        <el-table v-loading="loading" :data="consumeList" style="width: 100%" data-fill-table :height="tableMaxHeight">
           <el-table-column class-name="font-mono text-xs" label="领用单号" prop="consumeNo" width="180"/>
           <el-table-column label="耗材名称" min-width="140" prop="consumableName" show-overflow-tooltip/>
           <el-table-column label="规格" min-width="120" prop="specification" show-overflow-tooltip/>
@@ -117,7 +117,7 @@
           <el-button :icon="Search" type="primary" @click="loadLog">查询</el-button>
           <el-button :icon="Refresh" @click="logKeyword = ''; logTypeFilter = null; loadLog()">重置</el-button>
         </div>
-        <el-table v-loading="loading" :data="logList" style="width: 100%">
+        <el-table v-loading="loading" :data="logList" style="width: 100%" data-fill-table :height="tableMaxHeight">
           <el-table-column label="耗材名称" min-width="140" prop="consumableName" show-overflow-tooltip/>
           <el-table-column class-name="font-mono text-xs" label="批号" prop="batchNo" width="110"/>
           <el-table-column align="center" label="变动类型" width="100">
@@ -285,7 +285,7 @@
             重置
           </el-button>
         </div>
-        <el-table v-loading="loading" :data="traceList" style="width: 100%">
+        <el-table v-loading="loading" :data="traceList" style="width: 100%" data-fill-table :height="tableMaxHeight">
           <el-table-column class-name="font-mono text-xs" label="溯源单号" prop="traceNo" width="165"/>
           <el-table-column label="耗材" min-width="140" prop="consumableName" show-overflow-tooltip/>
           <el-table-column label="UDI（序列号/批号）" min-width="150" show-overflow-tooltip>
@@ -462,6 +462,9 @@ import SuppliesConsumeAdd from './SuppliesConsumeAdd.vue';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import {categoryLabel} from '@/lib/supplies';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('stock');
 const loading = ref(false);

@@ -64,7 +64,7 @@
 
     <!-- 表格卡：发药明细列表（每行 = 药品 × 处方） -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="dispensingList" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table v-loading="loading" :data="dispensingList" :height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column label="患者" prop="patientName" width="110"/>
         <el-table-column class-name="font-mono" label="处方号" prop="prescriptionNo" width="180"/>
         <el-table-column label="药品" min-width="170" prop="drugName" show-overflow-tooltip>

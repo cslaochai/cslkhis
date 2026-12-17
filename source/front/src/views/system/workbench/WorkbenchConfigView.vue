@@ -39,7 +39,7 @@
 
     <!-- 表格区域 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="widgetLoading" :data="widgetRows" :max-height="tableMaxHeight" border row-key="id">
+      <el-table v-loading="widgetLoading" :data="widgetRows" :height="tableMaxHeight" border row-key="id">
         <el-table-column label="编码" min-width="160" prop="widgetCode"/>
         <el-table-column label="名称" min-width="140" prop="widgetName"/>
         <el-table-column label="分区" width="110">

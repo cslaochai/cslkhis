@@ -197,3 +197,25 @@ export function deleteRxTalkById(id) {
 export function exportRxItemCsv(params) {
   return request.post('/rxReview/itemExportCsv', params)
 }
+
+// ========== 药品字典（/system/drug，主数据维护：药库管理员 37）==========
+
+// 药品字典分页（drugName / drugType / specialFlag）
+export function listDrugDictPage(data) {
+  return request.post('/system/drug/listPage', data)
+}
+
+// 药品详情（编辑/详情回显）
+export function getDrugDictById(drugId) {
+  return request.get('/system/drug/getById', {params: {drugId}})
+}
+
+// 新增/修改药品（传 id 即改、不传即建）
+export function upsertDrugDict(data) {
+  return request.post('/system/drug/drugUpsert', data)
+}
+
+// 删除药品（逻辑删除）
+export function deleteDrugDictById(drugId) {
+  return request.delete('/system/drug/deleteById', {params: {drugId}})
+}

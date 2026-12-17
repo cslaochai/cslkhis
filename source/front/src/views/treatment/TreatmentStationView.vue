@@ -68,7 +68,7 @@
             </span>
             <el-button :icon="Refresh" size="small" @click="loadBoard(); loadStats()">刷新</el-button>
           </div>
-          <el-table v-loading="boardLoading" :data="boardRows" data-testid="board-table" size="small">
+          <el-table v-loading="boardLoading" :data="boardRows" data-testid="board-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="患者" min-width="120">
               <template #default="{ row }">{{ row.patientName }}<span class="text-gray-400 text-xs"> / {{
                   row.patientNo
@@ -231,7 +231,7 @@
             </el-select>
             <el-button :icon="Search" type="primary" @click="applyQuery.pageNum = 1; loadApplies()">查询</el-button>
           </div>
-          <el-table v-loading="applyLoading" :data="applyRows" data-testid="apply-table" size="small">
+          <el-table v-loading="applyLoading" :data="applyRows" data-testid="apply-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="疗程单号" prop="applyNo" width="180"/>
             <el-table-column label="患者" min-width="120">
               <template #default="{ row }">{{ row.patientName }}<span class="text-gray-400 text-xs"> / {{
@@ -296,9 +296,23 @@
                            link
                            type="danger" @click="doApplyCancel(row)">取消
                 </el-button>
-                <el-button :icon="Delete" v-if="!Number(row.doneTimes) && Number(row.payStatus) !== 1" v-perm="'opd:treatmentStation:delete'" data-testid="btn-apply-delete" link
-                           type="danger" @click="doApplyDelete(row)">删除
-                </el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        :icon="Delete"
+                        v-if="!Number(row.doneTimes) && Number(row.payStatus) !== 1"
+                        v-perm="'opd:treatmentStation:delete'"
+                        data-testid="btn-apply-delete"
+                        @click="doApplyDelete(row)"
+                        divided
+                    ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -335,7 +349,7 @@
             <el-button :icon="Search" type="primary" @click="ledQuery.pageNum = 1; loadLedger()">查询</el-button>
             <el-button :icon="Refresh" @click="resetLedger">重置</el-button>
           </div>
-          <el-table v-loading="ledLoading" :data="ledRows" data-testid="led-table" size="small">
+          <el-table v-loading="ledLoading" :data="ledRows" data-testid="led-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="流水号" prop="recordNo" width="200"/>
             <el-table-column label="患者" min-width="110">
               <template #default="{ row }">{{ row.patientName }}<span class="text-gray-400 text-xs"> / {{
@@ -423,7 +437,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, EditPen, VideoPlay, Delete, CircleClose, RefreshRight, View, Calendar} from '@element-plus/icons-vue';
+import {Refresh, Search, EditPen, VideoPlay, Delete, CircleClose, RefreshRight, View, Calendar, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import PatientSelect from '@/components/his/PatientSelect.vue';
 import TreatmentStationExecEdit from './TreatmentStationExecEdit.vue';
 import TreatmentStationRescheduleEdit from './TreatmentStationRescheduleEdit.vue';
@@ -446,6 +460,9 @@ import {
   treatmentExecRetryCharge,
 } from '@/api/treatment';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('board');
 // ---------------- 字典（只给筛选下拉；列表文案取后端 *Text） ----------------

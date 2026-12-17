@@ -63,7 +63,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe>
         <el-table-column label="登记单号" prop="applyNo" width="150"/>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="术式" min-width="180" prop="itemName" show-overflow-tooltip/>
@@ -108,27 +108,58 @@
             <el-button :icon="Calendar" v-if="row.canArrange" v-perm="'ipd:daySurgery:arrange'" link type="primary"
                        @click.stop="openArrange(row)">安排
             </el-button>
-            <el-button :icon="CircleCheck" v-if="row.canFinish" v-perm="'ipd:daySurgery:finish'" link type="primary"
-                       @click.stop="doFinish(row)">完成手术
-            </el-button>
-            <el-button :icon="Right" v-if="row.canDischarge" v-perm="'ipd:daySurgery:discharge'" link type="success"
-                       @click.stop="openDischarge(row)">离院
-            </el-button>
-            <el-button :icon="Switch" v-if="row.canTransfer" v-perm="'ipd:daySurgery:transfer'" link type="warning"
-                       @click.stop="openTransfer(row)">转住院
-            </el-button>
-            <el-button :icon="Phone" v-if="row.canFollow" v-perm="'ipd:daySurgery:follow'" link type="primary"
-                       @click.stop="openFollow(row)">随访
-            </el-button>
-            <el-button :icon="CircleClose" v-if="row.canCancel" v-perm="'ipd:daySurgery:cancel'" link type="info"
-                       @click.stop="openCancel(row)">取消
-            </el-button>
-            <el-button :icon="Edit" v-if="row.canEdit" v-perm="'ipd:daySurgery:add'" link type="primary"
-                       @click.stop="openApplyEdit(row)">编辑
-            </el-button>
-            <el-button :icon="Delete" v-if="row.canDelete" v-perm="'ipd:daySurgery:add'" link type="danger"
-                       @click.stop="remove(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="row.canFinish"
+                    v-perm="'ipd:daySurgery:finish'"
+                    @click.stop="doFinish(row)"
+                    divided
+                >完成手术</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Right"
+                    v-if="row.canDischarge"
+                    v-perm="'ipd:daySurgery:discharge'"
+                    @click.stop="openDischarge(row)"
+                >离院</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Switch"
+                    v-if="row.canTransfer"
+                    v-perm="'ipd:daySurgery:transfer'"
+                    @click.stop="openTransfer(row)"
+                >转住院</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Phone"
+                    v-if="row.canFollow"
+                    v-perm="'ipd:daySurgery:follow'"
+                    @click.stop="openFollow(row)"
+                >随访</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="row.canCancel"
+                    v-perm="'ipd:daySurgery:cancel'"
+                    @click.stop="openCancel(row)"
+                >取消</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Edit"
+                    v-if="row.canEdit"
+                    v-perm="'ipd:daySurgery:add'"
+                    @click.stop="openApplyEdit(row)"
+                >编辑</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-if="row.canDelete"
+                    v-perm="'ipd:daySurgery:add'"
+                    @click.stop="remove(row)"
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -194,7 +225,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Delete, Edit, CircleClose, Phone, Switch, Right, CircleCheck, Calendar, DocumentChecked, View} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, Edit, CircleClose, Phone, Switch, Right, CircleCheck, Calendar, DocumentChecked, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   deleteDaySurgery,
   finishDaySurgery,

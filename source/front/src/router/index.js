@@ -180,7 +180,7 @@ const routes = [
                 path: 'iot-events',
                 name: 'IotEvents',
                 component: () => import('@/views/iot/IotEventView.vue'),
-                meta: {title: '设备报警中心'}
+                meta: {title: '设备告警中心'}
             },
             // 监控大屏 · 工作区内的屏入口：从侧栏点进来是普通页面（带侧栏，能一路点下去看明细）。
             // 顶层的 /board/* 保留给走廊电视直接访问（独立全屏页，不套 DashboardLayout）。
@@ -251,12 +251,6 @@ const routes = [
                 name: 'Anesthesia',
                 component: () => import('@/views/anesthesia/AnesthesiaView.vue'),
                 meta: {title: '麻醉工作站'}
-            },
-            {
-                path: 'operation-count',
-                name: 'OperationCount',
-                component: () => import('@/views/surgery/OperationCountView.vue'),
-                meta: {title: '手术器械清点'}
             },
             {
                 path: 'infectious-report',
@@ -400,6 +394,13 @@ const routes = [
                 meta: {title: '慢病建档与认定'}
             },
             {path: 'pharmacy', name: 'Pharmacy', component: () => import('@/views/pharmacy/PharmacyView.vue')},
+            {
+                // 药品字典（菜单 5660000000000000001，药品与药事 500 下）
+                path: 'drug-dict',
+                name: 'DrugDict',
+                component: () => import('@/views/pharmacy/DrugDictView.vue'),
+                meta: {title: '药品字典'}
+            },
             {
                 path: 'pharmacy-window',
                 name: 'PharmacyWindow',
@@ -556,11 +557,6 @@ const routes = [
                 path: 'payment-txn',
                 name: 'PaymentTxn',
                 component: () => import('@/views/payment-txn/PaymentTxnView.vue')
-            },
-            {
-                path: 'fund-account',
-                name: 'FundAccount',
-                component: () => import('@/views/fund-account/FundAccountView.vue')
             },
             {
                 path: 'insurance-policy',
@@ -892,6 +888,13 @@ const routes = [
                 name: 'GroupSim',
                 component: () => import('@/views/drg/GroupSimView.vue'),
                 meta: {title: '医保付费测算'}
+            },
+            {
+                // DRG 权重与费率维护（菜单 5660000000000000011，医保管理 4106 下）
+                path: 'drg-weight',
+                name: 'DrgWeight',
+                component: () => import('@/views/drg/DrgWeightView.vue'),
+                meta: {title: 'DRG 权重与费率'}
             },
             {
                 // 医保付费结算已并入「医保付费测算」聚合壳的「医保结算」页签（见菜单 SQL 400）；

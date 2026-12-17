@@ -224,7 +224,6 @@ public class FinanceSettlementServiceImpl extends ServiceImpl<BizCashierSettleme
         entity.setWechatAmount(buckets.wechat.setScale(SCALE, RoundingMode.HALF_UP));
         entity.setAlipayAmount(buckets.alipay.setScale(SCALE, RoundingMode.HALF_UP));
         entity.setInsuranceAmount(buckets.insurance.setScale(SCALE, RoundingMode.HALF_UP));
-        entity.setBalanceAmount(buckets.balance.setScale(SCALE, RoundingMode.HALF_UP));
         entity.setUnknownPayAmount(buckets.unknownPay.setScale(SCALE, RoundingMode.HALF_UP));
         entity.setInvoiceCount(invoiceCount);
         entity.setInvoiceVoidCount(invoiceVoidCount);
@@ -297,7 +296,6 @@ public class FinanceSettlementServiceImpl extends ServiceImpl<BizCashierSettleme
         entity.setWechatAmount(BigDecimal.ZERO);
         entity.setAlipayAmount(BigDecimal.ZERO);
         entity.setInsuranceAmount(BigDecimal.ZERO);
-        entity.setBalanceAmount(BigDecimal.ZERO);
         entity.setUnknownPayAmount(BigDecimal.ZERO);
         entity.setPoolAmount(BigDecimal.ZERO);
         entity.setInvoiceCount(0);
@@ -393,7 +391,6 @@ public class FinanceSettlementServiceImpl extends ServiceImpl<BizCashierSettleme
         entity.setWechatAmount(NumUtil.scale(ctx.buckets.wechat, SCALE));
         entity.setAlipayAmount(NumUtil.scale(ctx.buckets.alipay, SCALE));
         entity.setInsuranceAmount(NumUtil.scale(ctx.buckets.insurance, SCALE));
-        entity.setBalanceAmount(NumUtil.scale(ctx.buckets.balance, SCALE));
         entity.setUnknownPayAmount(NumUtil.scale(ctx.buckets.unknownPay, SCALE));
         // 统筹是医保局后付的钱，只在这里出现一次；不进 netAmount，不参与任何一级差额
         entity.setPoolAmount(ctx.poolAmount);
@@ -825,13 +822,12 @@ public class FinanceSettlementServiceImpl extends ServiceImpl<BizCashierSettleme
         BigDecimal wechat = BigDecimal.ZERO;
         BigDecimal alipay = BigDecimal.ZERO;
         BigDecimal insurance = BigDecimal.ZERO;
-        BigDecimal balance = BigDecimal.ZERO;
         BigDecimal unknownPay = BigDecimal.ZERO;
         BigDecimal amount = BigDecimal.ZERO;
         int count;
 
         /**
-         * 支付方式（{@code PaymentMethodEnum}）：1-现金 2-微信 3-支付宝 4-医保个账 5-院内余额 6-银行卡 7-转账。
+         * 支付方式（{@code PaymentMethodEnum}）：1-现金 2-微信 3-支付宝 4-医保个账 6-银行卡 7-转账。
          *
          * <p>6/7 没有对应的班结/日结单列项，落进 {@code unknownPay} 的 default 分支 ——
          * 它们是真实渠道，但不是本层要单列的清点项，与其并进微信假装有数，不如显式承认"这一坨没有单列"。
@@ -849,7 +845,6 @@ public class FinanceSettlementServiceImpl extends ServiceImpl<BizCashierSettleme
                 case WECHAT -> wechat = wechat.add(value);
                 case ALIPAY -> alipay = alipay.add(value);
                 case INSURANCE_ACCOUNT -> insurance = insurance.add(value);
-                case BALANCE -> balance = balance.add(value);
                 default -> unknownPay = unknownPay.add(value);
             }
         }

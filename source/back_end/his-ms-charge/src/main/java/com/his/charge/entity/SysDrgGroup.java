@@ -68,6 +68,11 @@ public class SysDrgGroup extends BaseEntity {
     private String version;
 
     /**
+     * 行类型（0-正常 1-QY 歧义组 2-未入组占位）
+     */
+    private Integer rowKind;
+
+    /**
      * 状态（0-停用 1-启用）
      */
     private Integer status;

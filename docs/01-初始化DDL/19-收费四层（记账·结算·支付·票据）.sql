@@ -1,5 +1,5 @@
 -- 领域：19-收费四层（记账·结算·支付·票据）
--- 库：hn_biz_his    表数：21
+-- 库：hn_biz_his    表数：20
 -- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
@@ -43,7 +43,6 @@ CREATE TABLE `biz_cashier_settlement` (
   `wechat_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '微信',
   `alipay_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '支付宝',
   `insurance_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '医保',
-  `balance_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '余额',
   `unknown_pay_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '支付方式为空/未知的金额',
   `pool_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '医保统筹额',
   `invoice_count` int NOT NULL DEFAULT '0' COMMENT '本时段开票张数',
@@ -88,7 +87,6 @@ CREATE TABLE `biz_day_settlement` (
   `wechat_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '微信',
   `alipay_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '支付宝',
   `insurance_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '医保',
-  `balance_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '余额',
   `unknown_pay_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '支付方式未知金额',
   `pool_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '医保统筹记账额',
   `invoice_count` int NOT NULL DEFAULT '0' COMMENT '开票张数',
@@ -213,74 +211,6 @@ CREATE TABLE `biz_fee_record` (
   KEY `idx_fee_source` (`source_type`,`source_id`),
   KEY `idx_fee_book_time` (`book_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='费用记账流水';
-
--- ----------------------------
--- biz_fund_account  资金账户
--- ----------------------------
-CREATE TABLE `biz_fund_account` (
-  `id` bigint NOT NULL COMMENT '主键（雪花）',
-  `owner_type` tinyint NOT NULL COMMENT '账户主体（1-患者）',
-  `owner_id` bigint NOT NULL COMMENT '主体ID',
-  `patient_id` bigint NOT NULL DEFAULT '0' COMMENT '患者ID',
-  `patient_no` varchar(32) COMMENT '患者号（快照）',
-  `patient_name` varchar(50) COMMENT '患者姓名（快照）',
-  `balance` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '余额',
-  `version` bigint NOT NULL DEFAULT '0' COMMENT '乐观锁版本号',
-  `total_recharge` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '累计充值',
-  `total_consume` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '累计扣用',
-  `account_status` tinyint NOT NULL DEFAULT '1' COMMENT '账户状态（1-正常 2-冻结）',
-  `last_txn_time` datetime COMMENT '最后一笔流水时间',
-  `create_by` varchar(64) NOT NULL COMMENT '创建人',
-  `create_time` datetime NOT NULL DEFAULT (now()),
-  `update_by` varchar(64) NOT NULL COMMENT '更新人',
-  `update_time` datetime NOT NULL DEFAULT (now()),
-  `del_flag` tinyint NOT NULL DEFAULT '0',
-  `remark` varchar(500),
-  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
-  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_account_owner` (`owner_type`,`owner_id`),
-  KEY `idx_account_patient` (`patient_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资金账户';
-
--- ----------------------------
--- biz_fund_account_txn  资金账户流水
--- ----------------------------
-CREATE TABLE `biz_fund_account_txn` (
-  `id` bigint NOT NULL COMMENT '主键（雪花）',
-  `txn_no` varchar(32) NOT NULL COMMENT '账户流水号',
-  `account_id` bigint NOT NULL DEFAULT '0' COMMENT '账户ID',
-  `patient_id` bigint NOT NULL DEFAULT '0' COMMENT '患者ID',
-  `owner_type` tinyint NOT NULL DEFAULT '0' COMMENT '账户主体',
-  `owner_id` bigint NOT NULL DEFAULT '0' COMMENT '主体ID（冗余）',
-  `txn_type` tinyint NOT NULL DEFAULT '0' COMMENT '流水类型',
-  `amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '变动金额',
-  `balance_after` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '本笔后余额快照',
-  `admission_id` bigint COMMENT '入院ID',
-  `bill_id` bigint COMMENT '关联账单ID',
-  `payment_txn_id` bigint COMMENT '关联支付流水ID',
-  `pay_method` tinyint COMMENT '充值/退款走的渠道',
-  `channel_txn_no` varchar(64) COMMENT '渠道流水号',
-  `operator_id` bigint COMMENT '操作人员工ID',
-  `operator_name` varchar(50) COMMENT '操作人姓名（快照）',
-  `txn_time` datetime NOT NULL DEFAULT (now()) COMMENT '发生时间',
-  `txn_status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-成功 2-已冲正）',
-  `orig_txn_id` bigint COMMENT '冲正指向的原流水ID',
-  `create_by` varchar(64) NOT NULL COMMENT '创建人',
-  `create_time` datetime NOT NULL DEFAULT (now()),
-  `update_by` varchar(64) NOT NULL COMMENT '更新人',
-  `update_time` datetime NOT NULL DEFAULT (now()),
-  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '流水不提供删除接口',
-  `remark` varchar(500),
-  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
-  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_acct_txn_no` (`txn_no`),
-  KEY `idx_acct_txn_account` (`account_id`,`txn_time`),
-  KEY `idx_acct_txn_patient` (`patient_id`,`txn_time`),
-  KEY `idx_acct_txn_admission` (`admission_id`,`txn_time`),
-  KEY `idx_acct_txn_payment` (`payment_txn_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='资金账户流水';
 
 -- ----------------------------
 -- biz_inpatient_settlement  住院结算单

@@ -48,7 +48,7 @@
         <span class="text-[12px] text-gray-400" title="数据窗口：TDengine 时序库">刷新于 {{ lastRefreshAt || '' }}</span>
       </div>
 
-      <el-table v-loading="loading" :data="filteredRows" :max-height="tableMaxHeight" stripe
+      <el-table v-loading="loading" :data="filteredRows" :height="tableMaxHeight" stripe
                 data-testid="iot-device-table" row-key="deviceNo" @row-click="openHistory">
         <el-table-column label="设备" min-width="180">
           <template #default="{ row }">

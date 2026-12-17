@@ -20,7 +20,7 @@
                    @click="handleShiftAdd">新增字典
         </el-button>
       </div>
-      <el-table v-loading="shiftLoading" :data="shifts" border data-testid="shift-dict-table" style="width: 100%">
+      <el-table v-loading="shiftLoading" :data="shifts" border data-testid="shift-dict-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
         <el-table-column label="班次名称" min-width="150" prop="shiftName">
           <template #default="{ row }">
             <div class="flex items-center gap-2">
@@ -110,7 +110,7 @@
               </el-button>
             </div>
             <el-table v-loading="stationLoading" :data="stationData" border data-testid="station-dict-table"
-                      style="width: 100%">
+                      style="width: 100%" data-fill-table :height="tableMaxHeight">
               <el-table-column label="工位编码" prop="stationCode" width="150"/>
               <el-table-column label="工位名称" prop="stationName" min-width="150"/>
               <el-table-column align="center" label="类别" prop="stationKindText" width="110"/>
@@ -179,6 +179,9 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import OpdStationEdit from './OpdStationEdit.vue';
 import ScheduleDictAdd from './ScheduleDictAdd.vue';
 import ScheduleShiftEdit from './ScheduleShiftEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 // ========== 班次字典维护（查询/分页/新增/编辑） ==========
 // 已有班次的编辑只开放改名（时间/科室/类型是铺底口径，界面不可改）；

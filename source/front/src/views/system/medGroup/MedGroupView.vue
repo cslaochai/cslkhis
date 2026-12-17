@@ -35,7 +35,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
         <el-table-column label="医疗组编码" prop="groupCode" width="120"/>
         <el-table-column label="医疗组名称" min-width="170" prop="groupName"/>
         <el-table-column label="所属科室" min-width="130">

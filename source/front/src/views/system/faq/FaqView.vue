@@ -39,7 +39,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
         <el-table-column label="编号" prop="faqNo" width="160"/>
         <el-table-column label="分类" prop="categoryName" width="120">
           <template #default="{ row }">

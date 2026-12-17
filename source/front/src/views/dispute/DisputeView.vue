@@ -74,7 +74,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe>
         <el-table-column label="单号" prop="caseNo" width="150"/>
         <el-table-column label="类型" width="110">
           <template #default="{ row }">
@@ -126,21 +126,46 @@
             <el-button :icon="View" v-if="row.canFollow" v-perm="'qc:dispute:edit'" link type="primary"
                        @click.stop="openAct(row, 'follow')">处理跟踪
             </el-button>
-            <el-button :icon="CircleCheck" v-if="row.canClose" v-perm="'qc:dispute:edit'" link type="success"
-                       @click.stop="openClose(row)">结案
-            </el-button>
-            <el-button :icon="Lock" v-if="row.canSeal" v-perm="'qc:dispute:edit'" link type="warning"
-                       @click.stop="doSeal(row)">补封存
-            </el-button>
-            <el-button :icon="CircleClose" v-if="row.canRevoke" v-perm="'qc:dispute:edit'" link type="info"
-                       @click.stop="openAct(row, 'revoke')">撤销
-            </el-button>
-            <el-button :icon="Edit" v-if="row.canEdit" v-perm="'qc:dispute:add'" link type="primary"
-                       @click.stop="openEdit(row)">编辑
-            </el-button>
-            <el-button :icon="Delete" v-if="row.canDelete" v-perm="'qc:dispute:add'" link type="danger"
-                       @click.stop="remove(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="row.canClose"
+                    v-perm="'qc:dispute:edit'"
+                    @click.stop="openClose(row)"
+                    divided
+                >结案</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Lock"
+                    v-if="row.canSeal"
+                    v-perm="'qc:dispute:edit'"
+                    @click.stop="doSeal(row)"
+                >补封存</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="row.canRevoke"
+                    v-perm="'qc:dispute:edit'"
+                    @click.stop="openAct(row, 'revoke')"
+                >撤销</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Edit"
+                    v-if="row.canEdit"
+                    v-perm="'qc:dispute:add'"
+                    @click.stop="openEdit(row)"
+                >编辑</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-if="row.canDelete"
+                    v-perm="'qc:dispute:add'"
+                    @click.stop="remove(row)"
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -184,7 +209,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Delete, Edit, CircleClose, Lock, CircleCheck, View} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, Edit, CircleClose, Lock, CircleCheck, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {deleteDispute, getDisputeStat, listDisputePage, sealDisputeNow} from '@/api/dispute';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import {dictLabelText} from '@/lib/utils';

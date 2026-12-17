@@ -54,52 +54,52 @@
           </el-tag>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-3 p-3">
+        <div class="grid gap-3 p-3 grid-cols-[repeat(auto-fill,minmax(340px,390px))]">
           <div v-for="box in group.items" :key="box.deviceNo"
                class="rounded-lg border overflow-hidden transition hover:shadow-md"
                :class="box.borderClass">
-            <div class="flex items-center gap-2 px-3 py-2 border-b" :class="box.headerClass">
-              <span class="text-[15px] font-semibold truncate">{{ box.deviceName || box.deviceNo }}</span>
-              <span class="text-[12px] text-gray-500">{{ box.deviceNo }}</span>
+            <div class="flex items-center gap-2 px-3 py-1.5 border-b" :class="box.headerClass">
+              <span class="text-[14px] font-semibold truncate">{{ box.deviceName || box.deviceNo }}</span>
+              <span class="text-[11px] text-gray-500">{{ box.deviceNo }}</span>
               <el-tag size="small" class="ml-auto" :type="box.badgeType" :effect="box.alarm ? 'dark' : 'plain'">
                 {{ box.statusText }}
               </el-tag>
             </div>
 
-            <div class="px-3 py-3">
-              <div class="flex items-end gap-3">
-                <div>
-                  <span class="text-[34px] font-bold leading-9"
+            <div class="px-3 py-2">
+              <div class="flex items-end gap-2">
+                <div class="shrink-0">
+                  <span class="text-[28px] font-bold leading-8"
                         :class="box.alarm ? 'text-red-600' : 'text-[#1269B5]'">{{ box.temp == null ? '' : box.temp }}</span>
-                  <span class="text-[13px] text-gray-500 ml-0.5">℃</span>
+                  <span class="text-[12px] text-gray-500 ml-0.5">℃</span>
                 </div>
-                <div class="text-[12px] text-gray-400 pb-1">冷藏药品 2~8℃</div>
-                <div class="ml-auto text-right pb-1">
-                  <div class="text-[13px] text-gray-500">湿度
+                <div class="text-[11px] text-gray-400 pb-1 leading-tight">冷藏药品<br>2~8℃</div>
+                <div class="ml-auto text-right pb-1 leading-tight">
+                  <div class="text-[12px] text-gray-500">湿度
                     <b :class="box.humidityAlarm ? 'text-red-600' : 'text-gray-700'">{{ box.humidity == null ? '' : box.humidity + '%' }}</b>
                   </div>
-                  <div class="text-[11px] text-gray-400 mt-0.5">参考 35~75%</div>
-                  <div class="text-[13px] mt-0.5"
+                  <div class="text-[11px] text-gray-400">参考 35~75%</div>
+                  <div class="text-[12px] mt-0.5"
                        :class="box.doorOpen ? 'text-orange-600' : 'text-gray-500'">
                     柜门 <b>{{ box.doorOpen ? '开启' : (box.door == null ? '未上报' : '关闭') }}</b>
                   </div>
                 </div>
               </div>
 
-              <div class="mt-1 text-[12px] text-gray-500 flex items-center gap-3 flex-wrap">
+              <div class="mt-1 text-[11px] text-gray-500 flex items-center gap-2">
                 <span class="truncate">{{ box.location || '未填写安装位置' }}</span>
-                <span class="text-gray-400 ml-auto">更新 {{ box.lastSeen || '' }}</span>
+                <span class="text-gray-400 ml-auto shrink-0">更新 {{ box.lastSeen || '' }}</span>
               </div>
 
-              <div class="mt-1 text-[12px]" :class="box.summaryAlarm ? 'text-orange-600' : 'text-gray-500'">
+              <div class="mt-0.5 text-[11px] truncate" :class="box.summaryAlarm ? 'text-orange-600' : 'text-gray-500'">
                 近24h {{ box.summaryText }}<span v-if="box.summaryAlarm">（曾超限）</span>
               </div>
 
-              <div v-if="box.alarmText" class="mt-2 text-[13px] text-red-600">{{ box.alarmText }}</div>
-              <div v-else-if="!box.online" class="mt-2 text-[13px] text-red-500">超过 2 分钟未上报，先查网络/网关</div>
-              <div v-else-if="box.doorOpen" class="mt-2 text-[13px] text-orange-600">柜门开启中，温度可能短时抬头</div>
+              <div v-if="box.alarmText" class="mt-1 text-[12px] text-red-600 truncate" :title="box.alarmText">{{ box.alarmText }}</div>
+              <div v-else-if="!box.online" class="mt-1 text-[12px] text-red-500 truncate">超过 2 分钟未上报，先查网络/网关</div>
+              <div v-else-if="box.doorOpen" class="mt-1 text-[12px] text-orange-600 truncate">柜门开启中，温度可能短时抬头</div>
 
-              <div class="mt-3 flex items-center justify-between text-[12px]">
+              <div class="mt-2 flex items-center justify-between text-[11px]">
                 <span class="text-gray-400" :class="box.power === '否' ? 'text-red-500' : ''">电源 {{ powerText(box) }}</span>
                 <span v-if="box.telemetry" class="text-[#1269B5] cursor-pointer" @click="openTrend(box)">温度趋势</span>
               </div>
@@ -111,64 +111,6 @@
 
     <div v-if="!loading && !boxes.length" class="text-center text-gray-400 py-12">
       暂无冷链设备{{ loadError ? '（' + loadError + '）' : '' }}
-    </div>
-
-    <!-- 告警闭环：只列 2 级及以上（超温/压缩机故障/断电），日常开门记录不在这里 -->
-    <div class="bg-white rounded-lg shadow-sm mt-4">
-      <div class="flex flex-wrap items-center gap-4 px-4 py-3 border-b border-gray-100">
-        <span class="text-[15px] font-semibold">冷链告警</span>
-        <el-switch v-model="pendingOnly" size="small" active-text="只看未处理" @change="reloadEvents"/>
-        <span class="text-[12px] text-gray-400">
-          仅列超温、压缩机故障、断电等 2 级以上告警；每次开门/关门属日常作业记录，不进入告警列表。处理需留人、时间、说明。
-        </span>
-        <el-button size="small" text class="ml-auto" @click="loadEvents()">刷新</el-button>
-      </div>
-      <el-table v-loading="eventLoading" :data="events" size="small" style="width: 100%">
-        <el-table-column label="时间" width="165">
-          <template #default="{row}"><span class="text-[12px]">{{ row.ts }}</span></template>
-        </el-table-column>
-        <el-table-column label="冷藏柜" min-width="170">
-          <template #default="{row}">
-            <div class="text-[13px]">{{ eventDeviceName(row) }}</div>
-            <div class="text-[12px] text-gray-400">{{ row.deviceNo }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column label="告警" width="130">
-          <template #default="{row}">
-            <span :class="levelClass(row.level)">{{ row.eventCodeText || row.eventCode }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="现场状态" width="130">
-          <template #default="{row}">
-            <span class="text-[12px]" :class="siteState(row).cls">{{ siteState(row).text }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="detail" label="描述" min-width="200" show-overflow-tooltip/>
-        <el-table-column label="状态" width="100">
-          <template #default="{row}">
-            <el-tag size="small" :type="row.handledFlag === 0 ? 'warning' : 'info'" effect="plain">
-              {{ row.handledFlagText }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="处理" width="150">
-          <template #default="{row}">
-            <span v-if="row.handledFlag === 0" class="text-[12px]">
-              <span class="text-[#1269B5] cursor-pointer" @click="handleEvent(row, 1)">处理</span>
-              <span class="text-gray-400 mx-2">|</span>
-              <span class="text-gray-500 cursor-pointer" @click="handleEvent(row, 2)">忽略</span>
-            </span>
-            <span v-else class="text-[12px] text-gray-400">
-              {{ row.handleBy || '' }}<template v-if="row.handleRemark"> · {{ row.handleRemark }}</template>
-            </span>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div class="flex justify-end px-4 py-2">
-        <el-pagination v-model:current-page="eventPage.pageNum" :page-size="eventPage.pageSize"
-                       :total="eventTotal" layout="total, prev, pager, next" small
-                       @current-change="loadEvents"/>
-      </div>
     </div>
 
     <DeviceHistoryDialog v-model="trendVisible" :device="trendDevice"/>
@@ -183,15 +125,14 @@
  * 口径对齐《药品经营质量管理规范》（GSP）附录 5 与海尔生物医疗 U-Cool/澳柯玛云眼：
  *   1) 先按药房分组，再列该药房的冷藏柜——药房管理者关心"我这一摊有没有事"，不是设备编号清单；
  *   2) 每台柜只给"当前温度 + 参考区间 + 门状态 + 最近上报"，不把原始指标摊给用户自己算；
- *   3) 告警只看 2 级以上（超温/压缩机故障/断电），开门/关门是日常作业记录，混进告警列表会淹没真问题；
- *   4) 超温/故障处理必须留人、时间、说明；温湿度按 5 分钟一轮导出，检查要的是归档记录。
+ *   3) 告警列表与处理统一在「设备告警中心」（/iot-events，按设备类型=冷链冰箱筛选），本页只在概况里给未闭环数；
+ *   4) 温湿度按 5 分钟一轮导出，检查要的是归档记录。
  *
  * 数据源：biz_iot_device（名称/科室/位置）+ 时序库最新值（temp/humidity/door/power）+ biz_iot_event。
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
-import {ElMessage, ElMessageBox} from 'element-plus';
-import {iotColdChainSummary, iotDeviceSelectList, iotEventHandle, iotEventListPage, iotLatestList} from '@/api/iot';
-import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
+import {ElMessage} from 'element-plus';
+import {iotColdChainSummary, iotDeviceSelectList, iotEventListPage, iotLatestList} from '@/api/iot';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
 import ColdChainExportDialog from './ColdChainExportDialog.vue';
 
@@ -201,7 +142,7 @@ const HUM_MIN = 35;
 const HUM_MAX = 75;
 /** 冷柜 5 秒一条；超过 2 分钟没上报按离线 */
 const STALE_MS = 120_000;
-/** 告警列表只看 2 级及以上：1 级是开门/关门/温度恢复等作业记录 */
+/** 未闭环告警只数 2 级及以上：1 级是开门/关门/温度恢复等作业记录 */
 const MIN_ALARM_LEVEL = 2;
 
 const loading = ref(false);
@@ -210,12 +151,7 @@ const lastRefresh = ref('');
 const devices = ref([]);
 const latest = ref([]);
 const summaries = ref([]);
-const events = ref([]);
-const eventLoading = ref(false);
-const eventTotal = ref(0);
 const pendingTotal = ref(0);
-const pendingOnly = ref(true);
-const eventPage = ref({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE});
 const trendVisible = ref(false);
 const trendDevice = ref(null);
 const exportVisible = ref(false);
@@ -299,25 +235,6 @@ const groups = computed(() => {
       || a.deptName.localeCompare(b.deptName));
 });
 
-/** 告警行要回答"现在是不是还在烧"：只看历史上报会让人以为柜子此刻仍超温 */
-const boxByNo = computed(() => new Map(boxes.value.map(b => [b.deviceNo, b])));
-const siteState = (row) => {
-  const box = boxByNo.value.get(row.deviceNo);
-  if (!box) return {text: '设备不在档案', cls: 'text-gray-400'};
-  if (!box.online) return {text: '离线，无法判断', cls: 'text-red-500'};
-  if (row.eventCode === 'TEMP_HIGH') {
-    return box.alarm
-        ? {text: `仍超限 ${box.temp}℃`, cls: 'text-red-600 font-semibold'}
-        : {text: `已恢复 ${box.temp}℃`, cls: 'text-green-600'};
-  }
-  if (row.eventCode === 'COMPRESSOR_FAULT') {
-    return box.alarm
-        ? {text: '温度上冲中', cls: 'text-red-600 font-semibold'}
-        : {text: '温度已回落', cls: 'text-green-600'};
-  }
-  return {text: '', cls: 'text-gray-400'};
-};
-
 const stats = computed(() => {
   const list = boxes.value;
   return {
@@ -328,13 +245,6 @@ const stats = computed(() => {
     pending: pendingTotal.value,
   };
 });
-
-const deviceNameMap = computed(() => {
-  const map = new Map();
-  for (const d of devices.value) map.set(d.deviceNo, d.deviceName || d.deviceNo);
-  return map;
-});
-const eventDeviceName = (row) => deviceNameMap.value.get(row.deviceNo) || row.deviceNo;
 
 const metricValue = (device, key) => {
   const m = (device?.metrics || []).find(x => x.key === key);
@@ -355,51 +265,24 @@ const isStale = (d) => {
   const t = new Date(String(d.ts).replace(' ', 'T')).getTime();
   return !Number.isFinite(t) || Date.now() - t > STALE_MS;
 };
-const levelClass = (level) => (level === 3 ? 'text-red-600 font-semibold' : level === 2 ? 'text-orange-600' : 'text-gray-600');
 
 const loadBoxes = async () => {
-  const [devRes, latestRes, summaryRes] = await Promise.all([
+  const [devRes, latestRes, summaryRes, pendingRes] = await Promise.all([
     iotDeviceSelectList({deviceType: 'coldchain'}),
     iotLatestList({deviceType: 'coldchain'}),
     iotColdChainSummary(24),
+    iotEventListPage({
+      deviceType: 'coldchain',
+      minLevel: MIN_ALARM_LEVEL,
+      handledFlag: 0,
+      pageNum: 1,
+      pageSize: 1,
+    }),
   ]);
   devices.value = devRes.data || [];
   latest.value = latestRes.data || [];
   summaries.value = summaryRes.data || [];
-};
-
-const loadEvents = async ({silent = false} = {}) => {
-  if (!silent) eventLoading.value = true;
-  try {
-    const [res, pendingRes] = await Promise.all([
-      iotEventListPage({
-        deviceType: 'coldchain',
-        minLevel: MIN_ALARM_LEVEL,
-        handledFlag: pendingOnly.value ? 0 : null,
-        pageNum: eventPage.value.pageNum,
-        pageSize: eventPage.value.pageSize,
-      }),
-      iotEventListPage({
-        deviceType: 'coldchain',
-        minLevel: MIN_ALARM_LEVEL,
-        handledFlag: 0,
-        pageNum: 1,
-        pageSize: 1,
-      }),
-    ]);
-    events.value = res.data?.records || [];
-    eventTotal.value = Number(res.data?.total || 0);
-    pendingTotal.value = Number(pendingRes.data?.total || 0);
-  } catch (e) {
-    console.error('加载冷链告警失败', e);
-  } finally {
-    eventLoading.value = false;
-  }
-};
-
-const reloadEvents = () => {
-  eventPage.value.pageNum = 1;
-  loadEvents();
+  pendingTotal.value = Number(pendingRes.data?.total || 0);
 };
 
 /**
@@ -413,7 +296,6 @@ const loadAll = async ({silent = false} = {}) => {
   }
   try {
     await loadBoxes();
-    await loadEvents({silent});
     lastRefresh.value = new Date().toLocaleTimeString('zh-CN', {hour12: false});
   } catch (e) {
     console.error('加载冷链监控失败', e);
@@ -427,28 +309,6 @@ const loadAll = async ({silent = false} = {}) => {
 const openTrend = (box) => {
   trendDevice.value = {...box.telemetry, deviceNo: box.deviceNo, deviceType: 'coldchain', deviceTypeLabel: '药品冷藏柜'};
   trendVisible.value = true;
-};
-
-const handleEvent = async (row, flag) => {
-  let remark;
-  try {
-    const r = await ElMessageBox.prompt(
-        `处理告警「${row.eventCodeText || row.eventCode}」（${eventDeviceName(row)}），填写处理说明：`,
-        flag === 1 ? '处理冷链告警' : '忽略冷链告警',
-        {inputValue: flag === 1 ? '已转移药品并复核柜温' : '误报，无需处理', confirmButtonText: '确认', cancelButtonText: '取消'},
-    );
-    remark = r.value;
-  } catch (e) {
-    return;
-  }
-  try {
-    await iotEventHandle({id: row.id, handledFlag: flag, remark});
-    ElMessage.success(flag === 1 ? '已标记处理' : '已忽略');
-    await loadEvents();
-  } catch (e) {
-    console.error('处理冷链告警失败', e);
-    ElMessage.error(e?.response?.data?.message || '处理失败');
-  }
 };
 
 let timer = null;

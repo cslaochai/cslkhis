@@ -48,7 +48,7 @@
             <div class="flex-1"/>
             <el-button v-perm="'medtech:lisEqa:add'" type="primary" @click="openPlan()">新建批次</el-button>
           </div>
-          <el-table v-loading="planLoading" :data="planRows" data-testid="eqa-plan-table" size="small">
+          <el-table v-loading="planLoading" :data="planRows" data-testid="eqa-plan-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="批次号" prop="planNo" width="140"/>
             <el-table-column label="年度/批次" width="90">
               <template #default="{ row }">{{ row.planYear }} 年第 {{ row.batchNo }} 批</template>
@@ -119,7 +119,7 @@
             <el-button v-perm="'medtech:lisEqa:edit'" type="warning" @click="doReport">批量上报</el-button>
           </div>
           <el-table v-loading="smpLoading" :data="smpRows" data-testid="eqa-sample-table" row-key="id"
-                    size="small" @selection-change="onSmpSelection">
+                    size="small" @selection-change="onSmpSelection" data-fill-table :height="tableMaxHeight">
             <el-table-column :selectable="(r: any) => Number(r.status) < 2" type="selection" width="45"/>
             <el-table-column label="序号" prop="sampleSeq" width="60"/>
             <el-table-column label="盲样编号" prop="sampleNo" width="120"/>
@@ -178,7 +178,7 @@
               提交回报并判定
             </el-button>
           </div>
-          <el-table v-loading="retLoading" :data="retRows" data-testid="eqa-return-table" size="small">
+          <el-table v-loading="retLoading" :data="retRows" data-testid="eqa-return-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="盲样" prop="sampleNo" width="120"/>
             <el-table-column label="项目" min-width="110" prop="itemName" show-overflow-tooltip/>
             <el-table-column label="仪器" min-width="100" show-overflow-tooltip>
@@ -273,7 +273,7 @@
             <div class="flex-1"/>
             <span class="text-xs text-gray-400">当前页超差 {{ cmpFailedCount }} 条</span>
           </div>
-          <el-table v-loading="cmpLoading" :data="cmpRows" data-testid="eqa-compare-table" size="small">
+          <el-table v-loading="cmpLoading" :data="cmpRows" data-testid="eqa-compare-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="盲样" prop="sampleNo" width="120"/>
             <el-table-column label="项目" min-width="110" prop="itemName" show-overflow-tooltip/>
             <el-table-column label="A 仪器/方法" min-width="140" show-overflow-tooltip>
@@ -367,6 +367,9 @@ import LisEqaSampleGenerate from './LisEqaSampleGenerate.vue';
 import LisEqaSampleEdit from './LisEqaSampleEdit.vue';
 import LisEqaTestEdit from './LisEqaTestEdit.vue';
 import LisEqaRectifyEdit from './LisEqaRectifyEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('plan');
 // ---------------- 字典 ----------------

@@ -24,7 +24,7 @@
       </div>
     </el-card>
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
         <el-table-column label="编码" prop="itemCode" width="120"/>
         <el-table-column label="项目名称" min-width="150" prop="itemName"/>
         <el-table-column label="类型" prop="itemType" width="100">

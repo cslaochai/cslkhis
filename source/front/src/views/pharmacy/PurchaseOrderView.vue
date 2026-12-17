@@ -72,7 +72,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="order-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="order-table" stripe>
         <el-table-column label="订单号" prop="orderNo" width="150"/>
         <el-table-column :label="isEquipmentTab ? '设备（首行）' : '药品（首行）'" min-width="160"
                          prop="firstItemName" show-overflow-tooltip/>
@@ -111,14 +111,34 @@
                        v-perm="isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:edit'"
                        @click="resubmit(row)">重新提交审批
             </el-button>
-            <el-button :icon="CircleCheck" v-if="canAcceptEquipment(row)" link type="warning" v-perm="'asset:equipment:add'"
-                       @click="openAccept(row)">验收</el-button>
-            <el-button :icon="Box" v-if="!isEquipmentOrder(row) && canGenerateInbound(row)" link type="warning"
-                       v-perm="'pharmacy:purchase:edit'" @click="genInbound(row)">生成入库单
-            </el-button>
-            <el-button v-if="canDeleteOrder(row)" :icon="Delete" link type="danger"
-                       v-perm="deletePerm" @click="remove(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="canAcceptEquipment(row)"
+                    v-perm="'asset:equipment:add'"
+                    @click="openAccept(row)"
+                    divided
+                >验收</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Box"
+                    v-if="!isEquipmentOrder(row) && canGenerateInbound(row)"
+                    v-perm="'pharmacy:purchase:edit'"
+                    @click="genInbound(row)"
+                >生成入库单</el-dropdown-item>
+                <el-dropdown-item
+                    v-if="canDeleteOrder(row)"
+                    :icon="Delete"
+                    v-perm="deletePerm"
+                    @click="remove(row)"
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -170,7 +190,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Delete, Edit, Plus, Refresh, Search, View, Box, CircleCheck} from '@element-plus/icons-vue';
+import {Delete, Edit, Plus, Refresh, Search, View, Box, CircleCheck, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   deletePurchaseOrder,
   generateInbound,

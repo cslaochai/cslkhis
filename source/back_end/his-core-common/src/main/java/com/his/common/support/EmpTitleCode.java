@@ -9,7 +9,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * 员工职称 / 职位的字典码（存在字典数据里，字典类型职称字典 / hospital_position）。
+ * 员工职称字典码（字典类型 sys_hospital_title）。
  */
 @NoArgsConstructor
 public final class EmpTitleCode {

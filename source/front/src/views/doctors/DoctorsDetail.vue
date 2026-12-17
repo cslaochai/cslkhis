@@ -46,9 +46,6 @@
             }}</span></div>
           <div><span class="text-slate-400">入职日期：</span><span
               class="font-medium text-slate-700">{{ detailData.hireDate }}</span></div>
-          <div><span class="text-slate-400">职位：</span><span class="font-medium text-slate-700">{{
-              getDictLabelByValue(positionOptions, detailData.position)
-            }}</span></div>
           <div><span class="text-slate-400">专家号费用：</span><span
               class="font-medium text-slate-700">¥{{ detailData.expertPrice || 0 }}</span></div>
           <div class="col-span-2"><span class="text-slate-400">执业科室：</span><span
@@ -79,7 +76,6 @@ const props = defineProps({
   // 字典由页面一次性加载（列表列也在用），这里只读取，不重复请求
   titleOptions: {type: Array, default: () => []},
   educationOptions: {type: Array, default: () => []},
-  positionOptions: {type: Array, default: () => []},
 })
 const emit = defineEmits(['update:modelValue'])
 

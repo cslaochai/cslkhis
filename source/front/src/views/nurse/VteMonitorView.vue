@@ -81,7 +81,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="statsLoading" :data="statsRows" :max-height="tableMaxHeight" data-testid="stats-table"
+      <el-table v-loading="statsLoading" :data="statsRows" :height="tableMaxHeight" data-testid="stats-table"
                 stripe>
         <el-table-column label="统计月份" prop="statMonth" width="100"/>
         <el-table-column label="范围" width="80">

@@ -58,7 +58,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table :data="rows" v-loading="loading" stripe :max-height="tableMaxHeight" data-testid="payc-table">
+      <el-table :data="rows" v-loading="loading" stripe :height="tableMaxHeight" data-testid="payc-table">
         <el-table-column label="账单日期" prop="billDate" width="110" />
         <el-table-column label="渠道" width="90">
           <template #default="{ row }">{{ chText(row.channel) }}</template>

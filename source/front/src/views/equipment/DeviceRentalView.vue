@@ -58,7 +58,7 @@
             <span class="text-[12px] text-gray-400">申请由临床科室在护士工作站/住院医生站发起；本页只做审批、发放、验收与留存</span>
           </div>
 
-          <el-table v-loading="loading" :data="orders" max-height="560" row-key="id">
+          <el-table v-loading="loading" :data="orders" row-key="id" data-fill-table :height="tableMaxHeight">
             <el-table-column type="expand">
               <template #default="{row}">
                 <div class="px-8 py-2 bg-[#F7FAFD] text-[13px] space-y-2">
@@ -134,9 +134,32 @@
                 <el-button :icon="CircleClose" v-if="row.status === 1" v-perm="'asset:deviceRental:approve'" link type="danger" @click="approve(row, false)">驳回</el-button>
                 <el-button :icon="Box" v-if="row.status === 2" v-perm="'asset:deviceRental:issue'" link type="primary" @click="issue(row)">发放</el-button>
                 <!-- 归还同样由临床发起；临床入口建成前暂留此处，入口上线后跟着搬走 -->
-                <el-button :icon="RefreshLeft" v-if="row.status === 3" v-perm="'asset:deviceRental:return'" link type="warning" @click="markReturn(row)">归还</el-button>
-                <el-button :icon="CircleCheck" v-if="row.status === 4" v-perm="'asset:deviceRental:accept'" link type="success" @click="accept(row)">验收</el-button>
-                <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        :icon="RefreshLeft"
+                        v-if="row.status === 3"
+                        v-perm="'asset:deviceRental:return'"
+                        @click="markReturn(row)"
+                        divided
+                    >归还</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="CircleCheck"
+                        v-if="row.status === 4"
+                        v-perm="'asset:deviceRental:accept'"
+                        @click="accept(row)"
+                    >验收</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="View"
+                        @click="openDetail(row)"
+                    >详情</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -154,7 +177,7 @@
             <el-button @click="loadCatalog">查询</el-button>
             <span class="text-[12px] text-gray-400">只列设备科标记为「共享池」的在用设备；冷链、气体、床垫、资产标签不在此列</span>
           </div>
-          <el-table v-loading="catalogLoading" :data="catalog" max-height="560" row-key="id">
+          <el-table v-loading="catalogLoading" :data="catalog" row-key="id" data-fill-table :height="tableMaxHeight">
             <el-table-column label="设备" min-width="190">
               <template #default="{row}">
                 <div class="font-medium text-gray-800">{{ row.equipmentName }}</div>
@@ -229,7 +252,18 @@ import {
   deviceRentalReturn,
 } from '@/api/deviceRental';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
-import {Box, CircleCheck, CircleClose, RefreshLeft, View} from '@element-plus/icons-vue'
+import {
+  Box,
+  CircleCheck,
+  CircleClose,
+  RefreshLeft,
+  View,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 /** 独立页面（不再被设备管理当 Tab 内嵌） */
 

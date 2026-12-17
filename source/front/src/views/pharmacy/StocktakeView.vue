@@ -56,7 +56,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="stocktake-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="stocktake-table" stripe>
         <el-table-column label="盘点单号" prop="stocktakeNo" width="150"/>
         <el-table-column label="主题" min-width="170" prop="stocktakeTitle" show-overflow-tooltip/>
         <el-table-column label="范围" min-width="140" show-overflow-tooltip>
@@ -94,12 +94,28 @@
             <el-button :icon="Money" v-if="canAudit(row)" v-perm="'pharmacy:stocktake:edit'" data-testid="stocktake-audit-pass-btn" link
                        type="success" @click="doAudit(row, true)">过账
             </el-button>
-            <el-button :icon="CircleClose" v-if="canAudit(row)" v-perm="'pharmacy:stocktake:edit'" link type="info"
-                       @click="doAudit(row, false)">退回
-            </el-button>
-            <el-button :icon="Delete" v-if="canCount(row)" v-perm="'pharmacy:stocktake:delete'" link type="danger"
-                       @click="doDelete(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="canAudit(row)"
+                    v-perm="'pharmacy:stocktake:edit'"
+                    @click="doAudit(row, false)"
+                    divided
+                >退回</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-if="canCount(row)"
+                    v-perm="'pharmacy:stocktake:delete'"
+                    @click="doDelete(row)"
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -144,7 +160,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, Delete, CircleClose, Money, CircleCheck} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, Delete, CircleClose, Money, CircleCheck, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   auditStocktake,
   deleteStocktake,

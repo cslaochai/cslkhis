@@ -71,7 +71,7 @@
 
     <!-- 列表 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="ct-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="ct-table" stripe>
         <el-table-column label="任务号" prop="taskNo" width="170"/>
         <el-table-column label="病历号" prop="recordNo" show-overflow-tooltip width="170"/>
         <el-table-column label="患者" prop="patientName" width="100"/>
@@ -101,9 +101,22 @@
             <el-button :icon="CircleCheck" v-if="hasAction(row, 'submit')" v-perm="'emr:codeTask:edit'" link type="success"
                        @click="openSubmit(row)">提交编码
             </el-button>
-            <el-button :icon="CircleCheck" v-if="hasAction(row, 'audit')" v-perm="'emr:codeTask:edit'" link type="warning"
-                       @click="openAudit(row)">审核
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="hasAction(row, 'audit')"
+                    v-perm="'emr:codeTask:edit'"
+                    @click="openAudit(row)"
+                    divided
+                >审核</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -193,7 +206,7 @@ import {onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {msgDeeplinkOf, pickRowByDeeplink} from '@/lib/msgDeeplink';
 import {ElMessage} from 'element-plus';
-import {MagicStick, Refresh, Search, CircleCheck, Promotion, View} from '@element-plus/icons-vue';
+import {MagicStick, Refresh, Search, CircleCheck, Promotion, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   assignCodeTask,
   auditCodeTask,

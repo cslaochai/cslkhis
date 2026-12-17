@@ -85,11 +85,6 @@ public class SysUserUpsertDTO {
     private String title;
 
     /**
-     * 职位
-     */
-    private String position;
-
-    /**
      * 专业特长
      */
     private String specialty;

@@ -99,7 +99,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table :data="rows" stripe :max-height="tableMaxHeight" v-loading="loading" data-testid="plan-table" @selection-change="selection = $event">
+      <el-table :data="rows" stripe :height="tableMaxHeight" v-loading="loading" data-testid="plan-table" @selection-change="selection = $event">
       <el-table-column type="selection" width="42" />
       <el-table-column label="患者" min-width="140">
         <template #default="{ row }">
@@ -180,21 +180,36 @@
             data-testid="btn-accept"
             @click.stop="confirmOne(row)">接收</el-button>
           <el-button :icon="Edit" v-perm="'ipd:diet:edit'" link type="primary" data-testid="btn-edit-plan" @click.stop="openForm(row)">修改</el-button>
-          <el-button :icon="CloseBold"
-            v-if="row.planStatus === 1"
-            v-perm="'ipd:diet:edit'"
-            link
-            type="warning"
-            data-testid="btn-stop-plan"
-            @click.stop="openStop(row)">停餐</el-button>
-          <el-button :icon="Plus"
-            v-if="Number(row.needsMeal) === 1 && row.planStatus === 1"
-            v-perm="'ipd:meal:generate'"
-            link
-            type="primary"
-            data-testid="btn-generate-today"
-            @click.stop="generateTodayMeal(row)">补今日餐</el-button>
-          <el-button :icon="Plus" v-if="Number(row.needsMeal) === 1" link type="info" data-testid="btn-meal-of-plan" @click.stop="goMeal(row)">订餐</el-button>
+          <el-dropdown trigger="click">
+            <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+              更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+              <el-dropdown-item
+                  :icon="CloseBold"
+                  v-if="row.planStatus === 1"
+                  v-perm="'ipd:diet:edit'"
+                  data-testid="btn-stop-plan"
+                  @click.stop="openStop(row)"
+                  divided
+              >停餐</el-dropdown-item>
+              <el-dropdown-item
+                  :icon="Plus"
+                  v-if="Number(row.needsMeal) === 1 && row.planStatus === 1"
+                  v-perm="'ipd:meal:generate'"
+                  data-testid="btn-generate-today"
+                  @click.stop="generateTodayMeal(row)"
+              >补今日餐</el-dropdown-item>
+              <el-dropdown-item
+                  :icon="Plus"
+                  v-if="Number(row.needsMeal) === 1"
+                  data-testid="btn-meal-of-plan"
+                  @click.stop="goMeal(row)"
+              >订餐</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </template>
       </el-table-column>
     </el-table>
@@ -251,7 +266,15 @@ import DietPlanEdit from './DietPlanEdit.vue'
 import DietPlanReject from './DietPlanReject.vue'
 import DietPlanStop from './DietPlanStop.vue'
 import DietPlanDetail from './DietPlanDetail.vue'
-import {CircleCheck, CloseBold, Edit, Plus, View} from '@element-plus/icons-vue'
+import {
+  CircleCheck,
+  CloseBold,
+  Edit,
+  Plus,
+  View,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 
 /** 医嘱派生时文本解析不出饮食类型会落这个占位档，必须先改成真实饮食才允许接收 */
 const TO_DETERMINE_CODE = 'TO_DETERMINE'

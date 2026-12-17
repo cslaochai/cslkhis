@@ -44,7 +44,6 @@
         <div><span class="text-slate-400">微信：</span>¥{{ formatMoney(cashierDetail?.wechatAmount) }}</div>
         <div><span class="text-slate-400">支付宝：</span>¥{{ formatMoney(cashierDetail?.alipayAmount) }}</div>
         <div><span class="text-slate-400">医保：</span>¥{{ formatMoney(cashierDetail?.insuranceAmount) }}</div>
-        <div><span class="text-slate-400">余额：</span>¥{{ formatMoney(cashierDetail?.balanceAmount) }}</div>
         <div>
           <span class="text-slate-400">支付方式未知：</span>
           <span :class="Number(cashierDetail?.unknownPayAmount || 0) === 0 ? 'text-slate-700' : 'text-rose-600'">

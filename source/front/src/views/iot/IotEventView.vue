@@ -39,9 +39,9 @@
 
     <!-- 事件列表 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe data-testid="iot-event-table">
-        <el-table-column label="事件时间" width="165">
-          <template #default="{ row }">{{ fmtTs(row.ts) }}</template>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe data-testid="iot-event-table">
+        <el-table-column label="事件时间" width="185">
+          <template #default="{ row }"><span class="whitespace-nowrap tabular-nums">{{ fmtTs(row.ts) }}</span></template>
         </el-table-column>
         <el-table-column label="设备编号" width="130" prop="deviceNo"/>
         <el-table-column label="位置" min-width="180">
@@ -72,8 +72,8 @@
         <el-table-column label="处理人" width="90">
           <template #default="{ row }">{{ row.handleBy || '' }}</template>
         </el-table-column>
-        <el-table-column label="处理时间" width="165">
-          <template #default="{ row }">{{ row.handleTime ? fmtTs(row.handleTime) : '' }}</template>
+        <el-table-column label="处理时间" width="185">
+          <template #default="{ row }"><span class="whitespace-nowrap tabular-nums">{{ row.handleTime ? fmtTs(row.handleTime) : '' }}</span></template>
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="150">
           <template #default="{ row }">
@@ -81,7 +81,6 @@
               <el-button :icon="CircleCheck" link type="primary" @click="openHandle(row, 1)">已处理</el-button>
               <el-button :icon="CloseBold" link type="warning" @click="openHandle(row, 2)">忽略</el-button>
             </template>
-            <span v-else class="text-[12px] text-gray-400">—</span>
           </template>
         </el-table-column>
         <template #empty>
@@ -130,7 +129,8 @@ const deviceTypes = ref([]);
 const query = reactive({
   deviceType: '',
   handledFlag: null,
-  minLevel: null,
+  // 告警中心默认只看告警（警告及以上）；提示级流水不是告警，需要时手动切到「提示」
+  minLevel: 2,
   dateRange: null,
   pageNum: 1,
   pageSize: DEFAULT_PAGE_SIZE,
@@ -187,7 +187,7 @@ const onSearch = () => {
 };
 
 const resetQuery = () => {
-  Object.assign(query, {deviceType: '', handledFlag: null, minLevel: null, dateRange: null, pageNum: 1});
+  Object.assign(query, {deviceType: '', handledFlag: null, minLevel: 2, dateRange: null, pageNum: 1});
   loadList();
 };
 

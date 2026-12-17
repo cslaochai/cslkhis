@@ -37,7 +37,7 @@
 
     <!-- 表格区域 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" highlight-current-row
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" highlight-current-row
                 stripe>
         <el-table-column label="科室编码" prop="deptCode" width="120"/>
         <el-table-column label="科室名称" prop="deptName" width="150"/>

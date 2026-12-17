@@ -45,7 +45,7 @@
       <el-table
           v-loading="loading"
           :data="rows"
-          :max-height="tableMaxHeight"
+          :height="tableMaxHeight"
           data-testid="orderset-table"
           row-key="id"
           stripe

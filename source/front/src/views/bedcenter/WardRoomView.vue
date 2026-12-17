@@ -19,7 +19,7 @@
     </el-card>
 
     <el-card shadow="never" class="flex min-h-0 flex-1 flex-col">
-      <el-table v-loading="loading" :data="filteredRooms" border height="100%" row-key="id" size="small">
+      <el-table v-loading="loading" :data="filteredRooms" border row-key="id" size="small" data-fill-table :height="tableMaxHeight">
         <el-table-column type="expand" width="36">
           <template #default="{ row }">
             <div class="px-4 py-2">
@@ -127,6 +127,9 @@ import {getInpatientWardList} from '@/api/inpatient';
 import {deleteWardBed, deleteWardRoom, getWardRoomList} from '@/api/wardRoom';
 import WardRoomEdit from './WardRoomEdit.vue';
 import WardBedEdit from './WardBedEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const query = reactive({wardId: null, keyword: ''});
 /** 顶部科室/病区级联的绑定值（wardId 仍是查询口径） */

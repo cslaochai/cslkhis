@@ -124,10 +124,6 @@ public class PatientDetailVO {
     /** 家庭住址（脱敏展示）：只留省、市两级，区县以下打星 */
     private String addressMasked;
     /**
-     * 账户余额，单位：元
-     */
-    private BigDecimal balance;
-    /**
      * 累计消费金额，单位：元
      */
     private BigDecimal totalExpense;

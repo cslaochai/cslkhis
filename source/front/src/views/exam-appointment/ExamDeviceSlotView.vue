@@ -41,7 +41,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="devLoading" :data="devRows" :max-height="tableMaxHeight" data-testid="exam-device-table"
+      <el-table v-loading="devLoading" :data="devRows" :height="tableMaxHeight" data-testid="exam-device-table"
                 stripe>
         <el-table-column label="编码" prop="deviceCode" width="110"/>
         <el-table-column label="设备名称" min-width="150" prop="deviceName" show-overflow-tooltip/>
@@ -81,9 +81,21 @@
             <el-button :icon="Edit" v-perm="'medtech:examAppoint:edit'" link type="primary" @click="openDevice(row)">
               编辑
             </el-button>
-            <el-button :icon="Delete" v-perm="'medtech:examAppoint:delete'" link type="danger" @click="removeDevice(row)">
-              删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-perm="'medtech:examAppoint:delete'"
+                    @click="removeDevice(row)"
+                    divided
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -206,7 +218,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Calendar, Search, Delete, Edit, Tickets} from '@element-plus/icons-vue';
+import {Calendar, Search, Delete, Edit, Tickets, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   deleteExamDevice,
   examDeviceItemSave,

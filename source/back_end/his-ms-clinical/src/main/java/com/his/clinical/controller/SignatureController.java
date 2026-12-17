@@ -26,6 +26,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -210,7 +212,8 @@ public class SignatureController {
     public void signCertTrustPackage(@RequestParam Long id, HttpServletResponse response) throws IOException {
         SignCertPackageVO pkg = signCertFacadeService.exportTrustPackage(id);
         response.setContentType("application/zip");
-        response.setHeader("Content-Disposition", "attachment; filename=\"" + pkg.fileName() + "\"");
+        String encoded = URLEncoder.encode(pkg.fileName(), StandardCharsets.UTF_8).replace("+", "%20");
+        response.setHeader("Content-Disposition", "attachment; filename*=UTF-8''" + encoded);
         try (OutputStream out = response.getOutputStream()) {
             out.write(pkg.bytes());
         }

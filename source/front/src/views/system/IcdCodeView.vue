@@ -60,7 +60,7 @@
           v-if="isOpTab"
           v-loading="loading"
           :data="opRows"
-          :max-height="tableMaxHeight"
+          :height="tableMaxHeight"
           border
           data-testid="icd-op-table"
           row-key="id"
@@ -103,7 +103,7 @@
           v-else
           v-loading="loading"
           :data="diagRows"
-          :max-height="tableMaxHeight"
+          :height="tableMaxHeight"
           border
           data-testid="icd-diag-table"
           row-key="id"

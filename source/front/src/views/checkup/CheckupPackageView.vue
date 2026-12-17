@@ -31,7 +31,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe @row-click="openDetail">
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe @row-click="openDetail">
         <el-table-column label="套餐名称" min-width="170" prop="packageName" show-overflow-tooltip/>
         <el-table-column align="center" label="适用性别" width="90">
           <template #default="{ row }">{{ genderText(row.genderLimit) }}</template>

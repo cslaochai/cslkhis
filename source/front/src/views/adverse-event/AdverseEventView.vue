@@ -98,7 +98,7 @@
 
     <!-- 列表 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="ae-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="ae-table" stripe>
         <el-table-column label="事件编号" prop="eventNo" width="170"/>
         <el-table-column align="center" label="类型" width="110">
           <template #default="{ row }">{{ typeText(row.eventType) }}</template>
@@ -129,14 +129,33 @@
             </el-button>
             <el-button :icon="EditPen" v-if="canAct(row, 'rectify')" link type="success" @click="openAction(row, 'rectify')">整改
             </el-button>
-            <el-button :icon="CircleCheck" v-if="canAct(row, 'close')" link type="primary" @click="openAction(row, 'close')">结案
-            </el-button>
-            <el-button :icon="Edit" v-if="canEdit(row)" v-perm="'emr:adverseEvent:edit'" link type="primary" @click="openEdit(row)">
-              编辑
-            </el-button>
-            <el-button :icon="Delete" v-if="canDelete(row)" v-perm="'emr:adverseEvent:delete'" link type="danger" @click="remove(row)">
-              删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="canAct(row, 'close')"
+                    @click="openAction(row, 'close')"
+                    divided
+                >结案</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Edit"
+                    v-if="canEdit(row)"
+                    v-perm="'emr:adverseEvent:edit'"
+                    @click="openEdit(row)"
+                >编辑</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-if="canDelete(row)"
+                    v-perm="'emr:adverseEvent:delete'"
+                    @click="remove(row)"
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -188,7 +207,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, WarningFilled, Delete, Edit, CircleCheck, EditPen, Tools, View} from '@element-plus/icons-vue';
+import {Refresh, Search, WarningFilled, Delete, Edit, CircleCheck, EditPen, Tools, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   closeAdverseEvent,
   deleteAdverseEvent,

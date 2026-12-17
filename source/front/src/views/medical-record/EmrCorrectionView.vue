@@ -35,7 +35,7 @@
 
     <!-- 台账 -->
     <el-card class="table-card" shadow="never">
-      <el-table :data="list" :max-height="tableMaxHeight" empty-text="暂无更正申请记录" stripe style="width: 100%">
+      <el-table :data="list" :height="tableMaxHeight" empty-text="暂无更正申请记录" stripe style="width: 100%">
         <el-table-column label="申请单号" width="170">
           <template #default="{ row }">
             <span class="font-mono text-xs font-medium text-slate-700">{{ row.requestNo }}</span>
@@ -86,14 +86,22 @@
             >
               医务审批
             </el-button>
-            <el-button :icon="CircleClose"
-                v-if="[1, 2].includes(Number(row.status))"
-                v-perm="'emr:correction:apply'"
-                link type="danger"
-                @click.stop="revoke(row)"
-            >
-              撤回
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="[1, 2].includes(Number(row.status))"
+                    v-perm="'emr:correction:apply'"
+                    @click.stop="revoke(row)"
+                    divided
+                ><span style="color: var(--el-color-danger)">撤回</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -201,7 +209,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, CircleCheck, View} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleClose, CircleCheck, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import {

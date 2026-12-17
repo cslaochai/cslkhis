@@ -33,17 +33,7 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="职位" prop="position">
-          <el-select v-model="formData.position" class="w-full" clearable filterable placeholder="请选择职位">
-            <el-option
-                v-for="item in positionCandidates"
-                :key="item.dictValue"
-                :label="item.dictLabel"
-                :value="item.dictValue"
-            />
-          </el-select>
-        </el-form-item>
-      </div>
+        </div>
       <div class="grid grid-cols-2 gap-4">
         <el-form-item label="职称" prop="title">
           <el-select v-model="formData.title" class="w-full" clearable filterable placeholder="请选择职称">
@@ -126,6 +116,16 @@
             <span v-if="!formData.id"
                   class="ml-2 text-xs text-gray-400">新增员工请先保存，保存后即可登记资格证书</span>
           </div>
+          <div v-if="formData.id && (certWarnSummary.expired > 0 || certWarnSummary.soon > 0)" class="mb-2">
+            <el-alert :closable="false" show-icon type="warning">
+              <template #title>
+                <span v-if="certWarnSummary.expired > 0">{{ certWarnSummary.expired }} 本证书已到期</span>
+                <span v-if="certWarnSummary.expired > 0 && certWarnSummary.soon > 0">，</span>
+                <span v-if="certWarnSummary.soon > 0">{{ certWarnSummary.soon }} 本 90 天内到期</span>
+                <span class="ml-2 text-xs text-slate-500">请点对应行「换证」办理登记</span>
+              </template>
+            </el-alert>
+          </div>
           <div v-if="formData.id" class="mb-2 flex items-center gap-3">
             <el-button v-perm="'org:employee:add'" :icon="Plus" plain size="small" @click="addCertRow()">
               新增证书
@@ -194,14 +194,17 @@
                 </el-select>
               </template>
             </el-table-column>
-            <el-table-column align="center" label="操作" min-width="70">
+            <el-table-column align="center" label="操作" min-width="120">
               <template #default="{ row, $index }">
                 <el-button :icon="Delete" v-if="row.__new" v-perm="'org:employee:delete'" link type="danger"
                            @click="certRows.splice($index, 1)">删除
                 </el-button>
-                <el-button :icon="Delete" v-else v-perm="'org:employee:delete'" link type="danger"
-                           @click="handleDeleteCert(row)">删除
-                </el-button>
+                <template v-else>
+                  <el-button link v-perm="'org:employee:add'" type="primary" @click="openRenew(row)">换证</el-button>
+                  <el-button :icon="Delete" v-perm="'org:employee:delete'" link type="danger"
+                             @click="handleDeleteCert(row)">删除
+                  </el-button>
+                </template>
               </template>
             </el-table-column>
             <template #empty>
@@ -218,6 +221,13 @@
       <el-button @click="visible = false">取消</el-button>
     </template>
   </el-dialog>
+  <EmployeeQualificationRenew
+      v-model="renewVisible"
+      :row="renewRow"
+      :cert-type-options="certTypeOptions"
+      :cert-org-options="certOrgOptions"
+      @saved="loadCertRows(formData.id)"
+  />
 </template>
 
 <script lang="js" setup>
@@ -225,10 +235,8 @@ import {computed, reactive, ref, watch} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {Plus, Delete} from '@element-plus/icons-vue'
 import {
-    filterPositionOptions,
     filterTitleOptions,
     getDictLabelByValue,
-    isPositionAllowedForEmpType,
     isTitleAllowedForEmpType
 } from '@/lib/employeeDict'
 import {
@@ -243,14 +251,14 @@ import {
 } from '@/api/system'
 import {loadDictDataMap} from '@/lib/dict-cache'
 import {isIdCardBirthDateLegal, isIdCardFormatLegal} from '@/lib/patientGender'
+import EmployeeQualificationRenew from './EmployeeQualificationRenew.vue'
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
   // 编辑传入当前行；为空表示新增
   row: {type: Object, default: null},
-  // 员工类型/职位/职称/学历字典：列表列也要翻译这些码值，由页面加载一次下传，表单不再自己拉一遍
+  // 员工类型/职称/学历字典：列表列也要翻译这些码值，由页面加载一次下传，表单不再自己拉一遍
   empTypeOptions: {type: Array, default: () => []},
-  positionOptions: {type: Array, default: () => []},
   titleOptions: {type: Array, default: () => []},
   educationOptions: {type: Array, default: () => []},
 })
@@ -336,19 +344,11 @@ const handleWardChange = async (wardId) => {
   }
 }
 
-/** 员工类型变了 → 当前职称/职位若不属于该类型系列，清掉让人重选（不静默留一个跨度组合） */
+/** 员工类型变了 → 当前职称若不属于该类型系列，清掉让人重选（不静默留一个跨度组合） */
 const handleEmpTypeChange = (empType) => {
-  const cleared = []
   if (formData.title && !isTitleAllowedForEmpType(empType, formData.title)) {
     formData.title = ''
-    cleared.push('职称')
-  }
-  if (formData.position && !isPositionAllowedForEmpType(empType, formData.position)) {
-    formData.position = ''
-    cleared.push('职位')
-  }
-  if (cleared.length) {
-    ElMessage.info(`${cleared.join('、')}与所选员工类型不匹配，已清空，请重新选择`)
+    ElMessage.info('职称与所选员工类型不匹配，已清空，请重新选择')
   }
 }
 
@@ -356,6 +356,27 @@ const handleEmpTypeChange = (empType) => {
 const certRows = ref([])
 // 加载时的原始快照：提交时与行内容比对，只把真正改过的行发给后端
 const certSnapshot = ref([])
+const renewVisible = ref(false)
+const renewRow = ref(null)
+const openRenew = (row) => {
+  renewRow.value = {...row}
+  renewVisible.value = true
+}
+const certWarnSummary = computed(() => {
+  const today = new Date().toLocaleDateString('sv-SE')
+  let expired = 0
+  let soon = 0
+  certRows.value.forEach((row) => {
+    if (row.__new || !row.validUntil) return
+    if (String(row.validUntil) < today) {
+      expired++
+    } else {
+      const days = Math.ceil((new Date(row.validUntil) - new Date(today)) / 86400000)
+      if (days <= 90) soon++
+    }
+  })
+  return {expired, soon}
+})
 
 const submitLoading = ref(false)
 const formRef = ref(null)
@@ -365,7 +386,6 @@ const formData = reactive({
   empName: '',
   empType: null,
   hireDate: '',
-  position: '',
   title: '',
   education: '',
   idCard: '',
@@ -379,10 +399,9 @@ const formData = reactive({
   groupId: null,
 })
 
-// 职称/职位候选按员工类型收敛：医生看不到护师/护士岗，护士看不到医师岗。
+// 职称候选按员工类型收敛：医生看不到护师，护士看不到医师。
 // 码值分组与口径说明在 lib/employeeDict.js（与后端写入校验同源）
 const titleCandidates = computed(() => filterTitleOptions(formData.empType, props.titleOptions))
-const positionCandidates = computed(() => filterPositionOptions(formData.empType, props.positionOptions))
 
 const rules = {
   empType: [
@@ -410,23 +429,12 @@ const rules = {
       trigger: 'blur',
     },
   ],
-  // 职称/职位必须与员工类型同系列：下拉候选已经收敛，这里兜「存量档案 + 手工回填字典码」两路
+  // 职称必须与员工类型同系列：下拉候选已经收敛，这里兜「存量档案 + 手工回填字典码」两路
   title: [
     {
       validator: (_rule, value, callback) => {
         if (value && !isTitleAllowedForEmpType(formData.empType, value)) {
           return callback(new Error('该职称不属于所选员工类型的专业系列'))
-        }
-        callback()
-      },
-      trigger: 'change',
-    },
-  ],
-  position: [
-    {
-      validator: (_rule, value, callback) => {
-        if (value && !isPositionAllowedForEmpType(formData.empType, value)) {
-          return callback(new Error('该职位不属于所选员工类型的岗位类别'))
         }
         callback()
       },
@@ -441,7 +449,6 @@ const resetForm = () => {
   formData.empName = ''
   formData.empType = null
   formData.hireDate = ''
-  formData.position = ''
   formData.title = ''
   formData.education = ''
   formData.idCard = ''
@@ -476,7 +483,6 @@ watch(visible, async (open) => {
       formData.empName = data.empName || ''
       formData.empType = data.empType ?? null
       formData.hireDate = data.hireDate || ''
-      formData.position = data.position || ''
       formData.title = data.title || ''
       formData.education = data.education || ''
       // 详情接口不脱敏（列表接口才脱敏），所以这里是明文，原样回写不会把 **** 存进库
@@ -520,13 +526,9 @@ const handleSubmit = async () => {
   try {
     // 岗位与签名笔迹分别走独立弹框保存；本表单只提交档案基本信息与证书
     const submitData = {...formData, idCard: (formData.idCard || '').trim()}
-    // 兜一层：职称/职位与员工类型不同系列就不让提交（下拉候选已收敛，这里防「改类型时旧值没清掉」）
+    // 兜一层：职称与员工类型不同系列就不让提交（下拉候选已收敛，这里防「改类型时旧值没清掉」）
     if (submitData.title && !isTitleAllowedForEmpType(submitData.empType, submitData.title)) {
       ElMessage.warning('职称与所选员工类型不匹配，请重新选择职称')
-      return
-    }
-    if (submitData.position && !isPositionAllowedForEmpType(submitData.empType, submitData.position)) {
-      ElMessage.warning('职位与所选员工类型不匹配，请重新选择职位')
       return
     }
 

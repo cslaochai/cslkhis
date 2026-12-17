@@ -40,7 +40,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="ph-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="ph-table" stripe>
         <el-table-column label="上报单号" prop="reportNo" width="180"/>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="患者号" prop="patientNo" width="120"/>

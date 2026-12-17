@@ -1,6 +1,6 @@
 <template>
   <div data-testid="duty-type-view">
-    <el-card class="query-card mb-3" shadow="never">
+    <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
       <div class="flex items-center justify-between gap-4">
         <div class="text-sm text-slate-500">
           值班线 = 全院总值班的「条」：医疗总值归医务科、护理总值归护理部、行政总值与院领导带班归院办。
@@ -14,7 +14,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
         <el-table-column label="排序" prop="sortNo" width="70" align="center"/>
         <el-table-column label="值班类型" prop="typeName" min-width="130">
           <template #default="{ row }">
@@ -32,7 +32,7 @@
         <el-table-column label="应到岗位类别" prop="requiredStaffTypeText" width="120">
           <template #default="{ row }">{{ row.requiredStaffTypeText || '不限' }}</template>
         </el-table-column>
-        <el-table-column label="资质要求（职务）" prop="requiredPositionsText" min-width="180" show-overflow-tooltip/>
+        <el-table-column label="资质要求（角色）" prop="requiredRolesText" min-width="180" show-overflow-tooltip/>
         <el-table-column label="院领导带班层" width="120" align="center">
           <template #default="{ row }">{{ row.leaderLayer === 1 ? '需要' : '不需要' }}</template>
         </el-table-column>

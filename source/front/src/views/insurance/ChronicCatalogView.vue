@@ -34,7 +34,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="catLoading" :data="catRows" :max-height="tableMaxHeight" data-testid="catalog-table" stripe
+      <el-table v-loading="catLoading" :data="catRows" :height="tableMaxHeight" data-testid="catalog-table" stripe
                 style="width: 100%">
         <el-table-column class-name="font-mono" label="病种编码" prop="diseaseCode" width="120"/>
         <el-table-column label="病种名称" min-width="220" prop="diseaseName" show-overflow-tooltip/>

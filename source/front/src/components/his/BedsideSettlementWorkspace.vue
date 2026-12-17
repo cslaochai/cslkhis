@@ -167,7 +167,7 @@
             </div>
             <div class="grid grid-cols-2 gap-y-1 text-slate-700">
               <div>应缴：<b>{{ money(settlement.payableAmount) }}</b></div>
-              <div>已收：<b>{{ money(settlement.paidAmount) }}</b>（账户抵扣 {{ money(settlement.balanceUsed) }}）</div>
+              <div>已收：<b>{{ money(settlement.paidAmount) }}</b></div>
               <div>应退：<b>{{ money(settlement.refundAmount) }}</b></div>
               <div>欠费：<b :class="Number(settlement.arrearsAmount) > 0 ? 'text-red-600' : ''">{{
                   money(settlement.arrearsAmount)

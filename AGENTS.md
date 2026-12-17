@@ -461,7 +461,7 @@ public enum XxxEnum {
 |---------|------------------------------------------------------------------------------------|-------------------|-----------------------------------------------|
 | L1 记账   | `biz_fee_record`                                                                   | 谁该付多少、来自哪张临床单据    | `FeeRecordService`（his-ms-charge）            |
 | L2 结算   | `biz_settlement_bill` + `_item`                                                    | 合计、优惠/医保 split/应缴 | `SettlementBillService`                       |
-| L3 支付   | `biz_payment_txn`、`biz_fund_account` + `_txn`                                      | 真金白银进出            | `PaymentService` / `FundAccountService`       |
+| L3 支付   | `biz_payment_txn`                                      | 真金白银进出            | `PaymentService`       |
 | L4 票据对账 | `biz_invoice`、`biz_cashier_settlement`、`biz_day_settlement`、`biz_pay_channel_bill` | 账实相符              | `InvoiceService` / `FinanceSettlementService` |
 
 - **L1 记账行不可修改，错账只能红冲**：金额列写入后禁 UPDATE；冲正 = 负数行（`orig_fee_id` 指原行，原行不动）。只有整行冲完才把原行和名下负行一起置
@@ -478,9 +478,9 @@ public enum XxxEnum {
   元单、后付费全要在支付层造假。
 - **`encounter_type` 不是 `visit_type`**：收费域 encounter（1-门诊 2-住院）；`visit_type` 已是初诊/复诊；`biz_visit` 是另一张表。
 - **字典权威在 Java 枚举**（无启动期自检）：`FeeStatusEnum`/`BillStatusEnum`/`PayDirectionEnum`/`PayTxnStatusEnum`/
-  `TxnSourceEnum`/`AccountOwnerTypeEnum`/`AccountTxnTypeEnum`/`FeeSourceTypeEnum`/`BillTypeEnum`/`EncounterTypeEnum` 在
+  `TxnSourceEnum`/`FeeSourceTypeEnum`/`BillTypeEnum`/`EncounterTypeEnum` 在
   `his-core-common/enums`，改码值同步 19 号领域文件的字典段。
-- 旧表 `biz_charge_info`/`biz_charge_detail`/`biz_refund_info`/`biz_refund_detail`/`biz_prepay` 已退役；*
+- 旧表 `biz_charge_info`/`biz_charge_detail`/`biz_refund_info`/`biz_refund_detail`/`biz_prepay`/`biz_fund_account`（及 `_txn`）已退役；*
   *新代码禁写旧表**、禁顺手加列。`biz_refund_apply` 保留（红冲前置审批单，非资金事实）。
 - **退费对账闸（药品↔收费）**：`PaymentServiceImpl.refund`/`closeBill`/`RefundApplyServiceImpl`/`SourceAdvanceServiceImpl` 发起前
   必须过 `assertDrugReturnedForRefund` → `assertNoDrugPendingReturn`（经 `DispensingFacadeService`，只认 `dispensing_status=2`

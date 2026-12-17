@@ -27,7 +27,7 @@
           <div class="flex-1"/>
           <span class="text-xs text-slate-400">出院办理不拦死亡未开证，但这里挂一天就是欠账一天</span>
         </div>
-        <el-table v-loading="pLoading" :data="pRows" border data-testid="pending-table" size="small" stripe>
+        <el-table v-loading="pLoading" :data="pRows" border data-testid="pending-table" size="small" stripe data-fill-table :height="tableMaxHeight">
           <el-table-column label="住院号" min-width="120" prop="admissionNo"/>
           <el-table-column label="死者" min-width="120">
             <template #default="{ row }">{{ row.patientName }} / {{ patientGenderText(row.gender) }}</template>
@@ -93,7 +93,7 @@
           </el-button>
           <el-button :icon="Refresh" data-testid="cert-reset" @click="resetCert">重置</el-button>
         </div>
-        <el-table v-loading="cLoading" :data="cRows" border data-testid="cert-table" size="small" stripe>
+        <el-table v-loading="cLoading" :data="cRows" border data-testid="cert-table" size="small" stripe data-fill-table :height="tableMaxHeight">
           <el-table-column label="证明编号" min-width="160">
             <template #default="{ row }">
               {{ row.certNo }}
@@ -150,20 +150,49 @@
               </el-button>
               <el-button :icon="EditPen" link v-if="Number(row.certStatus) === CS.AUDITED" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-issue-' + row.certNo" type="success" @click.stop="onIssue(row)">签发
               </el-button>
-              <el-button link type="primary" v-if="Number(row.certStatus) === CS.ISSUED" v-perm="'ipd:deathCertificate:print'" :data-testid="'cert-print-' + row.certNo"
-                         :icon="Printer" @click.stop="onPrint(row)">四联
-              </el-button>
-              <el-button link v-if="Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2"
-                         v-perm="'ipd:deathCertificate:report'" :data-testid="'cert-report-' + row.certNo" :icon="Promotion"
-                         type="warning" @click.stop="onReport(row)">上报
-              </el-button>
-              <el-button :icon="CircleClose" link v-if="Number(row.certStatus) !== CS.VOID" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-void-' + row.certNo" type="danger" @click.stop="onVoidCert(row)">作废
-              </el-button>
-              <el-button :icon="RefreshRight" link type="primary" v-if="Number(row.certStatus) === CS.VOID" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-reissue-' + row.certNo" @click.stop="onReissue(row)">重开
-              </el-button>
-              <el-button :icon="View" link type="primary" :data-testid="'cert-detail-' + row.certNo" @click.stop="showCertDetail(row)">
-                详情
-              </el-button>
+              <el-dropdown trigger="click">
+                <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                  更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                  <el-dropdown-item
+                      v-if="Number(row.certStatus) === CS.ISSUED"
+                      v-perm="'ipd:deathCertificate:print'"
+                      :data-testid="'cert-print-' + row.certNo"
+                      :icon="Printer"
+                      @click.stop="onPrint(row)"
+                      divided
+                  >四联</el-dropdown-item>
+                  <el-dropdown-item
+                      v-if="Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2"
+                      v-perm="'ipd:deathCertificate:report'"
+                      :data-testid="'cert-report-' + row.certNo"
+                      :icon="Promotion"
+                      @click.stop="onReport(row)"
+                  >上报</el-dropdown-item>
+                  <el-dropdown-item
+                      :icon="CircleClose"
+                      v-if="Number(row.certStatus) !== CS.VOID"
+                      v-perm="'ipd:deathCertificate:edit'"
+                      :data-testid="'cert-void-' + row.certNo"
+                      @click.stop="onVoidCert(row)"
+                  ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
+                  <el-dropdown-item
+                      :icon="RefreshRight"
+                      v-if="Number(row.certStatus) === CS.VOID"
+                      v-perm="'ipd:deathCertificate:edit'"
+                      :data-testid="'cert-reissue-' + row.certNo"
+                      @click.stop="onReissue(row)"
+                  >重开</el-dropdown-item>
+                  <el-dropdown-item
+                      :icon="View"
+                      :data-testid="'cert-detail-' + row.certNo"
+                      @click.stop="showCertDetail(row)"
+                  >详情</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </template>
           </el-table-column>
         </el-table>
@@ -211,7 +240,7 @@
                      @click="onOpenRegisterCreate(null)">新建登记
           </el-button>
         </div>
-        <el-table v-loading="rLoading" :data="rRows" border data-testid="reg-table" size="small" stripe>
+        <el-table v-loading="rLoading" :data="rRows" border data-testid="reg-table" size="small" stripe data-fill-table :height="tableMaxHeight">
           <el-table-column label="登记号" min-width="150" prop="registerNo"/>
           <el-table-column label="死者" min-width="100" prop="patientName"/>
           <el-table-column label="死亡时间" min-width="150">
@@ -259,9 +288,21 @@
               <el-button :icon="CircleClose" link v-if="Number(row.registerStatus) !== RS.VOID" v-perm="'ipd:deathRegister:edit'" :data-testid="'reg-void-' + row.registerNo" type="danger"
                          @click.stop="onVoidRegister(row)">作废
               </el-button>
-              <el-button :icon="View" link type="primary" :data-testid="'reg-detail-' + row.registerNo"
-                         @click.stop="showRegisterDetail(row)">详情
-              </el-button>
+              <el-dropdown trigger="click">
+                <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                  更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                  <el-dropdown-item
+                      :icon="View"
+                      :data-testid="'reg-detail-' + row.registerNo"
+                      @click.stop="showRegisterDetail(row)"
+                      divided
+                  >详情</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </template>
           </el-table-column>
         </el-table>
@@ -292,7 +333,7 @@
             逾期催报（每日一次，幂等）
           </el-button>
         </div>
-        <el-table v-loading="mLoading" :data="mRows" border data-testid="rep-table" size="small" stripe>
+        <el-table v-loading="mLoading" :data="mRows" border data-testid="rep-table" size="small" stripe data-fill-table :height="tableMaxHeight">
           <el-table-column label="证明编号" min-width="160" prop="certNo"/>
           <el-table-column label="死者" min-width="100" prop="patientName"/>
           <el-table-column label="根本死因" min-width="170">
@@ -655,7 +696,23 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Plus, Printer, Promotion, Refresh, Search, Warning, View, CircleCheck, CircleClose, Edit, RefreshRight, EditPen} from '@element-plus/icons-vue'
+import {
+  Delete,
+  Plus,
+  Printer,
+  Promotion,
+  Refresh,
+  Search,
+  Warning,
+  View,
+  CircleCheck,
+  CircleClose,
+  Edit,
+  RefreshRight,
+  EditPen,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {patientGenderText} from '@/lib/patientGender'
@@ -684,6 +741,9 @@ import {
   registerUpsert,
   registerVoid,
 } from '@/api/death'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const CS = {DRAFT: 1, AUDITED: 2, ISSUED: 3, VOID: 4}
 const RS = {DRAFT: 1, DONE: 2, VOID: 3}

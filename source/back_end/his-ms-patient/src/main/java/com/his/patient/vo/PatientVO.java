@@ -140,10 +140,6 @@ public class PatientVO {
      */
     private String cardNo;
     /**
-     * 账户余额，单位：元
-     */
-    private BigDecimal balance;
-    /**
      * 累计消费金额，单位：元
      */
     private BigDecimal totalExpense;

@@ -122,10 +122,6 @@ public class BizPatient extends BaseEntity {
      */
     private String cardNo;
     /**
-     * 账户余额
-     */
-    private BigDecimal balance;
-    /**
      * 累计消费金额
      */
     private BigDecimal totalExpense;

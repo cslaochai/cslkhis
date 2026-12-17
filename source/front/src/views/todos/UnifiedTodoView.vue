@@ -55,7 +55,7 @@
     <el-card v-loading="loading" class="table-card" shadow="never">
       <!-- 行左侧色条取 severity（urgent 红 / warning 橙）：厂商工作站的紧急置顶就是这么表达的。
            整行可点：点哪一行就弹哪一条的详情/处置弹框，不必再找「处理」按钮（操作列按钮保留给键盘/精确操作） -->
-      <el-table :data="displayRows" :max-height="tableMaxHeight" :row-class-name="rowClassName" stripe
+      <el-table :data="displayRows" :height="tableMaxHeight" :row-class-name="rowClassName" stripe
                 style="width: 100%" @row-click="onRowClick">
         <el-table-column align="center" label="来源" width="130">
           <template #default="{ row }">

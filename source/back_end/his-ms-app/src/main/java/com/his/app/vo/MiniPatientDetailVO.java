@@ -56,11 +56,6 @@ public class MiniPatientDetailVO implements Serializable {
     private String idCard;
 
     /**
-     * 账户余额（元）
-     */
-    private BigDecimal balance;
-
-    /**
      * 就诊次数
      */
     private Integer visitCount;

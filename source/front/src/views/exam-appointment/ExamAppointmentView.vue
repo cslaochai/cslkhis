@@ -50,7 +50,7 @@
             <span
                 class="text-xs text-gray-400">列表只包含「已缴费（或急诊已提交）且没有 in-flight 预约」的申请单，口径由后端给出</span>
           </div>
-          <el-table v-loading="pendLoading" :data="pendRows" data-testid="exam-pending-table" size="small">
+          <el-table v-loading="pendLoading" :data="pendRows" data-testid="exam-pending-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="申请单号" prop="applyNo" width="180"/>
             <el-table-column label="患者" min-width="120">
               <template #default="{ row }">{{ row.patientName }}<span class="text-gray-400 text-xs"> / {{
@@ -124,7 +124,7 @@
             <el-button :icon="Search" type="primary" @click="apptQuery.pageNum = 1; loadAppts()">查询</el-button>
             <el-button :icon="Refresh" @click="resetAppt">重置</el-button>
           </div>
-          <el-table v-loading="apptLoading" :data="apptRows" data-testid="exam-appt-table" size="small">
+          <el-table v-loading="apptLoading" :data="apptRows" data-testid="exam-appt-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="预约单号" prop="apptNo" width="150"/>
             <el-table-column label="患者" min-width="110">
               <template #default="{ row }">{{ row.patientName }}<span class="text-gray-400 text-xs"> / {{
@@ -160,12 +160,28 @@
                 </el-button>
                 <el-button :icon="CircleCheck" v-if="Number(row.status) === APPT_STATUS.ARRIVED" v-perm="'medtech:examAppoint:edit'" link type="success" @click="doFinish(row)">完成
                 </el-button>
-                <el-button :icon="Calendar" v-if="isMutable(row.status)" v-perm="'medtech:examAppoint:edit'" link
-                           type="warning" @click="openReschedule(row)">改约
-                </el-button>
-                <el-button :icon="CircleClose" v-if="isMutable(row.status)" v-perm="'medtech:examAppoint:delete'" link
-                           type="danger" @click="doCancel(row)">取消
-                </el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        :icon="Calendar"
+                        v-if="isMutable(row.status)"
+                        v-perm="'medtech:examAppoint:edit'"
+                        @click="openReschedule(row)"
+                        divided
+                    >改约</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="CircleClose"
+                        v-if="isMutable(row.status)"
+                        v-perm="'medtech:examAppoint:delete'"
+                        @click="doCancel(row)"
+                    ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -195,7 +211,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, Calendar, CircleCheck, VideoPlay, View} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleClose, Calendar, CircleCheck, VideoPlay, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   examAppointArrive,
   examAppointAutoNoShow,
@@ -213,6 +229,9 @@ import {APPT_STATUS, apptStatusTag, isMutable,} from '@/lib/examAppointment';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import ExamAppointmentEdit from './ExamAppointmentEdit.vue';
 import ExamAppointmentDetail from './ExamAppointmentDetail.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('workbench');
 // ---------------- 字典 ----------------

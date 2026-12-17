@@ -1,10 +1,10 @@
 # 01-初始化DDL（全库结构基线）
 
-- 库：`hn_biz_his`，共 384 张表，按业务领域切成 24 个文件；建表语句彼此独立，无外键、无 DROP、无数据。
+- 库：`hn_biz_his`，共 382 张表，按业务领域切成 24 个文件；建表语句彼此独立，无外键、无 DROP、无数据。
 - 生成：dev 库 `SHOW CREATE TABLE` 直导（2026-12-04 快照），无手工增删。
 - 列默认值口径：`name`、`*_name`、`*_by`、`create_by/update_by/create_by_id/update_by_id` 这些 NOT NULL 列**不留 DEFAULT**（漏填必须报 1364，不能被静默填成空串/0）；其余 NOT NULL 列保留 DEFAULT；可空列统一不写 `DEFAULT NULL`。
 - 铺底数据在 `../02-铺底基础数据`；本目录只建表。
-- 退役表不建：`sys_diagnosis`（325 退役）、`sys_tsa_server`（306 退役）dev 库尚未 DROP，基线不收录；`biz_prepay` 已在 126 退役并从库删除。故基线 384 张 = 库表 386 张 - 上述 2 张。
+- 退役表不建：`sys_diagnosis`（325 退役）、`sys_tsa_server`（306 退役）dev 库尚未 DROP，基线不收录；`biz_prepay` 已在 126 退役并从库删除；`biz_fund_account`、`biz_fund_account_txn` 已在 565 删除。故基线 382 张 = 库表 384 张 - 上述 2 张。
 - 重新生成：`python workspace/_reorg_docs_baseline.py ddl`（结构）/ `seed`（铺底）/ `index`（本表）/ `verify`（临时库回放：建表条数、行数、CRC、列默认值与 del_flag 铁律）。
 - 同目录 `00-时序库（TDengine）建库建表.tdsql` 是物联网时序库初始化（TDengine，非 MySQL，23 张超级表 = 22 类设备 + 1 张 5 分钟聚合）：扩展名不是 `.sql`，用 mysql 批量导入不会执行它，须用 `taos -f` 单独跑；生成脚本 `workspace/_gen_tdsql.py`（现网 DESC + DeviceTypeSchema 出中文列注释）。
 - 同目录 `99-活库对齐_姓名与操作人剥DEFAULT.sql` 是给**已部署库**追平基线形状的 ALTER，新库直接跑本目录 DDL 即可，不需要它；未在 dev 库执行。
@@ -29,7 +29,7 @@
 | 16-急诊与全院总值班.sql | 10 | 1 |
 | 17-药房药库（采购·库存·发药·调拨·盘点·静配）.sql | 24 | 3 |
 | 18-耗材与消毒供应（CSSD）.sql | 8 | 1 |
-| 19-收费四层（记账·结算·支付·票据）.sql | 21 | 4 |
+| 19-收费四层（记账·结算·支付·票据）.sql | 20 | 3 |
 | 20-院感·公卫·医疗安全与死亡登记.sql | 13 | 0 |
 | 21-专项质控与专科管理（路径·抗菌药物·VTE·营养·体检·透析·监护）.sql | 27 | 2 |
 | 22-互联网医院·随访·满意度·消息与工作台.sql | 30 | 13 |

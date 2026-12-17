@@ -173,8 +173,8 @@
             </el-button>
           </div>
 
-          <el-table v-loading="checkLoading" :data="checks" :height="tableHeight" border data-testid="qc-ck-table"
-                    size="small">
+          <el-table v-loading="checkLoading" :data="checks" border data-testid="qc-ck-table"
+                    size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="单号" prop="checkNo" width="150"/>
             <el-table-column label="病区" prop="wardName" show-overflow-tooltip width="130"/>
             <el-table-column align="center" label="月份" prop="checkMonth" width="90"/>
@@ -217,9 +217,19 @@
                 <el-button :icon="CircleClose" v-else v-perm="PERM_EDIT" data-testid="qc-ck-back" link type="warning"
                            @click.stop="changeStatus(row, 1)">退回
                 </el-button>
-                <el-button :icon="Delete" v-perm="PERM_DELETE" data-testid="qc-ck-del" link type="danger"
-                           @click.stop="removeCheck(row)">删除
-                </el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item :icon="Delete" v-perm="PERM_DELETE" data-testid="qc-ck-del"
+                                        @click.stop="removeCheck(row)">
+                        <span style="color: var(--el-color-danger)">删除</span>
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -270,8 +280,8 @@
             <span class="ml-auto text-xs text-slate-400">已上报的行重算不会覆盖；要改先退回</span>
           </div>
 
-          <el-table v-loading="ledgerLoading" :data="ledger" :height="tableHeight" border data-testid="qc-lg-table"
-                    size="small">
+          <el-table v-loading="ledgerLoading" :data="ledger" border data-testid="qc-lg-table"
+                    size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column align="center" label="月份" prop="statMonth" width="90"/>
             <el-table-column label="病区" prop="wardName" show-overflow-tooltip width="130"/>
             <el-table-column label="指标" prop="indicatorName" show-overflow-tooltip width="180"/>
@@ -442,9 +452,9 @@
  *
  * 日期入参：月份 `YYYY-MM`、日期 `YYYY-MM-DD`，不传 ISO T 分隔（AGENTS §3）。
  */
-import {computed, onMounted, onUnmounted, reactive, ref} from 'vue';
+import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, View} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   deleteQcCheckById,
   deleteQcLedgerById,
@@ -468,6 +478,9 @@ import NursingQcDetail from './NursingQcDetail.vue';
 import {DICT_TYPE, loadDictDataList} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('board');
 const PERM_EDIT = 'nursing:qc:edit';
@@ -912,11 +925,7 @@ const removeLedger = async (row) => {
     
   }
 };
-// ---------------- 表格高度：撑满视口，表体内部滚动，分页钉在卡片底 ----------------
-const tableHeight = ref(420);
-const calcHeight = () => {
-  tableHeight.value = Math.max(240, window.innerHeight - (activeTab.value === 'board' ? 300 : 300));
-};
+// 表格高度：由 useTableMaxHeight 撑满视口，表体内部滚动，分页钉在卡片底
 onMounted(async () => {
   const [c, s, i, r] = await Promise.all([
     loadDictDataList(DICT_TYPE.NURSING_QC_CATEGORY),
@@ -928,12 +937,9 @@ onMounted(async () => {
   statusDict.value = s;
   indicatorDict.value = i;
   reportDict.value = r;
-  calcHeight();
-  window.addEventListener('resize', calcHeight);
   await loadWards();
   await loadBoard();
 });
-onUnmounted(() => window.removeEventListener('resize', calcHeight));
 </script>
 
 <style scoped>

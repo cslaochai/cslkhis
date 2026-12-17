@@ -99,11 +99,6 @@ public class SysEmployee extends BaseEntity {
     private String title;
 
     /**
-     * 职位 —— 存字典 hospital_position
-     */
-    private String position;
-
-    /**
      * 专业特长
      */
     private String specialty;

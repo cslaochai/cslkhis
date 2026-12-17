@@ -90,11 +90,6 @@ public class BizDaySettlement extends BaseEntity {
     private BigDecimal insuranceAmount;
 
     /**
-     * 院内余额
-     */
-    private BigDecimal balanceAmount;
-
-    /**
      * 没有对应渠道列的金额（支付方式缺失 + 银行卡/转账）
      */
     private BigDecimal unknownPayAmount;

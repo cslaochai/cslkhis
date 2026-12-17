@@ -23,7 +23,7 @@
       <el-button @click="clearSignFilter">重置</el-button>
     </div>
 
-    <el-table v-loading="signLoading" :data="signList" border data-testid="log-sign-table" size="small" stripe>
+    <el-table v-loading="signLoading" :data="signList" border data-testid="log-sign-table" size="small" stripe data-fill-table :height="tableMaxHeight">
       <el-table-column label="签名编号" width="170">
         <template #default="{ row }">
           <span class="text-xs font-medium text-slate-700">{{ row.signNo }}</span>
@@ -111,6 +111,9 @@ import {Search, View} from '@element-plus/icons-vue';
 import {getSignatureList, getSignatureQueryOptions} from '@/api/signature';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import SignatureCenterDetail from '@/views/sign/SignatureCenterDetail.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 // ---------------- 下拉选项（签名状态 / 验签结果） ----------------
 const options = ref({});

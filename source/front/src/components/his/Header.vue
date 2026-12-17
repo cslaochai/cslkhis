@@ -1278,7 +1278,7 @@ const profileDialogVisible = ref(false)
 const profileLoading = ref(false)
 const profileData = ref(null)
 const profileLoadFailed = ref(false)
-const profileDicts = ref({empType: [], title: [], position: [], gender: [], userType: []})
+const profileDicts = ref({empType: [], title: [], gender: [], userType: []})
 
 // 码值 -> 文案：字典里没有就渲染「未知(n)」，不回落成某个看起来合法的值
 const dictLabel = (list, value) => {
@@ -1326,7 +1326,6 @@ const profileGroups = computed(() => {
         ['真实姓名', d.realName],
         ['员工类型', dictLabel(dicts.empType, d.empType)],
         ['职称', dictLabel(dicts.title, d.title)],
-        ['职位', dictLabel(dicts.position, d.position)],
         ['学历', dictLabel(dicts.education, d.education)],
         ['入职日期', d.hireDate],
         ['专业特长', d.specialty],
@@ -1353,7 +1352,7 @@ const loadProfile = async () => {
   try {
     const [detailRes, dictMap] = await Promise.all([
       getSelfProfile(),
-      loadDictDataMap('emp_type,sys_hospital_title,hospital_position,sys_gender,his_user_type,his_education'),
+      loadDictDataMap('emp_type,sys_hospital_title,sys_gender,his_user_type,his_education'),
     ])
     if (detailRes.code === 200 && detailRes.data) {
       profileData.value = detailRes.data
@@ -1364,7 +1363,6 @@ const loadProfile = async () => {
       profileDicts.value = {
         empType: dictMap.emp_type || [],
         title: dictMap.sys_hospital_title || [],
-        position: dictMap.hospital_position || [],
         gender: dictMap.sys_gender || [],
         userType: dictMap.his_user_type || [],
         education: dictMap.his_education || [],

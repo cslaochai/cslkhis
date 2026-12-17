@@ -123,16 +123,6 @@
                 />
               </el-select>
             </el-form-item>
-            <el-form-item label="职位">
-              <el-select v-model="formData.position" class="w-full" clearable filterable placeholder="请选择职位">
-                <el-option
-                    v-for="item in positionOptions"
-                    :key="item.dictValue"
-                    :label="item.dictLabel"
-                    :value="item.dictValue"
-                />
-              </el-select>
-            </el-form-item>
           </div>
           <el-form-item label="专业特长">
             <el-input v-model="formData.specialty" :rows="2" placeholder="请输入专业特长" type="textarea"/>
@@ -202,7 +192,6 @@ const formRef = ref(null)
 const deptList = ref([])
 const roleList = ref([])
 const titleOptions = ref([])  // 职称
-const positionOptions = ref([])  // 职位
 const educationOptions = ref([]) // 学历
 let refLoaded = false
 
@@ -213,13 +202,12 @@ const loadRefs = async () => {
     const [tree, roleRes, dictRes] = await Promise.all([
       loadDeptTreeOptions({scope: 'ALL', mode: 'ORG'}),
       getRoleList({}),
-      getDictDataMapList('sys_hospital_title,hospital_position,his_education'),
+      getDictDataMapList('sys_hospital_title,his_education'),
     ])
     deptList.value = tree
     if (roleRes.code === 200) roleList.value = roleRes.data || []
     if (dictRes.code === 200 && dictRes.data) {
       titleOptions.value = dictRes.data['sys_hospital_title'] || []
-      positionOptions.value = dictRes.data['hospital_position'] || []
       educationOptions.value = dictRes.data['his_education'] || []
     }
   } catch (error) {
@@ -247,7 +235,6 @@ const formData = reactive({
   education: '',
   birthDate: '',
   idCard: '',
-  position: '',
   reason: '',  // 变更原因（审计登记，不落 user 表）
 })
 
@@ -308,7 +295,6 @@ const resetForm = () => {
   formData.education = ''
   formData.birthDate = ''
   formData.idCard = ''
-  formData.position = ''
   formData.reason = ''
 
   postRows.value = []
@@ -351,7 +337,6 @@ watch(visible, async (open) => {
         formData.specialty = res.data.specialty || ''
         formData.birthDate = res.data.birthDate || ''
         formData.idCard = res.data.idCard || ''
-        formData.position = res.data.position || ''
       }
       // 岗位（角色 × 科室）成对回显；roleCodes/deptIds 只是后端从岗位派生的只读值，不再回填
       postRows.value = postsFromApi(res.data.posts)
@@ -393,7 +378,6 @@ const handleSubmit = async () => {
       delete submitData.education
       delete submitData.birthDate
       delete submitData.idCard
-      delete submitData.position
     } else {
       submitData.posts = postsToPayload(postRows.value)
     }

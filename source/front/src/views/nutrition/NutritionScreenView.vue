@@ -96,7 +96,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="screen-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="screen-table" stripe>
         <el-table-column label="患者" min-width="150">
           <template #default="{ row }">
             <div>{{ row.patientName || '' }}</div>
@@ -169,13 +169,22 @@
                 type="primary"
                 @click.stop="openConsult(row)">发起营养会诊
             </el-button>
-            <el-button :icon="Delete"
-                v-perm="'ipd:nutrition:screenDelete'"
-                data-testid="btn-delete-screen"
-                link
-                type="danger"
-                @click.stop="doDelete(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-perm="'ipd:nutrition:screenDelete'"
+                    data-testid="btn-delete-screen"
+                    @click.stop="doDelete(row)"
+                    divided
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -221,7 +230,14 @@ import {
 import NutritionScreenEdit from './NutritionScreenEdit.vue'
 import NutritionScreenDetail from './NutritionScreenDetail.vue'
 import NutritionScreenConsult from './NutritionScreenConsult.vue'
-import {Delete, Edit, Promotion, View} from '@element-plus/icons-vue'
+import {
+  Delete,
+  Edit,
+  Promotion,
+  View,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 
 const overview = ref({})
 const rows = ref([])

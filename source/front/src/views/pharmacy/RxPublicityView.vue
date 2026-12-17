@@ -66,7 +66,7 @@
           <el-button type="primary" @click="loadPublicity">查询</el-button>
         </div>
       </template>
-      <el-table :data="publicityRows" stripe :max-height="tableMaxHeight" v-loading="listLoading">
+      <el-table :data="publicityRows" stripe :height="tableMaxHeight" v-loading="listLoading">
         <el-table-column prop="prescriptionNo" label="处方号" width="180" />
         <el-table-column prop="patientName" label="患者" width="90" />
         <el-table-column prop="doctorName" label="医师" width="100" />

@@ -59,6 +59,9 @@ public class SysDrugServiceImpl extends ServiceImpl<SysDrugMapper, SysDrug> impl
     @Override
     public SysDrugVO getInfo(Long drugId) {
         SysDrug drug = sysDrugMapper.selectById(drugId);
+        if (drug == null) {
+            throw new com.his.common.exception.BusinessException(400, "药品不存在或已删除");
+        }
         SysDrugVO vo = new SysDrugVO();
         BeanUtils.copyProperties(drug, vo);
         return vo;
@@ -66,8 +69,20 @@ public class SysDrugServiceImpl extends ServiceImpl<SysDrugMapper, SysDrug> impl
 
     @Override
     public void upsert(SysDrugUpsertDTO upsertDTO) {
+        // 药品编码唯一：先查后报，避免撞 uk_drug_code 兜成 500
+        LambdaQueryWrapper<SysDrug> dup = new LambdaQueryWrapper<>();
+        dup.eq(SysDrug::getDrugCode, upsertDTO.getDrugCode().trim())
+                .ne(upsertDTO.getId() != null, SysDrug::getId, upsertDTO.getId());
+        if (sysDrugMapper.selectCount(dup) > 0) {
+            throw new com.his.common.exception.BusinessException(400, "药品编码已存在：" + upsertDTO.getDrugCode().trim());
+        }
         SysDrug drug = new SysDrug();
         BeanUtils.copyProperties(upsertDTO, drug);
+        drug.setDrugCode(upsertDTO.getDrugCode().trim());
+        drug.setDrugName(upsertDTO.getDrugName().trim());
+        if (drug.getStatus() == null) {
+            drug.setStatus(1);
+        }
         if (upsertDTO.getId() == null) {
             sysDrugMapper.insert(drug);
         } else {

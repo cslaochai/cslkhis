@@ -96,7 +96,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="dip-result-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="dip-result-table" stripe>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="主诊断" min-width="170" show-overflow-tooltip>
           <template #default="{ row }">{{ row.mainDiagCode }} {{ row.mainDiagName || '' }}</template>

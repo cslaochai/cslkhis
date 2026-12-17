@@ -35,7 +35,7 @@
 
     <!-- 表格卡 -->
     <el-card class="table-card" shadow="never">
-      <el-table :data="filtered" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table :data="filtered" :height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column label="记录号" prop="recordNo" width="200"/>
         <el-table-column label="患者" prop="patientName" width="150"/>
         <el-table-column align="center" label="性别/年龄" width="200">
@@ -90,23 +90,32 @@
               开始检查
             </el-button>
             <!-- sql/138 分岗：放射项目（item_type=1）技师只做「拍片完成」，诊断结论归放射诊断工作站 -->
-            <el-button :icon="CircleCheck"
-                v-if="row.statusCode === 3 && row.itemType === 1"
-                link type="success"
-                @click="handleFinishShoot(row)">拍片完成
-            </el-button>
-            <el-button :icon="EditPen"
-                v-if="row.statusCode === 3 && row.itemType !== 1"
-                link type="warning"
-                @click="handleResultEntry(row)">录入
-            </el-button>
-            <el-button :icon="CircleCheck"
-                v-if="row.statusCode === 4"
-                v-perm="'medtech:inspectionWorkstation:audit'"
-                link type="success"
-                @click="handleAudit(row)">
-              审核
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="row.statusCode === 3 && row.itemType === 1"
+                    @click="handleFinishShoot(row)"
+                    divided
+                >拍片完成</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="EditPen"
+                    v-if="row.statusCode === 3 && row.itemType !== 1"
+                    @click="handleResultEntry(row)"
+                >录入</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="row.statusCode === 4"
+                    v-perm="'medtech:inspectionWorkstation:audit'"
+                    @click="handleAudit(row)"
+                >审核</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -265,7 +274,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {Check, Search, View, CircleCheck, EditPen, VideoPlay} from '@element-plus/icons-vue';
+import {Check, Search, View, CircleCheck, EditPen, VideoPlay, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   auditInspection,

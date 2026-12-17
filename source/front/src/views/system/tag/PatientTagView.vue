@@ -22,7 +22,7 @@
 
     <!-- 表格 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column label="标签名称" min-width="150" prop="tagName">
           <template #default="{ row }">
             <span

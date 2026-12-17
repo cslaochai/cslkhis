@@ -213,10 +213,9 @@ export function printSettlement(settlement, admission, hospitalName) {
       </tr>
     </table>
     <table class="items" style="margin-top:3mm">
-      <tr><th>已收金额</th><th>余额抵扣</th><th>退款金额</th><th>欠费金额</th><th>结算方式</th><th>结算状态</th></tr>
+      <tr><th>已收金额</th><th>退款金额</th><th>欠费金额</th><th>结算方式</th><th>结算状态</th></tr>
       <tr>
         <td class="num">${money(settlement.paidAmount)}</td>
-        <td class="num">${money(settlement.balanceUsed)}</td>
         <td class="num">${money(settlement.refundAmount)}</td>
         <td class="num">${money(settlement.arrearsAmount)}</td>
         <td>${text(settlement.settleModeText)}</td>

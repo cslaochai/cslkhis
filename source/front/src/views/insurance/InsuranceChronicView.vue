@@ -84,7 +84,7 @@
 
     <el-card class="table-card" shadow="never">
       <!-- ==================== 备案台账 ==================== -->
-      <el-table v-loading="regLoading" :data="regRows" :max-height="tableMaxHeight" data-testid="chronic-table"
+      <el-table v-loading="regLoading" :data="regRows" :height="tableMaxHeight" data-testid="chronic-table"
                 stripe style="width: 100%">
         <el-table-column class-name="font-mono" label="备案单号" prop="regNo" width="150"/>
         <el-table-column label="患者" show-overflow-tooltip width="150">
@@ -144,9 +144,23 @@
             <el-button :icon="CircleClose" link v-if="canRejectReg(row)" v-perm="'finance:insuranceChronic:cancel'" :data-testid="`chronic-reject-${row.regNo}`"
                        type="warning" @click.stop="terminalReg(row, 'reject')">驳回
             </el-button>
-            <el-button :icon="CircleClose" link v-if="canCancelReg(row)" v-perm="'finance:insuranceChronic:cancel'" :data-testid="`chronic-cancel-${row.regNo}`"
-                       type="danger" @click.stop="terminalReg(row, 'cancel')">注销
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="canCancelReg(row)"
+                    v-perm="'finance:insuranceChronic:cancel'"
+                    :data-testid="`chronic-cancel-${row.regNo}`"
+                    @click.stop="terminalReg(row, 'cancel')"
+                    divided
+                ><span style="color: var(--el-color-danger)">注销</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -182,7 +196,7 @@
 import {computed, onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Edit, Plus, Refresh, Search, View, CircleClose} from '@element-plus/icons-vue';
+import {Edit, Plus, Refresh, Search, View, CircleClose, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';

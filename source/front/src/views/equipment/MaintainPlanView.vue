@@ -1,6 +1,6 @@
 <template>
   <div>
-    <el-card class="query-card mb-3" shadow="never">
+    <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
       <!-- 两个页签是设备科 PM 的两个环节：先有计划，才有派工单；不是两套数据 -->
       <el-tabs v-model="activeTab" @tab-change="onTabChange">
         <el-tab-pane label="维保计划" name="plan"/>
@@ -57,7 +57,7 @@
 
     <!-- ========== 计划 ========== -->
     <el-card v-if="activeTab === 'plan'" class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="planRows" :max-height="tableMaxHeight" row-key="id" stripe
+      <el-table v-loading="loading" :data="planRows" :height="tableMaxHeight" row-key="id" stripe
                 @selection-change="onPlanSelection">
         <el-table-column type="selection" width="44" :selectable="(r) => r.status === 1"/>
         <el-table-column label="计划日期" prop="planDate" width="110">
@@ -103,7 +103,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <div class="mt-3 flex justify-end">
+      <div ref="footerRef" class="mt-3 flex justify-end">
         <el-pagination v-model:current-page="query.pageNum" v-model:page-size="query.pageSize"
                        :page-sizes="PAGE_SIZES" :total="planTotal"
                        layout="total, sizes, prev, pager, next, jumper" @change="loadPlan"/>
@@ -112,7 +112,7 @@
 
     <!-- ========== 派工单 ========== -->
     <el-card v-else class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="orderRows" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="orderRows" :height="tableMaxHeight" stripe>
         <el-table-column label="工单号" prop="orderNo" width="180">
           <template #default="{ row }">
             <span class="font-mono">{{ row.orderNo }}</span>
@@ -164,7 +164,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <div class="mt-3 flex justify-end">
+      <div ref="footerRef" class="mt-3 flex justify-end">
         <el-pagination v-model:current-page="query.pageNum" v-model:page-size="query.pageSize"
                        :page-sizes="PAGE_SIZES" :total="orderTotal"
                        layout="total, sizes, prev, pager, next, jumper" @change="loadOrder"/>
@@ -264,7 +264,7 @@ import {
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
-const tableMaxHeight = useTableMaxHeight(240);
+const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight();
 const activeTab = ref('plan');
 const loading = ref(false);
 const submitting = ref(false);

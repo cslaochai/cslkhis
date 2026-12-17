@@ -25,7 +25,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="checkup-pricing-table"
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="checkup-pricing-table"
                 stripe @row-click="openDetail">
         <el-table-column label="套餐编码" prop="packageCode" width="90"/>
         <el-table-column label="套餐名称" min-width="180" prop="packageName" show-overflow-tooltip/>
@@ -92,10 +92,24 @@
                        v-perm="'checkup:package:submit'" link type="primary"
                        @click.stop="submitReview(row)">提交审核
             </el-button>
-            <el-button :icon="CircleClose" type="warning" v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:submit'" link
-                       @click.stop="withdrawReview(row)">撤回
-            </el-button>
+            
             <!-- 通过/驳回在工作流「统一待办」处理（流程 CHECKUP_PACKAGE_PRICE），本页不摆审批按钮 -->
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="Number(row.reviewStatus) === 1"
+                    v-perm="'checkup:package:submit'"
+                    @click.stop="withdrawReview(row)"
+                    divided
+                >撤回</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -132,7 +146,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, CircleCheck, Money, View} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleClose, CircleCheck, Money, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   checkupPackageListPage,
   submitCheckupPackageReview,

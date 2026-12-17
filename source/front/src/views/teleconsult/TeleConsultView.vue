@@ -58,7 +58,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="teleLoading" :data="teleRows" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="teleLoading" :data="teleRows" :height="tableMaxHeight" stripe>
         <el-table-column label="会诊单号" prop="consultNo" width="150"/>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="类型" width="110">
@@ -91,15 +91,34 @@
             <el-button :icon="CircleCheck" v-if="row.canComplete" v-perm="'ipd:teleconsult:edit'" link type="success"
                        @click.stop="openTeleAct(row, 'complete')">出意见完成
             </el-button>
-            <el-button :icon="CircleClose" v-if="row.canCancel" v-perm="'ipd:teleconsult:edit'" link type="info"
-                       @click.stop="openTeleAct(row, 'cancel')">取消
-            </el-button>
-            <el-button :icon="Edit" v-if="row.canEdit" v-perm="'ipd:teleconsult:add'" link type="primary"
-                       @click.stop="openTeleEdit(row)">编辑
-            </el-button>
-            <el-button :icon="Delete" v-if="row.canDelete" v-perm="'ipd:teleconsult:add'" link type="danger"
-                       @click.stop="removeTele(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="row.canCancel"
+                    v-perm="'ipd:teleconsult:edit'"
+                    @click.stop="openTeleAct(row, 'cancel')"
+                    divided
+                >取消</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Edit"
+                    v-if="row.canEdit"
+                    v-perm="'ipd:teleconsult:add'"
+                    @click.stop="openTeleEdit(row)"
+                >编辑</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-if="row.canDelete"
+                    v-perm="'ipd:teleconsult:add'"
+                    @click.stop="removeTele(row)"
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -151,7 +170,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Delete, Edit, CircleClose, CircleCheck, Calendar, View} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, Edit, CircleClose, CircleCheck, Calendar, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {deleteTeleConsult, getTeleConsultStat, listTeleConsultPage} from '@/api/teleconsult';
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';

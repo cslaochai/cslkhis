@@ -213,7 +213,7 @@
 
     <el-card class="table-card" shadow="never">
       <div v-loading="issueLoading">
-        <el-table :data="issues" :max-height="tableMaxHeight" data-testid="p5-dq-issues" stripe>
+        <el-table :data="issues" :height="tableMaxHeight" data-testid="p5-dq-issues" stripe>
           <el-table-column label="维度" width="80">
             <template #default="{ row }">
               <span :style="{ color: dimColor[row.dimension] }">{{ row.dimensionText }}</span>

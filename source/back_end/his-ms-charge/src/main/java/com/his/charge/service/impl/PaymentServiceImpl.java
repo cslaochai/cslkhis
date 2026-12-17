@@ -9,7 +9,6 @@ import com.his.charge.dto.BillVoidDTO;
 import com.his.charge.dto.InvoiceIssueDTO;
 import com.his.charge.dto.PaymentTxnPageQueryDTO;
 import com.his.charge.entity.*;
-import com.his.charge.mapper.BizFundAccountTxnMapper;
 import com.his.charge.mapper.BizPaymentTxnMapper;
 import com.his.charge.mapper.BizSettlementBillItemMapper;
 import com.his.charge.service.*;
@@ -80,10 +79,6 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
     private final FeeRecordService feeRecordService;
 
     private final SourceAdvanceService sourceAdvanceService;
-
-    private final FundAccountService fundAccountService;
-
-    private final BizFundAccountTxnMapper bizFundAccountTxnMapper;
 
     private final BizSettlementBillItemMapper bizSettlementBillItemMapper;
 
@@ -566,10 +561,6 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         }
 
         String txnNo = redisSequenceService.generatePayTxnNo();
-        BizFundAccountTxn accountTxn = null;
-        if (payMethod == PaymentMethodEnum.BALANCE) {
-            accountTxn = deductBalance(bill, item, amount, txnNo);
-        }
 
         BizPaymentTxn txn = newTxn();
         txn.setTxnNo(txnNo);
@@ -585,7 +576,7 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         txn.setAmount(amount);
         txn.setTxnStatus(PayTxnStatusEnum.SUCCESS.getCode());
         txn.setSourceType(source.getCode());
-        txn.setChannelTxnNo(TextUtil.cut(channelNoOf(payMethod, accountTxn, channelTxnNo, txn), W_CHANNEL_TXN_NO));
+        txn.setChannelTxnNo(TextUtil.cut(channelNoOf(payMethod, channelTxnNo, txn), W_CHANNEL_TXN_NO));
         txn.setCashierId(currentCashier());
         txn.setCashierName(UserUtils.getCurrentUser().getRealName());
         txn.setTxnTime(LocalDateTime.now());
@@ -593,35 +584,7 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         txn.setReason(null);
         txn.setRemark(item.getRemark());
         this.save(txn);
-        if (accountTxn != null) {
-            // 账户流水与支付流水互相指认：缺任何一条都是"钱动了账没动"，同事务里补上指针
-            accountTxn.setPaymentTxnId(txn.getId());
-            bizFundAccountTxnMapper.updateById(accountTxn);
-        }
         return txn;
-    }
-
-    /**
-     * 余额支付：先扣账户（余额不足当场拒绝），再落收款流水。
-     *
-     * <p>院内余额挂在<b>患者</b>名下，仅限门诊账单扣用。
-     */
-    private BizFundAccountTxn deductBalance(BizSettlementBill bill, BillPayDTO.PayItem item,
-                                            BigDecimal amount, String payTxnNo) {
-        // 本系统不设住院预交金：院内余额只挂在患者名下、仅限门诊账单抵扣，住院一律直接缴费
-        if (EncounterTypeEnum.INPATIENT.getCode().equals(bill.getEncounterType())) {
-            throw new BusinessException("住院费用不支持院内余额支付，请在收费台或床旁结算直接缴费");
-        }
-        Long ownerId = item.getOwnerId() != null ? item.getOwnerId() : bill.getPatientId();
-        if (ownerId == null) {
-            throw new BusinessException("余额支付缺少账户主体");
-        }
-        return fundAccountService.apply(new FundAccountService.FundTxnSpec(
-                AccountOwnerTypeEnum.PATIENT.getCode(), ownerId,
-                bill.getPatientId(), bill.getPatientNo(), bill.getPatientName(),
-                AccountTxnTypeEnum.BALANCE_PAY.getCode(), amount,
-                bill.getId(), null,
-                PaymentMethodEnum.BALANCE.getCode(), payTxnNo, "账单 " + bill.getBillNo() + " 余额支付"));
     }
 
     /**
@@ -638,16 +601,12 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
     }
 
     /**
-     * 渠道号口径：账户流水号（余额）＞ 调用方带回的真实交易号（患者端支付回调）＞ 柜面扫码的模拟号。
+     * 渠道号口径：调用方带回的真实交易号（患者端支付回调）＞ 柜面扫码的模拟号。
      *
      * <p>模拟号与 {@code PayChannelService} 生成渠道账单用的是同一套拼法，
-     * 所以"渠道账单 ↔ 本地流水"的勾对链路能真命中；真渠道接入后走第二种，本方法不用改。
+     * 所以"渠道账单 ↔ 本地流水"的勾对链路能真命中；真渠道接入后走第一种，本方法不用改。
      */
-    private String channelNoOf(PaymentMethodEnum payMethod, BizFundAccountTxn accountTxn,
-                               String provided, BizPaymentTxn txn) {
-        if (accountTxn != null) {
-            return accountTxn.getTxnNo();
-        }
+    private String channelNoOf(PaymentMethodEnum payMethod, String provided, BizPaymentTxn txn) {
         if (TextUtil.hasText(provided)) {
             return provided;
         }
@@ -698,7 +657,6 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
 
         // 渠道请求放在落库之前：失败就整笔回滚，不允许出现"台账冲了、钱没退出去"
         String channelRefundNo = null;
-        BizFundAccountTxn accountTxn = null;
         if (RefundMethodEnum.viaChannel(orig.getPayMethod())) {
             // 渠道认的是原收款流水上的渠道交易号，账单号只在院内有效
             PayRefundService.RefundReceipt receipt = payRefundService.refund(new PayRefundService.RefundRequest(
@@ -708,10 +666,6 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
                 throw new BusinessException("渠道原路退回失败，本次退费已撤销：" + TextUtil.cut(err, 200));
             }
             channelRefundNo = receipt.channelRefundNo();
-        } else if (payMethod == PaymentMethodEnum.BALANCE) {
-            // 余额付的钱退回患者账户（不是柜面点钞）：账户必须同一时刻收到这笔入账，否则患者余额对不上
-            accountTxn = refundBalance(bill, amount, txnNo);
-            channelRefundNo = accountTxn.getTxnNo();
         }
 
         BizPaymentTxn txn = newTxn();
@@ -739,26 +693,7 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         txn.setApplyId(dto.getApplyId());
         txn.setApplyNo(dto.getApplyNo());
         this.save(txn);
-        if (accountTxn != null) {
-            accountTxn.setPaymentTxnId(txn.getId());
-            bizFundAccountTxnMapper.updateById(accountTxn);
-        }
         return txn;
-    }
-
-    /**
-     * 退费回补账户余额：院内余额只挂患者（门诊），住院账单不走余额。
-     */
-    private BizFundAccountTxn refundBalance(BizSettlementBill bill, BigDecimal amount, String payTxnNo) {
-        if (EncounterTypeEnum.INPATIENT.getCode().equals(bill.getEncounterType())) {
-            throw new BusinessException("住院账单不支持院内余额退费");
-        }
-        return fundAccountService.apply(new FundAccountService.FundTxnSpec(
-                AccountOwnerTypeEnum.PATIENT.getCode(), bill.getPatientId(),
-                bill.getPatientId(), bill.getPatientNo(), bill.getPatientName(),
-                AccountTxnTypeEnum.BALANCE_REFUND.getCode(), amount,
-                bill.getId(), null,
-                PaymentMethodEnum.BALANCE.getCode(), payTxnNo, "账单 " + bill.getBillNo() + " 退费回补余额"));
     }
 
     /**

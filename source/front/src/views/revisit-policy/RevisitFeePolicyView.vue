@@ -48,7 +48,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe>
         <el-table-column label="策略名称" min-width="170" prop="policyName"/>
         <el-table-column label="适用来源" min-width="150">
           <template #default="{ row }">

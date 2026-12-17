@@ -466,7 +466,7 @@ const REGIST_TYPE = {1: '普通号', 2: '专家号', 3: '急诊号', 4: '免费�
 const REGIST_SOURCE = {1: '窗口', 2: '自助机', 3: '网上', 4: '预约挂号'};
 const SETTLEMENT = {1: '自费', 2: '城镇职工医保', 3: '城乡居民医保', 4: '公费', 5: '商业保险'};
 const PRESC_TYPE = {1: '西药', 2: '中成药', 3: '中药饮片'};
-const PAY_METHOD = {1: '现金', 2: '微信', 3: '支付宝', 4: '医保(卡)', 5: '余额'};
+const PAY_METHOD = {1: '现金', 2: '微信', 3: '支付宝', 4: '医保(卡)'};
 const AGE_ORDER = ['婴儿(<1)', '儿童(1-14)', '青年(15-40)', '中年(41-65)', '老年(65+)', '未填'];
 const BAR_COLORS = ['bg-blue-500', 'bg-emerald-500', 'bg-amber-500', 'bg-purple-500', 'bg-rose-500', 'bg-cyan-500'];
 const colorOf = (i) => BAR_COLORS[i % BAR_COLORS.length];

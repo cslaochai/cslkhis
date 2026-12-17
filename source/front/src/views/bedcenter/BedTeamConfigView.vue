@@ -21,7 +21,7 @@
           <p class="mb-2 text-xs text-slate-400">
             医疗组归属在「医疗组」页签勾选床位维护；本页给每张床配责任护士，白班/夜班可分开，不选班次即整段负责。
           </p>
-          <el-table v-loading="loading" :data="rows" border height="100%" size="small">
+          <el-table v-loading="loading" :data="rows" border size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="房间" prop="roomNo" width="80">
               <template #default="{ row }">{{ row.roomNo || '—' }}</template>
             </el-table-column>
@@ -64,7 +64,7 @@
 
         <!-- ==================== 医疗组 ==================== -->
         <el-tab-pane label="医疗组" name="groups">
-          <el-table v-loading="loading" :data="groups" border height="100%" size="small">
+          <el-table v-loading="loading" :data="groups" border size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="组编码" prop="groupCode" width="110"/>
             <el-table-column label="组名称" min-width="130" prop="groupName"/>
             <el-table-column label="科室" min-width="130" prop="deptName"/>
@@ -121,6 +121,9 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import BedTeamConfigEdit from './BedTeamConfigEdit.vue';
 import BedTeamNurseEdit from './BedTeamNurseEdit.vue';
 import {CloseBold, Delete, Edit, User} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const tab = ref('beds');
 const wards = ref([]);

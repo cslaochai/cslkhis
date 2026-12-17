@@ -69,7 +69,7 @@
             <el-button v-perm="'inpatient:followup:add'" type="primary" @click="openCreate">新建随访</el-button>
           </div>
           <el-table v-loading="loading" :data="rows" border data-testid="followup-table" size="small"
-                    stripe>
+                    stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="任务编号" prop="taskNo" width="200"/>
             <el-table-column label="患者" prop="patientName" width="120">
               <template #default="{ row }">{{ row.patientName }}<span
@@ -126,36 +126,45 @@
                            link type="warning" @click.stop="openRevisit(row)">
                   {{ row.revisitAppointId ? '重约复诊号' : '生成复诊号' }}
                 </el-button>
-                <template v-if="row.followupStatus === 1">
-                  <el-button :icon="Edit" v-perm="'inpatient:followup:edit'" link type="primary"
-                             @click.stop="openEdit(row)">编辑
+                <el-dropdown v-if="row.followupStatus !== 4" trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>
-                  <el-button :icon="Edit" v-if="row.callStatus === 1" v-perm="'inpatient:followup:edit'" link
-                             type="primary" @click.stop="openCallResume(row)">回填外呼结果
-                  </el-button>
-                  <el-button :icon="Phone" v-else v-perm="'inpatient:followup:edit'" link
-                             type="primary" @click.stop="openCall(row)">电话外呼
-                  </el-button>
-                  <el-button :icon="VideoPlay" link type="success" @click.stop="start(row)">开始</el-button>
-                  <el-button :icon="CircleClose" v-perm="'inpatient:followup:delete'" link type="danger"
-                             @click.stop="cancel(row)">取消
-                  </el-button>
-                </template>
-                <template v-else-if="row.followupStatus === 2">
-                  <el-button :icon="Edit" v-if="row.callStatus === 1" v-perm="'inpatient:followup:edit'" link
-                             type="primary" @click.stop="openCallResume(row)">回填外呼结果
-                  </el-button>
-                  <el-button :icon="Phone" v-else v-perm="'inpatient:followup:edit'" link
-                             type="primary" @click.stop="openCall(row)">电话外呼
-                  </el-button>
-                  <el-button :icon="CircleCheck" link type="success"
-                             @click.stop="openComplete(row)">完成随访
-                  </el-button>
-                </template>
-                <!-- 补发问卷：完成随访时没有启用模板会被后端跳过，这里给一条人工兜底 -->
-                <el-button :icon="Promotion" v-else-if="row.followupStatus === 3" v-perm="'qc:survey:add'"
-                           link type="primary" @click.stop="openIssue(row)">补发问卷
-                </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <template v-if="row.followupStatus === 1">
+                        <el-dropdown-item :icon="Edit" v-perm="'inpatient:followup:edit'"
+                                          @click.stop="openEdit(row)">编辑
+                        </el-dropdown-item>
+                        <el-dropdown-item :icon="Edit" v-if="row.callStatus === 1" v-perm="'inpatient:followup:edit'"
+                                          @click.stop="openCallResume(row)">回填外呼结果
+                        </el-dropdown-item>
+                        <el-dropdown-item :icon="Phone" v-else v-perm="'inpatient:followup:edit'"
+                                          @click.stop="openCall(row)">电话外呼
+                        </el-dropdown-item>
+                        <el-dropdown-item :icon="VideoPlay" @click.stop="start(row)">开始</el-dropdown-item>
+                        <el-dropdown-item :icon="CircleClose" v-perm="'inpatient:followup:delete'"
+                                          @click.stop="cancel(row)">
+                          <span style="color: var(--el-color-danger)">取消</span>
+                        </el-dropdown-item>
+                      </template>
+                      <template v-else-if="row.followupStatus === 2">
+                        <el-dropdown-item :icon="Edit" v-if="row.callStatus === 1" v-perm="'inpatient:followup:edit'"
+                                          @click.stop="openCallResume(row)">回填外呼结果
+                        </el-dropdown-item>
+                        <el-dropdown-item :icon="Phone" v-else v-perm="'inpatient:followup:edit'"
+                                          @click.stop="openCall(row)">电话外呼
+                        </el-dropdown-item>
+                        <el-dropdown-item :icon="CircleCheck" @click.stop="openComplete(row)">完成随访
+                        </el-dropdown-item>
+                      </template>
+                      <!-- 补发问卷：完成随访时没有启用模板会被后端跳过，这里给一条人工兜底 -->
+                      <el-dropdown-item v-else-if="row.followupStatus === 3" :icon="Promotion" v-perm="'qc:survey:add'"
+                                        @click.stop="openIssue(row)">补发问卷
+                      </el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -262,7 +271,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Refresh, Search, Promotion, CircleCheck, Phone, Edit, CircleClose, VideoPlay, Operation, View} from '@element-plus/icons-vue';
+import {Refresh, Search, Promotion, CircleCheck, Phone, Edit, CircleClose, VideoPlay, Operation, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   cancelFollowup,
   completeFollowup,
@@ -283,6 +292,9 @@ import FollowupGenerate from './FollowupGenerate.vue';
 import FollowupSurveyIssue from './FollowupSurveyIssue.vue';
 import RevisitAppointDialog from '@/components/his/RevisitAppointDialog.vue';
 import {REVISIT_SOURCE} from '@/lib/revisitPolicy';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('list');
 // ---------------- 字典 ----------------

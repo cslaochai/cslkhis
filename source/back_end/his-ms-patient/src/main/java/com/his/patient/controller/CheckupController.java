@@ -226,7 +226,7 @@ public class CheckupController {
     /**
      * 取已签发报告 PDF（签名归档文件，不是浏览器打印）。
      * 用于体检报告页「打印」在新窗口打开归档 PDF；浏览器另存为 PDF 的默认文件名取
-     * Content-Disposition：患者{姓名}_{套餐名}检查_{日期}.pdf。
+     * Content-Disposition：{姓名}_{套餐名}_{日期}.pdf。
      */
     @PreAuthorize("hasAuthority('checkup:record:list')")
     @Operation(summary = "体检报告 PDF 打开")

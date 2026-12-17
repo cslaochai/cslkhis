@@ -222,11 +222,6 @@ public interface RedisSequenceService {
     String generateRefundTxnNo();
 
     /**
-     * 资金账户流水号：AT + yyyyMMdd + 5 位序号
-     */
-    String generateFundTxnNo();
-
-    /**
      * 发票号：IV + yyyyMMdd + 5 位序号（旧口径用时间戳+随机数，同秒并发会撞号且对账页无法判重）
      */
     String generateInvoiceNo();

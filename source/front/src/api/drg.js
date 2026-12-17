@@ -36,3 +36,25 @@ export function drgSchemeHealth(version) {
 export function drgMdcDiagPrefixes(version, mdcCode) {
   return request.get('/report/drg/mdc/diag-prefixes', { params: { version, mdcCode } })
 }
+
+// ============ DRG 权重与费率维护（biz_drg_group.weight/pay_standard + sys_config drg.rate）============
+
+// 权重分页（version 不传取默认版本；keyword 匹配 DRG 编码/名称/ADRG/MDC）
+export function drgWeightListPage(data) {
+  return request.post('/report/drg/weight/listPage', data)
+}
+
+// 当前费率（元/权重）
+export function drgWeightRate() {
+  return request.get('/report/drg/weight/rate')
+}
+
+// 维护单个 DRG 组权重（服务端联动重算支付标准）
+export function upsertDrgWeight(data) {
+  return request.post('/report/drg/weight/weightUpsert', data)
+}
+
+// 维护 DRG 费率（服务端联动重算全部病组支付标准）
+export function saveDrgRate(data) {
+  return request.post('/report/drg/weight/rateUpsert', data)
+}

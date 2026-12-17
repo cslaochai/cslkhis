@@ -75,7 +75,6 @@
           <div><span class="text-slate-400">微信：</span>¥{{ formatMoney(detailSettlement.wechatAmount) }}</div>
           <div><span class="text-slate-400">支付宝：</span>¥{{ formatMoney(detailSettlement.alipayAmount) }}</div>
           <div><span class="text-slate-400">医保个账：</span>¥{{ formatMoney(detailSettlement.insuranceAmount) }}</div>
-          <div><span class="text-slate-400">余额：</span>¥{{ formatMoney(detailSettlement.balanceAmount) }}</div>
         </div>
         <div
             v-if="Number(detailSettlement.unknownPayAmount || 0) !== 0"

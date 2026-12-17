@@ -39,7 +39,7 @@
 
     <!-- 分页列表 -->
     <el-card class="table-card" shadow="never">
-      <el-table :data="records" :max-height="tableMaxHeight" empty-text="暂无待审核病历" stripe style="width: 100%">
+      <el-table :data="records" :height="tableMaxHeight" empty-text="暂无待审核病历" stripe style="width: 100%">
         <el-table-column label="病历号" prop="recordNo" width="180"/>
         <el-table-column label="患者" prop="patientName" width="90"/>
         <el-table-column align="center" label="性别/年龄" width="110">

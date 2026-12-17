@@ -29,7 +29,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="ca-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="ca-table" stripe>
         <el-table-column label="审核单号" prop="auditNo" width="180"/>
         <el-table-column label="结算清单号" prop="settlementNo" width="180"/>
         <el-table-column label="审核类型" width="120">

@@ -93,7 +93,7 @@ public class ChargeBillPaidEvent implements Serializable {
         private Integer payMethod;
         private BigDecimal amount;
         /**
-         * 渠道流水号（现金/院内余额可能为空）。
+         * 渠道流水号（现金可能为空）。
          */
         private String channelTxnNo;
     }

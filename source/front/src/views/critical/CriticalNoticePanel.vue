@@ -48,23 +48,46 @@
           <el-button v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:edit'" :icon="EditPen"
                      :data-testid="'cn-panel-issue-' + row.noticeNo" link type="primary" @click.stop="onIssue(row)">签发
           </el-button>
-          <el-button
-              v-if="Number(row.noticeStatus) === NS.ISSUED && Number(row.signStatus) === 1 && Number(row.seniorSignStatus) !== 1"
-              v-perm="'ipd:criticalNotice:edit'" :icon="Stamp" :data-testid="'cn-panel-senior-' + row.noticeNo"
-              link type="warning" @click.stop="onSeniorReview(row)">上级审签
-          </el-button>
-          <el-button v-if="Number(row.noticeStatus) === NS.ISSUED" v-perm="'ipd:criticalNotice:edit'"
-                     :disabled="Number(row.signStatus) !== 1 || Number(row.seniorSignStatus) !== 1"
-                     :icon="CircleCheck" :title="Number(row.seniorSignStatus) === 1 ? '' : '须先由主治及以上上级医师完成电子审签，才能由家属签收'"
-                     :data-testid="'cn-panel-ack-' + row.noticeNo" link type="success" @click.stop="openAck(row)">签收
-          </el-button>
-          <el-button v-if="Number(row.noticeStatus) === NS.ACKED" v-perm="'ipd:criticalNotice:print'" :icon="Printer"
-                     :data-testid="'cn-panel-print-' + row.noticeNo" link type="primary" @click.stop="onPrint(row)">回执
-          </el-button>
-          <el-button v-if="[NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))" v-perm="'ipd:criticalNotice:edit'"
-                     :icon="CircleClose" :data-testid="'cn-panel-void-' + row.noticeNo" link type="danger"
-                     @click.stop="openVoid(row)">作废
-          </el-button>
+          <el-dropdown trigger="click">
+            <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+              更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+              <el-dropdown-item
+                  v-if="Number(row.noticeStatus) === NS.ISSUED && Number(row.signStatus) === 1 && Number(row.seniorSignStatus) !== 1"
+                  v-perm="'ipd:criticalNotice:edit'"
+                  :icon="Stamp"
+                  :data-testid="'cn-panel-senior-' + row.noticeNo"
+                  @click.stop="onSeniorReview(row)"
+                  divided
+              >上级审签</el-dropdown-item>
+              <el-dropdown-item
+                  v-if="Number(row.noticeStatus) === NS.ISSUED"
+                  v-perm="'ipd:criticalNotice:edit'"
+                  :disabled="Number(row.signStatus) !== 1 || Number(row.seniorSignStatus) !== 1"
+                  :icon="CircleCheck"
+                  :title="Number(row.seniorSignStatus) === 1 ? '' : '须先由主治及以上上级医师完成电子审签，才能由家属签收'"
+                  :data-testid="'cn-panel-ack-' + row.noticeNo"
+                  @click.stop="openAck(row)"
+              >签收</el-dropdown-item>
+              <el-dropdown-item
+                  v-if="Number(row.noticeStatus) === NS.ACKED"
+                  v-perm="'ipd:criticalNotice:print'"
+                  :icon="Printer"
+                  :data-testid="'cn-panel-print-' + row.noticeNo"
+                  @click.stop="onPrint(row)"
+              >回执</el-dropdown-item>
+              <el-dropdown-item
+                  v-if="[NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))"
+                  v-perm="'ipd:criticalNotice:edit'"
+                  :icon="CircleClose"
+                  :data-testid="'cn-panel-void-' + row.noticeNo"
+                  @click.stop="openVoid(row)"
+              ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </template>
       </el-table-column>
     </el-table>
@@ -100,7 +123,18 @@
  */
 import {computed, reactive, ref, watch} from 'vue'
 import {ElMessage} from 'element-plus'
-import {CircleCheck, CircleClose, Edit, EditPen, Plus, Printer, Stamp, View} from '@element-plus/icons-vue'
+import {
+  CircleCheck,
+  CircleClose,
+  Edit,
+  EditPen,
+  Plus,
+  Printer,
+  Stamp,
+  View,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {NS, fmt, statusTag, signTagText, gate} from '@/lib/criticalNotice'

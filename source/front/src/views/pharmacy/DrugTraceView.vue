@@ -57,8 +57,7 @@
             border
             data-testid="trace-table"
             stripe
-            @selection-change="onSelectionChange"
-        >
+            @selection-change="onSelectionChange" data-fill-table :height="tableMaxHeight">
           <el-table-column type="selection" width="46"/>
           <el-table-column label="追溯码" min-width="200" prop="traceCode" show-overflow-tooltip/>
           <el-table-column label="药品" min-width="150" prop="drugName" show-overflow-tooltip/>
@@ -390,6 +389,9 @@ import {
 import DrugTraceDetail from './DrugTraceDetail.vue';
 import DrugTraceVoid from './DrugTraceVoid.vue';
 import {CircleClose, Delete, View} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const loading = ref(false);
 const rows = ref([]);

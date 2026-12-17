@@ -9,12 +9,8 @@
     </view>
   </view>
 
-  <!-- 资产/就诊概览 -->
+  <!-- 就诊概览 -->
   <view class="overview" wx:if="{{patient}}">
-    <view class="ov-item">
-      <text class="ov-num">{{patient.balance}}</text>
-      <text class="ov-label">账户余额</text>
-    </view>
     <view class="ov-item">
       <text class="ov-num">{{patient.visitCount}}</text>
       <text class="ov-label">就诊次数</text>

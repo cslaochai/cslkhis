@@ -52,7 +52,7 @@
           <p v-if="result.summary" class="qa-summary">{{ result.summary }}</p>
 
           <el-table v-loading="loading" :data="tableRows" border class="qa-table" empty-text="没有查到符合条件的数据"
-                    stripe>
+                    stripe data-fill-table :height="tableMaxHeight">
             <el-table-column
                 v-for="col in result.columns"
                 :key="col.key"
@@ -78,6 +78,9 @@
 import {computed, ref} from 'vue';
 import {ElMessage} from 'element-plus';
 import {askOperationQa} from '@/api/ai';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('ask');
 const question = ref('');

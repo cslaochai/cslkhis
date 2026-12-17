@@ -52,7 +52,7 @@
 
     <!-- 结算结果表 -->
     <el-card class="table-card mb-3" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="账单号" prop="billNo" width="170" show-overflow-tooltip/>
         <el-table-column align="center" label="方式" width="60">

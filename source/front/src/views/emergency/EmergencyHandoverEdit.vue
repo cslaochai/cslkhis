@@ -1,7 +1,7 @@
 <template>
   <!-- 交班清零：清单由后端按「本科室未闭环 ∧（无人认领 ∨ 挂我名下）」出题，
        逐条点名写去向才能提交 —— 漏一条就等于把这个人留在上一个班的名单里没人管。 -->
-  <el-dialog v-model="visible" destroy-on-close title="急诊交班清零" width="1080px">
+  <el-dialog v-model="visible" destroy-on-close title="急诊交班清零" width="1140px">
     <div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-700">
       <strong>本班遗留已由系统自动承接</strong>：医生到点下班后，未闭环患者会按排班自动转给当班医生并落一张交班单（交出人记「上一班」）。
       这里只处理<strong>需要当面交代的例外</strong>：接班人已按本班排班带出、去向已按状态预填，只改要看一眼的那几条即可；
@@ -30,10 +30,10 @@
 
     <el-table v-loading="hoLoading" :data="hoPending" data-testid="emg-ho-table" max-height="300"
               style="width: 100%">
-      <el-table-column label="患者" width="120">
+      <el-table-column label="患者" width="146">
         <template #default="{ row }">
           <div class="text-sm font-medium text-slate-900">{{ row.patientName }}</div>
-          <div class="font-mono text-xs text-slate-400">{{ row.emergencyNo }}</div>
+          <div class="whitespace-nowrap font-mono text-xs text-slate-400">{{ row.emergencyNo }}</div>
         </template>
       </el-table-column>
       <el-table-column label="分诊/状态" width="110">
@@ -83,12 +83,12 @@
       <el-table-column label="接续医生" width="130">
         <template #default="{ row }">
           <el-select v-model="hoRows[String(row.emergencyId)].takeDoctorId" class="!w-full"
-                     clearable filterable placeholder="默认接班人">
+                     clearable filterable :placeholder="takerPh">
             <el-option v-for="t in takers" :key="t.empId" :label="staffOptionLabel(t.empName, t.deptName)" :value="t.empId"/>
           </el-select>
         </template>
       </el-table-column>
-      <el-table-column label="去向交代" min-width="180">
+      <el-table-column label="去向交代" min-width="216">
         <template #default="{ row }">
           <el-select v-model="hoRows[String(row.emergencyId)].disposition" allow-create
                      class="!w-full" default-first-option filterable placeholder="必填：下一步做什么">
@@ -157,6 +157,12 @@ const dispositionOptions = ['继续留观，等待结果', '已收诊治，需�
  * 预填只是为了省手，落库的仍是这一句话本身，事后可在台账里查。
  */
 const defaultDisposition = (status) => (status === 3 ? '继续留观，等待结果' : '已收诊治，需接续观察');
+
+/** 行内不选人 = 用上面那个接班人，占位符就显示他的名字（省一列「默认」二字的歧义） */
+const takerPh = computed(() => {
+  const t = takers.value.find((x) => String(x.empId) === String(hoForm.value.takeEmpId));
+  return t ? t.empName : '未指定';
+});
 
 /** 清单里"计时"一列两口径：留观看已占床小时数，候诊/诊治看等候分钟（后端 NOW() 现算） */
 const hoTimeText = (row) => {

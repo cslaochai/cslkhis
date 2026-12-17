@@ -30,7 +30,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" max-height="560" row-key="id">
+      <el-table v-loading="loading" :data="rows" row-key="id" data-fill-table :height="tableMaxHeight">
         <el-table-column label="站点编码" prop="stationCode" width="130">
           <template #default="{row}"><span class="font-mono text-[12px]">{{ row.stationCode }}</span></template>
         </el-table-column>
@@ -94,6 +94,9 @@ import {robotStationDelete, robotStationListPage, robotStationOptions} from '@/a
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import RobotStationEdit from './RobotStationEdit.vue'
 import {Delete, Edit} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 /**
  * 机器人收发站点维护（设备管理下）：编码、名称、楼栋楼层、归属科室、取/收能力、厂商停靠点码。

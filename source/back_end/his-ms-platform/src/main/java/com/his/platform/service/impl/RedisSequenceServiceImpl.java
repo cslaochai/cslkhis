@@ -292,11 +292,6 @@ public class RedisSequenceServiceImpl implements RedisSequenceService {
     }
 
     @Override
-    public String generateFundTxnNo() {
-        return no(BizCodeConst.FUND_TXN_NO_PREFIX, BizCodeConst.FUND_TXN_NO_KEY_PREFIX, 5);
-    }
-
-    @Override
     public String generateInvoiceNo() {
         return no(BizCodeConst.INVOICE_NO_PREFIX, BizCodeConst.INVOICE_NO_KEY_PREFIX, 5);
     }

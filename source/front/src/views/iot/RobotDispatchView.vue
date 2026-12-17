@@ -68,7 +68,7 @@
         <span class="text-[12px] text-gray-400">待调度任务由设备科派车；车辆忙碌时任务留在队列，空闲后自动可选</span>
       </div>
 
-      <el-table v-loading="loading" :data="orders" max-height="520" row-key="id">
+      <el-table v-loading="loading" :data="orders" row-key="id" data-fill-table :height="tableMaxHeight">
         <el-table-column label="单号" width="160">
           <template #default="{row}"><span class="font-mono text-[13px]">{{ row.orderNo }}</span></template>
         </el-table-column>
@@ -177,6 +177,9 @@ import {PRIORITY_OPTIONS} from '@/lib/robotDispatchOptions';
 import RobotDispatchAdd from '@/components/his/RobotDispatchAdd.vue';
 import RobotDispatchAssign from './RobotDispatchAssign.vue';
 import {CircleClose, Van, View} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 /** 设备科的调度台（车队监控 + 派车/改派），叫车入口在顶栏 RobotCallEntry */
 

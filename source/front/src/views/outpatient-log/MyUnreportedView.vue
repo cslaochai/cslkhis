@@ -36,7 +36,7 @@
 
     <!-- 表格卡（只读自查清单） -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column fixed="left" label="患者" width="200">
           <template #default="{ row }">
             <div class="flex items-center gap-1.5">

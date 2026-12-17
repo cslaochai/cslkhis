@@ -78,6 +78,13 @@ const CATALOG = {
         severity: 'info', kind: 'notify',
         owner: '收费员', permissions: ['portal:messages:view'],
     },
+    // 接通发送方（OperationApplyServiceImpl.preopCheck）：二级及以上手术完成术前核对 →
+    // 给指派的洗手护士/巡回护士发器械清点待办（切皮前第一轮）；三轮签齐相符后由 OperationCountServiceImpl 闭环。
+    'op-count': {
+        label: '手术器械清点', tagClass: 'bg-amber-100 text-amber-700',
+        severity: 'warning', kind: 'task',
+        owner: '手术室护士', permissions: ['ipd:operationCount:list', 'ipd:operationCount:edit'],
+    },
     // 接通发送方（EmergencyServiceImpl.escalateOverdue）：急诊候诊超过该分诊级别的应接诊时限
     // → 催办给派单医生；无人认领的发当班医生/科室主任；严重超时两路一起发。
     // 闭环动作是「接诊」（status 离开候诊即不再被扫到），不是在收件箱点已读 → 待办型，
@@ -314,6 +321,7 @@ const FALLBACK = {
  *   notice              系统公告没有可去的页面
  */
 const GOTO_TARGETS = {
+    'op-count': {path: '/surgery', label: '手术总览', bizNoKey: 'applyNo'},
     regist: {path: '/appointments', label: '挂号预约', bizNoKey: 'registNo'},
     appointment: {path: '/appointments', label: '挂号预约', bizNoKey: 'apptNo'},
     'appt-remind': {path: '/appointments', label: '挂号预约', bizNoKey: 'apptNo'},
@@ -477,6 +485,8 @@ export function messageHandleStatusMeta(handleStatus) {
 /** payload 里值得渲染成摘要 chip 的已知键（后端新增键时在这里登记，未知键一律忽略） */
 const PAYLOAD_KEYS = [
     ['patientName', '患者'],
+    ['applyNo', '手术单号'],
+    ['operationRoom', '手术间'],
     ['callNo', '呼叫单号'],
     ['targetLevelText', '被叫层级'],
     ['deptName', '科室'],

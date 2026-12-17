@@ -32,7 +32,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column class-name="font-mono" label="发票号" min-width="200" prop="invoiceNo"/>
         <el-table-column label="患者" min-width="110">
           <template #default="{ row }">
@@ -73,16 +73,22 @@
               作废
             </el-button>
             <!-- 收款即出票后，收费台不再手工出票；作废票重开（含历史已支付未出票账单的补票）只在这里 -->
-            <el-button
-                v-if="row.invoiceStatus === 3 && row.billId"
-                v-perm="'finance:invoice:add'"
-                :icon="Refresh"
-                link
-                type="primary"
-                @click="handleReissue(row)"
-            >
-              重开
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    v-if="row.invoiceStatus === 3 && row.billId"
+                    v-perm="'finance:invoice:add'"
+                    :icon="Refresh"
+                    @click="handleReissue(row)"
+                    divided
+                >重开</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -108,7 +114,7 @@
 
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
-import {CircleClose, Printer, Refresh, Search, View} from '@element-plus/icons-vue';
+import {CircleClose, Printer, Refresh, Search, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {getInvoiceList, issueInvoice, printInvoice, voidInvoice} from '@/api/invoice';
 import {INVOICE_STATUS_OPTIONS, invoiceStatusTagClass, invoiceStatusText, invoiceTypeText,} from '@/lib/invoiceStatus';

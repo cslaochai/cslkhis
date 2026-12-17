@@ -14,7 +14,7 @@
       <!-- 病种指标 -->
       <el-tab-pane label="病种指标" name="metrics">
         <el-card class="table-card" shadow="never">
-          <el-table :data="metrics" data-testid="sd-metrics-table">
+          <el-table :data="metrics" data-testid="sd-metrics-table" data-fill-table :height="tableMaxHeight">
             <el-table-column label="编码" prop="diseaseCode" width="110"/>
             <el-table-column label="病种" min-width="200" prop="diseaseName" show-overflow-tooltip/>
             <el-table-column label="纳入前缀" prop="icd10Prefix" width="130"/>
@@ -56,7 +56,7 @@
                        @click="openDiseaseDlg()">新增病种
             </el-button>
           </div>
-          <el-table :data="diseases" data-testid="sd-disease-table">
+          <el-table :data="diseases" data-testid="sd-disease-table" data-fill-table :height="tableMaxHeight">
             <el-table-column label="编码" prop="diseaseCode" width="110"/>
             <el-table-column label="病种名称" min-width="150" prop="diseaseName"/>
             <el-table-column label="纳入 ICD 前缀" min-width="140" prop="icd10Prefix"/>
@@ -116,7 +116,7 @@
         </el-card>
 
         <el-card class="table-card" shadow="never">
-          <el-table v-loading="loading" :data="casePage.records" data-testid="sd-case-table">
+          <el-table v-loading="loading" :data="casePage.records" data-testid="sd-case-table" data-fill-table :height="tableMaxHeight">
             <el-table-column label="病例编号" prop="caseNo" width="170"/>
             <el-table-column label="病种" prop="diseaseName" width="190" show-overflow-tooltip/>
             <el-table-column label="患者" prop="patientName" width="90"/>
@@ -196,6 +196,9 @@ import {
   reportCase,
 } from '@/api/singleDisease';
 import {CircleCheck, Delete, Edit, Search} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const CURATIVE = {1: '治愈', 2: '好转', 3: '未愈', 4: '死亡', 5: '其他'};
 const QC_STATUS_TEXT = {0: '待质控', 1: '通过', 2: '异常'};

@@ -298,7 +298,6 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             employee.setPhone(upsertDTO.getPhone());
             employee.setEmail(upsertDTO.getEmail());
             employee.setTitle(upsertDTO.getTitle());
-            employee.setPosition(upsertDTO.getPosition());
             employee.setSpecialty(upsertDTO.getSpecialty());
             employee.setEducation(upsertDTO.getEducation());
             employee.setBirthDate(upsertDTO.getBirthDate());
@@ -349,7 +348,6 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                     .set(SysEmployee::getPhone, upsertDTO.getPhone())
                     .set(SysEmployee::getEmail, upsertDTO.getEmail())
                     .set(SysEmployee::getTitle, upsertDTO.getTitle())
-                    .set(SysEmployee::getPosition, upsertDTO.getPosition())
                     .set(SysEmployee::getSpecialty, upsertDTO.getSpecialty())
                     .set(SysEmployee::getEducation, upsertDTO.getEducation())
                     .set(SysEmployee::getBirthDate, upsertDTO.getBirthDate())
@@ -459,7 +457,6 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             result.setEducation(emp.getEducation());
             result.setSpecialty(emp.getSpecialty());
             result.setBirthDate(emp.getBirthDate());
-            result.setPosition(emp.getPosition());
             result.setTitle(emp.getTitle());
             result.setIdCard(emp.getIdCard());
             result.setDeptId(emp.getDeptId());

@@ -118,13 +118,7 @@
         <!-- 台账是纯查询（只读），不挂权限码：系统管理员/质控也要能查 -->
         <el-button :icon="Refresh" data-testid="emg-btn-ledger" @click="openHoLedger">交班台账</el-button>
         <!-- 写动作：等权限集合到手再渲染，避免集合未到时闪一下按钮（v-perm 在集合未就绪时放行） -->
-        <el-tag v-if="readonlyMode" class="mr-1" data-testid="emg-readonly-tag" effect="plain" size="small"
-                type="info">只读视图
-        </el-tag>
         <template v-if="canWrite">
-          <el-button v-perm="'opd:emergency:handover'" :icon="Switch" data-testid="emg-btn-handover" type="warning"
-                     @click="openHandover">交班清零
-          </el-button>
           <el-button v-perm="'opd:emergency:add'" :icon="Plus" type="danger" @click="handleAdd">分诊登记</el-button>
           <el-button v-perm="'opd:emergency:add'" :icon="CopyDocument" type="warning" data-testid="emg-btn-batch-add"
                      @click="openBatch">批量登记
@@ -373,12 +367,26 @@
                 <el-button :icon="Switch" v-perm="'opd:emergency:edit'" link type="success"
                            @click="openAdmit(row)">转住院
                 </el-button>
-                <el-button :icon="Switch" v-perm="'opd:emergency:edit'" link type="primary"
-                           @click="openTransfer(row)">转归
-                </el-button>
-                <el-button v-perm="'patient:tag:mark:add'" link type="primary"
-                           data-testid="emg-btn-obs-tag" @click.stop="openTagDialog(row)">标签
-                </el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        :icon="Switch"
+                        v-perm="'opd:emergency:edit'"
+                        @click="openTransfer(row)"
+                        divided
+                    >转归</el-dropdown-item>
+                    <el-dropdown-item
+                        v-perm="'patient:tag:mark:add'"
+                        data-testid="emg-btn-obs-tag"
+                        @click.stop="openTagDialog(row)"
+                    >标签</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -432,81 +440,11 @@
         :wards="wards"
         @saved="reloadAfterSave"
     />
-    <!-- 急诊交班清零 -->
-    <EmergencyHandoverEdit v-model="hoVisible" @saved="reloadAfterSave"/>
+    <!-- 急诊交班清零在医生站（值班医师负责制，责任过户由交出人自己签），科室台不放这个写动作 -->
 
     <!-- 交班台账：每班一单的定格事实，只读凭证 -->
-    <el-dialog v-model="hoLedgerVisible" destroy-on-close title="交班台账" width="1080px">
-      <div class="mb-3 flex items-center gap-3">
-        <el-input v-model="hoLedgerKeyword" class="!w-64" clearable placeholder="交班单号 / 交班人 / 接班人"
-                  @keyup.enter="onHoLedgerSearch"/>
-        <el-button :icon="Search" type="primary" @click="onHoLedgerSearch">查询</el-button>
-        <div class="flex-1"></div>
-      </div>
-      <el-table v-loading="hoLedgerLoading" :data="hoLedgerList" data-testid="emg-ho-ledger" max-height="380"
-                style="width: 100%" @row-click="openHoDetail">
-        <el-table-column class-name="font-mono text-sm" label="交班单号" width="150">
-          <template #default="{ row }">
-            <span class="font-mono text-xs font-medium text-slate-700">{{ row.handoverNo }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="科室" width="110">
-          <template #default="{ row }">
-            <div class="text-xs text-slate-700">{{ row.deptName }}</div>
-            <div v-if="row.shiftName" class="text-xs text-slate-400">{{ row.shiftName }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column label="交班 → 接班" width="140">
-          <template #default="{ row }">
-            <div class="text-xs text-slate-700">{{ row.fromEmpName }} → {{ row.takeEmpName }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column label="本班时段" width="170">
-          <template #default="{ row }">
-            <span class="text-xs text-slate-600">{{ row.periodBegin }} ~ {{ row.periodEnd }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="移交" width="90">
-          <template #default="{ row }">
-            <span class="text-sm font-bold text-slate-800">{{ row.pendingCount }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="其中" min-width="200">
-          <template #default="{ row }">
-            <span class="text-xs text-slate-500">
-              待派单 {{ row.poolCount }} · 超时 {{ row.overdueCount }} · 在观 {{ row.observationCount }}
-            </span>
-            <span v-if="row.obsOverLimitCount > 0" class="ml-1 text-xs font-bold text-red-600">
-              超上限 {{ row.obsOverLimitCount }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column label="备注" min-width="140" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="text-xs text-slate-500">{{ row.remark || '' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column fixed="right" label="操作" width="80">
-          <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click.stop="openHoDetail(row)">明细</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-      <div class="mt-4 flex justify-end">
-        <el-pagination
-            v-model:current-page="hoLedgerPage.pageNum"
-            v-model:page-size="hoLedgerPage.pageSize"
-            :page-sizes="PAGE_SIZES"
-            :total="hoLedgerPage.total"
-            layout="total, sizes, prev, pager, next"
-            @size-change="loadHoLedger"
-            @current-change="loadHoLedger"
-        />
-      </div>
-    </el-dialog>
-
-    <!-- 交班单明细 -->
-    <EmergencyHandoverDetail v-model="hoDetailVisible" :id="hoDetailId"/>
+    <!-- 交班台账（与医生站共用同一份组件） -->
+    <EmergencyHandoverLedger v-model="hoLedgerVisible"/>
 
     <!-- 一键转归面板 -->
     <EmergencyTransferEdit v-model="transferVisible" :row="transferRow" :wards="wards" @saved="reloadAfterSave"/>
@@ -529,12 +467,13 @@ import {
   Plus,
   Refresh,
   Search,
-  Switch
-} from '@element-plus/icons-vue';
+  Switch,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   getEmergencyBoard,
-  getEmergencyHandoverListPage,
   getEmergencyList,
   getEmergencyPendingTriage,
   getEmergencyStats,
@@ -552,14 +491,12 @@ import {ensurePerms, hasPerm} from '@/lib/perm';
 import EmergencyAdd from './EmergencyAdd.vue';
 import EmergencyAdmitEdit from './EmergencyAdmitEdit.vue';
 import EmergencyDetail from './EmergencyDetail.vue';
-import EmergencyHandoverDetail from './EmergencyHandoverDetail.vue';
-import EmergencyHandoverEdit from './EmergencyHandoverEdit.vue';
+import EmergencyHandoverLedger from './EmergencyHandoverLedger.vue';
 import EmergencyObsEdit from './EmergencyObsEdit.vue';
 import EmergencyReevalEdit from './EmergencyReevalEdit.vue';
 import EmergencyTransferEdit from './EmergencyTransferEdit.vue';
 import EmergencyWristband from './EmergencyWristband.vue';
 import EmergencyBatchAdd from './EmergencyBatchAdd.vue';
-import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 
 const GENDER_DOT = {male: 'bg-blue-500', female: 'bg-pink-500', unknown: 'bg-slate-400'};
 
@@ -1019,55 +956,16 @@ const getObsTime = (row) => {
     return `${minutes}分钟`;
   return `${Math.floor(minutes / 60)}小时${minutes % 60}分钟`;
 };
-// 交班清零（sql/153）：清单出题、逐条点名、提交全在 EmergencyHandoverEdit 里，页面只管开合与刷新
-const hoVisible = ref(false);
-const openHandover = () => {
-  hoVisible.value = true;
-};
-// 交班台账：只读凭证，翻页看历史
+// 交班台账：只读凭证，弹框与分页在 EmergencyHandoverLedger 内（与医生站共用）
 const hoLedgerVisible = ref(false);
-const hoLedgerLoading = ref(false);
-const hoLedgerList = ref([]);
-const hoLedgerKeyword = ref('');
-const hoLedgerPage = ref({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0});
-const loadHoLedger = async () => {
-  hoLedgerLoading.value = true;
-  try {
-    const params = {pageNum: hoLedgerPage.value.pageNum, pageSize: hoLedgerPage.value.pageSize};
-    if (hoLedgerKeyword.value)
-      params.keyword = hoLedgerKeyword.value;
-    const res = await getEmergencyHandoverListPage(params);
-    hoLedgerList.value = res.data?.records || [];
-    hoLedgerPage.value.total = res.data?.total || 0;
-  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */ {
-
-  } finally {
-    hoLedgerLoading.value = false;
-  }
-};
 const openHoLedger = () => {
-  hoLedgerKeyword.value = '';
-  hoLedgerPage.value.pageNum = 1;
   hoLedgerVisible.value = true;
-  loadHoLedger();
-};
-const onHoLedgerSearch = () => {
-  hoLedgerPage.value.pageNum = 1;
-  loadHoLedger();
-};
-const hoDetailVisible = ref(false);
-const hoDetailId = ref('');
-const openHoDetail = (row) => {
-  hoDetailId.value = row.id;
-  hoDetailVisible.value = true;
 };
 // 「在岗」点每分钟重算一次（纯展示，不重拉数据）
 let clock = null;
 // 权限集合是异步的：先等它到手再渲染写动作，避免「管理员看到操作按钮」的闪屏
 const permsReady = ref(false);
 const canWrite = computed(() => permsReady.value && (hasPerm('opd:emergency:add') || hasPerm('opd:emergency:edit')));
-/** 只读提示：集合已到却没有任何分诊写权限（典型=系统管理员看数据） */
-const readonlyMode = computed(() => permsReady.value && !canWrite.value);
 
 onMounted(() => {
   ensurePerms().finally(() => {

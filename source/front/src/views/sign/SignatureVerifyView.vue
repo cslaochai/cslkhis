@@ -134,7 +134,7 @@
       </div>
 
       <div v-loading="signLoading" class="p-4">
-        <el-table :data="signList" border data-testid="p5-sign-table" size="small">
+        <el-table :data="signList" border data-testid="p5-sign-table" size="small" data-fill-table :height="tableMaxHeight">
           <el-table-column label="签名编号" width="170">
             <template #default="{ row }">
               <span class="text-xs font-medium text-slate-700">{{ row.signNo }}</span>
@@ -247,6 +247,9 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {num, text} from '@/lib/sign';
 import SignatureCenterDetail from './SignatureCenterDetail.vue';
 import SignatureInvalidate from './SignatureInvalidate.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 // ---------------- 概览 ----------------
 const overviewLoading = ref(false);
 const overview = ref(null);

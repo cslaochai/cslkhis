@@ -65,7 +65,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="supplier-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="supplier-table" stripe>
         <el-table-column label="编码" prop="supplierCode" width="130"/>
         <el-table-column label="名称" min-width="180" prop="supplierName" show-overflow-tooltip/>
         <el-table-column align="center" label="经营范围" width="110">

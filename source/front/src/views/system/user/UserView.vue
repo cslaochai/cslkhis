@@ -1,7 +1,7 @@
 <template>
   <div>
     <!-- 两卡式列表页：查询卡与表格卡分隔开；页面自身不再加内边距（直接用外层布局的 24px），
-         面板高随内容自适应；表格限最大高、超高内部滚动，分页在流内紧跟表格底 -->
+         表格高度撑满剩余视口（:height），数据不足一屏也顶到窗口底部，超高内部滚动 -->
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
       <div class="flex items-start justify-between gap-4">
         <el-form :model="searchForm" inline>
@@ -37,7 +37,7 @@
       <el-table
           v-loading="loading"
           :data="tableData"
-          :max-height="tableMaxHeight"
+          :height="tableMaxHeight"
           stripe
       >
         <el-table-column label="用户名" min-width="120" prop="userName"/>
@@ -89,10 +89,22 @@
             <el-button :icon="RefreshLeft" v-if="canManage(row)" v-perm="'system:user:edit'" link type="warning"
                        @click.stop="handleResetPassword(row)">重置密码
             </el-button>
-            <el-button v-if="row.userName !== 'admin' && canManage(row)" v-perm="'system:user:delete'" :icon="Delete"
-                       link type="danger" @click.stop="handleDelete(row)">
-              删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    v-if="row.userName !== 'admin' && canManage(row)"
+                    v-perm="'system:user:delete'"
+                    :icon="Delete"
+                    @click.stop="handleDelete(row)"
+                    divided
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -119,7 +131,17 @@
 <script lang="js" setup>
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Edit, Plus, Refresh, Search, View, RefreshLeft} from '@element-plus/icons-vue'
+import {
+  Delete,
+  Edit,
+  Plus,
+  Refresh,
+  Search,
+  View,
+  RefreshLeft,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {deleteUser, getUserList, resetPassword} from '@/api/system'
 import {getDictLabel, USER_STATUS} from '@/lib/dict'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'

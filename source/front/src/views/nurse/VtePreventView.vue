@@ -72,7 +72,7 @@
           <el-button data-testid="btn-reset" @click="onReset">重置</el-button>
         </div>
 
-        <el-table v-loading="loading" :data="rows" border data-testid="risk-table" stripe>
+        <el-table v-loading="loading" :data="rows" border data-testid="risk-table" stripe data-fill-table :height="tableMaxHeight">
           <el-table-column label="患者" min-width="150">
             <template #default="{ row }">
               <div>{{ row.patientName || '' }}</div>
@@ -202,6 +202,9 @@ import {
   riskLevelText
 } from '@/lib/vte'
 import {Plus, Tickets} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const overview = ref({})
 const wards = ref([])

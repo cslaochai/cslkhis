@@ -44,7 +44,7 @@
           </el-button>
         </div>
 
-        <el-table v-loading="intLoading" :data="intRows" border data-testid="kb-int-table" row-key="id">
+        <el-table v-loading="intLoading" :data="intRows" border data-testid="kb-int-table" row-key="id" data-fill-table :height="tableMaxHeight">
           <el-table-column label="成分对" min-width="160">
             <template #default="{ row }">
               <p class="text-[15px] font-medium text-slate-800">{{ row.componentA }} × {{ row.componentB }}</p>
@@ -150,7 +150,7 @@
           </el-button>
         </div>
 
-        <el-table v-loading="doseLoading" :data="doseRows" border data-testid="kb-dose-table" row-key="id">
+        <el-table v-loading="doseLoading" :data="doseRows" border data-testid="kb-dose-table" row-key="id" data-fill-table :height="tableMaxHeight">
           <el-table-column label="成分" min-width="140">
             <template #default="{ row }">
               <p class="text-[15px] font-medium text-slate-800">{{ row.component }}</p>
@@ -244,6 +244,9 @@ import {getDictDataMapList} from '@/api/system';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import DrugDoseLimitEdit from './DrugDoseLimitEdit.vue';
 import DrugInteractionEdit from './DrugInteractionEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 /**
  * 系统管理 → 合理用药知识库（sql/130）

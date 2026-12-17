@@ -52,7 +52,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="list" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="list" :height="tableMaxHeight" stripe>
         <el-table-column class-name="font-mono" label="上报单号" prop="reportNo" width="170"/>
         <el-table-column label="报表标题" min-width="200" prop="title" show-overflow-tooltip/>
         <el-table-column align="center" label="类型" width="140">

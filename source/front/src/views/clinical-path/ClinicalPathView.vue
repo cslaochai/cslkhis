@@ -30,7 +30,7 @@
         </el-card>
 
         <el-card class="table-card" shadow="never">
-          <el-table v-loading="tplLoading" :data="tplRows" data-testid="cp-tpl-table">
+          <el-table v-loading="tplLoading" :data="tplRows" data-testid="cp-tpl-table" data-fill-table :height="tableMaxHeight">
             <el-table-column label="路径编码" prop="pathwayCode" width="130"/>
             <el-table-column label="路径名称" min-width="180" prop="pathwayName"/>
             <el-table-column label="适用科室" width="130">
@@ -59,9 +59,23 @@
                 <el-button :icon="Promotion" v-if="canPublish(row.status)" v-perm="'qc:clinicalPath:add'" data-testid="cp-tpl-publish-btn" link
                            type="success" @click="onPublish(row)">发布
                 </el-button>
-                <el-button :icon="CircleClose" v-if="canDeprecate(row.status)" v-perm="'qc:clinicalPath:add'" data-testid="cp-tpl-deprecate-btn" link
-                           type="danger" @click="onDeprecate(row)">停用
-                </el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        :icon="CircleClose"
+                        v-if="canDeprecate(row.status)"
+                        v-perm="'qc:clinicalPath:add'"
+                        data-testid="cp-tpl-deprecate-btn"
+                        @click="onDeprecate(row)"
+                        divided
+                    ><span style="color: var(--el-color-danger)">停用</span></el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
             <template #empty>
@@ -177,7 +191,7 @@
           </el-card>
 
           <el-card class="table-card" shadow="never">
-            <el-table v-loading="enLoading" :data="enRows" data-testid="cp-enroll-table">
+            <el-table v-loading="enLoading" :data="enRows" data-testid="cp-enroll-table" data-fill-table :height="tableMaxHeight">
               <el-table-column label="入径单号" prop="enrollNo" width="160"/>
               <el-table-column label="路径" min-width="190">
                 <template #default="{ row }">{{ row.pathwayName }} <span
@@ -262,7 +276,7 @@
               <span class="font-semibold text-slate-800">不入径登记</span>
               <span class="ml-2 text-xs text-slate-400">一次住院未入径时登记原因，与在径互斥；共 {{ neTotal }} 条</span>
             </template>
-            <el-table v-loading="neLoading" :data="neRows" data-testid="cp-noenroll-table">
+            <el-table v-loading="neLoading" :data="neRows" data-testid="cp-noenroll-table" data-fill-table :height="tableMaxHeight">
               <el-table-column label="患者" min-width="130">
                 <template #default="{ row }">{{ row.patientName }} <span class="text-xs text-slate-400">{{
                     row.patientNo
@@ -395,7 +409,7 @@
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, CircleClose, Promotion, Edit} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, CircleClose, Promotion, Edit, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   deprecatePathway,
   enrollUpsert,
@@ -424,6 +438,9 @@ import ClinicalPathEnrollDetail from './ClinicalPathEnrollDetail.vue';
 import ClinicalPathNoEnrollEdit from './ClinicalPathNoEnrollEdit.vue';
 import ClinicalPathTplDetail from './ClinicalPathTplDetail.vue';
 import ClinicalPathTplEdit from './ClinicalPathTplEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('templates');
 const today = () => {

@@ -26,7 +26,7 @@
             data?.avgScore ?? ''
           }} 分</span>
       </div>
-      <el-table :data="data?.deptRanks || []" size="default">
+      <el-table :data="data?.deptRanks || []" size="default" data-fill-table :height="tableMaxHeight">
         <el-table-column label="科室" min-width="160" prop="deptName"/>
         <el-table-column label="质控单数" prop="totalQc" width="110"/>
         <el-table-column label="通过数" prop="passQc" width="100"/>
@@ -57,6 +57,9 @@
 import {computed, onMounted, ref} from 'vue';
 import {Refresh} from '@element-plus/icons-vue';
 import {getQcIndicators} from '@/api/qualityControl';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const loading = ref(false);
 const days = ref(30);

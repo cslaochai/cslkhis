@@ -4,7 +4,7 @@
     <template v-if="certDetail">
       <div class="text-sm">
         <p>证书编号：<b>{{ certDetail.certNo }}</b></p>
-        <p class="mt-1">持有人：<b>{{ certDetail.empName }}</b>（{{ text(certDetail.deptName) }}）</p>
+        <p class="mt-1">持有人：<b>{{ certDetail.empName }}</b></p>
         <p>员工编号：<span class="font-mono" data-testid="p5-sign-cert-detail-empcode">{{
             text(certDetail.empCode)
           }}</span></p>

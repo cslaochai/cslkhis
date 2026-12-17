@@ -110,16 +110,11 @@ public class BizCashierSettlement extends BaseEntity {
     private BigDecimal insuranceAmount;
 
     /**
-     * 院内余额（5）
-     */
-    private BigDecimal balanceAmount;
-
-    /**
      * 没有对应渠道列的金额：支付方式缺失（null）+ 6-银行卡、7-转账。
      *
      * <p>单列而不是并进任一渠道：并进现金会让收费员"点钞对不上"，并进微信会让渠道对账多出假数。
      * 正确做法是让它显式可见，逼出"为什么这笔钱没落在已知渠道上"。
-     * 它是现金+微信+支付宝+个账+余额+本列 = 收费金额这个恒等式的补数，不是垃圾桶。
+     * 它是现金+微信+支付宝+个账+本列 = 收费金额这个恒等式的补数，不是垃圾桶。
      */
     private BigDecimal unknownPayAmount;
 

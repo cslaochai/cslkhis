@@ -80,7 +80,6 @@ CREATE TABLE `biz_cashier_settlement` (
   `wechat_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '微信',
   `alipay_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '支付宝',
   `insurance_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '医保',
-  `balance_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '余额',
   `unknown_pay_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '支付方式为空/未知的金额',
   `pool_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '医保统筹额',
   `invoice_count` int NOT NULL DEFAULT '0' COMMENT '本时段开票张数',
@@ -120,7 +119,6 @@ CREATE TABLE `biz_day_settlement` (
   `wechat_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '微信',
   `alipay_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '支付宝',
   `insurance_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '医保',
-  `balance_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '余额',
   `unknown_pay_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '支付方式未知金额',
   `pool_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '医保统筹记账额',
   `invoice_count` int NOT NULL DEFAULT '0' COMMENT '开票张数',
@@ -235,65 +233,6 @@ CREATE TABLE `biz_fee_record` (
   UNIQUE KEY `uk_biz_fee_record_fee_no` (`fee_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='费用记账流水';
 
--- biz_fund_account  资金账户
-CREATE TABLE `biz_fund_account` (
-  `id` bigint NOT NULL COMMENT '主键（雪花）',
-  `owner_type` tinyint NOT NULL COMMENT '账户主体（1-患者 2-住院就诊次）',
-  `owner_id` bigint NOT NULL COMMENT '主体ID',
-  `patient_id` bigint NOT NULL DEFAULT '0' COMMENT '患者ID',
-  `patient_no` varchar(32) COMMENT '患者号（快照）',
-  `patient_name` varchar(50) COMMENT '患者姓名（快照）',
-  `balance` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '余额',
-  `version` bigint NOT NULL DEFAULT '0' COMMENT '乐观锁版本号',
-  `total_recharge` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '累计充值',
-  `total_consume` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '累计扣用',
-  `account_status` tinyint NOT NULL DEFAULT '1' COMMENT '账户状态（1-正常 2-冻结）',
-  `last_txn_time` datetime COMMENT '最后一笔流水时间',
-  `create_by` varchar(64) NOT NULL COMMENT '创建人',
-  `create_time` datetime NOT NULL DEFAULT (now()),
-  `update_by` varchar(64) NOT NULL COMMENT '更新人',
-  `update_time` datetime NOT NULL DEFAULT (now()),
-  `del_flag` tinyint NOT NULL DEFAULT '0',
-  `remark` varchar(500),
-  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
-  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_biz_fund_account_owner_type_owner_id` (`owner_type`, `owner_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='资金账户';
-
--- biz_fund_account_txn  资金账户流水
-CREATE TABLE `biz_fund_account_txn` (
-  `id` bigint NOT NULL COMMENT '主键（雪花）',
-  `txn_no` varchar(32) NOT NULL COMMENT '账户流水号',
-  `account_id` bigint NOT NULL DEFAULT '0' COMMENT '账户ID',
-  `patient_id` bigint NOT NULL DEFAULT '0' COMMENT '患者ID',
-  `owner_type` tinyint NOT NULL DEFAULT '0' COMMENT '账户主体',
-  `owner_id` bigint NOT NULL DEFAULT '0' COMMENT '主体ID（冗余）',
-  `txn_type` tinyint NOT NULL DEFAULT '0' COMMENT '流水类型',
-  `amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '变动金额',
-  `balance_after` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '本笔后余额快照',
-  `admission_id` bigint COMMENT '入院ID',
-  `bill_id` bigint COMMENT '关联账单ID',
-  `payment_txn_id` bigint COMMENT '关联支付流水ID',
-  `pay_method` tinyint COMMENT '充值/退款走的渠道',
-  `channel_txn_no` varchar(64) COMMENT '渠道流水号',
-  `operator_id` bigint COMMENT '操作人员工ID',
-  `operator_name` varchar(50) COMMENT '操作人姓名（快照）',
-  `txn_time` datetime NOT NULL DEFAULT (now()) COMMENT '发生时间',
-  `txn_status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-成功 2-已冲正）',
-  `orig_txn_id` bigint COMMENT '冲正指向的原流水ID',
-  `create_by` varchar(64) NOT NULL COMMENT '创建人',
-  `create_time` datetime NOT NULL DEFAULT (now()),
-  `update_by` varchar(64) NOT NULL COMMENT '更新人',
-  `update_time` datetime NOT NULL DEFAULT (now()),
-  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '流水不提供删除接口',
-  `remark` varchar(500),
-  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
-  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_biz_fund_account_txn_txn_no` (`txn_no`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='资金账户流水';
-
 -- biz_inpatient_settlement  住院结算单
 CREATE TABLE `biz_inpatient_settlement` (
   `id` bigint NOT NULL COMMENT '结算单ID',
@@ -386,7 +325,6 @@ CREATE TABLE `biz_patient` (
   `medical_insurance_type` varchar(50) COMMENT '费别（自费/城镇职工医保/城乡居民医保/公费医疗/商业医疗保险）',
   `card_type` tinyint COMMENT '卡片类型（1-就诊卡 2-身份证 3-医保卡）',
   `card_no` varchar(50) COMMENT '卡片号码',
-  `balance` decimal(10,2) COMMENT '账户余额',
   `total_expense` decimal(10,2) COMMENT '累计消费金额',
   `visit_count` int COMMENT '就诊次数',
   `last_visit_time` datetime COMMENT '最后就诊时间',
@@ -897,22 +835,6 @@ ALTER TABLE `biz_fee_record`
     ADD CONSTRAINT `fk_biz_fee_record_orig_fee_id` FOREIGN KEY (`orig_fee_id`) REFERENCES `biz_fee_record` (`id`);
 ALTER TABLE `biz_fee_record`
     ADD CONSTRAINT `fk_biz_fee_record_patient_id` FOREIGN KEY (`patient_id`) REFERENCES `biz_patient` (`id`);
-ALTER TABLE `biz_fund_account`
-    ADD CONSTRAINT `fk_biz_fund_account_patient_id` FOREIGN KEY (`patient_id`) REFERENCES `biz_patient` (`id`);
-ALTER TABLE `biz_fund_account_txn`
-    ADD CONSTRAINT `fk_biz_fund_account_txn_account_id` FOREIGN KEY (`account_id`) REFERENCES `biz_fund_account` (`id`);
-ALTER TABLE `biz_fund_account_txn`
-    ADD CONSTRAINT `fk_biz_fund_account_txn_admission_id` FOREIGN KEY (`admission_id`) REFERENCES `biz_admission` (`admission_id`);
-ALTER TABLE `biz_fund_account_txn`
-    ADD CONSTRAINT `fk_biz_fund_account_txn_bill_id` FOREIGN KEY (`bill_id`) REFERENCES `biz_pay_channel_bill` (`id`);
-ALTER TABLE `biz_fund_account_txn`
-    ADD CONSTRAINT `fk_biz_fund_account_txn_operator_id` FOREIGN KEY (`operator_id`) REFERENCES `sys_employee` (`id`);
-ALTER TABLE `biz_fund_account_txn`
-    ADD CONSTRAINT `fk_biz_fund_account_txn_orig_txn_id` FOREIGN KEY (`orig_txn_id`) REFERENCES `biz_payment_txn` (`id`);
-ALTER TABLE `biz_fund_account_txn`
-    ADD CONSTRAINT `fk_biz_fund_account_txn_patient_id` FOREIGN KEY (`patient_id`) REFERENCES `biz_patient` (`id`);
-ALTER TABLE `biz_fund_account_txn`
-    ADD CONSTRAINT `fk_biz_fund_account_txn_payment_txn_id` FOREIGN KEY (`payment_txn_id`) REFERENCES `biz_payment_txn` (`id`);
 ALTER TABLE `biz_inpatient_settlement`
     ADD CONSTRAINT `fk_biz_inpatient_settlement_admission_id` FOREIGN KEY (`admission_id`) REFERENCES `biz_admission` (`admission_id`);
 ALTER TABLE `biz_inpatient_settlement`

@@ -88,11 +88,6 @@ public class DaySettlementVO {
     private BigDecimal insuranceAmount;
 
     /**
-     * 余额
-     */
-    private BigDecimal balanceAmount;
-
-    /**
      * 支付方式未知金额
      */
     private BigDecimal unknownPayAmount;

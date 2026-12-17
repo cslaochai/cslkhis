@@ -125,7 +125,7 @@
             </el-button>
           </div>
 
-          <el-table v-loading="loanLoading" :data="loans" border size="small" stripe>
+          <el-table v-loading="loanLoading" :data="loans" border size="small" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="物品" min-width="110">
               <template #default="{ row }">
                 {{ row.itemTypeText }}<span v-if="row.itemName"> · {{ row.itemName }}</span>
@@ -191,7 +191,7 @@
             </el-button>
           </div>
 
-          <el-table v-loading="serviceLoading" :data="services" border size="small" stripe>
+          <el-table v-loading="serviceLoading" :data="services" border size="small" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="类型" min-width="110" prop="serviceTypeText"/>
             <el-table-column label="事项" min-width="200" prop="itemDesc" show-overflow-tooltip/>
             <el-table-column label="证明/报告" min-width="150">
@@ -287,7 +287,7 @@
                        @click="openLocation(null)">新增点位</el-button>
           </div>
 
-          <el-table v-loading="locationLoading" :data="locations" border size="small" stripe>
+          <el-table v-loading="locationLoading" :data="locations" border size="small" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="点位" min-width="180">
               <template #default="{ row }">
                 <div class="font-medium text-slate-700">{{ row.locationName }}</div>
@@ -358,6 +358,9 @@ import {QUEUE_STATUS, statusOf} from '@/lib/statusColor';
 import FrontDeskLoanEdit from './FrontDeskLoanEdit.vue';
 import FrontDeskServiceEdit from './FrontDeskServiceEdit.vue';
 import FrontDeskLocationEdit from './FrontDeskLocationEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const ITEM_TYPES = [
   {value: 1, label: '轮椅'},

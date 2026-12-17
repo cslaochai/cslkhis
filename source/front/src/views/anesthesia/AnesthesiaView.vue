@@ -64,7 +64,7 @@
             </el-button>
           </div>
 
-          <el-table v-loading="loading" :data="rows" data-testid="g15-record-table" style="width: 100%">
+          <el-table v-loading="loading" :data="rows" data-testid="g15-record-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
             <el-table-column label="麻醉单号" prop="recordNo" width="150"/>
             <el-table-column label="患者 / 术式" min-width="200">
               <template #default="{ row }">
@@ -129,26 +129,49 @@
                 <el-button :icon="Edit" v-if="row.canEditVitals" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-update" link
                            type="primary" @click="openUpdate(row)">编辑
                 </el-button>
-                <el-button :icon="CircleCheck" v-if="row.canSubmit" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-submit" link
-                           type="success" @click="handleSubmit(row)">提交
-                </el-button>
-                <el-button :icon="CircleCheck" v-if="row.canAudit" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-audit" link
-                           type="warning" @click="handleAudit(row)">审核
-                </el-button>
-                <el-button :icon="Money" v-if="row.canCharge && row.chargeStatus !== 1" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-charge"
-                           link type="primary" @click="handleCharge(row)">计费
-                </el-button>
-                <el-button :icon="Phone"
-                    v-if="row.recordStatus === 1 || row.recordStatus === 2"
-                    v-perm="'ipd:anesthesia:add'"
-                    data-testid="p134-record-followup"
-                    link
-                    type="success"
-                    @click="openFollowup(undefined, { id: String(row.id), recordNo: row.recordNo, patientName: row.patientName, anesthesiaEndTime: row.anesthesiaEndTime })"
-                >
-                  随访
-                </el-button>
-                <el-button :icon="View" data-testid="g15-record-detail" link type="info" @click="openDetail(row)">详情</el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        :icon="CircleCheck"
+                        v-if="row.canSubmit"
+                        v-perm="'ipd:anesthesia:edit'"
+                        data-testid="g15-record-submit"
+                        @click="handleSubmit(row)"
+                        divided
+                    >提交</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="CircleCheck"
+                        v-if="row.canAudit"
+                        v-perm="'ipd:anesthesia:edit'"
+                        data-testid="g15-record-audit"
+                        @click="handleAudit(row)"
+                    >审核</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="Money"
+                        v-if="row.canCharge && row.chargeStatus !== 1"
+                        v-perm="'ipd:anesthesia:edit'"
+                        data-testid="g15-record-charge"
+                        @click="handleCharge(row)"
+                    >计费</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="Phone"
+                        v-if="row.recordStatus === 1 || row.recordStatus === 2"
+                        v-perm="'ipd:anesthesia:add'"
+                        data-testid="p134-record-followup"
+                        @click="openFollowup(undefined, { id: String(row.id), recordNo: row.recordNo, patientName: row.patientName, anesthesiaEndTime: row.anesthesiaEndTime })"
+                    >随访</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="View"
+                        data-testid="g15-record-detail"
+                        @click="openDetail(row)"
+                    >详情</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
             <template #empty>
@@ -187,7 +210,7 @@
             </el-button>
           </div>
 
-          <el-table v-loading="visitLoading" :data="visitRows" data-testid="g15-visit-table" style="width: 100%">
+          <el-table v-loading="visitLoading" :data="visitRows" data-testid="g15-visit-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
             <el-table-column label="访视单号" prop="visitNo" width="150"/>
             <el-table-column label="患者 / 术式" min-width="200">
               <template #default="{ row }">
@@ -261,7 +284,7 @@
             </el-button>
           </div>
 
-          <el-table v-loading="pacuLoading" :data="pacuRows" data-testid="g15-pacu-table" style="width: 100%">
+          <el-table v-loading="pacuLoading" :data="pacuRows" data-testid="g15-pacu-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
             <el-table-column label="复苏单号" prop="pacuNo" width="150"/>
             <el-table-column label="患者 / 麻醉方式" min-width="190">
               <template #default="{ row }">
@@ -356,7 +379,7 @@
             </el-button>
           </div>
 
-          <el-table v-loading="followupLoading" :data="followupRows" data-testid="p134-fu-table" style="width: 100%">
+          <el-table v-loading="followupLoading" :data="followupRows" data-testid="p134-fu-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
             <el-table-column label="随访单号 / 轮次" width="170">
               <template #default="{ row }">
                 <div class="text-slate-900">{{ text(row.followupNo) }}</div>
@@ -476,7 +499,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Warning, Delete, CircleCheck, Edit, Right, Odometer, View, Phone, Money, FirstAidKit, DataLine} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Warning, Delete, CircleCheck, Edit, Right, Odometer, View, Phone, Money, FirstAidKit, DataLine, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   auditAnesthesiaRecord,
   chargeAnesthesiaRecord,
@@ -510,6 +533,9 @@ import * as A from '@/lib/anesthesia';
 import {chargeTagType, fmt, statusTagType, text} from '@/lib/anesthesia';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {OPERATION_ANESTHETIST_ROLE_CODE} from '@/lib/operationSchedule';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const applies = ref([]);
 const employees = ref([]);

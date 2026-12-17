@@ -492,7 +492,7 @@
           </div>
 
           <div class="mt-4 rounded-lg border border-slate-200 bg-white shadow-sm">
-            <el-table v-loading="loading" :data="appointments" style="width: 100%">
+            <el-table v-loading="loading" :data="appointments" style="width: 100%" data-fill-table :height="tableMaxHeight">
               <el-table-column label="就诊号" width="200">
                 <template #default="{ row }">
                   <span class="font-mono text-sm text-slate-600">{{ row.registNo || '' }}</span>
@@ -562,16 +562,32 @@
                        已接诊/已就诊是诊疗已经发生，已过号/爽约/未就诊的号源属过去日期、退了也还不了池
                        （见 DayEndSettleMapper），已退号更没有重复退的道理。
                        状态本身在左侧「状态」列已写明，不需要再摆一个点不动的按钮。 -->
-                  <el-button :icon="CircleClose" v-if="canCancelRegist(row)" v-perm="'opd:appointments:delete'" link
-                             type="danger" @click="handleCancel(row)">
-                    退号
-                  </el-button>
+                  
                   <!-- 就诊日一过，退号入口消失，但「人昨天没来、今天要退钱」的诉求还在。
                        这条出口走退费申请（挂号状态不动，钱由收费处审核执行），见脚本区同名注释。 -->
-                  <el-button :icon="RefreshLeft" v-if="canApplyRefund(row)" v-perm="'finance:refund:add'" data-testid="apply-refund" link
-                             type="warning" @click="handleApplyRefund(row)">
-                    申请退费
-                  </el-button>
+                  <el-dropdown trigger="click">
+                    <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                      更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                    </el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                      <el-dropdown-item
+                          :icon="CircleClose"
+                          v-if="canCancelRegist(row)"
+                          v-perm="'opd:appointments:delete'"
+                          @click="handleCancel(row)"
+                          divided
+                      ><span style="color: var(--el-color-danger)">退号</span></el-dropdown-item>
+                      <el-dropdown-item
+                          :icon="RefreshLeft"
+                          v-if="canApplyRefund(row)"
+                          v-perm="'finance:refund:add'"
+                          data-testid="apply-refund"
+                          @click="handleApplyRefund(row)"
+                      >申请退费</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
                 </template>
               </el-table-column>
             </el-table>
@@ -638,8 +654,10 @@ import {
   Plus,
   Refresh,
   Search,
-  Timer
-} from '@element-plus/icons-vue';
+  Timer,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   cancelRegistration,
@@ -667,6 +685,9 @@ import AppointmentsEdit from './AppointmentsEdit.vue';
 import AppointmentsRescheduleEdit from './AppointmentsRescheduleEdit.vue';
 import AppointmentsRefundEdit from './AppointmentsRefundEdit.vue';
 import AppointmentsCellDetail from './AppointmentsCellDetail.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const getThisWeekRange = () => {
   const now = new Date();

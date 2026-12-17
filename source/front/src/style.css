@@ -205,40 +205,52 @@ body {
     background: linear-gradient(135deg, #1BB5A5, #16A394);
 }
 
-/* 表格操作列文字按钮 hover：EP 默认把字色换成 light-3（浅蓝压白底，几乎看不清），
-   改成「深字 + 极浅底」，鼠标一进去就看得见反馈 */
+/* 表格操作列文字按钮 hover：低对比浅底反馈太弱看不出被选中，改成「实色底 + 白字」。
+   ⚠ 必须用 background 简写：上面的 .el-button--primary:hover 设了渐变 background-image，
+   只改 background-color 压不掉渐变，会变成「蓝底蓝字」把字盖住。 */
 .el-table .el-button.is-link:not(.is-disabled):hover,
 .el-table .el-button.is-link:not(.is-disabled):focus-visible {
-    background-color: var(--el-color-primary-light-9);
+    background: var(--el-color-primary);
+    color: #fff;
 }
 
 .el-table .el-button--primary.is-link:not(.is-disabled):hover,
 .el-table .el-button--primary.is-link:not(.is-disabled):focus-visible {
-    color: var(--el-color-primary-dark-2);
+    background: var(--el-color-primary);
+    color: #fff;
 }
 
 .el-table .el-button--success.is-link:not(.is-disabled):hover,
 .el-table .el-button--success.is-link:not(.is-disabled):focus-visible {
-    color: var(--el-color-success-dark-2);
-    background-color: var(--el-color-success-light-9);
+    background: var(--el-color-success);
+    color: #fff;
 }
 
 .el-table .el-button--warning.is-link:not(.is-disabled):hover,
 .el-table .el-button--warning.is-link:not(.is-disabled):focus-visible {
-    color: var(--el-color-warning-dark-2);
-    background-color: var(--el-color-warning-light-9);
+    background: var(--el-color-warning);
+    color: #fff;
 }
 
 .el-table .el-button--danger.is-link:not(.is-disabled):hover,
 .el-table .el-button--danger.is-link:not(.is-disabled):focus-visible {
-    color: var(--el-color-danger-dark-2);
-    background-color: var(--el-color-danger-light-9);
+    background: var(--el-color-danger);
+    color: #fff;
 }
 
 .el-table .el-button--info.is-link:not(.is-disabled):hover,
 .el-table .el-button--info.is-link:not(.is-disabled):focus-visible {
-    color: var(--el-color-info-dark-2);
-    background-color: var(--el-color-info-light-9);
+    background: var(--el-color-info);
+    color: #fff;
+}
+
+/* 表格操作列按钮/下拉项：图标与文字间距收紧（EP 默认 6px / 5px，操作列按钮密集显得散） */
+.el-table .cell .el-button.is-link [class*="el-icon"] + span {
+    margin-left: 3px;
+}
+
+.el-dropdown-menu__item > .el-icon {
+    margin-right: 3px;
 }
 
 /* ---------- 输入框 / 选择器 ---------- */
@@ -496,7 +508,8 @@ body {
    查询卡与表格卡分离（卡间距 mb-3）；表格卡 body 置 0 内边距让表格全幅贴边；
    查询卡表单项不要默认下边距（行距由栅格 gap 给，否则卡片被撑高一截）；
    分页在流内紧跟表格底。类名是全站约定：页面模板直接挂 query-card / table-card / list-footer，
-   不再各自写 scoped 副本；表格限高用 lib/useTableMaxHeight.js。 */
+   不再各自写 scoped 副本；表格高度取「撑满剩余视口」（lib/useTableMaxHeight.js，:height 绑定），
+   数据不足一屏时表格卡也一直延伸到底，不留半截空白。 */
 .query-card .el-form-item {
     margin-bottom: 0;
 }
@@ -1075,4 +1088,38 @@ main p, main span, main div {
     height: 32px !important;
     line-height: 32px !important;
     white-space: nowrap;
+}
+
+/* ===================================================================
+   表格操作列 · 「更多」下拉与相邻 link 按钮同一水平线
+   el-dropdown 默认 vertical-align: top + line-height: 1 + margin-top: -1px，
+   与同一行 el-button（行内 flex，文字基线对齐）错开半行，看起来像浮在上面。
+   =================================================================== */
+.el-table .cell > .el-dropdown {
+    vertical-align: middle;
+    margin-top: 0;
+    line-height: inherit;
+}
+
+/* ---------- 患者 360 视图弹框：整框限高，内容区独占滚动 ----------
+   360 只在患者上下文（列表行按钮 / 右键菜单）以弹框打开，不给独立菜单入口。
+   脉络 + 患者级事项两个页签内容高度不可控，必须 flex 分配：只有 __body 滚，
+   否则整框顶出视口、浏览器右侧多一条滚动条。
+   必须写全局：el-dialog teleport 到 body，组件内 scoped :deep 命中不到。 */
+.cdr-dialog {
+    display: flex;
+    flex-direction: column;
+    max-height: 92vh;
+    margin-bottom: 0;
+}
+
+.cdr-dialog .el-dialog__header {
+    flex: none;
+}
+
+.cdr-dialog .el-dialog__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }

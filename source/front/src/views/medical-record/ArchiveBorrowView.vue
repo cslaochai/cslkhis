@@ -77,7 +77,7 @@
 
     <!-- 表格卡 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="ab-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="ab-table" stripe>
         <el-table-column label="单号" prop="borrowNo" width="170"/>
         <el-table-column align="center" label="类型" width="90">
           <template #default="{ row }">

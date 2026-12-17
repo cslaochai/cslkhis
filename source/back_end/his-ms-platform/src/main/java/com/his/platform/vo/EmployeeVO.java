@@ -76,11 +76,6 @@ public class EmployeeVO {
     private String title;
 
     /**
-     * 职位 —— 字典 hospital_position 的 dictValue（1 临床科室主任 / 15 护士 …），同上是码不是中文。
-     */
-    private String position;
-
-    /**
      * 专业特长
      */
     private String specialty;

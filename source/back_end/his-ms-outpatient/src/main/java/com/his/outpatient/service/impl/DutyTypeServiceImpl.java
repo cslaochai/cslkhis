@@ -2,9 +2,8 @@ package com.his.outpatient.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.his.common.constant.DictTypeConst;
-import com.his.common.entity.CurrentUser;
 import com.his.common.enums.StaffTypeEnum;
+import com.his.common.entity.CurrentUser;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.common.utils.UserUtils;
@@ -17,9 +16,9 @@ import com.his.outpatient.mapper.BizDutyRosterMapper;
 import com.his.outpatient.mapper.BizDutyTypeMapper;
 import com.his.outpatient.service.DutyTypeService;
 import com.his.outpatient.vo.DutyTypeVO;
-import com.his.spi.service.DictCacheService;
 import com.his.spi.service.SystemFacadeService;
 import com.his.spi.vo.DeptBriefVO;
+import com.his.spi.vo.RoleBriefVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -52,8 +51,6 @@ public class DutyTypeServiceImpl extends ServiceImpl<BizDutyTypeMapper, BizDutyT
     private final BizDutyRosterMapper bizDutyRosterMapper;
 
     private final SystemFacadeService systemFacadeService;
-
-    private final DictCacheService dictCacheService;
 
     @Override
     public List<DutyTypeVO> listVO() {
@@ -91,7 +88,7 @@ public class DutyTypeServiceImpl extends ServiceImpl<BizDutyTypeMapper, BizDutyT
         entity.setManageDeptId(dto.getManageDeptId());
         entity.setManageDeptName(dept.getDeptName());
         entity.setRequiredStaffType(dto.getRequiredStaffType());
-        entity.setRequiredPositions(normalizePositions(dto.getRequiredPositions()));
+        entity.setRequiredRoles(normalizeRoles(dto.getRequiredRoles()));
         entity.setLeaderLayer(null == dto.getLeaderLayer() ? 0 : dto.getLeaderLayer());
         entity.setSortNo(null == dto.getSortNo() ? 99 : dto.getSortNo());
         entity.setStatus(null == dto.getStatus() ? 1 : dto.getStatus());
@@ -171,8 +168,8 @@ public class DutyTypeServiceImpl extends ServiceImpl<BizDutyTypeMapper, BizDutyT
         vo.setManageDeptName(row.getManageDeptName());
         vo.setRequiredStaffType(row.getRequiredStaffType());
         vo.setRequiredStaffTypeText(StaffTypeEnum.getLabel(row.getRequiredStaffType()));
-        vo.setRequiredPositions(row.getRequiredPositions());
-        vo.setRequiredPositionsText(positionsText(row.getRequiredPositions()));
+        vo.setRequiredRoles(row.getRequiredRoles());
+        vo.setRequiredRolesText(rolesText(row.getRequiredRoles()));
         vo.setLeaderLayer(row.getLeaderLayer());
         vo.setSortNo(row.getSortNo());
         vo.setStatus(row.getStatus());
@@ -181,9 +178,9 @@ public class DutyTypeServiceImpl extends ServiceImpl<BizDutyTypeMapper, BizDutyT
     }
 
     /**
-     * 职务码值串归一：去空格、去空项、只允许纯数字码值（字典 hospital_position）
+     * 角色ID串归一：去空格、去空项、只允许纯数字ID
      */
-    private String normalizePositions(String raw) {
+    private String normalizeRoles(String raw) {
         if (!TextUtil.hasText(raw)) {
             return null;
         }
@@ -193,8 +190,8 @@ public class DutyTypeServiceImpl extends ServiceImpl<BizDutyTypeMapper, BizDutyT
             if (!TextUtil.hasText(code)) {
                 continue;
             }
-            if (!code.matches("\\d{1,3}")) {
-                throw new BusinessException("职务码值只能是数字（见字典 hospital_position）");
+            if (!code.matches("\\d{1,19}")) {
+                throw new BusinessException("角色ID只能是数字");
             }
             if (!codes.contains(code)) {
                 codes.add(code);
@@ -204,16 +201,26 @@ public class DutyTypeServiceImpl extends ServiceImpl<BizDutyTypeMapper, BizDutyT
     }
 
     /**
-     * 职务码值 → 文案（字典 hospital_position）
+     * 角色ID → 角色名称
      */
-    private String positionsText(String codes) {
+    private String rolesText(String codes) {
         if (!TextUtil.hasText(codes)) {
             return "不限";
         }
         List<String> labels = new ArrayList<>();
-        for (String code : Arrays.asList(codes.split(","))) {
-            String label = dictCacheService.getDicDataLabel(DictTypeConst.HOSPITAL_POSITION, code.trim());
-            labels.add(!TextUtil.hasText(label) ? code.trim() : label);
+        for (String code : codes.split(",")) {
+            String trimmed = code.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            String label = null;
+            if (trimmed.matches("\\d{1,19}")) {
+                RoleBriefVO role = systemFacadeService.findRole(Long.valueOf(trimmed));
+                if (null != role && TextUtil.hasText(role.getRoleName())) {
+                    label = role.getRoleName();
+                }
+            }
+            labels.add(TextUtil.hasText(label) ? label : trimmed);
         }
         return String.join(" / ", labels);
     }

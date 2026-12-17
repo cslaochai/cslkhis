@@ -29,7 +29,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="cssd-tpl-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="cssd-tpl-table" stripe>
         <el-table-column label="包编码" prop="templateCode" width="120"/>
         <el-table-column label="器械包名称" min-width="150" prop="packName" show-overflow-tooltip/>
         <el-table-column label="默认灭菌方式" width="120">

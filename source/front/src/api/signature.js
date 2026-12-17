@@ -60,8 +60,18 @@ async function downloadZip(url, fallbackName) {
         throw new Error(message)
     }
     const disposition = res.headers.get('Content-Disposition') || ''
-    const match = /filename="?([^";]+)"?/.exec(disposition)
-    const fileName = match ? match[1] : fallbackName
+    const star = /filename\*=UTF-8''([^;]+)/i.exec(disposition)
+    const plain = /filename="?([^";]+)"?/i.exec(disposition)
+    let fileName = fallbackName
+    if (star) {
+        try {
+            fileName = decodeURIComponent(star[1])
+        } catch (e) {
+            console.error('解析下载文件名失败', e)
+        }
+    } else if (plain) {
+        fileName = plain[1]
+    }
     const blob = await res.blob()
     const urlObj = URL.createObjectURL(blob)
     const a = document.createElement('a')

@@ -26,7 +26,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="list" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table v-loading="loading" :data="list" :height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column class-name="font-mono" label="处方号" prop="prescriptionNo" width="170"/>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="科室" prop="deptName" width="110"/>

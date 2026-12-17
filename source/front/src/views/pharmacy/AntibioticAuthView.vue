@@ -53,7 +53,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table :data="authRows" stripe v-loading="authLoading" :max-height="tableMaxHeight" data-testid="auth-table">
+      <el-table :data="authRows" stripe v-loading="authLoading" :height="tableMaxHeight" data-testid="auth-table">
       <el-table-column prop="authNo" label="授权编号" width="150" />
       <el-table-column prop="doctorName" label="医师" width="100" />
       <el-table-column prop="deptName" label="科室" width="130" show-overflow-tooltip />

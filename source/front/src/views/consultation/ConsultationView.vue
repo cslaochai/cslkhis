@@ -113,7 +113,7 @@
 
     <!-- 列表 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="p4-consult-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="p4-consult-table" stripe>
         <el-table-column label="会诊号" width="150">
           <template #default="{ row }">
             <div class="flex items-center gap-1">
@@ -181,7 +181,20 @@
             <el-button :icon="CircleClose" v-if="row.canCancel" v-perm="'ipd:consultation:delete'" link type="danger"
                        @click="openCancel(row)">取消
             </el-button>
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="View"
+                    @click="openDetail(row)"
+                    divided
+                >详情</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -232,7 +245,7 @@
  */
 import {computed, onMounted, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, CircleClose, CircleCheck, VideoPlay} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, CircleClose, CircleCheck, VideoPlay, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {acceptConsultation, getConsultationListPage, getConsultationUnfinishedCount} from '@/api/inpatientConsultation';
 import {getInpatientListPage} from '@/api/inpatient';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';

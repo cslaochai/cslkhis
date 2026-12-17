@@ -311,8 +311,13 @@ public class CriticalValueServiceImpl extends ServiceImpl<BizCriticalValueMapper
         LambdaQueryWrapper<BizCriticalValue> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(dto.getPatientId() != null, BizCriticalValue::getPatientId, dto.getPatientId())
                 .eq(dto.getStatus() != null, BizCriticalValue::getStatus, dto.getStatus())
-                .eq(dto.getCriticalType() != null, BizCriticalValue::getCriticalType, dto.getCriticalType())
-                .in(deptIds != null, BizCriticalValue::getReportDeptId, deptIds);
+                .eq(dto.getCriticalType() != null, BizCriticalValue::getCriticalType, dto.getCriticalType());
+        // 按患者查（医生站/急诊医嘱面板的「危急值」页签）时，边界就是这位患者，不再按上报科室收口：
+        // 危急值由检验/检查科室上报，急诊医生的数据范围只有本科室，照科室过滤等于永远 0 行，
+        // 患者页签里"有危急值却看不见"就是这么来的。管理页（不传 patientId）仍按科室范围收口。
+        if (dto.getPatientId() == null) {
+            wrapper.in(deptIds != null, BizCriticalValue::getReportDeptId, deptIds);
+        }
 
         if (TextUtil.hasText(dto.getKeyword())) {
             String keyword = dto.getKeyword().trim();
@@ -402,7 +407,7 @@ public class CriticalValueServiceImpl extends ServiceImpl<BizCriticalValueMapper
         if (operatorUser == null) {
             throw new BusinessException("当前用户信息不存在");
         }
-        BizCriticalValue entity = require(dto.getCriticalValueId());
+        BizCriticalValue entity = requireForClosure(dto.getCriticalValueId());
         if (entity.getStatus() != CriticalValueStatusEnum.PENDING.getCode()) {
             throw new BusinessException("当前状态不允许接收（状态：" + statusText(entity.getStatus()) + "）");
         }
@@ -422,7 +427,7 @@ public class CriticalValueServiceImpl extends ServiceImpl<BizCriticalValueMapper
         if (operatorUser == null) {
             throw new BusinessException("当前用户信息不存在");
         }
-        BizCriticalValue entity = require(dto.getCriticalValueId());
+        BizCriticalValue entity = requireForClosure(dto.getCriticalValueId());
         if (entity.getStatus() != CriticalValueStatusEnum.PENDING.getCode() && entity.getStatus() != CriticalValueStatusEnum.RECEIVED.getCode()) {
             throw new BusinessException("当前状态不允许处置（状态：" + statusText(entity.getStatus()) + "）");
         }
@@ -644,8 +649,27 @@ public class CriticalValueServiceImpl extends ServiceImpl<BizCriticalValueMapper
         if (entity == null) {
             throw new BusinessException("危急值记录不存在：" + criticalValueId);
         }
-        // 接收/处置与查询同口径收口：不能拿别的科室的危急值 id 越权推进闭环
+        // 管理视角（详情/作废）与查询同口径收口：不能拿别的科室的危急值 id 越权
         assertDeptAccessible(entity.getReportDeptId());
+        return entity;
+    }
+
+    /**
+     * 签收/处置侧的取行：**不按上报科室收口**。
+     * <p>
+     * 上报科室是检验/检查科，而签收人是临床医师——按上报科室收口等于让全院临床医师都无法签收，
+     * 现象就是「危急值只能看、不能就地接」（急诊医生 data_scope=3 只有本科室，必被 403）。
+     * 临床端能取到这条记录的前提本身已有边界：要么按 patientId（患者在我科）查出来，
+     * 要么是站内信通知到本人。此处只保留状态机校验 + `medtech:criticalValue:edit` 权限码。
+     */
+    private BizCriticalValue requireForClosure(Long criticalValueId) {
+        if (criticalValueId == null) {
+            throw new BusinessException("危急值ID不能为空");
+        }
+        BizCriticalValue entity = super.getById(criticalValueId);
+        if (entity == null) {
+            throw new BusinessException("危急值记录不存在：" + criticalValueId);
+        }
         return entity;
     }
 

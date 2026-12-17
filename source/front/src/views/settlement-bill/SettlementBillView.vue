@@ -34,7 +34,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="bill-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="bill-table" stripe>
         <el-table-column class-name="font-mono" label="账单号" min-width="150" prop="billNo"/>
         <el-table-column label="患者" min-width="90" prop="patientName"/>
         <el-table-column label="类型" min-width="90">

@@ -188,7 +188,7 @@ CREATE TABLE `biz_duty_type` (
   `manage_dept_id` bigint NOT NULL COMMENT '归口科室ID（这一条值班线由哪个部门排班）',
   `manage_dept_name` varchar(100) COMMENT '归口科室名称（快照）',
   `required_staff_type` tinyint COMMENT '应到岗位类别（1-医生 2-护理 3-医技 4-药学 5-收费 6-行政其他，空-不限）',
-  `required_positions` varchar(200) COMMENT '允许的职务码值（字典 hospital_position，逗号分隔，空-不限）',
+  `required_roles` varchar(200) COMMENT '允许的角色ID（逗号分隔，空-不限）',
   `leader_layer` tinyint COMMENT '是否需要院领导带班层（1-是 0-否）',
   `sort_no` int COMMENT '排序号',
   `status` tinyint COMMENT '状态（1-启用 0-停用）',

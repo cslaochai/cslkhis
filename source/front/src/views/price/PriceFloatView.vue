@@ -32,7 +32,7 @@
       </div>
     </div>
 
-    <el-table v-loading="loading" :data="rows" class="mt-3" style="width: 100%">
+    <el-table v-loading="loading" :data="rows" class="mt-3" style="width: 100%" data-fill-table :height="tableMaxHeight">
       <el-table-column class-name="font-mono text-xs" label="单号" prop="applyNo" width="150"/>
       <el-table-column label="类型" width="96">
         <template #default="{ row }">
@@ -286,6 +286,9 @@ import {
 } from '@/api/price';
 import {formatMoney} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const STATUS_OPTIONS = [
   {value: 0, label: '草稿'},

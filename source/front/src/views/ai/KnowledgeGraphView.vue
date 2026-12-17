@@ -28,7 +28,7 @@
         </el-card>
 
         <el-card class="table-card" shadow="never">
-          <el-table v-loading="schemaLoading" :data="schemaRows" stripe>
+          <el-table v-loading="schemaLoading" :data="schemaRows" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="表名" prop="tableName" min-width="180"/>
             <el-table-column label="用途说明" prop="tableDesc" min-width="240" show-overflow-tooltip/>
             <el-table-column label="启用列" prop="enabledColumnCount" min-width="80" align="center"/>
@@ -76,7 +76,7 @@
         </el-card>
 
         <el-card class="table-card" shadow="never">
-          <el-table v-loading="semanticLoading" :data="semanticRows" stripe>
+          <el-table v-loading="semanticLoading" :data="semanticRows" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="语义词" prop="term" min-width="120"/>
             <el-table-column label="命中表" prop="tableName" min-width="180"/>
             <el-table-column label="目标列" min-width="110">
@@ -138,7 +138,7 @@
         </el-card>
 
         <el-card class="table-card" shadow="never">
-          <el-table v-loading="relationLoading" :data="relationRows" stripe>
+          <el-table v-loading="relationLoading" :data="relationRows" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="源表" prop="sourceTable" min-width="160"/>
             <el-table-column label="源列" prop="sourceColumn" min-width="100"/>
             <el-table-column align="center" min-width="40">
@@ -220,6 +220,9 @@ import AiAdminQaSchemaEdit from './AiAdminQaSchemaEdit.vue'
 import AiAdminQaColumnManage from './AiAdminQaColumnManage.vue'
 import AiAdminQaSemanticEdit from './AiAdminQaSemanticEdit.vue'
 import AiAdminQaRelationEdit from './AiAdminQaRelationEdit.vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('table')
 const graphRef = ref(null)

@@ -23,7 +23,7 @@
 
     <!-- 表格区域：body 置 0 内边距让表格全幅贴边，max-height 限高、超高内部滚动 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
         <el-table-column label="工号" prop="empCode" width="200"/>
         <el-table-column label="姓名" prop="empName" width="100"/>
         <el-table-column label="性别" prop="gender" width="60">
@@ -89,10 +89,9 @@
 
     <!-- 详情 / 编辑：拆到同目录兄弟组件，页面只管开关与递参 -->
     <DoctorsDetail v-model="detailVisible" :id="detailId"
-                   :title-options="titleOptions" :education-options="educationOptions"
-                   :position-options="positionOptions"/>
+                   :title-options="titleOptions" :education-options="educationOptions"/>
     <DoctorsEdit v-model="editVisible" :row="editRow" :title-options="titleOptions"
-                 :position-options="positionOptions" @saved="loadData"/>
+                 @saved="loadData"/>
   </div>
 </template>
 
@@ -127,7 +126,6 @@ const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight()
 
 // 字典数据
 const titleOptions = ref([])
-const positionOptions = ref([])
 const educationOptions = ref([])
 
 // 详情对话框（内容已拆至 DoctorsDetail.vue，页面只管开关与递参）
@@ -141,10 +139,9 @@ onMounted(() => {
 
 const loadDictData = async () => {
   try {
-    const res = await getDictDataMapList('sys_hospital_title,hospital_position,his_education')
+    const res = await getDictDataMapList('sys_hospital_title,his_education')
     if (res.code === 200 && res.data) {
       titleOptions.value = res.data['sys_hospital_title'] || []
-      positionOptions.value = res.data['hospital_position'] || []
       educationOptions.value = res.data['his_education'] || []
     }
   } catch (error) {

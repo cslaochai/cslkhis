@@ -53,7 +53,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="fee-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="fee-table" stripe>
         <el-table-column class-name="font-mono" label="记账流水号" min-width="160" prop="feeNo"/>
         <el-table-column label="患者" min-width="90" prop="patientName"/>
         <el-table-column label="就诊" min-width="70">

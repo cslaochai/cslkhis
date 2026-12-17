@@ -89,7 +89,7 @@
             </el-button>
           </div>
 
-          <el-table v-loading="arLoading" :data="arRows" border data-testid="hd-archive-table">
+          <el-table v-loading="arLoading" :data="arRows" border data-testid="hd-archive-table" data-fill-table :height="tableMaxHeight">
             <el-table-column label="透析号" prop="dialysisNo" width="140"/>
             <el-table-column label="患者" prop="patientName" width="100"/>
             <el-table-column label="患者编号" prop="patientNo" width="130"/>
@@ -175,7 +175,7 @@
             <el-button :icon="Refresh" @click="resetSessionQuery">重置</el-button>
           </div>
 
-          <el-table v-loading="seLoading" :data="seRows" border data-testid="hd-session-table">
+          <el-table v-loading="seLoading" :data="seRows" border data-testid="hd-session-table" data-fill-table :height="tableMaxHeight">
             <el-table-column label="透析单号" prop="sessionNo" width="150"/>
             <el-table-column label="日期" prop="dialysisDate" width="110"/>
             <el-table-column label="时段" width="80">
@@ -226,15 +226,37 @@
                 <el-button :icon="VideoPause" v-if="canFinish(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-finish-btn" link
                            type="success" @click="openAction('finish', row)">下机
                 </el-button>
-                <el-button :icon="Warning" v-if="canRecordAdverse(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-adverse-btn" link
-                           type="warning" @click="openAction('adverse', row)">反应
-                </el-button>
-                <el-button :icon="Calendar" v-if="canReschedule(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-resch-btn" link
-                           type="primary" @click="openAction('reschedule', row)">改期
-                </el-button>
-                <el-button :icon="CircleClose" v-if="canCancel(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-cancel-btn" link
-                           type="danger" @click="openAction('cancel', row)">取消
-                </el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        :icon="Warning"
+                        v-if="canRecordAdverse(row.status)"
+                        v-perm="'medtech:dialysis:edit'"
+                        data-testid="hd-se-adverse-btn"
+                        @click="openAction('adverse', row)"
+                        divided
+                    >反应</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="Calendar"
+                        v-if="canReschedule(row.status)"
+                        v-perm="'medtech:dialysis:edit'"
+                        data-testid="hd-se-resch-btn"
+                        @click="openAction('reschedule', row)"
+                    >改期</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="CircleClose"
+                        v-if="canCancel(row.status)"
+                        v-perm="'medtech:dialysis:edit'"
+                        data-testid="hd-se-cancel-btn"
+                        @click="openAction('cancel', row)"
+                    ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
             <template #empty>
@@ -358,7 +380,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Plus, Refresh, Search, CircleClose, Calendar, Warning, VideoPause, VideoPlay, View, Odometer, Document, Edit} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, CircleClose, Calendar, Warning, VideoPause, VideoPlay, View, Odometer, Document, Edit, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   getDialysisBoard,
   getDialysisStats,
@@ -388,6 +410,9 @@ import {
   machineStatusTag,
   sessionStatusTag,
 } from '@/lib/dialysis';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('board');
 // ---------------- 字典 ----------------

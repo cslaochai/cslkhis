@@ -55,7 +55,7 @@
 
     <!-- 药品表格 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="medicines" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="medicines" :height="tableMaxHeight" stripe>
         <el-table-column label="药品名称" min-width="150">
           <template #default="{ row }">
             <span class="font-medium text-slate-900">{{ row.drugName }}</span>

@@ -58,7 +58,7 @@
 
     <!-- 列表 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="arc-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="arc-table" stripe>
         <el-table-column class-name="font-mono" label="归档单号" min-width="150" prop="archiveNo"/>
         <el-table-column label="患者" min-width="110">
           <template #default="{ row }">
@@ -122,14 +122,24 @@
                 @click="doArchive(row)"
             >归档
             </el-button>
-            <el-button
-                v-if="canSeal(row)"
-                v-perm="'emr:archive:edit'"
-                :data-testid="`arc-seal-${row.id}`" :icon="Lock" :loading="actionLoading" link
-                type="danger"
-                @click="doSeal(row)"
-            >封存
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    v-if="canSeal(row)"
+                    v-perm="'emr:archive:edit'"
+                    :data-testid="`arc-seal-${row.id}`"
+                    :icon="Lock"
+                    @click="doSeal(row)"
+                    :disabled="actionLoading"
+                    divided
+                ><span style="color: var(--el-color-danger)">封存</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -164,7 +174,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Bell, Box, Document, EditPen, Lock, Refresh, Search} from '@element-plus/icons-vue';
+import {Bell, Box, Document, EditPen, Lock, Refresh, Search, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   archiveRecord,
   getArchiveList,

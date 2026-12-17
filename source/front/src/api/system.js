@@ -155,6 +155,16 @@ export function deleteEmployeeQualification(id) {
     return request.delete('/system/employee/qualification/deleteById', {params: {id}})
 }
 
+// 资格证书换证登记（更新证书当前信息并写入换证记录）
+export function renewEmployeeQualification(data) {
+    return request.post('/system/employee/qualification/renew', data)
+}
+
+// 查询资格证书换证记录
+export function getEmployeeQualificationRenewals(qualificationId) {
+    return request.get('/system/employee/qualification/renewalList', {params: {qualificationId}})
+}
+
 // ========== 字典管理 ==========
 
 // 查询字典类型列表

@@ -62,7 +62,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="transfer-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="transfer-table" stripe>
         <el-table-column label="调拨单号" prop="transferNo" width="150"/>
         <el-table-column align="center" label="方向" width="140">
           <template #default="{ row }">
@@ -103,15 +103,34 @@
             <el-button :icon="CircleCheck" v-if="canTransferIn(row)" v-perm="'pharmacy:drugTransfer:edit'" data-testid="transfer-in-btn" link
                        type="success" @click="doIn(row)">接收
             </el-button>
-            <el-button :icon="View" type="primary" v-if="canEditTransfer(row)" v-perm="'pharmacy:drugTransfer:add'" link @click="openModify(row)">
-              改明细
-            </el-button>
-            <el-button :icon="CircleClose" v-if="canCancelTransfer(row)" v-perm="'pharmacy:drugTransfer:edit'" link type="info"
-                       @click="doCancel(row)">作废
-            </el-button>
-            <el-button :icon="Delete" v-if="canDeleteTransfer(row)" v-perm="'pharmacy:drugTransfer:delete'" link type="danger"
-                       @click="doDelete(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="View"
+                    v-if="canEditTransfer(row)"
+                    v-perm="'pharmacy:drugTransfer:add'"
+                    @click="openModify(row)"
+                    divided
+                >改明细</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="canCancelTransfer(row)"
+                    v-perm="'pharmacy:drugTransfer:edit'"
+                    @click="doCancel(row)"
+                >作废</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-if="canDeleteTransfer(row)"
+                    v-perm="'pharmacy:drugTransfer:delete'"
+                    @click="doDelete(row)"
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -156,7 +175,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, Delete, CircleClose, CircleCheck, Promotion} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, Delete, CircleClose, CircleCheck, Promotion, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   cancelDrugTransfer,
   confirmDrugTransferIn,

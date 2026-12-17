@@ -58,7 +58,7 @@
 
         <el-card class="table-card" shadow="never">
           <div data-testid="clinic-approve-table">
-            <el-table v-loading="clinicLoading" :data="clinicTableData" :max-height="tableMaxHeight" stripe
+            <el-table v-loading="clinicLoading" :data="clinicTableData" :height="tableMaxHeight" stripe
                       @selection-change="handleClinicSelectionChange">
               <el-table-column type="selection" width="45"/>
               <el-table-column label="日期" prop="scheduleDate" width="115"/>

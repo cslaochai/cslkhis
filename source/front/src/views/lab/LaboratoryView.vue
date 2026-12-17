@@ -36,7 +36,7 @@
 
     <!-- 表格卡 -->
     <el-card class="table-card" shadow="never">
-      <el-table :data="filtered" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table :data="filtered" :height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column label="记录号" prop="recordNo" width="200"/>
         <el-table-column label="患者" prop="patientName" width="150"/>
         <el-table-column align="center" label="性别/年龄" width="200">
@@ -91,13 +91,22 @@
                 link type="warning"
                 @click="handleResultEntry(row)">录入
             </el-button>
-            <el-button :icon="CircleCheck"
-                v-if="row.statusCode === 4 || row.statusCode === 5"
-                v-perm="'medtech:laboratoryWorkstation:audit'"
-                link type="success"
-                @click="handleAudit(row)">
-              审核
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="row.statusCode === 4 || row.statusCode === 5"
+                    v-perm="'medtech:laboratoryWorkstation:audit'"
+                    @click="handleAudit(row)"
+                    divided
+                >审核</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -283,7 +292,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {Check, Search, View, CircleCheck, EditPen} from '@element-plus/icons-vue';
+import {Check, Search, View, CircleCheck, EditPen, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   auditLaboratory,

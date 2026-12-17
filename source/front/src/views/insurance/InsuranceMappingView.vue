@@ -67,7 +67,7 @@
 
     <!-- 表格卡：主表 院内项目 ↔ 医保编码 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="yb-mapping-table" stripe
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="yb-mapping-table" stripe
                 style="width: 100%">
         <el-table-column class-name="font-mono" label="院内编码" prop="itemCode" width="100"/>
         <el-table-column label="院内名称" min-width="158" prop="itemName" show-overflow-tooltip/>

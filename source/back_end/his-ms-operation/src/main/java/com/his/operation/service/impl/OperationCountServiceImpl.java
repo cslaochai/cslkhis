@@ -29,6 +29,8 @@ import com.his.spi.service.PatientFacadeService;
 import com.his.spi.vo.PatientMasterVO;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.RedisSequenceService;
+import com.his.spi.service.SysMessageService;
+import com.his.common.enums.BizTypeEnum;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -60,6 +62,8 @@ public class OperationCountServiceImpl extends ServiceImpl<BizOperationCountItem
     private final BizOperationApplyMapper bizOperationApplyMapper;
 
     private final DeptScopeService deptScopeService;
+
+    private final SysMessageService sysMessageService;
 
     private static String textOr(String value, String fallback) {
         return TextUtil.hasText(value) ? value : fallback;
@@ -278,6 +282,10 @@ public class OperationCountServiceImpl extends ServiceImpl<BizOperationCountItem
             throw new BusinessException("清点单 " + entity.getCountNo()
                     + " 阶段已被并发推进，请刷新后按当前阶段重新清点");
         }
+        // 三轮签齐且相符 → 闭环开台前发出的清点待办；存在差异时保持待处理（差异未处理前手术也不能登记完成）
+        if (phase == CountPhaseEnum.FINAL.getCode() && !diff) {
+            closeCountTodo(entity.getApplyId());
+        }
         log.info("手术清点 countNo={} 阶段={} 结果={} 核对人={}{}",
                 entity.getCountNo(), CountPhaseEnum.getLabelOrUnknown(phase),
                 CountResultEnum.getLabelOrUnknown(result), nurseName,
@@ -298,6 +306,18 @@ public class OperationCountServiceImpl extends ServiceImpl<BizOperationCountItem
             return false;
         }
         return bizOperationCountMapper.countDiscrepancy(applyId) > 0;
+    }
+
+    /** 闭环该台手术的清点待办（bizId = 手术申请单 id）；联动失败不回滚清点登记 */
+    private void closeCountTodo(Long applyId) {
+        if (applyId == null) {
+            return;
+        }
+        try {
+            sysMessageService.closeTodoByBiz(BizTypeEnum.OPERATION_COUNT.getType(), applyId, 1);
+        } catch (Exception ex) {
+            log.warn("[手术] 器械清点待办闭环失败 applyId={}", applyId, ex);
+        }
     }
 
     /** 清点单无科室列，归属科室取关联手术申请单的申请科室 */

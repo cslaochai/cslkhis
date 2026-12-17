@@ -40,7 +40,7 @@
             <span class="text-xs leading-relaxed">{{ caNotice.hint }}</span>
           </template>
         </el-alert>
-        <el-table :data="certList" border data-testid="p5-sign-cert-table" size="small">
+        <el-table :data="certList" border data-testid="p5-sign-cert-table" size="small" data-fill-table :height="tableMaxHeight">
           <el-table-column label="证书编号" width="180">
             <template #default="{ row }">
               <span class="text-xs font-medium text-slate-700">{{ row.certNo }}</span>
@@ -134,31 +134,35 @@
               <el-button :icon="EditPen" v-if="row.certStatus === 0" v-perm="'sign:cert:edit'" data-testid="p5-sign-bind-open"
                          link type="primary" @click="openBind(row)">回填证书
               </el-button>
-              <!-- 只在「断了的单」上放重提：提交失败补送、驳回/撤销换新单；审核中与从未申请一律不出现 -->
-              <el-tooltip v-if="canRetryCa(row)" :content="caOfflineTip" :disabled="!caOffline" placement="top">
-                  <el-button :icon="Refresh"
-                      v-perm="'sign:cert:edit'"
-                      :data-testid="`p5-sign-cert-retry-${row.certNo}`"
-                      :disabled="caOffline"
-                      :loading="retryingId === String(row.id)"
-                      link
-                      type="danger"
-                      @click="retryCa(row)"
-                  >{{ retryLabel(row) }}
-                  </el-button>
-              </el-tooltip>
-              <!-- 临期=到期换发，过期/吊销=重新签发：同一个动作（给同一人开新证），文案跟着处境走 -->
-              <el-button :icon="RefreshRight" v-if="canReissue(row)" v-perm="'sign:cert:edit'"
-                         :data-testid="`p5-sign-cert-reissue-${row.certNo}`"
-                         link type="primary" @click="openReissue(row)">{{ reissueLabel(row) }}
-              </el-button>
-              <!-- 吊销是破坏性操作，固定放最后；临期请走「到期换发」，旧证还要留着给历史签名验签 -->
-              <el-tooltip v-if="row.canRevoke && !row.expired && canRevokeAny"
-                          content="仅在证书丢失或私钥泄露时吊销；到期换证请用「到期换发」" placement="top">
-                <el-button :icon="CircleClose" :data-testid="`p5-sign-cert-revoke-${row.certNo}`"
-                           link type="danger" @click="openRevoke(row)">{{ revokeLabel }}
+              <!-- 低频动作收进末尾「更多」：前三个固定短按钮 + 更多 -->
+              <el-dropdown v-if="canRetryCa(row) || canReissue(row) || (row.canRevoke && !row.expired && canRevokeAny)" trigger="click">
+                <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                  更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                 </el-button>
-              </el-tooltip>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <!-- 只在「断了的单」上放重提：提交失败补送、驳回/撤销换新单；审核中与从未申请一律不出现 -->
+                    <el-dropdown-item :icon="Refresh" v-if="canRetryCa(row)" v-perm="'sign:cert:edit'"
+                                      :data-testid="`p5-sign-cert-retry-${row.certNo}`"
+                                      :disabled="caOffline"
+                                      :title="caOffline ? caOfflineTip : ''"
+                                      @click="retryCa(row)">{{ retryLabel(row) }}
+                    </el-dropdown-item>
+                    <!-- 临期=到期换发，过期/吊销=重新签发：同一个动作（给同一人开新证），文案跟着处境走 -->
+                    <el-dropdown-item :icon="RefreshRight" v-if="canReissue(row)" v-perm="'sign:cert:edit'"
+                                      :data-testid="`p5-sign-cert-reissue-${row.certNo}`"
+                                      @click="openReissue(row)">{{ reissueLabel(row) }}
+                    </el-dropdown-item>
+                    <!-- 吊销是破坏性操作，固定放最后；临期请走「到期换发」，旧证还要留着给历史签名验签 -->
+                    <el-dropdown-item :icon="CircleClose" v-if="row.canRevoke && !row.expired && canRevokeAny"
+                                      :data-testid="`p5-sign-cert-revoke-${row.certNo}`"
+                                      :title="'仅在证书丢失或私钥泄露时吊销；到期换证请用「到期换发」'"
+                                      @click="openRevoke(row)">
+                      <span style="color: var(--el-color-danger)">{{ revokeLabel }}</span>
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </template>
           </el-table-column>
           <template #empty>
@@ -235,7 +239,17 @@
 
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
-import {Search, EditPen, Clock, Postcard, Refresh, RefreshRight, CircleClose} from '@element-plus/icons-vue'
+import {
+  Search,
+  EditPen,
+  Clock,
+  Postcard,
+  Refresh,
+  RefreshRight,
+  CircleClose,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   getSignCaStatus,
@@ -254,6 +268,9 @@ import SignatureCenterCertIssue from './SignatureCenterCertIssue.vue';
 import SignatureCertApplyFlow from './SignatureCertApplyFlow.vue';
 import SignatureCertEmpTimeline from './SignatureCertEmpTimeline.vue';
 import SignatureQualReviewDialog from './SignatureQualReviewDialog.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 // ---------------- 下拉选项 ----------------
 const options = ref({});
 // ---------------- 证书 ----------------

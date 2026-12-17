@@ -42,7 +42,7 @@
           </el-form>
         </el-card>
         <el-card class="table-card" shadow="never">
-          <el-table v-loading="promptLoading" :data="promptRows" stripe>
+          <el-table v-loading="promptLoading" :data="promptRows" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="模板编码" prop="templateCode" min-width="180"/>
             <el-table-column label="模板名称" prop="templateName" min-width="180"/>
             <el-table-column label="当前生效版本" width="200" align="center">
@@ -134,7 +134,7 @@
         </el-card>
 
         <el-card class="table-card" shadow="never">
-          <el-table v-loading="docLoading" :data="docRows" stripe>
+          <el-table v-loading="docLoading" :data="docRows" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="标题" prop="title" min-width="200" show-overflow-tooltip/>
             <el-table-column label="分类" prop="category" min-width="120" show-overflow-tooltip>
               <template #default="{ row }">{{ row.category || '' }}</template>
@@ -165,10 +165,24 @@
                 <el-button :icon="Edit" link type="primary" @click.stop="openDocEdit(row)">编辑</el-button>
                 <el-button :icon="VideoPlay" v-if="rebuildMap[row.id]?.running" disabled link type="primary">重建中 {{ rebuildMap[row.id].progress }}%</el-button>
                 <el-button :icon="Refresh" v-else link type="primary" @click.stop="startRebuild(row)">重建索引</el-button>
-                <el-button :icon="row.status === 0 ? CircleClose : CircleCheck" link :type="row.status === 0 ? 'warning' : 'success'" @click.stop="toggleStatus(row)">
-                  {{ row.status === 0 ? '停用' : '启用' }}
-                </el-button>
-                <el-button :icon="Delete" link type="danger" @click="removeDoc(row)">删除</el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        :icon="row.status === 0 ? CircleClose : CircleCheck"
+                        @click.stop="toggleStatus(row)"
+                        divided
+                    >{{ row.status === 0 ? '停用' : '启用' }}</el-dropdown-item>
+                    <el-dropdown-item
+                        :icon="Delete"
+                        @click="removeDoc(row)"
+                    ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -213,7 +227,7 @@
         </el-card>
 
         <el-card class="table-card" shadow="never">
-          <el-table v-loading="obsLoading" :data="obsRows" stripe>
+          <el-table v-loading="obsLoading" :data="obsRows" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="提问时间" prop="createTime" min-width="150"/>
             <el-table-column label="问题" min-width="180" show-overflow-tooltip>
               <template #default="{ row }">{{ row.question }}</template>
@@ -450,7 +464,21 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import AiAdminIngestAdd from './AiAdminIngestAdd.vue';
 import AiAdminDocEdit from './AiAdminDocEdit.vue';
 import AiAdminEvalCaseEdit from './AiAdminEvalCaseEdit.vue';
-import {CircleCheck, CircleClose, Delete, Document, Edit, Refresh, VideoPlay, View} from '@element-plus/icons-vue'
+import {
+  CircleCheck,
+  CircleClose,
+  Delete,
+  Document,
+  Edit,
+  Refresh,
+  VideoPlay,
+  View,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('qa');
 

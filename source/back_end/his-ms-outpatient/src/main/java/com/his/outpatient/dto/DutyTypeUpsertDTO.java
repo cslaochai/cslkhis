@@ -46,10 +46,10 @@ public class DutyTypeUpsertDTO implements Serializable {
     private Integer requiredStaffType;
 
     /**
-     * 允许的职务码值（字典 hospital_position，逗号分隔，空-不限）
+     * 允许的角色ID（逗号分隔，空-不限）
      */
-    @Size(max = 200, message = "职务码值串不能超过 200 个字符")
-    private String requiredPositions;
+    @Size(max = 200, message = "角色ID串不能超过 200 个字符")
+    private String requiredRoles;
 
     /**
      * 是否需要院领导带班层（1-是 0-否）

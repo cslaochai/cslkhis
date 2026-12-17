@@ -109,7 +109,8 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
             event.setHandledFlag(IotEventHandleStatusEnum.PENDING.getCode());
         } else {
             event.setHandledFlag(IotEventHandleStatusEnum.HANDLED.getCode());
-            event.setHandleBy("system:infoFlow");
+            // 提示级流水不是告警，也不是人办的：处理人留空（不伪造「系统自动」这种假处理人），
+            // 只留一句说明解释为什么它一落库就是已处理
             event.setHandleTime(event.getTs());
             event.setHandleRemark("提示级流水，无需人工处理");
         }
@@ -145,7 +146,7 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
                     .in(IotEvent::getEventCode, alarmCodes)
                     .eq(IotEvent::getHandledFlag, IotEventHandleStatusEnum.PENDING.getCode())
                     .set(IotEvent::getHandledFlag, IotEventHandleStatusEnum.HANDLED.getCode())
-                    .set(IotEvent::getHandleBy, "系统（设备恢复）")
+                    // 设备恢复不是人处理的：处理人留空，只留时间与说明
                     .set(IotEvent::getHandleTime, LocalDateTime.now())
                     .set(IotEvent::getHandleRemark,
                             "设备上报恢复：" + IotEventCodeEnum.getLabel(event.getEventCode(), event.getEventCode())));
@@ -177,7 +178,7 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
                             IotEventCodeEnum.INFUSION_DONE.getCode())
                     .eq(IotEvent::getHandledFlag, IotEventHandleStatusEnum.PENDING.getCode())
                     .set(IotEvent::getHandledFlag, IotEventHandleStatusEnum.HANDLED.getCode())
-                    .set(IotEvent::getHandleBy, "系统（设备回执）")
+                    // 泵回执不是人处理的：处理人留空，只留时间与说明
                     .set(IotEvent::getHandleTime, LocalDateTime.now())
                     .set(IotEvent::getHandleRemark, "输液泵回执已换瓶，自动销警"));
             if (closed > 0) {

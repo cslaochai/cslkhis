@@ -54,7 +54,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column label="政策名称" min-width="180" prop="policyName"/>
         <el-table-column label="医保类型" min-width="110" prop="insuranceType"/>
         <el-table-column label="结算方式" min-width="130">

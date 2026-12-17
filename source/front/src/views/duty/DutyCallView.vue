@@ -63,7 +63,7 @@
 
     <el-card class="table-card" shadow="never">
       <div data-testid="duty-call-table">
-        <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+        <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
           <el-table-column label="呼叫单号" prop="callNo" min-width="160"/>
           <el-table-column label="值班" width="150">
             <template #default="{ row }">{{ row.dutyDate }} {{ row.shiftTypeText }}</template>

@@ -65,7 +65,7 @@ public class BizRefundFlowVO {
     private Integer refundStatus;
 
     /**
-     * 退费方式（字典 his_refund_method：1-原路退回 2-现金退回 3-余额退回）
+     * 退费方式（字典 his_refund_method：1-原路退回 2-现金退回）
      */
     private Integer refundMethod;
 

@@ -43,8 +43,7 @@
           data-testid="orderdict-table"
           row-key="id"
           size="small"
-          style="width: 100%"
-      >
+          style="width: 100%" data-fill-table :height="tableMaxHeight">
         <el-table-column label="值" prop="dictValue" width="140"/>
         <el-table-column label="显示名" min-width="160" prop="dictLabel"/>
         <el-table-column align="center" label="排序" prop="dictSort" width="80"/>
@@ -103,6 +102,9 @@ import {deleteOrderDictById, getOrderDictListPage,} from '@/api/inpatientOrder';
 import {loadOrderUsageOptions, ORDER_DICT_TYPE} from '@/lib/drugUsage';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import OrderBaseDictEdit from './OrderBaseDictEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const TABS = [
   {type: ORDER_DICT_TYPE.ROUTE, label: '给药途径', hint: '值存中文（历史医嘱 route 列就是中文）'},

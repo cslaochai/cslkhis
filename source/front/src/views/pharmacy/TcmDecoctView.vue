@@ -40,7 +40,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="tcm-decoct-table" row-key="id"
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="tcm-decoct-table" row-key="id"
                 stripe>
         <el-table-column label="代煎单号" prop="decoctNo" width="170"/>
         <el-table-column label="患者" prop="patientName" width="100"/>
@@ -80,9 +80,22 @@
             <el-button :icon="CircleClose" v-if="canCancel(row)" v-perm="'pharmacy:tcmDecoct:cancel'" data-testid="tcm-decoct-cancel" link
                        type="danger" @click.stop="doCancel(row)">作废
             </el-button>
-            <el-button v-perm="'pharmacy:tcmDecoct:print'" :icon="Printer" data-testid="tcm-decoct-print" link
-                       type="primary" @click.stop="doPrint(row)">打印
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    v-perm="'pharmacy:tcmDecoct:print'"
+                    :icon="Printer"
+                    data-testid="tcm-decoct-print"
+                    @click.stop="doPrint(row)"
+                    divided
+                >打印</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -118,7 +131,16 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Printer, Refresh, Search, View, CircleClose, Promotion} from '@element-plus/icons-vue'
+import {
+  Printer,
+  Refresh,
+  Search,
+  View,
+  CircleClose,
+  Promotion,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import {
   tcmDecoctAdvance,
   tcmDecoctCancel,

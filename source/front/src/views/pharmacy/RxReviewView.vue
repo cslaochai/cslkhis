@@ -71,7 +71,7 @@
                 </el-button>
               </div>
             </div>
-            <el-table :data="batchRows" border stripe v-loading="batchLoading">
+            <el-table :data="batchRows" border stripe v-loading="batchLoading" data-fill-table :height="tableMaxHeight">
               <el-table-column prop="batchNo" label="批次号" width="180" />
               <el-table-column prop="batchName" label="批次名称" min-width="200" show-overflow-tooltip />
               <el-table-column label="类型" width="150">
@@ -165,7 +165,7 @@
                 <el-button v-perm="'pharmacy:rxReview:export'" @click="doExport">导出台账</el-button>
               </div>
             </div>
-            <el-table :data="itemRows" border stripe v-loading="itemLoading" @selection-change="onItemSelectionChange">
+            <el-table :data="itemRows" border stripe v-loading="itemLoading" @selection-change="onItemSelectionChange" data-fill-table :height="tableMaxHeight">
               <el-table-column type="selection" width="42" :selectable="itemSelectable" />
               <el-table-column prop="prescriptionNo" label="处方号" width="170" />
               <el-table-column prop="patientName" label="患者" width="90" />
@@ -242,7 +242,7 @@
                 </el-button>
               </div>
             </div>
-            <el-table :data="talkRows" border stripe v-loading="talkLoading">
+            <el-table :data="talkRows" border stripe v-loading="talkLoading" data-fill-table :height="tableMaxHeight">
               <el-table-column prop="talkNo" label="约谈编号" width="170" />
               <el-table-column prop="doctorName" label="被约谈医师" width="110" />
               <el-table-column prop="deptName" label="科室" width="130" show-overflow-tooltip />
@@ -288,7 +288,20 @@
                     link
                     type="danger"
                     @click="doDeleteTalk(row)">删除</el-button>
-                  <el-button :icon="View" link type="info" @click="showTalkDetail(row)">详情</el-button>
+                  <el-dropdown trigger="click">
+                    <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                      更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                    </el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                      <el-dropdown-item
+                          :icon="View"
+                          @click="showTalkDetail(row)"
+                          divided
+                      >详情</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
                 </template>
               </el-table-column>
             </el-table>
@@ -361,7 +374,18 @@ import {
   listRxTalkPage,
   publicityRxItems
 } from '@/api/pharmacy'
-import {CircleCheck, Delete, Edit, Promotion, View} from '@element-plus/icons-vue'
+import {
+  CircleCheck,
+  Delete,
+  Edit,
+  Promotion,
+  View,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('batch')
 

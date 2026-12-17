@@ -105,11 +105,6 @@ public class CashierSettlementVO {
     private BigDecimal insuranceAmount;
 
     /**
-     * 余额
-     */
-    private BigDecimal balanceAmount;
-
-    /**
      * 支付方式为空/未知的金额
      */
     private BigDecimal unknownPayAmount;

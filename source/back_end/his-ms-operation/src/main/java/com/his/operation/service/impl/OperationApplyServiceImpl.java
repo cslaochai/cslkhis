@@ -57,6 +57,10 @@ import com.his.spi.service.EmployeeTechAuthFacadeService;
 import com.his.common.utils.UserUtils;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.RedisSequenceService;
+import com.his.spi.service.SysMessageService;
+import com.his.spi.service.SystemFacadeService;
+import com.his.spi.vo.EmployeeBriefVO;
+import cn.hutool.json.JSONUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -132,6 +136,15 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     private final DeptScopeService deptScopeService;
 
     private final OperationChargeBiller operationChargeBiller;
+
+    private final SysMessageService sysMessageService;
+
+    private final SystemFacadeService systemFacadeService;
+
+    /**
+     * 清点登记权限码（手术室护士角色持有）：排台未指派洗手/巡回护士时，按此权限找清点待办的兜底收件人。
+     */
+    private static final String COUNT_EDIT_PERMISSION = "ipd:operationCount:edit";
 
     /**
      * 手术间单日运营窗口分钟数（08:00~18:00 = 600 分钟；利用率口径常量，如需按院方上下班配置改为读字典）。
@@ -1170,6 +1183,57 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         log.info("术前核对完成 applyNo={} 核对项={} 异常说明={} 核对人={}",
                 entity.getApplyNo(), entity.getPreopCheckItems(),
                 TextUtil.hasText(dto.getPreopNote()) ? dto.getPreopNote() : "无", operatorUser.getRealName());
+        sendCountTodo(entity);
+    }
+
+    /**
+     * 器械清点待办：二级及以上手术完成术前核对后，第一轮清点必须在切皮前由洗手护士与巡回护士共同完成。
+     * 待办投给这台手术指派的洗手护士与巡回护士（排台未指派时兜底投给有清点权限的手术室护士）；
+     * 三轮签齐且相符后由 OperationCountServiceImpl 闭环，存在差异时保持待处理。
+     */
+    private void sendCountTodo(BizOperationApply entity) {
+        Integer level = entity.getOperationLevel();
+        if (level == null || level < 2) {
+            return;
+        }
+        try {
+            Map<Long, String> receivers = new LinkedHashMap<>();
+            if (entity.getScrubNurseId() != null) {
+                receivers.put(entity.getScrubNurseId(), entity.getScrubNurseName());
+            }
+            if (entity.getCirculatingNurseId() != null) {
+                receivers.put(entity.getCirculatingNurseId(), entity.getCirculatingNurseName());
+            }
+            if (receivers.isEmpty()) {
+                for (EmployeeBriefVO emp : systemFacadeService.listEmployeesByPermission(COUNT_EDIT_PERMISSION)) {
+                    if (emp.getId() != null) {
+                        receivers.put(emp.getId(), emp.getEmpName());
+                    }
+                }
+            }
+            if (receivers.isEmpty()) {
+                log.warn("器械清点待办未发送：applyNo={} 既未指派洗手/巡回护士，也没有具备 {} 权限的护士",
+                        entity.getApplyNo(), COUNT_EDIT_PERMISSION);
+                return;
+            }
+            String title = "手术器械清点：" + textOr(entity.getPatientName(), "") + " " + textOr(entity.getPlannedOperationName(), "");
+            String content = "手术单 " + entity.getApplyNo() + "（" + textOr(entity.getOperationRoom(), "未定手术间")
+                    + "）已完成术前核对，请在切皮前由洗手护士与巡回护士完成第一轮器械/敷料清点并登记。";
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("patientName", entity.getPatientName());
+            payload.put("applyNo", entity.getApplyNo());
+            payload.put("operationRoom", entity.getOperationRoom());
+            payload.put("itemName", entity.getPlannedOperationName());
+            String payloadJson = JSONUtil.toJsonStr(payload);
+            for (Map.Entry<Long, String> receiver : receivers.entrySet()) {
+                sysMessageService.sendSystemMessage(receiver.getKey(), textOr(receiver.getValue(), "站内用户"),
+                        title, content, BizTypeEnum.OPERATION_COUNT.getType(), entity.getId(),
+                        "warning", payloadJson, 0);
+            }
+        } catch (Exception ex) {
+            // 待办投递失败不回滚术前核对：核对事实已落库，收件箱滞后不能把临床流程卡住
+            log.warn("[手术] 器械清点待办发送失败 applyNo={}", entity.getApplyNo(), ex);
+        }
     }
 
     @Override

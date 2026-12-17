@@ -62,7 +62,7 @@
 
     <!-- 列表 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="endoscopy-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="endoscopy-table" stripe>
         <el-table-column label="检查号" prop="recordNo" width="150"/>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="类型/麻醉" width="130">
@@ -96,21 +96,46 @@
             <el-button :icon="VideoPlay" v-if="[2, 3].includes(Number(row.status))" v-perm="'medtech:endoscopy:exec'" link type="primary"
                        @click="openExecute(row)">执行
             </el-button>
-            <el-button :icon="Promotion" v-if="[2, 3].includes(Number(row.status)) && !row.pathologyOrderNo"
-                       v-perm="'medtech:endoscopy:exec'" link type="warning" @click="sendBiopsy(row)">送病理
-            </el-button>
-            <el-button :icon="Document" v-if="Number(row.status) === 3" v-perm="'medtech:endoscopy:write'" link type="primary"
-                       @click="openReport(row)">出报告
-            </el-button>
-            <el-button :icon="CircleCheck" v-if="Number(row.status) === 4" v-perm="'medtech:endoscopy:audit'" link type="warning"
-                       @click="doAudit(row)">审核
-            </el-button>
-            <el-button :icon="Promotion" v-if="Number(row.status) === 5" v-perm="'medtech:endoscopy:publish'" link type="success"
-                       @click="doPublish(row)">发布
-            </el-button>
-            <el-button :icon="CircleClose" v-if="![6, 7].includes(Number(row.status))" v-perm="'medtech:endoscopy:delete'" link
-                       type="danger" @click="cancel(row)">取消
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="Promotion"
+                    v-if="[2, 3].includes(Number(row.status)) && !row.pathologyOrderNo"
+                    v-perm="'medtech:endoscopy:exec'"
+                    @click="sendBiopsy(row)"
+                    divided
+                >送病理</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Document"
+                    v-if="Number(row.status) === 3"
+                    v-perm="'medtech:endoscopy:write'"
+                    @click="openReport(row)"
+                >出报告</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="Number(row.status) === 4"
+                    v-perm="'medtech:endoscopy:audit'"
+                    @click="doAudit(row)"
+                >审核</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Promotion"
+                    v-if="Number(row.status) === 5"
+                    v-perm="'medtech:endoscopy:publish'"
+                    @click="doPublish(row)"
+                >发布</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="![6, 7].includes(Number(row.status))"
+                    v-perm="'medtech:endoscopy:delete'"
+                    @click="cancel(row)"
+                ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -146,7 +171,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, Promotion, CircleCheck, Document, VideoPlay, View} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleClose, Promotion, CircleCheck, Document, VideoPlay, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   endoscopyAudit,
   endoscopyCancel,

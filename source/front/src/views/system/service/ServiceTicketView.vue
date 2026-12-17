@@ -55,7 +55,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
         <el-table-column label="工单号" prop="messageNo" width="200"/>
         <el-table-column label="内容" min-width="260" prop="content" show-overflow-tooltip/>
         <el-table-column label="状态" width="100">

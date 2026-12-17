@@ -78,7 +78,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table :data="rows" stripe :max-height="tableMaxHeight" v-loading="loading" data-testid="consult-table">
+      <el-table :data="rows" stripe :height="tableMaxHeight" v-loading="loading" data-testid="consult-table">
         <el-table-column label="患者" min-width="130">
           <template #default="{ row }">
             <div>{{ row.patientName || '' }}</div>
@@ -153,22 +153,30 @@
                 data-testid="btn-finish"
                 @click.stop="openFinish(row)">出结论
             </el-button>
-            <el-button :icon="CircleClose"
-                v-if="row.canCancel"
-                v-perm="'ipd:nutrition:consultEdit'"
-                link
-                type="danger"
-                data-testid="btn-cancel"
-                @click.stop="doCancel(row)">取消
-            </el-button>
-            <el-button :icon="Edit"
-                v-if="row.canEdit"
-                v-perm="'ipd:nutrition:consultApply'"
-                link
-                type="info"
-                data-testid="btn-edit-consult"
-                @click.stop="openForm(row)">修改
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="row.canCancel"
+                    v-perm="'ipd:nutrition:consultEdit'"
+                    data-testid="btn-cancel"
+                    @click.stop="doCancel(row)"
+                    divided
+                ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Edit"
+                    v-if="row.canEdit"
+                    v-perm="'ipd:nutrition:consultApply'"
+                    data-testid="btn-edit-consult"
+                    @click.stop="openForm(row)"
+                >修改</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -212,7 +220,15 @@ import {responseText} from '@/lib/nutrition'
 import NutritionConsultEdit from './NutritionConsultEdit.vue'
 import NutritionConsultFinish from './NutritionConsultFinish.vue'
 import NutritionConsultDetail from './NutritionConsultDetail.vue'
-import {CircleClose, Document, Edit, VideoPlay, View} from '@element-plus/icons-vue'
+import {
+  CircleClose,
+  Document,
+  Edit,
+  VideoPlay,
+  View,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 
 const STATUS_TAG = {0: 'warning', 3: 'primary', 1: 'success', 2: 'info'}
 

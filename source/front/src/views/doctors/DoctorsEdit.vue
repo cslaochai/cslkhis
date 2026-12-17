@@ -32,16 +32,6 @@
           />
         </el-select>
       </el-form-item>
-      <el-form-item label="职位">
-        <el-select v-model="editForm.position" class="w-full" clearable placeholder="请选择职位">
-          <el-option
-              v-for="item in positionOptions"
-              :key="item.dictValue"
-              :label="item.dictLabel"
-              :value="item.dictValue"
-          />
-        </el-select>
-      </el-form-item>
       <el-form-item label="专家号">
         <el-switch v-model="editForm.isExpert" active-value="1" inactive-value="0"/>
       </el-form-item>
@@ -62,9 +52,8 @@ const props = defineProps({
   modelValue: {type: Boolean, default: false},
   // 列表行：只提供 id，表单内容打开后按详情接口回填
   row: {type: Object, default: null},
-  // 职称/职位字典由页面一次性加载（列表列也在用），这里只读取
+  // 职称字典由页面一次性加载（列表列也在用），这里只读取
   titleOptions: {type: Array, default: () => []},
-  positionOptions: {type: Array, default: () => []},
 })
 const emit = defineEmits(['update:modelValue', 'saved'])
 
@@ -81,7 +70,6 @@ const editForm = ref({
   phone: '',
   deptName: '',
   title: '',
-  position: '',
   isExpert: '0',
 })
 
@@ -100,7 +88,6 @@ watch(visible, async (open) => {
         phone: data.phone || '',
         deptName: data.deptName || '',
         title: data.title || '',
-        position: data.position || '',
         isExpert: data.isExpert || '0',
       }
     }

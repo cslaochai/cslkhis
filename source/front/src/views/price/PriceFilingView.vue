@@ -31,7 +31,7 @@
       </el-button>
     </div>
 
-    <el-table v-loading="loading" :data="rows" class="mt-3" style="width: 100%">
+    <el-table v-loading="loading" :data="rows" class="mt-3" style="width: 100%" data-fill-table :height="tableMaxHeight">
       <el-table-column class-name="font-mono text-xs" label="备案件号" prop="filingNo" width="150"/>
       <el-table-column label="标的" min-width="220">
         <template #default="{ row }">
@@ -90,7 +90,20 @@
           <el-button :icon="CircleClose" v-if="row.status !== 4" v-perm="'finance:price:edit'" link type="danger"
                      @click="handleExpire(row)">作废
           </el-button>
-          <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+          <el-dropdown trigger="click">
+            <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+              更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+              <el-dropdown-item
+                  :icon="View"
+                  @click="openDetail(row)"
+                  divided
+              >详情</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </template>
       </el-table-column>
     </el-table>
@@ -245,7 +258,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, CircleClose, CircleCheck, Promotion} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, CircleClose, CircleCheck, Promotion, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   effectPriceFiling,
   expirePriceFiling,
@@ -257,6 +270,9 @@ import {
 import {checkupPackageListPage} from '@/api/checkup';
 import {formatMoney} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const STATUS_OPTIONS = [
   {value: 0, label: '草稿'},

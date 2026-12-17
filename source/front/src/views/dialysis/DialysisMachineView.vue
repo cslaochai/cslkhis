@@ -29,7 +29,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="hd-machine-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="hd-machine-table" stripe>
         <el-table-column label="机位号" prop="machineNo" width="140"/>
         <el-table-column label="分区" min-width="160" prop="roomName">
           <template #default="{ row }">{{ row.roomName || '' }}</template>

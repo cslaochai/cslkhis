@@ -31,7 +31,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="pagedRows" max-height="600" stripe>
+      <el-table v-loading="loading" :data="pagedRows" stripe data-fill-table :height="tableMaxHeight">
         <el-table-column label="编码" prop="roomCode" width="110"/>
         <el-table-column label="名称" min-width="150" prop="roomName"/>
         <el-table-column label="位置" min-width="200" prop="location">
@@ -57,9 +57,21 @@
             >
               {{ row.status === 1 ? '停用' : '启用' }}
             </el-button>
-            <el-button :icon="Delete" v-perm="'ipd:surgery:delete'" link type="danger" @click="removeRoom(row)">
-              删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-perm="'ipd:surgery:delete'"
+                    @click="removeRoom(row)"
+                    divided
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -97,12 +109,15 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, Document} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, Document, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {deleteOperationRoom, getOperationRoomAll, saveOperationRoom} from '@/api/inpatientOperation';
 import {hasPerm} from '@/lib/perm';
 import {PAGE_SIZES} from '@/lib/pagination';
 import OperationRoomEdit from './OperationRoomEdit.vue';
 import OperationRoomEquipment from './OperationRoomEquipment.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const text = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
 

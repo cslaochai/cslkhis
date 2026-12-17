@@ -35,7 +35,7 @@
 
     <el-card class="table-card" shadow="never">
       <div data-testid="plan-rule-table">
-        <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+        <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
           <el-table-column label="排班单元" min-width="170">
             <template #default="{ row }">{{ row.orgName || '' }}（{{ row.orgTypeText }}）</template>
           </el-table-column>

@@ -2650,20 +2650,6 @@ erDiagram
     bigint book_by_id "记账人员工ID"
     bigint bill_id "所属结算账单ID"
   }
-  biz_fund_account["资金账户 · biz_fund_account"] {
-    bigint id "主键（雪花）"
-    bigint patient_id "患者ID"
-  }
-  biz_fund_account_txn["资金账户流水 · biz_fund_account_txn"] {
-    bigint id "主键（雪花）"
-    bigint account_id "账户ID"
-    bigint patient_id "患者ID"
-    bigint admission_id "入院ID"
-    bigint bill_id "关联账单ID"
-    bigint payment_txn_id "关联支付流水ID"
-    bigint operator_id "操作人员工ID"
-    bigint orig_txn_id "冲正指向的原流水ID"
-  }
   biz_inpatient_settlement["住院结算单 · biz_inpatient_settlement"] {
     bigint id "结算单ID"
     bigint admission_id "入院ID"
@@ -2763,14 +2749,6 @@ erDiagram
   sys_employee ||--o{ biz_fee_record : "doctor_id"
   biz_fee_record ||--o{ biz_fee_record : "orig_fee_id"
   biz_patient ||--|{ biz_fee_record : "patient_id"
-  biz_patient ||--|{ biz_fund_account : "patient_id"
-  biz_fund_account ||--|{ biz_fund_account_txn : "account_id"
-  biz_admission ||--o{ biz_fund_account_txn : "admission_id"
-  biz_pay_channel_bill ||--o{ biz_fund_account_txn : "bill_id"
-  sys_employee ||--o{ biz_fund_account_txn : "operator_id"
-  biz_payment_txn ||--o{ biz_fund_account_txn : "orig_txn_id"
-  biz_patient ||--|{ biz_fund_account_txn : "patient_id"
-  biz_payment_txn ||--o{ biz_fund_account_txn : "payment_txn_id"
   biz_admission ||--|{ biz_inpatient_settlement : "admission_id"
   biz_patient ||--|{ biz_inpatient_settlement : "patient_id"
   sys_employee ||--o{ biz_inpatient_settlement : "settle_by"

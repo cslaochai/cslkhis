@@ -57,7 +57,7 @@
 
     <!-- 表格卡：数据列 min-width 摊满卡片宽度（固定 width 会在宽屏右侧留一条空白带） -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="patients" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table v-loading="loading" :data="patients" :height="tableMaxHeight" stripe style="width: 100%">
         <!-- 患者号列同时承载标签：简写 chip + 色底，标签多时向下换行（行高增加可接受） -->
         <el-table-column label="患者号/标签" min-width="220">
           <template #default="{ row }">
@@ -140,13 +140,29 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column align="right" fixed="right" label="操作" width="190">
+        <el-table-column align="right" fixed="right" label="操作" width="250">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click.stop="handleViewDetail(row)">详情</el-button>
+            <!-- 360 全景时间轴：只在患者上下文打开，不做独立菜单入口（卫宁接口规范要求嵌入业务流程） -->
+            <el-button :icon="DataLine" link type="primary" @click.stop="openCdr(row)">360 视图</el-button>
             <!-- 患者标签是窗口/护士的运营标记（VIP、欠费、注意事项）：超级管理员的工作对象是配置不是患者，入口不给 -->
             <el-button :icon="CollectionTag" v-if="!isSystemAdmin" link type="primary" @click.stop="openTagDialog(row)">标签</el-button>
             <el-button :icon="Edit" v-perm="'patient:edit'" link type="primary" @click.stop="openEdit(row)">编辑</el-button>
-            <el-button :icon="Delete" v-perm="'patient:edit'" link type="danger" @click.stop="handleDelete(row)">删除</el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-perm="'patient:edit'"
+                    @click.stop="handleDelete(row)"
+                    divided
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -172,6 +188,9 @@
         :patient-id="selectedPatientId"
     />
 
+    <!-- 360 全景时间轴：从行按钮打开，患者上下文直入 -->
+    <PatientCdrDialog v-model="showCdrDialog" :patient-id="cdrPatientId"/>
+
     <!-- 患者标签维护：挂在患者身上（不是标签字典本身，字典在「患者中心 → 患者标签」） -->
     <PatientTagsEdit v-model="showTagDialog" :patient="tagPatient" @changed="loadData"/>
 
@@ -182,7 +201,7 @@
 
 <script setup>
 import {onMounted, ref} from 'vue';
-import {Plus, Refresh, Search, Delete, Edit, CollectionTag, View} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, Edit, CollectionTag, View, MoreFilled, ArrowDown, DataLine} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {deletePatient, getPatientList} from '@/api/patient';
 import {getDictDataList, getPatientTagList} from '@/api/system';
@@ -193,6 +212,7 @@ import {TAG_LIST_VISIBLE_LIMIT, tagChipText, tagChipTitle} from '@/lib/patientTa
 // 患者详情弹框统一走通用组件（原页面内联实现已删除：它读的 medicalRecords / prescriptions /
 // inspections / laboratories 字段并不在返回体里，4 个 tab 恒为空）
 import PatientDetailDialog from '@/components/his/PatientDetailDialog.vue';
+import PatientCdrDialog from '@/components/his/PatientCdrDialog.vue';
 import PatientTagsEdit from './PatientTagsEdit.vue';
 import PatientsEdit from './PatientsEdit.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
@@ -225,6 +245,13 @@ const feeTypeOptions = ref([]);
 const selectedPatient = ref(null);
 const selectedPatientId = ref('');
 const showDetailDialog = ref(false);
+// 360 全景时间轴弹框：患者由列表行带入，弹框内不再需要搜索定位
+const showCdrDialog = ref(false);
+const cdrPatientId = ref(null);
+const openCdr = (row) => {
+  cdrPatientId.value = row.id;
+  showCdrDialog.value = true;
+};
 const showEditDialog = ref(false);
 // 传给弹框的当前行：null = 新增
 const editRow = ref(null);

@@ -45,14 +45,14 @@ public class DutyTypeVO {
     private String requiredStaffTypeText;
 
     /**
-     * 允许的职务码值（逗号分隔，空-不限）
+     * 允许的角色ID（逗号分隔，空-不限）
      */
-    private String requiredPositions;
+    private String requiredRoles;
 
     /**
-     * 允许的职务文案（码值翻译后逗号连接）
+     * 允许的角色名称（逗号连接）
      */
-    private String requiredPositionsText;
+    private String requiredRolesText;
 
     /**
      * 是否需要院领导带班层（1-是 0-否）

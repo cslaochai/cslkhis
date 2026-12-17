@@ -440,7 +440,11 @@
         </div>
       </div>
     </template>
-  </el-dialog>
+    </el-dialog>
+
+  <!-- 完整时间轴：在详情弹框之上再叠一层，看完直接关掉，不打断当前上下文；
+       无临床查阅权限的岗位不挂载（与后端 CdrController 三个码同口径），避免空发请求 -->
+  <PatientCdrDialog v-if="canViewClinical" v-model="cdrOpen" :patient-id="props.patientId"/>
 </template>
 
 <script lang="js" setup>
@@ -450,9 +454,10 @@ import {ElMessage} from 'element-plus'
 import {Clock, CopyDocument, Document, FirstAidKit, Link, WarningFilled} from '@element-plus/icons-vue'
 import {getPatientFullDetail} from '@/api/patient'
 import {getPatientCdr} from '@/api/cdr'
+import PatientCdrDialog from '@/components/his/PatientCdrDialog.vue'
 import {patientAgeText, patientAvatarTone, patientGenderText} from '@/lib/patientGender'
 import {copyText} from '@/lib/clipboard'
-import {hasPermission, loadPermissions} from '@/lib/permission'
+import {hasAnyPermission, loadPermissions} from '@/lib/permission'
 import {TAG_VISIBLE_LIMIT, tagChipText} from '@/lib/patientTag'
 import {
   cardTypeText,
@@ -489,7 +494,8 @@ const activeTab = ref('basic')
 /**
  * 能不能看**临床内容**（健康档案 / 就诊脉络）。
  *
- * 权限码与后端 CdrController 上的 @PreAuthorize 同源（`patient:cdr:list`）——
+ * 权限码与后端 CdrController 上的 @PreAuthorize 同源（patient:cdr:list / patient:list /
+ * patient:empi:list 任一命中）——
  * 前端隐藏的入口和后端拦的接口必须同一个口径，否则会出现两种错配：
  * 「看得见、点进去 403」或者「藏起来了、接口却敞着」。
  *
@@ -497,7 +503,7 @@ const activeTab = ref('basic')
  * 他们看得到患者身份与费用（窗口收款、发药核对要用），看不到诊断与病历原文
  * （最小必要原则 —— 这是真实 HIS 稽核会查的项）。
  */
-const canViewClinical = computed(() => hasPermission('patient:cdr:list'))
+const canViewClinical = computed(() => hasAnyPermission(['patient:cdr:list', 'patient:list', 'patient:empi:list']))
 
 /* ---------- 主档详情 ---------- */
 const detail = ref(null)
@@ -736,7 +742,6 @@ const basicGroups = computed(() => {
       items: [
         {label: '费别', value: freeText(d.medicalInsuranceType)},
         {label: '医保卡号', value: freeText(d.medicalInsuranceNoMasked)},
-        {label: '账户余额', value: moneyText(d.balance)},
         {label: '累计消费', value: moneyText(d.totalExpense)},
         {label: '就诊次数', value: d.visitCount === null || d.visitCount === undefined ? '' : `${d.visitCount} 次`},
         {label: '最近就诊', value: freeText(d.lastVisitTime)},
@@ -761,9 +766,10 @@ const basicGroups = computed(() => {
   ]
 })
 
+// 完整时间轴就地叠一层弹框：跳 /cdr 会把下面这个详情弹框的状态一起丢掉，回来还得重搜
+const cdrOpen = ref(false)
 const openFullTimeline = () => {
-  visible.value = false
-  router.push({path: '/cdr', query: {patientId: String(props.patientId)}})
+  cdrOpen.value = true
 }
 
 /**

@@ -108,7 +108,7 @@
           </div>
 
           <div v-loading="qcLoading" class="p-4">
-            <el-table :data="qcList" border data-testid="p5-qc-table" size="small">
+            <el-table :data="qcList" border data-testid="p5-qc-table" size="small" data-fill-table :height="tableMaxHeight">
               <el-table-column label="质控单号" width="170">
                 <template #default="{ row }">
                   <span class="text-xs font-medium text-slate-700">{{ row.qcNo }}</span>
@@ -241,7 +241,7 @@
             </el-button>
             <el-button :icon="Refresh" circle @click="loadFlowList"/>
           </div>
-          <el-table v-loading="flowLoading" :data="flowList" class="mt-3" data-testid="g18-flow-table" size="default">
+          <el-table v-loading="flowLoading" :data="flowList" class="mt-3" data-testid="g18-flow-table" size="default" data-fill-table :height="tableMaxHeight">
             <el-table-column label="流转单号" prop="flowNo" width="150"/>
             <el-table-column label="患者" prop="patientName" width="100"/>
             <el-table-column label="科室" min-width="130" prop="deptName"/>
@@ -320,7 +320,7 @@
 
           <div v-loading="candLoading" class="p-4">
             <el-table ref="candTableRef" :data="candList" border data-testid="p5-qc-cand-table" size="small"
-                      @selection-change="onSelectionChange">
+                      @selection-change="onSelectionChange" data-fill-table :height="tableMaxHeight">
               <el-table-column type="selection" width="45"/>
               <el-table-column label="病历号" width="160">
                 <template #default="{ row }">
@@ -483,7 +483,7 @@
           </div>
 
           <div v-loading="overdueLoading" class="p-4">
-            <el-table :data="overdueList" border data-testid="p5-qc-overdue-table" size="small">
+            <el-table :data="overdueList" border data-testid="p5-qc-overdue-table" size="small" data-fill-table :height="tableMaxHeight">
               <el-table-column label="病历号" width="160" prop="recordNo"/>
               <el-table-column label="患者" width="140">
                 <template #default="{ row }">
@@ -551,7 +551,7 @@
 
         <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
           <div v-loading="ruleLoading" class="p-4">
-            <el-table :data="ruleList" border data-testid="p5-qc-rules" size="small">
+            <el-table :data="ruleList" border data-testid="p5-qc-rules" size="small" data-fill-table :height="tableMaxHeight">
               <el-table-column label="编码" width="70">
                 <template #default="{ row }">
                   <span class="text-xs font-medium">{{ row.ruleCode }}</span>
@@ -675,7 +675,7 @@
                   @keyup.enter="() => { startQuery.pageNum = 1; loadStartCandidates() }"/>
       </div>
       <el-table v-loading="startLoading" :data="startList" class="mt-3" data-testid="g18-start-table"
-                highlight-current-row @current-change="(row: any) => (startRow = row)">
+                highlight-current-row @current-change="(row: any) => (startRow = row)" data-fill-table :height="tableMaxHeight">
         <el-table-column label="病历号" prop="recordNo" width="140"/>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="科室" min-width="130" prop="deptName"/>
@@ -723,6 +723,9 @@ import {
   startQcFlow,
 } from '@/api/qualityControl';
 import {flowGradeText, flowStatusTag, flowStatusText,} from '@/lib/recordQcFlow';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 // ---------------- 概览 ----------------
 const overviewLoading = ref(false);
 const overview = ref(null);

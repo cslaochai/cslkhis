@@ -100,7 +100,7 @@
       <el-tab-pane label="排班列表" name="list">
     <el-card class="table-card" shadow="never">
       <div data-testid="staff-schedule-table">
-        <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+        <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
           <el-table-column label="日期" prop="scheduleDate" width="115"/>
           <el-table-column label="星期" prop="weekDayText" width="80"/>
           <el-table-column label="排班单元" min-width="150">
@@ -172,68 +172,57 @@
                 换班
               </el-button>
               <el-button type="primary" v-perm="'staff:schedule:list'" :icon="Clock" link @click="openChangeLog(row)">留痕</el-button>
-              <el-button
-                  v-perm="'staff:schedule:delete'"
-                  :icon="Delete"
-                  :title="clinicBound(row) ? '已挂门诊号源，删除归门诊排班管理：请到门诊排班页处理' : ''"
-                  link type="danger" @click="handleDelete(row)"
-              >
-                删除
-              </el-button>
-              <el-button
-                  v-if="canSubmitPublish(row)"
-                  v-perm="'staff:schedule:add'"
-                  :icon="Promotion"
-                  data-testid="staff-schedule-submit"
-                  link
-                  type="primary"
-                  @click="handleSubmitPublish(row)"
-              >
-                提交审核
-              </el-button>
-              <el-button
-                  v-if="canAuditPublish(row)"
-                  v-perm="PERM_SCHEDULE_AUDIT"
-                  :icon="CircleCheck"
-                  data-testid="staff-schedule-audit"
-                  link
-                  type="success"
-                  @click="handleAuditPublish(row)"
-              >
-                审核发布
-              </el-button>
-              <el-button
-                  v-if="canAuditPublish(row)"
-                  v-perm="PERM_SCHEDULE_AUDIT"
-                  :icon="CloseBold"
-                  data-testid="staff-schedule-reject"
-                  link
-                  type="danger"
-                  @click="handleReject(row)"
-              >
-                驳回
-              </el-button>
-              <el-button type="warning"
-                  v-if="canRecallPublish(row) && Number(row.publishStatus) !== 0"
-                  v-perm="'staff:schedule:edit'"
-                  :icon="RefreshLeft"
-                  data-testid="staff-schedule-recall"
-                  link
-                  @click="handleRecall(row)"
-              >
-                撤回
-              </el-button>
-              <el-button
-                  v-if="canAdjustPublish(row)"
-                  v-perm="'staff:schedule:edit'"
-                  :icon="Switch"
-                  data-testid="staff-schedule-adjust"
-                  link
-                  type="warning"
-                  @click="handleAdjustStart(row)"
-              >
-                进入调班
-              </el-button>
+              <el-dropdown trigger="click">
+                <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                  更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                  <el-dropdown-item
+                      v-perm="'staff:schedule:delete'"
+                      :icon="Delete"
+                      :title="clinicBound(row) ? '已挂门诊号源，删除归门诊排班管理：请到门诊排班页处理' : ''"
+                      @click="handleDelete(row)"
+                      divided
+                  ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                  <el-dropdown-item
+                      v-if="canSubmitPublish(row)"
+                      v-perm="'staff:schedule:add'"
+                      :icon="Promotion"
+                      data-testid="staff-schedule-submit"
+                      @click="handleSubmitPublish(row)"
+                  >提交审核</el-dropdown-item>
+                  <el-dropdown-item
+                      v-if="canAuditPublish(row)"
+                      v-perm="PERM_SCHEDULE_AUDIT"
+                      :icon="CircleCheck"
+                      data-testid="staff-schedule-audit"
+                      @click="handleAuditPublish(row)"
+                  >审核发布</el-dropdown-item>
+                  <el-dropdown-item
+                      v-if="canAuditPublish(row)"
+                      v-perm="PERM_SCHEDULE_AUDIT"
+                      :icon="CloseBold"
+                      data-testid="staff-schedule-reject"
+                      @click="handleReject(row)"
+                  ><span style="color: var(--el-color-danger)">驳回</span></el-dropdown-item>
+                  <el-dropdown-item
+                      v-if="canRecallPublish(row) && Number(row.publishStatus) !== 0"
+                      v-perm="'staff:schedule:edit'"
+                      :icon="RefreshLeft"
+                      data-testid="staff-schedule-recall"
+                      @click="handleRecall(row)"
+                  >撤回</el-dropdown-item>
+                  <el-dropdown-item
+                      v-if="canAdjustPublish(row)"
+                      v-perm="'staff:schedule:edit'"
+                      :icon="Switch"
+                      data-testid="staff-schedule-adjust"
+                      @click="handleAdjustStart(row)"
+                  >进入调班</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </template>
           </el-table-column>
         </el-table>
@@ -267,7 +256,7 @@
             <el-input v-model="changeLogForm.keyword" clearable placeholder="姓名/工号" style="width: 140px"/>
             <el-button :icon="Search" type="primary" @click="changeLogPage.pageNum = 1; loadChangeLog()">查询</el-button>
           </div>
-          <el-table v-loading="changeLogLoading" :data="changeLogRows" :max-height="tableMaxHeight" stripe>
+          <el-table v-loading="changeLogLoading" :data="changeLogRows" :height="tableMaxHeight" stripe>
             <el-table-column label="发生时间" prop="occurTime" width="160"/>
             <el-table-column label="排班日期" prop="scheduleDate" width="110"/>
             <el-table-column label="排班单元" prop="orgName" min-width="140"/>
@@ -314,7 +303,7 @@
               告警 {{ checkResult.alertCount ?? 0 }} 条 · 提示 {{ checkResult.hintCount ?? 0 }} 条
             </span>
           </div>
-          <el-table v-loading="checkLoading" :data="checkResult.warnings || []" :max-height="tableMaxHeight" stripe>
+          <el-table v-loading="checkLoading" :data="checkResult.warnings || []" :height="tableMaxHeight" stripe>
             <el-table-column label="级别" width="80">
               <template #default="{ row }">
                 <el-tag :type="Number(row.level) === 1 ? 'danger' : 'warning'" size="small">
@@ -358,7 +347,7 @@
               总夜班 {{ workloadResult.totalNightDays ?? 0 }} 天 · 总工时 {{ workloadResult.totalWorkHours ?? 0 }} 小时
             </span>
           </div>
-          <el-table v-loading="workloadLoading" :data="workloadResult.rows" :max-height="tableMaxHeight" stripe>
+          <el-table v-loading="workloadLoading" :data="workloadResult.rows" :height="tableMaxHeight" stripe>
             <el-table-column label="工号" prop="empCode" width="100"/>
             <el-table-column label="姓名" prop="employeeName" width="100"/>
             <el-table-column label="岗位" prop="staffTypeName" width="90"/>
@@ -424,7 +413,9 @@ import {
   Refresh,
   RefreshLeft,
   Search,
-  Switch
+  Switch,
+  MoreFilled,
+  ArrowDown
 } from '@element-plus/icons-vue'
 import {
   adjustStartStaffSchedule,

@@ -20,7 +20,7 @@
               <el-button data-testid="perf-calc-btn" plain type="primary" @click="openCalc">执行核算</el-button>
             </div>
           </div>
-          <el-table v-loading="perfLoading" :data="perfRows" border data-testid="perf-table" stripe>
+          <el-table v-loading="perfLoading" :data="perfRows" border data-testid="perf-table" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="月份" prop="costMonth" width="85"/>
             <el-table-column label="科室" prop="deptName" show-overflow-tooltip width="130"/>
             <el-table-column align="right" label="收入" prop="revenue" width="110">
@@ -77,7 +77,7 @@
                        @click="openCost">成本录入
             </el-button>
           </div>
-          <el-table v-loading="costLoading" :data="costRows" border data-testid="perf-cost-table" stripe>
+          <el-table v-loading="costLoading" :data="costRows" border data-testid="perf-cost-table" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="月份" prop="costMonth" width="85"/>
             <el-table-column label="科室" prop="deptName" show-overflow-tooltip width="140"/>
             <el-table-column align="right" label="人力" prop="laborCost" width="100"/>
@@ -124,6 +124,9 @@ import PerformanceCalcEdit from './PerformanceCalcEdit.vue';
 import PerformanceCostAdd from './PerformanceCostAdd.vue';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {money, surplusColor} from '@/lib/performance';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 // ---------------- 成本录入（表单拆到 PerformanceCostAdd，页面只管开关） ----------------
 const costVisible = ref(false);
 const openCost = () => {

@@ -80,7 +80,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="pivas-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="pivas-table" stripe>
         <el-table-column label="静配单号" min-width="150" prop="pivasNo"/>
         <el-table-column label="调配日期" prop="admixDate" width="110"/>
         <el-table-column label="患者" min-width="110" prop="patientName">

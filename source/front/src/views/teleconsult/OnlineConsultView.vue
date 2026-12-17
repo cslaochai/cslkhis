@@ -58,7 +58,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe>
         <el-table-column label="问诊单号" prop="consultNo" width="150"/>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="方式" width="100">
@@ -89,12 +89,28 @@
             <el-button :icon="ChatDotRound" v-if="row.canReply" v-perm="'ipd:teleconsult:edit'" link type="success"
                        @click.stop="openReply(row)">回复并结束
             </el-button>
-            <el-button :icon="CircleClose" v-if="row.canReject" v-perm="'ipd:teleconsult:edit'" link type="info"
-                       @click.stop="openReject(row)">退诊
-            </el-button>
-            <el-button :icon="Delete" v-if="row.canDelete" v-perm="'ipd:teleconsult:add'" link type="danger"
-                       @click.stop="remove(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="row.canReject"
+                    v-perm="'ipd:teleconsult:edit'"
+                    @click.stop="openReject(row)"
+                    divided
+                >退诊</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-if="row.canDelete"
+                    v-perm="'ipd:teleconsult:add'"
+                    @click.stop="remove(row)"
+                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
         <template #empty>
@@ -145,7 +161,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Delete, CircleClose, ChatDotRound, VideoPlay, View} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, CircleClose, ChatDotRound, VideoPlay, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   acceptOnlineConsult,
   deleteOnlineConsult,

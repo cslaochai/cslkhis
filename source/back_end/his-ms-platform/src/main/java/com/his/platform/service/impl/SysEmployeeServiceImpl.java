@@ -81,8 +81,7 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
                 .eq(queryDTO.getStatus() != null, SysEmployee::getStatus, queryDTO.getStatus())
                 .eq(queryDTO.getEmploymentStatus() != null, SysEmployee::getEmploymentStatus, queryDTO.getEmploymentStatus())
                 .eq(TextUtil.hasText(queryDTO.getTitle()), SysEmployee::getTitle, queryDTO.getTitle())
-                .eq(TextUtil.hasText(queryDTO.getPosition()), SysEmployee::getPosition, queryDTO.getPosition())
-                .eq(TextUtil.hasText(queryDTO.getEducation()), SysEmployee::getEducation, queryDTO.getEducation())
+                                .eq(TextUtil.hasText(queryDTO.getEducation()), SysEmployee::getEducation, queryDTO.getEducation())
                 .like(TextUtil.hasText(queryDTO.getPhone()), SysEmployee::getPhone, queryDTO.getPhone())
                 .ge(queryDTO.getHireDateStart() != null, SysEmployee::getHireDate, queryDTO.getHireDateStart())
                 .le(queryDTO.getHireDateEnd() != null, SysEmployee::getHireDate, queryDTO.getHireDateEnd());
@@ -212,7 +211,6 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
         emp.setPhone(upsertDTO.getPhone());
         emp.setEmail(upsertDTO.getEmail());
         emp.setTitle(upsertDTO.getTitle());
-        emp.setPosition(upsertDTO.getPosition());
         emp.setSpecialty(upsertDTO.getSpecialty());
         emp.setEducation(upsertDTO.getEducation());
         emp.setAvatar(upsertDTO.getAvatar());
@@ -702,7 +700,6 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
         vo.setPhone(emp.getPhone());
         vo.setEmail(emp.getEmail());
         vo.setTitle(emp.getTitle());
-        vo.setPosition(emp.getPosition());
         vo.setSpecialty(emp.getSpecialty());
         vo.setEducation(emp.getEducation());
         vo.setAvatar(emp.getAvatar());

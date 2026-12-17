@@ -138,10 +138,30 @@
                   </el-button>
                   <el-button :icon="Plus" v-if="row.canAdmit" v-perm="'ipd:bedCenter:admit'" data-testid="bc-row-admit" link type="success" @click="openAdmit(row)">办理入院
                   </el-button>
-                  <el-button :icon="CircleClose" v-if="row.canCancel" v-perm="'ipd:bedCenter:cancel'" data-testid="bc-row-cancel" link type="danger" @click="openCancel(row)">取消
-                  </el-button>
-                  <el-button :icon="Edit" v-if="row.waitStatus === 0" v-perm="'ipd:bedCenter:add'" data-testid="bc-row-edit" link type="info" @click="openEdit(row)">改需求
-                  </el-button>
+                  <el-dropdown trigger="click">
+                    <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                      更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                    </el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                      <el-dropdown-item
+                          :icon="CircleClose"
+                          v-if="row.canCancel"
+                          v-perm="'ipd:bedCenter:cancel'"
+                          data-testid="bc-row-cancel"
+                          @click="openCancel(row)"
+                          divided
+                      ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
+                      <el-dropdown-item
+                          :icon="Edit"
+                          v-if="row.waitStatus === 0"
+                          v-perm="'ipd:bedCenter:add'"
+                          data-testid="bc-row-edit"
+                          @click="openEdit(row)"
+                      >改需求</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
                 </template>
               </el-table-column>
               <template #empty>
@@ -374,7 +394,14 @@ import {
   matchBeds,
   releaseBed,
 } from '@/api/bedCenter';
-import {CircleClose, Edit, Location, Plus} from '@element-plus/icons-vue'
+import {
+  CircleClose,
+  Edit,
+  Location,
+  Plus,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 
 const tab = ref('queue');
 const loading = ref(false);

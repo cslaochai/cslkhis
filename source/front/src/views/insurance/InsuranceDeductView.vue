@@ -80,7 +80,7 @@
           </div>
 
           <el-table v-loading="noticeLoading" :data="noticeRows" data-testid="deduct-table" size="default"
-                    style="width: 100%">
+                    style="width: 100%" data-fill-table :height="tableMaxHeight">
             <el-table-column class-name="font-mono text-xs" label="扣款单号" prop="deductNo" width="150"/>
             <el-table-column label="来源" show-overflow-tooltip width="140">
               <template #default="{row}">{{ dictText(DICT_TYPE.YB_DEDUCT_SOURCE, row.sourceType) }}</template>
@@ -128,17 +128,44 @@
                 <el-button :icon="Edit" link v-if="canAppealResult(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-result-${row.deductNo}`"
                            type="primary" @click.stop="openAppealResult(row)">录结果
                 </el-button>
-                <el-button :icon="CircleCheck" link v-if="canConfirm(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-confirm-${row.deductNo}`"
-                           type="warning" @click.stop="openConfirm(row)">确认追责
-                </el-button>
-                <el-button link v-if="canPayback(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-payback-${row.deductNo}`" :icon="Money"
-                           type="success" @click.stop="openPayback(row)">缴回
-                </el-button>
-                <el-button link type="primary" v-if="canEditNotice(row)" v-perm="'finance:insuranceDeduct:add'" :data-testid="`deduct-edit-${row.deductNo}`" :icon="Edit" @click.stop="openNoticeEdit(row)">编辑
-                </el-button>
-                <el-button link v-if="canCancelNotice(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-cancel-${row.deductNo}`" :icon="Delete"
-                           type="danger" @click.stop="cancelDeductRow(row)">作废
-                </el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        :icon="CircleCheck"
+                        v-if="canConfirm(row)"
+                        v-perm="'finance:insuranceDeduct:edit'"
+                        :data-testid="`deduct-confirm-${row.deductNo}`"
+                        @click.stop="openConfirm(row)"
+                        divided
+                    >确认追责</el-dropdown-item>
+                    <el-dropdown-item
+                        v-if="canPayback(row)"
+                        v-perm="'finance:insuranceDeduct:edit'"
+                        :data-testid="`deduct-payback-${row.deductNo}`"
+                        :icon="Money"
+                        @click.stop="openPayback(row)"
+                    >缴回</el-dropdown-item>
+                    <el-dropdown-item
+                        v-if="canEditNotice(row)"
+                        v-perm="'finance:insuranceDeduct:add'"
+                        :data-testid="`deduct-edit-${row.deductNo}`"
+                        :icon="Edit"
+                        @click.stop="openNoticeEdit(row)"
+                    >编辑</el-dropdown-item>
+                    <el-dropdown-item
+                        v-if="canCancelNotice(row)"
+                        v-perm="'finance:insuranceDeduct:edit'"
+                        :data-testid="`deduct-cancel-${row.deductNo}`"
+                        :icon="Delete"
+                        @click.stop="cancelDeductRow(row)"
+                    ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -177,7 +204,7 @@
           </div>
 
           <el-table v-loading="inspectLoading" :data="inspectRows" data-testid="inspect-table" size="default"
-                    style="width: 100%">
+                    style="width: 100%" data-fill-table :height="tableMaxHeight">
             <el-table-column class-name="font-mono text-xs" label="批次号" prop="inspectNo" width="150"/>
             <el-table-column label="检查类型" width="130">
               <template #default="{row}">{{ dictText(DICT_TYPE.YB_INSPECT_TYPE, row.inspectType) }}</template>
@@ -220,9 +247,23 @@
                 <el-button :icon="CircleCheck" link v-if="row.status === INSPECT_RUNNING" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`inspect-conclude-${row.inspectNo}`"
                            type="success" @click="openConclude(row)">结项
                 </el-button>
-                <el-button link v-if="row.status === INSPECT_RUNNING" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`inspect-cancel-${row.inspectNo}`" :icon="Delete"
-                           type="danger" @click="cancelInspectRow(row)">作废
-                </el-button>
+                <el-dropdown trigger="click">
+                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                  </el-button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                    <el-dropdown-item
+                        v-if="row.status === INSPECT_RUNNING"
+                        v-perm="'finance:insuranceDeduct:edit'"
+                        :data-testid="`inspect-cancel-${row.inspectNo}`"
+                        :icon="Delete"
+                        @click="cancelInspectRow(row)"
+                        divided
+                    ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </template>
             </el-table-column>
           </el-table>
@@ -272,7 +313,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Delete, Edit, Money, Plus, Refresh, Search, View, CircleCheck, Promotion} from '@element-plus/icons-vue';
+import {Delete, Edit, Money, Plus, Refresh, Search, View, CircleCheck, Promotion, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
@@ -292,6 +333,9 @@ import {
   getYbInspectionList,
   getYbInspectionSelectList
 } from '@/api/insuranceDeduct';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 // 状态码只用来判定按钮显隐与标签配色，文字一律从字典翻译（字典权威在 sql/163）
 const ST_PENDING = 1, ST_APPEALING = 2, ST_WAIT_PAY = 4, ST_PAID = 5;
 const INSPECT_RUNNING = 1;

@@ -78,7 +78,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="wd-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="wd-table" stripe>
         <el-table-column label="摆药单号" min-width="150" prop="dispenseNo"/>
         <el-table-column label="摆药日期" prop="dispenseDate" width="110"/>
         <el-table-column label="患者" min-width="110" prop="patientName">

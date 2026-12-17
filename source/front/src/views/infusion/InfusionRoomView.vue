@@ -99,7 +99,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="pageData.records" :max-height="tableMaxHeight" data-testid="ir-table" stripe>
+      <el-table v-loading="loading" :data="pageData.records" :height="tableMaxHeight" data-testid="ir-table" stripe>
         <el-table-column label="单号" prop="infusionNo" width="160"/>
         <el-table-column label="处方号" width="160">
           <template #default="{ row }">

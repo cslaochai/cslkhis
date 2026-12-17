@@ -70,7 +70,7 @@ public class BizPaymentTxnVO {
     private Integer direction;
 
     /**
-     * 支付方式（1-现金 2-微信 3-支付宝 4-医保个人账户 5-院内余额 6-银行卡 7-转账）
+     * 支付方式（1-现金 2-微信 3-支付宝 4-医保个人账户 6-银行卡 7-转账）
      */
     private Integer payMethod;
 
@@ -96,7 +96,7 @@ public class BizPaymentTxnVO {
     private Integer sourceType;
 
     /**
-     * 退费方式（字典 his_refund_method：1-原路退回 2-现金退回 3-余额退回）
+     * 退费方式（字典 his_refund_method：1-原路退回 2-现金退回）
      */
     private Integer refundMethod;
 

@@ -221,7 +221,7 @@
           </el-button>
         </div>
 
-        <el-table v-loading="stayLoading" :data="stayRows" border data-testid="icu-stay-table">
+        <el-table v-loading="stayLoading" :data="stayRows" border data-testid="icu-stay-table" data-fill-table :height="tableMaxHeight">
           <el-table-column label="入科单号" prop="stayNo" width="170"/>
           <el-table-column label="患者" width="150">
             <template #default="{ row }">
@@ -308,7 +308,7 @@
           </el-button>
         </div>
 
-        <el-table v-loading="monLoading" :data="monRows" border data-testid="icu-monitor-table" max-height="620">
+        <el-table v-loading="monLoading" :data="monRows" border data-testid="icu-monitor-table" data-fill-table :height="tableMaxHeight">
           <el-table-column label="记录时刻" prop="recordTime" width="160"/>
           <el-table-column label="患者/床位" width="140">
             <template #default="{ row }">{{ row.patientName }} · {{ row.bedNo }}</template>
@@ -512,6 +512,9 @@ import IcuAdmitEdit from './IcuAdmitEdit.vue';
 import IcuOutEdit from './IcuOutEdit.vue';
 import IcuStayDetail from './IcuStayDetail.vue';
 import IcuMonitorEdit from './IcuMonitorEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('board');
 // ---------------- 字典 ----------------

@@ -38,7 +38,7 @@
 
     <el-card class="table-card" shadow="never">
       <div data-testid="duty-post-table">
-        <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
+        <el-table v-loading="loading" :data="tableData" :height="tableMaxHeight" stripe>
           <el-table-column label="点位编码" prop="postCode" width="150"/>
           <el-table-column label="点位名称" min-width="160" prop="postName"/>
           <el-table-column label="责任范围" prop="dutyScopeText" width="110"/>

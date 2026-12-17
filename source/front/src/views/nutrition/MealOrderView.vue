@@ -84,7 +84,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table :data="rows" stripe :max-height="tableMaxHeight" v-loading="loading" data-testid="meal-table"
+      <el-table :data="rows" stripe :height="tableMaxHeight" v-loading="loading" data-testid="meal-table"
                 @selection-change="selection = $event">
         <el-table-column type="selection" width="42"/>
         <el-table-column label="患者" min-width="130">
@@ -160,14 +160,23 @@
                 data-testid="btn-cancel-meal"
                 @click.stop="openAdvance([row], 4)">退订
             </el-button>
-            <el-button :icon="Delete"
-                v-if="row.deliverStatus < 2"
-                v-perm="'ipd:meal:status'"
-                link
-                type="info"
-                data-testid="btn-delete-meal"
-                @click.stop="doDelete(row)">删除
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="Delete"
+                    v-if="row.deliverStatus < 2"
+                    v-perm="'ipd:meal:status'"
+                    data-testid="btn-delete-meal"
+                    @click.stop="doDelete(row)"
+                    divided
+                >删除</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -211,7 +220,14 @@ import {MEAL_STATUS_TAG, MEAL_STATUS_TEXT, MEAL_TYPE_TEXT, STATS_TARGETS} from '
 import MealOrderGenerate from './MealOrderGenerate.vue'
 import MealOrderAdvance from './MealOrderAdvance.vue'
 import MealOrderDetail from './MealOrderDetail.vue'
-import {CircleClose, Delete, View, Promotion} from '@element-plus/icons-vue'
+import {
+  CircleClose,
+  Delete,
+  View,
+  Promotion,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 
 const route = useRoute()
 

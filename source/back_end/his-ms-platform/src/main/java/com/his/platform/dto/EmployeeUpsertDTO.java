@@ -81,12 +81,6 @@ public class EmployeeUpsertDTO {
     private String title;
 
     /**
-     * 职位 —— 字典 hospital_position 的 dictValue（如 1 临床科室主任 / 15 护士 / 31 临床医师），
-     * 不接中文。
-     */
-    private String position;
-
-    /**
      * 专业特长
      */
     private String specialty;

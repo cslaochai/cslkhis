@@ -10,7 +10,7 @@
     <el-tabs v-model="activeTab" class="main-tabs">
       <!-- ============ tab1 待点评 ============ -->
       <el-tab-pane :label="`待点评（${candidates.length}）`" name="candidate">
-        <el-table :data="candidates" border stripe v-loading="candLoading" data-testid="candidate-table">
+        <el-table :data="candidates" border stripe v-loading="candLoading" data-testid="candidate-table" data-fill-table :height="tableMaxHeight">
           <el-table-column prop="patientName" label="患者" width="100" />
           <el-table-column prop="deptName" label="科室" width="130" show-overflow-tooltip />
           <el-table-column prop="operationName" label="手术名称" min-width="200" show-overflow-tooltip />
@@ -66,7 +66,7 @@
           <el-button type="primary" data-testid="btn-review-query" @click="loadReviews">查询</el-button>
           <el-button @click="resetReviews">重置</el-button>
         </div>
-        <el-table :data="reviewRows" border stripe v-loading="reviewLoading" data-testid="review-table">
+        <el-table :data="reviewRows" border stripe v-loading="reviewLoading" data-testid="review-table" data-fill-table :height="tableMaxHeight">
           <el-table-column prop="reviewNo" label="点评编号" width="150" />
           <el-table-column prop="patientName" label="患者" width="100" />
           <el-table-column prop="operationName" label="手术名称" min-width="180" show-overflow-tooltip />
@@ -140,6 +140,9 @@ import {
 } from '@/api/antibiotic'
 import AntibioticIncisionEdit from './AntibioticIncisionEdit.vue'
 import {CircleCheck, RefreshLeft} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('candidate')
 

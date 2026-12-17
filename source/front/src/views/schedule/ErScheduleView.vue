@@ -103,7 +103,7 @@
       </div>
 
       <el-table v-loading="loading" :data="panelRows" border class="mt-3" data-testid="er-panel-table"
-                empty-text="本周暂无排班：点「登记排班」开始，或从上周整周复制">
+                empty-text="本周暂无排班：点「登记排班」开始，或从上周整周复制" data-fill-table :height="tableMaxHeight">
         <el-table-column label="值班医生" min-width="150">
           <template #default="{ row }">
             <span class="font-medium text-slate-700">{{ row.employeeName }}</span>
@@ -183,6 +183,9 @@ import {
   SCHEDULE_SCOPE_ER,
 } from '@/lib/staffSchedule'
 import {publishStatusTagType} from '@/lib/publishStatus'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 /**
  * 急诊排班（域：急诊科室 + 医生岗，biz_schedule scope=2）。

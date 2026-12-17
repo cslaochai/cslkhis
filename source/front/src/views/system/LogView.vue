@@ -65,8 +65,7 @@
               border
               data-testid="oper-log-table"
               size="small"
-              stripe
-          >
+              stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="时间" prop="operTime" width="160"/>
             <el-table-column label="模块" prop="moduleText" show-overflow-tooltip width="110">
               <template #default="{ row }">{{ row.moduleText || operModuleText(row.module) }}</template>
@@ -138,7 +137,7 @@
             </el-button>
           </div>
 
-          <el-table v-loading="loading" :data="loginRows" border data-testid="login-log-table" size="small" stripe>
+          <el-table v-loading="loading" :data="loginRows" border data-testid="login-log-table" size="small" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="登录时间" prop="loginTime" width="160"/>
             <el-table-column label="用户名" prop="userName" width="130"/>
             <el-table-column label="姓名" prop="realName" width="110"/>
@@ -207,8 +206,7 @@
               border
               data-testid="audit-log-table"
               size="small"
-              stripe
-          >
+              stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="时间" prop="createTime" width="160"/>
             <el-table-column label="模块" prop="moduleText" width="120">
               <template #default="{ row }">{{ row.moduleText || operModuleText(row.module) }}</template>
@@ -299,8 +297,7 @@
               border
               data-testid="field-log-table"
               size="small"
-              stripe
-          >
+              stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="时间" prop="changeTime" width="160"/>
             <el-table-column label="对象类型" prop="bizTypeText" width="100"/>
             <el-table-column label="对象编号" prop="bizNo" show-overflow-tooltip width="120"/>
@@ -372,7 +369,7 @@
             <el-button @click="resetQuery">重置</el-button>
           </div>
 
-          <el-table v-loading="loading" :data="aiRows" border size="small" stripe>
+          <el-table v-loading="loading" :data="aiRows" border size="small" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="时间" width="160">
               <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
             </el-table-column>
@@ -426,7 +423,7 @@
             <el-button @click="resetQuery">重置</el-button>
           </div>
 
-          <el-table v-loading="loading" :data="diffRows" border size="small" stripe>
+          <el-table v-loading="loading" :data="diffRows" border size="small" stripe data-fill-table :height="tableMaxHeight">
             <el-table-column label="发生时间" prop="createTime" width="160"/>
             <el-table-column label="患者" prop="patientName" min-width="100" show-overflow-tooltip/>
             <el-table-column label="科室" prop="deptName" min-width="120" show-overflow-tooltip/>
@@ -521,6 +518,9 @@ import {
   operStatusTagType,
 } from '@/lib/log';
 import {View} from '@element-plus/icons-vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('oper');
 const loading = ref(false);

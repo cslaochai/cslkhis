@@ -1,6 +1,7 @@
 package com.his.pharmacy.dto;
 
 import com.his.common.validation.AllowedValues;
+import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -19,11 +20,13 @@ public class SysDrugUpsertDTO {
     /**
      * 药品编码，唯一
      */
+    @NotBlank(message = "药品编码不能为空")
     private String drugCode;
 
     /**
      * 药品名称（通用名）
      */
+    @NotBlank(message = "药品名称不能为空")
     private String drugName;
 
     /**

@@ -500,7 +500,7 @@ public class CheckupReportServiceImpl implements CheckupReportService {
         String date = report.getCheckupDate() == null ? ""
                 : "_" + report.getCheckupDate().format(com.his.common.util.DateFormats.DATE);
         // 患者姓名/套餐名是院内数据，正常不含路径分隔符；仍去掉下载端非法字符，避免头值被截断
-        String base = ("患者" + patientName + "_" + packageName + "检查" + date)
+        String base = (patientName + "_" + packageName + date)
                 .replaceAll("[\\\\/:*?\"<>|\\r\\n]", "");
         return base + ".pdf";
     }

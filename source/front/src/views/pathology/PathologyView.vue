@@ -62,7 +62,7 @@
 
     <!-- 表格卡 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="pathology-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="pathology-table" stripe>
         <el-table-column label="病理号" prop="orderNo" width="160"/>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="检查类型" width="110">
@@ -89,19 +89,40 @@
             <el-button :icon="Plus" v-if="[2, 3].includes(Number(row.status))" v-perm="'medtech:pathology:add'" link type="primary"
                        @click="addBlock(row)">加蜡块
             </el-button>
-            <el-button :icon="Document"
-                v-if="[4, 3].includes(Number(row.status)) || (Number(row.isFrozen) === 1 && [2, 3].includes(Number(row.status)))"
-                v-perm="'medtech:pathology:edit'" link type="primary" @click="openReport(row)">初诊
-            </el-button>
-            <el-button :icon="CircleCheck" v-if="Number(row.status) === 5" v-perm="'medtech:pathology:edit'" link type="warning"
-                       @click="doAudit(row)">审核
-            </el-button>
-            <el-button :icon="Promotion" v-if="Number(row.status) === 6" v-perm="'medtech:pathology:edit'" link type="success"
-                       @click="doPublish(row)">发布
-            </el-button>
-            <el-button :icon="CircleClose" v-if="Number(row.status) !== 7 && Number(row.status) !== 8" v-perm="'medtech:pathology:delete'"
-                       link type="danger" @click="cancel(row)">取消
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="Document"
+                    v-if="[4, 3].includes(Number(row.status)) || (Number(row.isFrozen) === 1 && [2, 3].includes(Number(row.status)))"
+                    v-perm="'medtech:pathology:edit'"
+                    @click="openReport(row)"
+                    divided
+                >初诊</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleCheck"
+                    v-if="Number(row.status) === 5"
+                    v-perm="'medtech:pathology:edit'"
+                    @click="doAudit(row)"
+                >审核</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="Promotion"
+                    v-if="Number(row.status) === 6"
+                    v-perm="'medtech:pathology:edit'"
+                    @click="doPublish(row)"
+                >发布</el-dropdown-item>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="Number(row.status) !== 7 && Number(row.status) !== 8"
+                    v-perm="'medtech:pathology:delete'"
+                    @click="cancel(row)"
+                ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -135,7 +156,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, Promotion, CircleCheck, Document, Plus, View} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleClose, Promotion, CircleCheck, Document, Plus, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
   getPathologyListPage,
   getPathologyStats,

@@ -76,7 +76,7 @@
             </el-button>
           </div>
 
-          <el-table :data="rowsOf(g.key)" :empty-text="'暂无' + g.label" size="small" style="width: 100%">
+          <el-table :data="rowsOf(g.key)" :empty-text="'暂无' + g.label" size="small" style="width: 100%" data-fill-table :height="tableMaxHeight">
             <el-table-column
                 v-for="f in fieldsOf(g.key)"
                 :key="f.key"
@@ -183,6 +183,9 @@ import {
   SURGERY_TYPE_OPTIONS,
 } from '@/lib/healthProfile'
 import HealthRecordEdit from './HealthRecordEdit.vue'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 /** 组的 key（后端 PatientHealthProfileVO 的字段名） */
 const PROFILE_FIELD = {

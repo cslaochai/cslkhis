@@ -1072,7 +1072,6 @@ CREATE TABLE `biz_patient` (
   `medical_insurance_type` varchar(50) COMMENT '费别（自费/城镇职工医保/城乡居民医保/公费医疗/商业医疗保险）',
   `card_type` tinyint COMMENT '卡片类型（1-就诊卡 2-身份证 3-医保卡）',
   `card_no` varchar(50) COMMENT '卡片号码',
-  `balance` decimal(10,2) COMMENT '账户余额',
   `total_expense` decimal(10,2) COMMENT '累计消费金额',
   `visit_count` int COMMENT '就诊次数',
   `last_visit_time` datetime COMMENT '最后就诊时间',

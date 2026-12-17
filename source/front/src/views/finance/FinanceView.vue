@@ -94,7 +94,7 @@
           </span>
         </div>
 
-        <el-table v-loading="cashierLoading" :data="cashierRows" data-testid="fin-cashier-table" style="width: 100%">
+        <el-table v-loading="cashierLoading" :data="cashierRows" data-testid="fin-cashier-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
           <el-table-column class-name="font-mono text-xs" label="交班单号" min-width="150" prop="settlementNo"/>
           <el-table-column label="收费员" width="100">
             <template #default="{ row }">{{ row.cashierName || '' }}</template>
@@ -215,7 +215,7 @@
           </span>
         </div>
 
-        <el-table v-loading="dayLoading" :data="dayRows" data-testid="fin-day-table" style="width: 100%">
+        <el-table v-loading="dayLoading" :data="dayRows" data-testid="fin-day-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
           <el-table-column class-name="font-mono text-xs" label="日结单号" min-width="140" prop="settlementNo"/>
           <el-table-column label="日期" prop="settleDate" width="110">
             <template #default="{ row }">{{ row.settleDate || '' }}</template>
@@ -342,6 +342,9 @@ import FinanceHandoverAdd from '@/components/his/FinanceHandoverAdd.vue';
 import FinanceDayRunAdd from './FinanceDayRunAdd.vue';
 import FinanceCashierDetail from './FinanceCashierDetail.vue';
 import FinanceDayDetail from './FinanceDayDetail.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('cashier');
 // ---------------------------------------------------------------------------

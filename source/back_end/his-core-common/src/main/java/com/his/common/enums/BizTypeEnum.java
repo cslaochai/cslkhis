@@ -32,6 +32,9 @@ public enum BizTypeEnum {
     EMERGENCY_REEVAL_UPGRADE("emg-reeval-up", "急诊分诊级别上调"),
 
     /* ---------- 住院域 ---------- */
+    // op-count：二级及以上手术完成术前核对 → 给指派的洗手护士/巡回护士发器械清点待办
+    // （切皮前第一轮，术中三轮）；三轮签齐相符后由清点服务闭环，有差异则保持待处理。
+    OPERATION_COUNT("op-count", "手术器械清点"),
     ADMIT("admit", "入院收治通知"),
     INPAT_ORDER("inpat-order", "住院医嘱提醒"),
     CONSULT("consult", "会诊邀请"),
@@ -67,6 +70,7 @@ public enum BizTypeEnum {
     // sign-cert：证书吊销后的双向待办。业务吊销（医务科）→ 通知信息科重办；
     // 应急吊销（信息科）→ 通知医务科补备案。与 sign 分码，避免 certId 与病历 recordId 撞判重键。
     SIGN_CERT("sign-cert", "证书处置待办"),
+    EMP_QUALIFICATION("emp-qual", "资格证书到期预警"),
     // sign-review：人事异动触发的签名资格复核（bizId 是员工ID）→ 医务科决定保留/吊销
     SIGN_REVIEW("sign-review", "签名资格复核"),
 

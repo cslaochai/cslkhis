@@ -89,7 +89,7 @@
 
     <el-card class="table-card" shadow="never">
       <!-- 表格 -->
-      <el-table v-loading="loading" :data="filtered" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="filtered" :height="tableMaxHeight" stripe>
         <el-table-column label="标本条码" prop="specimenNo" width="150">
           <template #default="{row}">
             <span v-if="row.specimenNo" class="font-mono text-blue-600">{{ row.specimenNo }}</span>

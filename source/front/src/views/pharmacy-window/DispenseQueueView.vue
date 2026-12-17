@@ -60,7 +60,7 @@
         </el-select>
         <span class="text-xs text-slate-400">{{ queueDate }} 共 {{ pagination.total }} 个号</span>
       </div>
-      <el-table v-loading="loading" :data="queueList" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table v-loading="loading" :data="queueList" :height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column label="取药号" width="100">
           <template #default="{ row }">
             <span class="font-mono text-base font-bold">{{ row.queueNo }}</span>

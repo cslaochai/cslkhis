@@ -42,7 +42,7 @@
                 <div class="flex-1"/>
                 <el-button v-perm="'medtech:lisQc:add'" type="primary" @click="openPlan()">新建计划</el-button>
               </div>
-              <el-table v-loading="planLoading" :data="planRows" data-testid="qc-plan-table" size="small">
+              <el-table v-loading="planLoading" :data="planRows" data-testid="qc-plan-table" size="small" data-fill-table :height="tableMaxHeight">
                 <el-table-column label="计划编号" prop="planNo" width="150"/>
                 <el-table-column label="检验项目" min-width="130" prop="itemName" show-overflow-tooltip/>
                 <el-table-column label="仪器" min-width="110" prop="instrumentName" show-overflow-tooltip/>
@@ -111,7 +111,7 @@
                 <el-button :icon="Search" type="primary" @click="recQuery.pageNum = 1; loadRecords()">查询</el-button>
                 <el-button :icon="Refresh" @click="resetRec">重置</el-button>
               </div>
-              <el-table v-loading="recLoading" :data="recRows" data-testid="qc-record-table" size="small">
+              <el-table v-loading="recLoading" :data="recRows" data-testid="qc-record-table" size="small" data-fill-table :height="tableMaxHeight">
                 <el-table-column label="检验项目" min-width="120" prop="itemName" show-overflow-tooltip/>
                 <el-table-column label="仪器" min-width="100" prop="instrumentName" show-overflow-tooltip/>
                 <el-table-column label="水平" width="70">
@@ -195,6 +195,9 @@ import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import LisQcPlanEdit from './LisQcPlanEdit.vue';
 import LisQcResultAdd from './LisQcResultAdd.vue';
 import LisQcHandleEdit from './LisQcHandleEdit.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('plan');
 // ---------------- 字典 ----------------

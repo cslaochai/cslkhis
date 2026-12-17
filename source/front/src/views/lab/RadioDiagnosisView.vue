@@ -23,7 +23,7 @@
         </el-tab-pane>
       </el-tabs>
 
-      <el-table :data="rows" size="small" style="width: 100%">
+      <el-table :data="rows" size="small" style="width: 100%" data-fill-table :height="tableMaxHeight">
         <el-table-column label="记录号" prop="recordNo" width="180"/>
         <el-table-column label="患者" width="140">
           <template #default="{ row }">
@@ -164,6 +164,9 @@ import ExamImagePanel from '@/components/his/ExamImagePanel.vue';
 import SignPinDialog from '@/components/his/SignPinDialog.vue';
 import RadioDiagnosisWrite from './RadioDiagnosisWrite.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const TABS = [
   {key: 'unwritten', label: '待书写', reportStatus: null, onlyUnwritten: true},

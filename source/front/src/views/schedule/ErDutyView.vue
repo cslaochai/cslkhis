@@ -21,7 +21,7 @@
           <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
         </div>
       </div>
-      <el-table :data="rows" v-loading="loading" border stripe empty-text="当日暂无已发布的急诊值班排班">
+      <el-table :data="rows" v-loading="loading" border stripe empty-text="当日暂无已发布的急诊值班排班" data-fill-table :height="tableMaxHeight">
         <el-table-column label="科室" width="140">
           <template #default="{ row }">{{ row.deptName || row.orgName || '' }}</template>
         </el-table-column>
@@ -49,6 +49,9 @@ import {onMounted, ref} from 'vue'
 import {Printer, Refresh} from '@element-plus/icons-vue'
 import {ElMessage} from 'element-plus'
 import {getErDutyPdf, getErDutyPublic} from '@/api/staffSchedule'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const queryDate = ref(new Date().toISOString().slice(0, 10))
 const rows = ref([])

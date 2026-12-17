@@ -1212,14 +1212,6 @@ ALTER TABLE `biz_fee_record` MODIFY COLUMN `create_by` varchar(64) NOT NULL COMM
 ALTER TABLE `biz_fee_record` MODIFY COLUMN `update_by` varchar(64) NOT NULL COMMENT '更新人';
 ALTER TABLE `biz_fee_record` MODIFY COLUMN `create_by_id` bigint NOT NULL COMMENT '创建人ID';
 ALTER TABLE `biz_fee_record` MODIFY COLUMN `update_by_id` bigint NOT NULL COMMENT '更新人ID';
-ALTER TABLE `biz_fund_account` MODIFY COLUMN `create_by` varchar(64) NOT NULL COMMENT '创建人';
-ALTER TABLE `biz_fund_account` MODIFY COLUMN `update_by` varchar(64) NOT NULL COMMENT '更新人';
-ALTER TABLE `biz_fund_account` MODIFY COLUMN `create_by_id` bigint NOT NULL COMMENT '创建人ID';
-ALTER TABLE `biz_fund_account` MODIFY COLUMN `update_by_id` bigint NOT NULL COMMENT '更新人ID';
-ALTER TABLE `biz_fund_account_txn` MODIFY COLUMN `create_by` varchar(64) NOT NULL COMMENT '创建人';
-ALTER TABLE `biz_fund_account_txn` MODIFY COLUMN `update_by` varchar(64) NOT NULL COMMENT '更新人';
-ALTER TABLE `biz_fund_account_txn` MODIFY COLUMN `create_by_id` bigint NOT NULL COMMENT '创建人ID';
-ALTER TABLE `biz_fund_account_txn` MODIFY COLUMN `update_by_id` bigint NOT NULL COMMENT '更新人ID';
 ALTER TABLE `biz_inpatient_settlement` MODIFY COLUMN `create_by` varchar(64) NOT NULL COMMENT '创建人';
 ALTER TABLE `biz_inpatient_settlement` MODIFY COLUMN `update_by` varchar(64) NOT NULL COMMENT '更新人';
 ALTER TABLE `biz_inpatient_settlement` MODIFY COLUMN `create_by_id` bigint NOT NULL COMMENT '创建人ID';

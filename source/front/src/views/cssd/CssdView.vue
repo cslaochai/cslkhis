@@ -29,7 +29,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="cssd-table" stripe>
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="cssd-table" stripe>
         <el-table-column label="器械包条码" prop="packNo" width="180"/>
         <el-table-column label="器械包名称" min-width="130" prop="packName" show-overflow-tooltip/>
         <el-table-column label="申领科室" prop="deptName" width="110">

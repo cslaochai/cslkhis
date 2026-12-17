@@ -135,9 +135,9 @@
             </div>
 
             <div class="p-4">
-              <el-table v-loading="matrixLoading" :data="matrixRows" :height="matrixTableHeight" border
+              <el-table v-loading="matrixLoading" :data="matrixRows" border
                         data-testid="ns-matrix"
-                        size="small" style="width: 100%">
+                        size="small" style="width: 100%" data-fill-table :height="tableMaxHeight">
                 <el-table-column fixed label="护士" width="160">
                   <template #default="{ row }">
                     <div class="leading-tight">
@@ -223,7 +223,7 @@
                 <el-button type="primary" @click="loadAssignRecords">查询</el-button>
               </el-form-item>
             </el-form>
-            <el-table v-loading="assignLoading" :data="assignRecords" border stripe size="small">
+            <el-table v-loading="assignLoading" :data="assignRecords" border stripe size="small" data-fill-table :height="tableMaxHeight">
               <el-table-column label="日期" prop="assignDate" width="110"/>
               <el-table-column label="工位" prop="stationName" min-width="140"/>
               <el-table-column label="类别" prop="stationKindText" width="100"/>
@@ -330,7 +330,7 @@
 </template>
 
 <script setup>
-import {computed, nextTick, onMounted, onUnmounted, reactive, ref, watch} from 'vue';
+import {computed, nextTick, onMounted, reactive, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {CopyDocument, MagicStick, Plus, Refresh} from '@element-plus/icons-vue';
 import {
@@ -382,6 +382,9 @@ import NurseScheduleRuleEdit from './NurseScheduleRuleEdit.vue';
 import NurseScheduleAttendDetail from './NurseScheduleAttendDetail.vue';
 // 护理排班模板（周模板 + 班次实用排班模式 + 套用到周）面板
 import NurseScheduleTemplatePanel from './NurseScheduleTemplatePanel.vue';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('matrix');
 /** 排班状态字典（1上班/2休息/3请假/4培训/5停排），矩阵格与筛选下拉共用 */
@@ -708,14 +711,7 @@ const setWeek = (s) => {
 };
 const shiftWeek = (n) => setWeek(addDays(weekStart.value, n * 7));
 const goThisWeek = () => setWeek(dstr(new Date()));
-// ---------------- 表格高度：撑满视口，内部滚动 ----------------
-const matrixTableHeight = ref(420);
-const calcHeight = () => {
-  // 卡片顶偏移实测 ~150（Header 64 + main 上边距 + 工具条 44），底部留 16
-  matrixTableHeight.value = Math.max(240, window.innerHeight - (activeTab.value === 'matrix' ? 330 : 300));
-};
 watch(activeTab, (t) => {
-  calcHeight();
   // 页签是 lazy 挂载的：切过去才拉数，进页面只拉矩阵那一份
   if (t === 'ledger' && !ledgerRows.value.length)
     loadLedger();
@@ -1190,8 +1186,6 @@ watch(weekPick, (v) => {
 });
 onMounted(async () => {
   statusDict.value = await loadDictDataList(DICT_TYPE.NURSE_SCHEDULE_STATUS);
-  calcHeight();
-  window.addEventListener('resize', calcHeight);
   loadShiftMap();
   await loadUnits();
   if (wardId.value) {
@@ -1202,7 +1196,6 @@ onMounted(async () => {
     loadWorkload();
   }
 });
-onUnmounted(() => window.removeEventListener('resize', calcHeight));
 </script>
 
 <style scoped>

@@ -73,7 +73,7 @@
 
     <!-- 列表 -->
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column fixed="left" label="就诊号" prop="registNo" width="160">
           <template #default="{ row }">
             <span class="font-mono font-bold text-blue-700">{{ row.registNo }}</span>

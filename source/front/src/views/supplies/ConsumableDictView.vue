@@ -21,7 +21,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table v-loading="loading" :data="dictList" :max-height="tableMaxHeight" stripe>
+      <el-table v-loading="loading" :data="dictList" :height="tableMaxHeight" stripe>
         <el-table-column class-name="font-mono" label="编码" prop="consumableCode" width="110"/>
         <el-table-column label="耗材名称" min-width="150" prop="consumableName" show-overflow-tooltip/>
         <el-table-column align="center" label="类别" width="100">

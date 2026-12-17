@@ -25,7 +25,9 @@
       <el-table
           v-loading="boardLoading"
           :data="boardRows"
+          data-fill-table
           data-testid="cash-board-table"
+          :height="tableMaxHeight"
           stripe
           style="width: 100%"
       >
@@ -385,6 +387,9 @@ import FinanceHandoverAdd from '@/components/his/FinanceHandoverAdd.vue';
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache';
 import {dictLabelText, formatMoney} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 /** 金额累加先转成分，避免浮点误差把「合计」和后端算出来的差出 0.01 */
 const sumMoney = (rows, key = 'amount') => rows.reduce((acc, r) => acc + Math.round(Number(r?.[key] || 0) * 100), 0) / 100;

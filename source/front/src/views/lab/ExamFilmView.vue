@@ -69,7 +69,7 @@
 
     <!-- 表格卡 -->
     <el-card class="table-card" shadow="never">
-      <el-table :data="rows" :max-height="tableMaxHeight" stripe style="width: 100%">
+      <el-table :data="rows" :height="tableMaxHeight" stripe style="width: 100%">
         <el-table-column label="胶片单号" prop="filmNo" width="150"/>
         <el-table-column label="患者" width="140">
           <template #default="{ row }">
@@ -118,9 +118,22 @@
             <el-button :icon="Box" v-if="row.filmStatus === 2" v-perm="'medtech:examFilm:deliver'" link type="success"
                        @click="doDeliver(row)">发放
             </el-button>
-            <el-button :icon="CircleClose" v-if="row.filmStatus !== 4 && row.filmStatus !== 3" v-perm="'medtech:examFilm:delete'"
-                       link type="danger" @click="doDelete(row)">作废
-            </el-button>
+            <el-dropdown trigger="click">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                <el-dropdown-item
+                    :icon="CircleClose"
+                    v-if="row.filmStatus !== 4 && row.filmStatus !== 3"
+                    v-perm="'medtech:examFilm:delete'"
+                    @click="doDelete(row)"
+                    divided
+                ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </template>
         </el-table-column>
       </el-table>
@@ -234,7 +247,7 @@
  * 金额一律服务端按 单价 × 张数 现算，前端不传钱。
  */
 import {computed, onMounted, ref} from 'vue';
-import {Box, Delete, Plus, Printer, Search, Setting, Edit, CircleClose, Money} from '@element-plus/icons-vue';
+import {Box, Delete, Plus, Printer, Search, Setting, Edit, CircleClose, Money, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   examFilmCharge,

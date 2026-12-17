@@ -21,7 +21,7 @@ public interface PaymentService extends IService<BizPaymentTxn> {
     /**
      * 收款：一张账单可以一次提交多笔、多渠道（现金 + 余额 + 医保个账）。
      *
-     * <p>每笔各自一行流水；余额支付还会在同一事务里扣账户，两条记录缺一条都对不上。
+     * <p>每笔各自一行流水。
      */
     List<BizPaymentTxnVO> pay(BillPayDTO dto);
 

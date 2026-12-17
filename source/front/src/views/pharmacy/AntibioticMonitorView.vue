@@ -96,7 +96,7 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
-      <el-table :data="statsRows" stripe v-loading="statsLoading" :max-height="tableMaxHeight" data-testid="stats-table">
+      <el-table :data="statsRows" stripe v-loading="statsLoading" :height="tableMaxHeight" data-testid="stats-table">
       <el-table-column prop="statMonth" label="统计月份" width="100" />
       <el-table-column label="范围" width="80">
         <template #default="{ row }">{{ row.scopeTypeText }}</template>

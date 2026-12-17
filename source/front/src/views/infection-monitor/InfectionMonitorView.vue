@@ -71,7 +71,7 @@
           </el-button>
         </div>
 
-        <el-table v-loading="caseLoading" :data="caseRows" border size="small" stripe>
+        <el-table v-loading="caseLoading" :data="caseRows" border size="small" stripe data-fill-table :height="tableMaxHeight">
           <el-table-column label="病例编号" prop="caseNo" width="170"/>
           <el-table-column label="患者" prop="patientName" width="90"/>
           <el-table-column label="就诊" width="70">
@@ -183,7 +183,7 @@
           </el-button>
         </div>
 
-        <el-table v-loading="monitorLoading" :data="monitorRows" border size="small" stripe>
+        <el-table v-loading="monitorLoading" :data="monitorRows" border size="small" stripe data-fill-table :height="tableMaxHeight">
           <el-table-column label="监测编号" prop="monitorNo" width="170"/>
           <el-table-column label="患者" prop="patientName" width="90"/>
           <el-table-column label="类型" width="150">
@@ -216,9 +216,22 @@
               <el-button :icon="CircleCheck" v-if="Number(row.infectionFlag) !== 1" data-testid="monitor-infect" link
                          type="danger" @click="onConfirmInfection(row)">感染确认
               </el-button>
-              <el-button :icon="Remove" type="primary" v-if="Number(row.status) === 1" data-testid="monitor-remove" link
-                         @click="onRemove(row)">拔管
-              </el-button>
+              <el-dropdown trigger="click">
+                <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
+                  更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                  <el-dropdown-item
+                      :icon="Remove"
+                      v-if="Number(row.status) === 1"
+                      data-testid="monitor-remove"
+                      @click="onRemove(row)"
+                      divided
+                  >拔管</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </template>
           </el-table-column>
         </el-table>
@@ -259,7 +272,17 @@
  */
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Refresh, Search, Remove, CircleCheck, Calendar, VideoPlay, CircleClose} from '@element-plus/icons-vue'
+import {
+  Refresh,
+  Search,
+  Remove,
+  CircleCheck,
+  Calendar,
+  VideoPlay,
+  CircleClose,
+  MoreFilled,
+  ArrowDown
+} from '@element-plus/icons-vue'
 import HandHygienePanel from '@/components/his/HandHygienePanel.vue'
 import InfectionMonitorCaseAdd from './InfectionMonitorCaseAdd.vue'
 import InfectionMonitorRegisterAdd from './InfectionMonitorRegisterAdd.vue'
@@ -278,6 +301,9 @@ import {
   monitorRemove,
 } from '@/api/infectionMonitor'
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination'
+import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+
+const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const activeTab = ref('case')
 const fmtDate = (d) => (d ? String(d).slice(0, 10) : '')

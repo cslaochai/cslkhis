@@ -154,7 +154,7 @@ public class BizRefundApplyVO {
     private String flowRefundNo;
 
     /**
-     * 退费方式（字典 {@code his_refund_method}：1-原路退回 2-现金退回 3-余额退回）
+     * 退费方式（字典 {@code his_refund_method}：1-原路退回 2-现金退回）
      */
     private Integer flowRefundMethod;
 
