@@ -325,11 +325,11 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
         }
         com.lowagie.text.Image fig = com.lowagie.text.Image.getInstance(png);
         fig.scaleToFit(300, 176);
-        Paragraph imgLine = new Paragraph();
-        imgLine.setAlignment(Element.ALIGN_CENTER);
-        imgLine.setSpacingBefore(10);
-        imgLine.add(new com.lowagie.text.Chunk(fig, 0, 0));
-        document.add(imgLine);
+        // 独立块落图（不能塞进 Paragraph 内联：内联图片按基线向上撑，会盖住页眉）
+        fig.setAlignment(Element.ALIGN_CENTER);
+        fig.setSpacingBefore(8);
+        fig.setSpacingAfter(2);
+        document.add(fig);
         Paragraph caption = new Paragraph("（影像示意图）",
                 new Font(baseFont(), 7.5f, Font.NORMAL, new Color(120, 130, 140)));
         caption.setAlignment(Element.ALIGN_CENTER);
