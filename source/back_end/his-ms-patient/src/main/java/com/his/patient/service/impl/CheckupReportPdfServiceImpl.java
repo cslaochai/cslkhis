@@ -11,6 +11,7 @@ import com.his.common.utils.UserUtils;
 import com.his.patient.entity.BizCheckupReport;
 import com.his.patient.entity.BizCheckupResult;
 import com.his.patient.service.CheckupReportPdfService;
+import com.his.patient.support.CheckupExamFigureRenderer;
 import com.his.spi.service.SignCertFacadeService;
 import com.his.spi.service.SystemFacadeService;
 import com.his.spi.vo.EmployeeBriefVO;
@@ -152,8 +153,7 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
         name.setSpacingAfter(8);
         document.add(name);
 
-        Paragraph no = new Paragraph("报告编号：" + TextUtil.trimToEmpty(report.getReportNo())
-                + "    版本：V" + (report.getVersion() == null ? 1 : report.getVersion()), smallFont());
+        Paragraph no = new Paragraph("报告编号：" + TextUtil.trimToEmpty(report.getReportNo()), smallFont());
         no.setAlignment(Element.ALIGN_CENTER);
         no.setSpacingAfter(46);
         document.add(no);
@@ -182,15 +182,12 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
     private void conclusionPage(Document document, PdfWriter writer, BizCheckupReport report) throws Exception {
         document.add(pageTitle("总检结论"));
 
-        document.add(section("异常汇总", report.getAbnormalSummary()));
+        document.add(section("异常提示", report.getAbnormalSummary()));
         if (TextUtil.hasText(report.getInfectiousSummary())) {
             document.add(section("防疫/传染病提示", report.getInfectiousSummary()));
         }
         document.add(section("总检结论", report.getConclusion()));
         document.add(section("健康建议", report.getSuggestion()));
-        if (TextUtil.hasText(report.getAuditOpinion())) {
-            document.add(section("终审意见", report.getAuditOpinion()));
-        }
 
         addSignArea(document, normalFont(),
                 "总检医师", TextUtil.trimToEmpty(report.getWriteBy()),
@@ -225,7 +222,7 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
             bodyCell(table, TextUtil.hasText(r.getGroupName()) ? r.getGroupName() : groupLabel(r.getItemType()));
             bodyCell(table, r.getItemName());
             bodyCell(table, r.getResultValue());
-            bodyCell(table, TextUtil.hasText(r.getSummaryText()) ? r.getSummaryText() : "—");
+            bodyCell(table, TextUtil.hasText(r.getSummaryText()) ? r.getSummaryText() : "无");
         }
         document.add(table);
         Paragraph tip = new Paragraph();
@@ -284,7 +281,8 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
     }
 
     /**
-     * 检查（影像）报告单：一组一页，上半检查所见、下半诊断意见，页脚报告医师 / 审核医师。
+     * 检查（影像/功能）报告单：顺序为 检查项目 → 影像示意图 → 检查所见 → 诊断意见，
+     * 空项统一落「无」；页脚报告医师 / 审核医师。
      */
     private void examPage(Document document, BizCheckupReport report, String groupName, List<BizCheckupResult> rows)
             throws Exception {
@@ -310,10 +308,33 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
                 opinion.append(TextUtil.trimToEmpty(r.getSummaryText()));
             }
         }
-        document.add(labelledBlock("检查所见", finding.length() == 0 ? "—" : finding.toString()));
-        document.add(labelledBlock("诊断意见", opinion.length() == 0 ? "—" : opinion.toString()));
         document.add(labelledBlock("检查项目", groupName));
+        addExamFigure(document, groupName);
+        document.add(labelledBlock("检查所见", finding.length() == 0 ? "无" : finding.toString()));
+        document.add(labelledBlock("诊断意见", opinion.length() == 0 ? "无" : opinion.toString()));
         document.add(sheetFooter(rows, report, "报告医师", "审核医师"));
+    }
+
+    /**
+     * 检查报告单影像示意图：按组名匹配胸片 / 心电图 / 超声 / 头颅CT，未匹配到类型则不插图。
+     */
+    private void addExamFigure(Document document, String groupName) throws Exception {
+        byte[] png = CheckupExamFigureRenderer.render(groupName);
+        if (png == null) {
+            return;
+        }
+        com.lowagie.text.Image fig = com.lowagie.text.Image.getInstance(png);
+        fig.scaleToFit(300, 176);
+        Paragraph imgLine = new Paragraph();
+        imgLine.setAlignment(Element.ALIGN_CENTER);
+        imgLine.setSpacingBefore(10);
+        imgLine.add(new com.lowagie.text.Chunk(fig, 0, 0));
+        document.add(imgLine);
+        Paragraph caption = new Paragraph("（影像示意图）",
+                new Font(baseFont(), 7.5f, Font.NORMAL, new Color(120, 130, 140)));
+        caption.setAlignment(Element.ALIGN_CENTER);
+        caption.setSpacingAfter(4);
+        document.add(caption);
     }
 
     /**
@@ -462,7 +483,7 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
     }
 
     /**
-     * 页脚：报告编号 + 第 n 页 / 共 N 页；封面不排页码。
+     * 页脚：报告编号 + 第 n 页 / 共 N 页；每页都排（封面同样计入）。
      */
     private static final class PageFooterEvent extends PdfPageEventHelper {
 
@@ -480,9 +501,6 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
 
         @Override
         public void onEndPage(PdfWriter writer, Document document) {
-            if (writer.getPageNumber() == 1) {
-                return;
-            }
             String text = left + "        第 " + writer.getPageNumber() + " 页"
                     + (totalPages > 0 ? " / 共 " + totalPages + " 页" : "");
             ColumnText.showTextAligned(writer.getDirectContent(), Element.ALIGN_CENTER,
@@ -581,7 +599,7 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
     private Paragraph section(String title, String content) throws Exception {
         Paragraph p = new Paragraph();
         p.add(new Phrase(title + "：", boldFont()));
-        p.add(new Phrase(TextUtil.hasText(content) ? content : "—", normalFont()));
+        p.add(new Phrase(TextUtil.hasText(content) ? content : "无", normalFont()));
         p.setSpacingBefore(8);
         p.setLeading(15f);
         return p;
