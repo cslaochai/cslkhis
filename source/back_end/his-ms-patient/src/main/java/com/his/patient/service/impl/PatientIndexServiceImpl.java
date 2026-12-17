@@ -80,6 +80,10 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
                     .or().like(BizPatient::getPhone, kw)
                     .or().like(BizPatient::getIdCard, kw));
         }
+        // 「质量问题」清单里"缺身份证"点进来走这里；只查无证件的档，与 keyword 可叠加
+        if (Boolean.TRUE.equals(dto.getMissingIdCard())) {
+            w.and(q -> q.isNull(BizPatient::getIdCard).or().eq(BizPatient::getIdCard, ""));
+        }
         w.orderByDesc(BizPatient::getId);
         Page<BizPatient> page = bizPatientMapper.selectPage(new Page<>(dto.getPageNum(), dto.getPageSize()), w);
         // 列表不带"业务数据量"：那一列要对 10 张业务表各发一条 IN 统计，
@@ -125,11 +129,23 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
 
     @Override
     public List<PatientDuplicateGroupVO> detectDuplicates(PatientIndexQueryDTO dto) {
+        boolean nameOnly = Boolean.TRUE.equals(dto.getNameOnly());
+        // 仅同名组在全院有 3 万余组（造数姓名池小），全量展开既慢（实测 3 秒）又没有核对价值；
+        // 要看同名噪声必须给出姓名关键字，把候选收到几行
+        if (nameOnly && !TextUtil.hasText(dto.getKeyword())) {
+            throw new BusinessException("按「仅姓名相同」查重必须输入姓名关键字："
+                    + "全院同名组有三万余组，全量展开既慢也无法逐组核对");
+        }
         List<BizPatient> suspects = patientIndexMapper.selectSuspectPatients(
-                TextUtil.hasText(dto.getKeyword()) ? dto.getKeyword().trim() : null,
-                Boolean.TRUE.equals(dto.getNameOnly()));
+                TextUtil.hasText(dto.getKeyword()) ? dto.getKeyword().trim() : null, nameOnly);
         if (suspects.isEmpty()) {
             return List.of();
+        }
+        // 一次性补齐档案完整度与业务数据量：成组后再按组各算一遍，
+        // 有几十个组就是几十轮「10 张业务表 UNION」，接口会从 0.4 秒退到好几秒
+        Map<Long, PatientIndexVO> voById = new HashMap<>();
+        for (PatientIndexVO vo : enrich(suspects, true)) {
+            voById.put(vo.getId(), vo);
         }
 
         // 级别从强到弱依次成组；一个人只进一个组（优先落进更强的组）
@@ -172,7 +188,14 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
                 g.setStrong(PatientMatchRules.isStrong(real));
                 g.setMinReasonLength(PatientMatchRules.minReasonLength(real));
                 g.setTip(tipOf(real));
-                g.setMembers(enrich(members, true));
+                List<PatientIndexVO> memberVos = new ArrayList<>(members.size());
+                for (BizPatient m : members) {
+                    PatientIndexVO vo = voById.get(m.getId());
+                    if (vo != null) {
+                        memberVos.add(vo);
+                    }
+                }
+                g.setMembers(memberVos);
                 // 数据多的排前面：合并时应以"有业务数据的那份"为主档
                 g.getMembers().sort((x, y) -> Integer.compare(
                         y.getTotalDataCount() == null ? 0 : y.getTotalDataCount(),
@@ -406,6 +429,42 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
         vo.setIdCardCompleteRate(rate(total - idCardMissing, total));
         // 合并动作本身也是"唯一性治理"的进展指标
         vo.setMergeActions(bizPatientMergeLogMapper.selectCount(null));
+        return vo;
+    }
+
+    @Override
+    public List<PatientQualityIssueVO> qualityIssues() {
+        PatientQualityIssueStatVO stat = patientIndexMapper.selectQualityIssueStats();
+        List<PatientQualityIssueVO> list = new ArrayList<>(4);
+        // 提示文案直接取 tipOf(级别)：清单与检测页说同一句话，不各写一份
+        list.add(issue("ID_CARD_DUP", "身份证号重复",
+                stat.getIdCardDupGroups(), PatientMatchLevelEnum.ID_CARD.getCode(), "DUP"));
+        list.add(issue("NAME_BIRTH_DUP", "姓名+性别+出生日期重复",
+                stat.getNameBirthDupGroups(), PatientMatchLevelEnum.NAME_GENDER_BIRTH.getCode(), "DUP"));
+        list.add(issue("PHONE_SHARED", "手机号被多人共用",
+                stat.getPhoneSharedGroups(), PatientMatchLevelEnum.NAME_PHONE.getCode(), "DUP"));
+
+        PatientQualityIssueVO missing = new PatientQualityIssueVO();
+        missing.setKey("ID_CARD_MISSING");
+        missing.setLabel("档案缺身份证号");
+        missing.setCount(stat.getIdCardMissing() == null ? 0L : stat.getIdCardMissing());
+        missing.setStrong(false);
+        missing.setActionType("MISSING_IDCARD");
+        missing.setHint("没有证件号就进不了「强重复」判定，也无法与医保、病案对上人；"
+                + "建档/挂号时应作为必填项补采。");
+        list.add(missing);
+        return list;
+    }
+
+    private PatientQualityIssueVO issue(String key, String label, Long count, Integer level, String actionType) {
+        PatientQualityIssueVO vo = new PatientQualityIssueVO();
+        vo.setKey(key);
+        vo.setLabel(label);
+        vo.setCount(count == null ? 0L : count);
+        vo.setLevel(level);
+        vo.setStrong(PatientMatchRules.isStrong(level));
+        vo.setHint(tipOf(level));
+        vo.setActionType(actionType);
         return vo;
     }
 

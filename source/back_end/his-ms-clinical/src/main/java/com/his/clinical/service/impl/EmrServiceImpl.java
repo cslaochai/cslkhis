@@ -1771,6 +1771,10 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                 prescription.setDeptName(appointInfo.getDeptName());
                 // 处方日期跟就诊日期走：跨日补写昨天的门诊，处方不能落成今天
                 prescription.setVisitDate(bizMedicalRecord.getVisitDate());
+                // 处方必须自带临床诊断：《处方管理办法》要求处方前记写诊断，
+                // 药房发药端的麻精限量校验也读的是处方上的 diagnosis —— 这一列不落，
+                // 含麻精的方子一律被按「未填写临床诊断」拦下，而病历上明明写了诊断。
+                prescription.setDiagnosis(bizMedicalRecord.getDiagnosis());
                 prescription.setPrescriptionType(prescriptionDTO.getPrescriptionType());
                 boolean tcmDecoctionRx = Integer.valueOf(3).equals(prescriptionDTO.getPrescriptionType());
                 if (tcmDecoctionRx) {

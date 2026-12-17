@@ -40,4 +40,9 @@ public class PatientIndexQueryDTO extends PageParam {
      * 确实要查同名噪声时由使用人显式勾选。
      */
     private Boolean nameOnly;
+
+    /**
+     * 只看缺身份证号的档案（「质量问题」清单里"缺证件"点进来时置 true）
+     */
+    private Boolean missingIdCard;
 }

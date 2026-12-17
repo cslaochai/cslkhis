@@ -60,25 +60,13 @@
         <el-table-column fixed="right" label="操作" width="220">
           <template #default="{ row }">
             <el-button :icon="row.reportId ? View : Operation" v-perm="'medtech:radioDiagnosis:write'" link type="primary"
-                       @click="openWrite(row)">
-              <el-icon class="mr-0.5">
-                <EditPen/>
-              </el-icon>
-              {{ row.reportId ? '查看/修改' : '写报告' }}
+                       @click="openWrite(row)">{{ row.reportId ? '查看/修改' : '写报告' }}
             </el-button>
             <el-button :icon="CircleCheck" v-if="row.reportStatus === 1" v-perm="'medtech:radioDiagnosis:audit'" link
-                       type="warning" @click="openAudit(row)">
-              <el-icon class="mr-0.5">
-                <Check/>
-              </el-icon>
-              审核
+                       type="warning" @click="openAudit(row)">审核
             </el-button>
             <el-button :icon="Promotion" v-if="row.reportStatus === 3" v-perm="'medtech:radioDiagnosis:publish'" link
-                       type="success" @click="doPublish(row)">
-              <el-icon class="mr-0.5">
-                <Promotion/>
-              </el-icon>
-              发布
+                       type="success" @click="doPublish(row)">发布
             </el-button>
           </template>
         </el-table-column>
@@ -161,7 +149,7 @@
  * 三岗分开的意义：谁拍的片、谁下的诊断在系统里能分出来，报告被退回重写也有痕迹。
  */
 import {computed, onMounted, ref} from 'vue';
-import {Check, Close, EditPen, Promotion, Search, CircleCheck, View, Operation} from '@element-plus/icons-vue';
+import {Check, Close, Promotion, Search, CircleCheck, View, Operation} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   auditRadioReport,

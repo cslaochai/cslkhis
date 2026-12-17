@@ -48,3 +48,41 @@ export function equipmentUpsert(data) {
 export function updateEquipmentStatus(data) {
   return request.post('/equipment/equipment/updateStatus', data)
 }
+
+// ============ 维保计划与派工单（设备科 PM：计划 → 派工 → 完工）============
+// 计划按年度排（周期按设备类别定），派工单是对计划的执行分派，完工才生成维保记录。
+
+// 维保计划分页
+export function maintainPlanListPage(data) {
+  return request.post('/equipment/maintain/plan/listPage', data)
+}
+
+// 生成年度维保计划
+export function maintainPlanGenerate(data) {
+  return request.post('/equipment/maintain/plan/generate', data)
+}
+
+// 取消维保计划
+export function maintainPlanCancel(data) {
+  return request.post('/equipment/maintain/plan/cancel', data)
+}
+
+// 派工单分页
+export function maintainOrderListPage(data) {
+  return request.post('/equipment/maintain/order/listPage', data)
+}
+
+// 批量派工（计划转派工单）
+export function maintainOrderAssign(data) {
+  return request.post('/equipment/maintain/order/assign', data)
+}
+
+// 完工登记
+export function maintainOrderFinish(data) {
+  return request.post('/equipment/maintain/order/finish', data)
+}
+
+// 作废派工单
+export function maintainOrderVoid(data) {
+  return request.post('/equipment/maintain/order/void', data)
+}

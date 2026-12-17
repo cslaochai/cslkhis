@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -73,9 +74,12 @@ public class MedicalItemServiceImpl implements MedicalItemService {
     public void inspectionUpsert(SysInspectionItemUpsertDTO upsertDTO) {
         SysInspectionItem item = new SysInspectionItem();
         BeanUtils.copyProperties(upsertDTO, item);
+        // 价格唯一维护入口是「价格管理」调价单（finance:price:edit），字典维护不写价格
         if (upsertDTO.getId() == null) {
+            item.setPrice(BigDecimal.ZERO);
             sysInspectionItemMapper.insert(item);
         } else {
+            item.setPrice(null);
             sysInspectionItemMapper.updateById(item);
         }
     }
@@ -130,9 +134,12 @@ public class MedicalItemServiceImpl implements MedicalItemService {
     public void laboratoryUpsert(SysLaboratoryItemUpsertDTO upsertDTO) {
         SysLaboratoryItem item = new SysLaboratoryItem();
         BeanUtils.copyProperties(upsertDTO, item);
+        // 价格唯一维护入口是「价格管理」调价单（finance:price:edit），字典维护不写价格
         if (upsertDTO.getId() == null) {
+            item.setPrice(BigDecimal.ZERO);
             sysLaboratoryItemMapper.insert(item);
         } else {
+            item.setPrice(null);
             sysLaboratoryItemMapper.updateById(item);
         }
     }

@@ -2,15 +2,14 @@ package com.his.charge.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.his.charge.constant.ChargeFlowConst;
 import com.his.charge.dto.PriceFloatApplyDTO;
 import com.his.charge.dto.PriceFloatAuditDTO;
 import com.his.charge.dto.PriceFloatQueryDTO;
 import com.his.charge.dto.PriceFloatRangeDTO;
 import com.his.charge.entity.BizPriceFloatApply;
-import com.his.charge.entity.SysPriceChangeHistory;
 import com.his.charge.mapper.BizPriceFloatApplyMapper;
 import com.his.charge.mapper.PriceMapper;
-import com.his.charge.mapper.SysPriceChangeHistoryMapper;
 import com.his.charge.service.PriceApprovalRuleService;
 import com.his.charge.service.PriceFloatService;
 import com.his.charge.vo.PriceFloatApplyVO;
@@ -23,6 +22,8 @@ import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.common.utils.UserUtils;
+import com.his.spi.dto.FlowStartRequestDTO;
+import com.his.spi.service.FlowFacadeService;
 import com.his.spi.service.RedisSequenceService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -77,9 +78,9 @@ public class PriceFloatServiceImpl implements PriceFloatService {
 
     private final BizPriceFloatApplyMapper floatApplyMapper;
     private final PriceMapper priceMapper;
-    private final SysPriceChangeHistoryMapper priceChangeHistoryMapper;
     private final RedisSequenceService redisSequenceService;
     private final PriceApprovalRuleService approvalRuleService;
+    private final FlowFacadeService flowFacadeService;
 
     @Override
     public PageResult<PriceFloatApplyVO> listPage(PriceFloatQueryDTO queryDTO) {
@@ -246,6 +247,17 @@ public class PriceFloatServiceImpl implements PriceFloatService {
         apply.setSubmitTime(TimeUtil.nowSeconds());
         apply.setStatus(PriceFloatStatusEnum.PENDING.getCode());
         floatApplyMapper.updateById(apply);
+
+        // 审批动作走统一待办：财务科负责人初审，幅度超过阈值加院领导终审
+        FlowStartRequestDTO request = new FlowStartRequestDTO();
+        request.setFlowCode(ChargeFlowConst.PRICE_CHANGE_APPROVAL);
+        request.setBizType(ChargeFlowConst.PRICE_CHANGE_APPROVAL);
+        request.setBusinessId(String.valueOf(apply.getId()));
+        int level = Objects.isNull(apply.getApprovalLevel()) ? 1 : apply.getApprovalLevel();
+        request.setVariableJson("{\"approvalLevel\":" + level + "}");
+        request.setStartedByUserId(Objects.nonNull(user) ? user.getEmployeeId() : apply.getSubmitById());
+        request.setStartedByName(Objects.nonNull(user) ? user.getRealName() : apply.getSubmitBy());
+        flowFacadeService.startForBusiness(request);
     }
 
     @Override
@@ -258,77 +270,14 @@ public class PriceFloatServiceImpl implements PriceFloatService {
         }
         apply.setStatus(PriceFloatStatusEnum.WITHDRAWN.getCode());
         floatApplyMapper.updateById(apply);
+        flowFacadeService.cancelRunning(ChargeFlowConst.PRICE_CHANGE_APPROVAL,
+                String.valueOf(apply.getId()), "申请人撤回调价单");
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void audit(PriceFloatAuditDTO dto) {
-        BizPriceFloatApply apply = loadForUpdate(dto.getId());
-        if (!PriceFloatStatusEnum.PENDING.getCode().equals(apply.getStatus())) {
-            throw new BusinessException("只有待审批的单据可以审批，当前状态："
-                    + PriceFloatStatusEnum.getLabel(apply.getStatus()));
-        }
-        CurrentUser user = UserUtils.getCurrentUser();
-        if (Objects.nonNull(user)) {
-            apply.setApproveById(user.getEmployeeId());
-            apply.setApproveBy(TextUtil.hasText(user.getRealName()) ? user.getRealName() : null);
-        }
-        apply.setApproveTime(TimeUtil.nowSeconds());
-        apply.setApproveOpinion(dto.getOpinion());
-
-        if (!Boolean.TRUE.equals(dto.getPass())) {
-            if (!TextUtil.hasText(dto.getOpinion())) {
-                throw new BusinessException("驳回必须填写审批意见");
-            }
-            apply.setStatus(PriceFloatStatusEnum.REJECTED.getCode());
-            floatApplyMapper.updateById(apply);
-            log.info("调价单驳回：{} 意见={}", apply.getApplyNo(), dto.getOpinion());
-            return;
-        }
-
-        PriceItemVO item = loadItem(apply.getItemType(), apply.getItemId());
-        if (Objects.isNull(item)) {
-            throw new BusinessException("项目已删除，无法执行调价");
-        }
-        // 区间浮动：通过前用当前基准价复核一次（审批期间省文件可能已改）；
-        // 直接调价无区间，只以单据上的依据为准
-        if (Integer.valueOf(CHANGE_TYPE_FLOAT).equals(apply.getChangeType())) {
-            BigDecimal currentBase = Objects.isNull(item.getBasePrice()) ? item.getPrice() : item.getBasePrice();
-            BigDecimal rateNow = apply.getApplyPrice().divide(currentBase, 4, RoundingMode.HALF_UP);
-            if (rateNow.compareTo(defaultRate(item.getFloatLowRate())) < 0
-                    || rateNow.compareTo(defaultRate(item.getFloatHighRate())) > 0) {
-                throw new BusinessException("省级基准价已变更为 " + currentBase.toPlainString()
-                        + "，本单申请价已超出浮动区间，请驳回后重新申报");
-            }
-        }
-
-        int rows = updatePrice(apply.getItemType(), apply.getItemId(), apply.getApplyPrice());
-        if (rows == 0) {
-            throw new BusinessException("调价失败：未匹配到可更新的项目");
-        }
-
-        SysPriceChangeHistory history = new SysPriceChangeHistory();
-        history.setItemType(apply.getItemType());
-        history.setItemId(apply.getItemId());
-        history.setItemCode(apply.getItemCode());
-        history.setItemName(apply.getItemName());
-        history.setOldPrice(Objects.isNull(item.getPrice()) ? apply.getCurrentPrice() : item.getPrice());
-        history.setNewPrice(apply.getApplyPrice());
-        history.setChangeReason((Integer.valueOf(CHANGE_TYPE_DIRECT).equals(apply.getChangeType())
-                ? "直接调价审批通过 " : "浮动定价审批通过 ") + apply.getApplyNo()
-                + (TextUtil.hasText(apply.getBasisDoc()) ? "（依据 " + apply.getBasisDoc() + "）" : ""));
-        if (Objects.nonNull(user)) {
-            history.setOperatorId(user.getEmployeeId());
-            history.setOperatorName(TextUtil.hasText(user.getRealName()) ? user.getRealName() : null);
-        }
-        history.setChangeTime(TimeUtil.nowSeconds());
-        priceChangeHistoryMapper.insert(history);
-
-        apply.setStatus(PriceFloatStatusEnum.APPROVED.getCode());
-        apply.setEffectiveTime(TimeUtil.nowSeconds());
-        floatApplyMapper.updateById(apply);
-        log.info("调价单通过：{} {} {} -> {}", apply.getApplyNo(), apply.getItemName(),
-                history.getOldPrice(), apply.getApplyPrice());
+        // 调价审批已收口到统一待办（财务科负责人初审 + 院领导分档终审），页面不再提供直接审批入口
+        throw new BusinessException("调价审批已改走统一待办，请审批人在统一待办中处理");
     }
 
     @Override
@@ -382,19 +331,6 @@ public class PriceFloatServiceImpl implements PriceFloatService {
             case "INSPECTION" -> priceMapper.selectInspectionById(itemId);
             case "LABORATORY" -> priceMapper.selectLaboratoryById(itemId);
             default -> priceMapper.selectTreatmentById(itemId);
-        };
-    }
-
-    /**
-     * 写价：唯一的价格落地动作，只由审批通过调用
-     */
-    private int updatePrice(String itemType, Long itemId, BigDecimal newPrice) {
-        return switch (itemType) {
-            case "DRUG" -> priceMapper.updateDrugPrice(itemId, newPrice);
-            case "CONSUMABLE" -> priceMapper.updateConsumablePrice(itemId, newPrice);
-            case "INSPECTION" -> priceMapper.updateInspectionPrice(itemId, newPrice);
-            case "LABORATORY" -> priceMapper.updateLaboratoryPrice(itemId, newPrice);
-            default -> priceMapper.updateTreatmentPrice(itemId, newPrice);
         };
     }
 

@@ -118,7 +118,7 @@ public class MedicalItemController {
      * 新增或修改检验项目：入参带主键走修改，不带走新增。
      * 用于「检验项目」页新增/修改弹框保存。
      */
-    @PreAuthorize("hasAuthority('medtech:inspectionItems:add')")
+    @PreAuthorize("hasAuthority('medtech:laboratoryItems:add')")
     @Operation(summary = "新增或修改检验项目")
     @PostMapping("/laboratoryUpsert")
     public Result<Void> laboratoryUpsert(@Valid @RequestBody SysLaboratoryItemUpsertDTO upsertDTO) {
@@ -130,7 +130,7 @@ public class MedicalItemController {
      * 删除检验项目。
      * 用于「检验项目」页列表行的删除操作。
      */
-    @PreAuthorize("hasAuthority('medtech:inspectionItems:delete')")
+    @PreAuthorize("hasAuthority('medtech:laboratoryItems:delete')")
     @Operation(summary = "删除检验项目")
     @DeleteMapping("/laboratory/deleteById")
     public Result<Void> deleteLaboratoryItem(@RequestParam Long id) {
@@ -150,7 +150,7 @@ public class MedicalItemController {
      * 新增或修改检验项目的一条组合条目：入参带主键走修改，不带走新增。
      * 用于「检验项目」页明细配置弹框里的条目编辑保存。
      */
-    @PreAuthorize("hasAuthority('medtech:inspectionItems:add')")
+    @PreAuthorize("hasAuthority('medtech:laboratoryItems:add')")
     @Operation(summary = "新增或修改检验项目明细")
     @PostMapping("/laboratory/detailUpsert")
     public Result<Void> laboratoryItemDetailUpsert(@Valid @RequestBody SysLaboratoryItemDetailUpsertDTO upsertDTO) {
@@ -162,7 +162,7 @@ public class MedicalItemController {
      * 删除检验项目的一条组合条目。
      * 用于「检验项目」页明细配置弹框删除某个组合条目。
      */
-    @PreAuthorize("hasAuthority('medtech:inspectionItems:delete')")
+    @PreAuthorize("hasAuthority('medtech:laboratoryItems:delete')")
     @Operation(summary = "删除检验项目明细")
     @DeleteMapping("/laboratory/detail/deleteById")
     public Result<Void> deleteLaboratoryItemDetail(@RequestParam Long id) {

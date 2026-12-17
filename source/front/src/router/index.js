@@ -964,6 +964,12 @@ const routes = [
                 component: () => import('@/views/equipment/DeviceRentalView.vue'),
                 meta: {title: '设备共享调配'}
             },
+            {
+                path: 'equipment-maintain-plan',
+                name: 'EquipmentMaintainPlan',
+                component: () => import('@/views/equipment/MaintainPlanView.vue'),
+                meta: {title: '维保计划'}
+            },
             {path: 'supplies', name: 'Supplies', component: () => import('@/views/supplies/SuppliesView.vue')},
             {
                 path: 'consumable-dict',

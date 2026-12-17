@@ -26,7 +26,7 @@ public class EmployeeQualificationVO {
     private Long employeeId;
 
     /**
-     * 证书类型（2-医师执业证 3-护士执业证 4-药师资格证 5-技术职称聘书 9-其他）
+     * 证书类型（字典 his_emp_cert_type：1-医师资格证 2-医师执业证 3-护士执业证 4-药师资格证 5-技术职称聘书 9-其他）
      */
     private String certType;
 

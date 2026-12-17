@@ -13,6 +13,7 @@ import com.his.spi.service.InpatientFacadeService;
 import com.his.common.enums.InsuranceReportStatusEnum;
 import com.his.common.enums.InsuranceReportTypeEnum;
 import com.his.charge.mapper.*;
+import com.his.charge.service.ComplianceAuditService;
 import com.his.charge.service.InsuranceChannelService;
 import com.his.charge.service.InsuranceSettlementService;
 import com.his.charge.service.YbMappingService;
@@ -74,6 +75,11 @@ public class InsuranceSettlementServiceImpl
     private final DrgSimMapper drgSimMapper;
     private final MedpaySettleService medpaySettleService;
     private final YbMappingService ybMappingService;
+    private final BizComplianceAuditMapper bizComplianceAuditMapper;
+    private final BizComplianceAuditItemMapper bizComplianceAuditItemMapper;
+    private final BizSettlementDiagnosisMapper bizSettlementDiagnosisMapper;
+    private final BizSettlementOperationMapper bizSettlementOperationMapper;
+    private final ComplianceAuditService complianceAuditService;
 
     // 查询
 
@@ -476,6 +482,10 @@ public class InsuranceSettlementServiceImpl
         }
         List<BizSettlementBillItem> items = bizSettlementBillItemMapper.selectByBill(bill.getId());
 
+        // 上传前闸门：医保端在 4101 受理后即做清单质控、违规在结算时扣减，
+        // 院内不先自查等于把可整改的错直接送进扣款环节。
+        assertUploadableByCompliance(settlement);
+
         String tradeNo = nextTradeNo();
         BizInsuranceReport report = newReport(settlement, InsuranceReportTypeEnum.UPLOAD.getCode(), "4101", tradeNo);
         report.setPayload(buildUploadPayload(settlement, bill, items, tradeNo));
@@ -501,6 +511,87 @@ public class InsuranceSettlementServiceImpl
             throw new BusinessException("只有已结算的清单才能报盘（清单状态已被并发变更，请刷新后重试）");
         }
         return rows > 0;
+    }
+
+    /**
+     * 上传前闸门（事中审核第一道）：必须有合规审核，且无高危未整改命中、审核后编码未再改动。
+     *
+     * <p>三条判据都对应医保端的真实前置条件：
+     * ① 没审就传 —— 违规在结算时直接扣减，医院失去整改机会；
+     * ② 高危命中未整改 —— 上传后必被清单质控拦下；
+     * ③ 审核后改了码 —— 原审核结论已失效，必须重跑，否则改码即可绕过质控。
+     */
+    private void assertUploadableByCompliance(BizInsuranceSettlement settlement) {
+        BizComplianceAudit audit = latestComplianceAudit(settlement.getId());
+        if (audit == null) {
+            // 首次报盘的存量清单不必先人工点一次按钮：当场补跑自查，把「忘审」变成「自动审」。
+            // 真实业务里这一步发生在出院预分组/编码提交环节，报盘只做最后兜底，所以卡住的是真问题、
+            // 不是流程顺序。补审失败（如无登录态触发）才退回提示人工审核，不掩盖原因。
+            try {
+                complianceAuditService.audit(settlement.getId(), ComplianceAuditTypeEnum.SELF_CHECK.getCode());
+            } catch (RuntimeException e) {
+                log.warn("[报盘闸门] 清单 {} 自动补跑合规审核失败：{}", settlement.getId(), e.getMessage());
+            }
+            audit = latestComplianceAudit(settlement.getId());
+            if (audit == null) {
+                throw new BusinessException("该清单尚未执行合规审核且自动补审未成功，请先在「医保结算清单 → 合规审核」完成自查后再报盘");
+            }
+        }
+        LocalDateTime codingTouched = latestCodingTime(settlement.getId());
+        if (codingTouched != null && audit.getAuditTime() != null
+                && audit.getAuditTime().isBefore(codingTouched)) {
+            throw new BusinessException("编码明细在审核之后有改动，请重新执行合规审核后再报盘");
+        }
+        List<BizComplianceAuditItem> serious = bizComplianceAuditItemMapper.selectList(
+                new LambdaQueryWrapper<BizComplianceAuditItem>()
+                        .eq(BizComplianceAuditItem::getAuditId, audit.getId())
+                        .eq(BizComplianceAuditItem::getResult, 1)
+                        .eq(BizComplianceAuditItem::getRiskLevel, 3)
+                        .orderByAsc(BizComplianceAuditItem::getRuleCode));
+        if (serious.isEmpty()) {
+            return;
+        }
+        String rules = serious.stream()
+                .limit(5)
+                .map(i -> i.getRuleCode() + " " + i.getRuleName())
+                .collect(Collectors.joining("；"));
+        throw new BusinessException("合规审核存在 " + serious.size()
+                + " 条高危命中，整改后重新审核再报盘：" + rules
+                + (serious.size() > 5 ? " 等" : ""));
+    }
+
+    /** 该清单最近一次合规审核记录 */
+    private BizComplianceAudit latestComplianceAudit(Long settlementId) {
+        return bizComplianceAuditMapper.selectOne(
+                new LambdaQueryWrapper<BizComplianceAudit>()
+                        .eq(BizComplianceAudit::getSettlementId, settlementId)
+                        .orderByDesc(BizComplianceAudit::getId)
+                        .last("limit 1"));
+    }
+
+    /**
+     * 编码明细最后改动时间（诊断、手术取较晚者）；无编码明细返回 null。
+     */
+    private LocalDateTime latestCodingTime(Long settlementId) {
+        BizSettlementDiagnosis diag = bizSettlementDiagnosisMapper.selectOne(
+                new LambdaQueryWrapper<BizSettlementDiagnosis>()
+                        .eq(BizSettlementDiagnosis::getSettlementId, settlementId)
+                        .orderByDesc(BizSettlementDiagnosis::getUpdateTime)
+                        .last("limit 1"));
+        BizSettlementOperation oper = bizSettlementOperationMapper.selectOne(
+                new LambdaQueryWrapper<BizSettlementOperation>()
+                        .eq(BizSettlementOperation::getSettlementId, settlementId)
+                        .orderByDesc(BizSettlementOperation::getUpdateTime)
+                        .last("limit 1"));
+        LocalDateTime diagTime = diag == null ? null : diag.getUpdateTime();
+        LocalDateTime operTime = oper == null ? null : oper.getUpdateTime();
+        if (diagTime == null) {
+            return operTime;
+        }
+        if (operTime == null) {
+            return diagTime;
+        }
+        return diagTime.isAfter(operTime) ? diagTime : operTime;
     }
 
     // 报文台账与日对账

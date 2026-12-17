@@ -206,7 +206,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                         .like(SysUser::getUserName, userName)
                         .or().like(SysUser::getRealName, userName))
                 .eq(status != null, SysUser::getStatus, status)
-                .orderByDesc(SysUser::getCreateTime);
+                // create_time 大量相同，单列排序分页会重复/漏行，追加主键兜底唯一序
+                .orderByDesc(SysUser::getCreateTime)
+                .orderByDesc(SysUser::getId);
 
         Page<SysUser> page = this.page(new Page<>(pageNum, pageSize), wrapper);
 

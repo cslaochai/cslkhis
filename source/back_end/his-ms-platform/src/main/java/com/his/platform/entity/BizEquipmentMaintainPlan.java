@@ -1,5 +1,7 @@
 package com.his.platform.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
@@ -48,6 +50,7 @@ public class BizEquipmentMaintainPlan extends BaseEntity {
     /** 计划状态（1-待执行 2-已派工 3-已完成 4-已取消） */
     private Integer status;
     /** 最新派工单ID */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long orderId;
     private String remark;
 

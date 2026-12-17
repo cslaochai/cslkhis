@@ -21,7 +21,8 @@
       </div>
       <div class="grid grid-cols-2 gap-4">
         <el-form-item label="价格(元)">
-          <el-input-number v-model="formData.price" :min="0" :precision="2" class="w-full"/>
+          <!-- 价格唯一维护入口是「价格管理」（物价员调价单），这里只读展示 -->
+          <el-input-number v-model="formData.price" :disabled="true" :min="0" :precision="2" class="w-full"/>
         </el-form-item>
         <el-form-item label="时长(分钟)">
           <el-input-number v-model="formData.duration" :min="0" class="w-full"/>

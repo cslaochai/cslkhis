@@ -3,6 +3,7 @@ package com.his.patient.mapper;
 import com.his.patient.entity.BizPatient;
 import com.his.patient.vo.PatientDataCountVO;
 import com.his.patient.vo.PatientIndexStatVO;
+import com.his.patient.vo.PatientQualityIssueStatVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -118,4 +119,26 @@ public interface PatientIndexMapper {
             "    GROUP BY id_card HAVING COUNT(*) > 1) t) AS strongDupGroups " +
             "FROM biz_patient WHERE del_flag = 0")
     PatientIndexStatVO selectIndexStats();
+
+    /**
+     * 「质量问题」四类计数。
+     *
+     * <p>口径与 {@link #selectSuspectPatients} 完全同源：前三类就是查重的三个键，
+     * 第四类是没有证件号（查重时无法用最强依据，等于这张档永远进不了强重复组）。
+     * 四类各走一条复合索引（见增量 SQL 558），合计约 0.45 秒。
+     */
+    @Select("SELECT " +
+            " (SELECT COUNT(*) FROM (SELECT id_card FROM biz_patient " +
+            "    WHERE del_flag = 0 AND merge_status = 0 AND id_card IS NOT NULL AND id_card <> '' " +
+            "    GROUP BY id_card HAVING COUNT(*) > 1) t) AS idCardDupGroups, " +
+            " (SELECT COUNT(*) FROM (SELECT 1 FROM biz_patient " +
+            "    WHERE del_flag = 0 AND merge_status = 0 AND patient_name IS NOT NULL AND patient_name <> '' " +
+            "      AND gender IS NOT NULL AND birth_date IS NOT NULL " +
+            "    GROUP BY patient_name, gender, birth_date HAVING COUNT(*) > 1) t) AS nameBirthDupGroups, " +
+            " (SELECT COUNT(*) FROM (SELECT phone FROM biz_patient " +
+            "    WHERE del_flag = 0 AND merge_status = 0 AND phone IS NOT NULL AND phone <> '' " +
+            "    GROUP BY phone HAVING COUNT(*) > 1) t) AS phoneSharedGroups, " +
+            " (SELECT COUNT(*) FROM biz_patient " +
+            "    WHERE del_flag = 0 AND merge_status = 0 AND (id_card IS NULL OR id_card = '')) AS idCardMissing")
+    PatientQualityIssueStatVO selectQualityIssueStats();
 }

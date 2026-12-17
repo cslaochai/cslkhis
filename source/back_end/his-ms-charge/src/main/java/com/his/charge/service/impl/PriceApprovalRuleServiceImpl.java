@@ -55,9 +55,9 @@ public class PriceApprovalRuleServiceImpl implements PriceApprovalRuleService {
             return "";
         }
         return switch (level) {
-            case 1 -> "物价科负责人复核";
-            case 2 -> "分管副院长审批";
-            case 3 -> "价格管理委员会审批";
+            case 1 -> "财务科负责人审批";
+            case 2 -> "财务科负责人初审 + 院领导审批";
+            case 3 -> "财务科负责人初审 + 院领导审批";
             default -> "未知(" + level + ")";
         };
     }

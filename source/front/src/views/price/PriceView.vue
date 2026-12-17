@@ -74,7 +74,7 @@
         </div>
       </template>
 
-      <!-- 调价审批：所有价格变更的唯一入口（直接调价 / 区间浮动），审批通过才回写价表 -->
+      <!-- 调价审批：所有价格变更的唯一入口（直接调价 / 区间浮动），统一待办审批通过才回写价表 -->
       <template v-else-if="activeTab === FLOAT_TAB">
         <PriceFloatView/>
       </template>

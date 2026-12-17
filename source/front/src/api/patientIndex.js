@@ -49,6 +49,11 @@ export function getPatientIndexStats() {
   return request.get('/patient/patientIndex/stats')
 }
 
+// 质量问题清单（四类计数 + 处理建议；点击后按 actionType 跳转）
+export function getQualityIssues() {
+  return request.get('/patient/patientIndex/qualityIssues')
+}
+
 // 字典：匹配级别 + 档案关键字段清单（与后端规则同源，前端不硬编码）
 export function getPatientIndexDict() {
   return request.get('/patient/patientIndex/dict')

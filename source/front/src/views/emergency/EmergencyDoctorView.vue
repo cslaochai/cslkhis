@@ -1597,17 +1597,8 @@ const applyPkg = async (pkg) => {
   try {
     const res = await getDrugPackageDetail(pkg.id);
     const details = res.data?.details || [];
-    // 检查/检验开单即签：一个套餐可能含多张申请单，弹一次 PIN 复用于本批次全部签名
-    const hasSignedItem = details.some((d) => (d.itemType === 2 || d.itemType === 3)
-        && current.value?.registId && current.value?.patientId);
-    let pin = null;
-    if (hasSignedItem) {
-      pin = await pinDialogRef.value.askPin();
-      if (pin == null) {
-        ElMessage.info('已取消签名，套餐未套用');
-        return;
-      }
-    }
+    // 套餐里的检查/检验申请是过程签（不是署名文书）：不弹 PIN，凭登录态落开单医师签名
+    const pin = '';
     let rxCount = 0, insCount = 0, labCount = 0;
     for (const d of details) {
       if (d.itemType === 1) {

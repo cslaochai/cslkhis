@@ -38,6 +38,43 @@
 
     <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <el-tabs v-model="activeTab">
+        <!-- ============ 质量问题清单 ============ -->
+        <el-tab-pane label="质量问题" name="quality">
+          <p class="mb-3 text-xs text-slate-400">
+            先把问题列清楚，再决定处理哪个 —— 点了「去处理」会带着筛选条件跳到对应视图。
+          </p>
+          <el-table
+              v-loading="qualityLoading"
+              :data="qualityIssues"
+              data-testid="p5-empi-quality"
+              size="small"
+          >
+            <el-table-column label="问题" width="230">
+              <template #default="{ row }">
+                <el-tag :type="row.strong ? 'danger' : 'warning'" effect="plain" size="small">
+                  {{ row.label }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="数量" width="110">
+              <template #default="{ row }">
+                <span :class="Number(row.count) > 0 ? 'font-medium text-slate-900' : 'text-slate-400'">
+                  {{ row.count }} {{ row.actionType === 'DUP' ? '组' : '份' }}
+                </span>
+              </template>
+            </el-table-column>
+            <el-table-column label="这意味着什么" min-width="360" prop="hint" show-overflow-tooltip/>
+            <el-table-column fixed="right" label="操作" width="100">
+              <template #default="{ row }">
+                <el-button v-if="Number(row.count) > 0" link type="primary" @click="openIssue(row)">
+                  去处理
+                </el-button>
+                <span v-else class="text-xs text-slate-300">—</span>
+              </template>
+            </el-table-column>
+          </el-table>
+        </el-tab-pane>
+
         <!-- ============ 疑似重复检测 ============ -->
         <el-tab-pane label="疑似重复检测" name="duplicate">
           <div class="mb-4 flex flex-wrap items-center gap-3">
@@ -61,6 +98,16 @@
             <el-checkbox v-model="dupNameOnly" data-testid="p5-empi-dup-nameonly">
               含「仅姓名相同」
             </el-checkbox>
+            <el-tag
+                v-if="dupLevel"
+                closable
+                data-testid="p5-empi-dup-level"
+                size="small"
+                type="warning"
+                @close="clearDupLevel"
+            >
+              只看：{{ levelText(dupLevel) }}
+            </el-tag>
             <span class="text-xs text-slate-400">
               {{
                 dupDetected ? `共 ${groups.length} 组可疑档案（结果是"值得看一眼"，不是"应该合并"）` : '尚未检测'
@@ -70,7 +117,11 @@
 
           <p v-if="dupNameOnly" class="mb-3 text-xs text-amber-600">
             仅姓名相同的组量极大（本院 27.8 万份档案里有 3 万余组，因姓名池小），逐组核对没有意义；
-            建议配合姓名关键字使用，或直接看身份证 / 手机号 / 姓名+性别+生日三类。
+            必须配合姓名关键字使用，或直接看身份证 / 手机号 / 姓名+性别+生日三类。
+          </p>
+          <p v-if="!canMerge" class="mb-3 text-xs text-slate-400">
+            当前岗位只有查看权限：合并档案需「患者主索引-修改」，撤销合并需「患者主索引-删除」，
+            由病案室 / 信息科执行。
           </p>
 
           <el-empty
@@ -187,6 +238,16 @@
                        @click="listQuery.pageNum = 1; loadList()">
               搜索
             </el-button>
+            <el-tag
+                v-if="listQuery.missingIdCard"
+                closable
+                data-testid="p5-empi-list-missing"
+                size="small"
+                type="warning"
+                @close="clearMissingFilter"
+            >
+              只看：缺身份证号（{{ total }} 份）
+            </el-tag>
           </div>
 
           <el-table v-if="listLoaded" v-loading="loading" :data="rows" data-testid="p5-empi-table" size="small">
@@ -423,19 +484,52 @@ import {computed, onMounted, reactive, ref} from 'vue';
 import {Link, RefreshLeft, Search, WarnTriangleFilled, View} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {hasPerm} from '@/lib/perm';
 import {
   getDuplicateGroups,
   getMergeLogList,
   getPatientIndexDict,
   getPatientIndexList,
   getPatientIndexStats,
+  getQualityIssues,
   mergePatientIndex,
   revertPatientMerge,
 } from '@/api/patientIndex';
 import PatientIndexDetail from './PatientIndexDetail.vue';
 
-const activeTab = ref('duplicate');
+const activeTab = ref('quality');
 const loading = ref(false);
+// ---------- 质量问题清单 ----------
+const qualityIssues = ref([]);
+const qualityLoading = ref(false);
+const loadQuality = async () => {
+  qualityLoading.value = true;
+  try {
+    const res = await getQualityIssues();
+    qualityIssues.value = res.data || [];
+  } finally {
+    qualityLoading.value = false;
+  }
+};
+/**
+ * 从问题清单跳转：重复类 → 检测页并按级别过滤；缺证件 → 档案列表只看无证件的档。
+ * 跳过去要"直接看到结果"，所以这里必须主动拉一次，而不是只切标签。
+ */
+const openIssue = async (row) => {
+  if (row.actionType === 'DUP') {
+    dupLevel.value = row.level;
+    dupKeyword.value = '';
+    dupNameOnly.value = false;
+    activeTab.value = 'duplicate';
+    await loadDuplicates();
+    return;
+  }
+  listQuery.keyword = '';
+  listQuery.missingIdCard = true;
+  listQuery.pageNum = 1;
+  activeTab.value = 'list';
+  await loadList();
+};
 // ---------- 字典 ----------
 const levelMap = ref({});
 const profileFields = ref({});
@@ -458,14 +552,22 @@ const loadStats = async () => {
 const groups = ref([]);
 const dupKeyword = ref('');
 const dupNameOnly = ref(false);
+/** 从问题清单带过来的级别筛选（null = 不筛） */
+const dupLevel = ref(null);
 /** 是否已点过"检测"：区分"还没扫"和"扫了没有"，两种空态文案不同 */
 const dupDetected = ref(false);
+const levelText = (lv) => levelMap.value[lv]?.text || '';
+const clearDupLevel = () => {
+  dupLevel.value = null;
+  loadDuplicates();
+};
 const loadDuplicates = async () => {
   loading.value = true;
   try {
     const res = await getDuplicateGroups({
       keyword: dupKeyword.value || undefined,
       nameOnly: dupNameOnly.value,
+      matchLevel: dupLevel.value || undefined,
     });
     groups.value = res.data || [];
     dupDetected.value = true;
@@ -474,8 +576,16 @@ const loadDuplicates = async () => {
   }
 };
 const levelTagType = (level) => level === 1 ? 'danger' : level === 2 ? 'warning' : level === 3 ? 'info' : 'info';
+/** 合并属业务写操作：系统管理员按 557 只保留只读码，页面要说清"为什么看不到合并按钮" */
+const canMerge = computed(() => hasPerm('patient:empi:edit'));
 // ---------- 档案列表 ----------
-const listQuery = reactive({keyword: '', includeShadow: false, pageNum: 1, pageSize: DEFAULT_PAGE_SIZE});
+const listQuery = reactive({
+  keyword: '',
+  includeShadow: false,
+  missingIdCard: false,
+  pageNum: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+});
 const rows = ref([]);
 const total = ref(0);
 /** 是否查过一次：27.8 万份档案不默认铺开，也避免首屏卡在 COUNT 上 */
@@ -490,6 +600,11 @@ const loadList = async () => {
   } finally {
     loading.value = false;
   }
+};
+const clearMissingFilter = () => {
+  listQuery.missingIdCard = false;
+  listQuery.pageNum = 1;
+  loadList();
 };
 // ---------- 合并历史 ----------
 const logs = ref([]);
@@ -555,6 +670,7 @@ const submitMerge = async () => {
     mergeVisible.value = false;
     // 只刷新"本来就在看"的卡片：没查过的列表不因为合并过一次就突然铺开全量
     await loadStats();
+    await loadQuality();
     await loadLogs();
     if (dupDetected.value) {
       await loadDuplicates();
@@ -579,6 +695,7 @@ const handleRevert = async (log) => {
     await revertPatientMerge({logId: log.id, revertReason: value});
     ElMessage.success('已撤销合并，档案重新在册');
     await loadStats();
+    await loadQuality();
     await loadLogs();
     if (dupDetected.value) {
       await loadDuplicates();
@@ -600,6 +717,6 @@ const openDetail = (row) => {
 // 首屏会被查重拖到好几秒，而使用者第一眼要的只是"现在有多少档、有多少已合并"。
 onMounted(async () => {
   await loadDict();
-  await Promise.all([loadStats(), loadLogs()]);
+  await Promise.all([loadStats(), loadQuality(), loadLogs()]);
 });
 </script>

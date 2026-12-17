@@ -76,11 +76,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="handleViewDetail(row)">
-              <el-icon class="mr-0.5">
-                <View/>
-              </el-icon>
-              详情
+            <el-button :icon="View" link type="primary" @click="handleViewDetail(row)">详情
             </el-button>
             <el-button :icon="CircleCheck"
                 v-if="row.statusCode === 1"
@@ -93,11 +89,7 @@
                 v-if="row.statusCode === 2 || row.statusCode === 3"
                 v-perm="'medtech:laboratoryWorkstation:edit'"
                 link type="warning"
-                @click="handleResultEntry(row)">
-              <el-icon class="mr-0.5">
-                <Edit/>
-              </el-icon>
-              录入
+                @click="handleResultEntry(row)">录入
             </el-button>
             <el-button :icon="CircleCheck"
                 v-if="row.statusCode === 4 || row.statusCode === 5"
@@ -291,7 +283,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {Check, Edit, Search, View, CircleCheck, EditPen} from '@element-plus/icons-vue';
+import {Check, Search, View, CircleCheck, EditPen} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   auditLaboratory,

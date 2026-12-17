@@ -27,14 +27,14 @@ public enum SignSceneEnum {
     ARCHIVE(2, "归档签名", true),
 
     /**
-     * 医嘱开立时，开立医生签名
+     * 医嘱开立时，开立医生签名 —— 过程签：执行链内部动作，医令本身不是对外文书
      */
-    ORDER_CREATE(3, "开立签名", true),
+    ORDER_CREATE(3, "开立签名", false),
 
     /**
-     * 医嘱校对时，校对护士签名
+     * 医嘱校对时，校对护士签名 —— 过程签：核对动作，不弹 PIN
      */
-    ORDER_VERIFY(4, "校对签名", true),
+    ORDER_VERIFY(4, "校对签名", false),
 
     /**
      * 事后补签（管理员在签名验签页发起，必须写明原因）
@@ -77,9 +77,9 @@ public enum SignSceneEnum {
     NOTICE_MAKEUP(12, "告知补签", true),
 
     /**
-     * 住院请假单医师批准时电子签名（放行决定的责任落款，sql/162）
+     * 住院请假单医师批准时电子签名 —— 过程签：行政审批放行，不是对外医疗文书
      */
-    LEAVE_APPROVE(13, "请假审批签名", true),
+    LEAVE_APPROVE(13, "请假审批签名", false),
 
     /**
      * 病危重通知上级审签：主治及以上上级医师复核签名（与告知医师分离，sql/547）

@@ -17,10 +17,10 @@ public class DaySurgeryEvalDTO implements Serializable {
     private Long id;
 
     /**
-     * 术前评估结论（1-通过 2-不通过）
+     * 术前评估结论（0-不通过 1-通过，与 CheckResultEnum 同口径）
      */
     @NotNull(message = "评估结论不能为空")
-    @AllowedValues(values = {"1", "2"}, message = "评估结论取值不合法")
+    @AllowedValues(values = {"0", "1"}, message = "评估结论取值不合法")
     private Integer evalResult;
 
     /**

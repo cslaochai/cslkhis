@@ -110,32 +110,16 @@
         <el-table-column fixed="right" label="操作" width="240">
           <template #default="{ row }">
             <el-button :icon="Money" v-if="row.chargeFlag !== 1 && row.filmStatus !== 4" v-perm="'medtech:examFilm:charge'"
-                       link type="warning" @click="doCharge(row)">
-              <el-icon class="mr-0.5">
-                <Coin/>
-              </el-icon>
-              记账
+                       link type="warning" @click="doCharge(row)">记账
             </el-button>
             <el-button :icon="Printer" v-if="row.filmStatus === 1" v-perm="'medtech:examFilm:deliver'" link type="info"
-                       @click="doPrint(row)">
-              <el-icon class="mr-0.5">
-                <Printer/>
-              </el-icon>
-              已打印
+                       @click="doPrint(row)">已打印
             </el-button>
             <el-button :icon="Box" v-if="row.filmStatus === 2" v-perm="'medtech:examFilm:deliver'" link type="success"
-                       @click="doDeliver(row)">
-              <el-icon class="mr-0.5">
-                <Box/>
-              </el-icon>
-              发放
+                       @click="doDeliver(row)">发放
             </el-button>
             <el-button :icon="CircleClose" v-if="row.filmStatus !== 4 && row.filmStatus !== 3" v-perm="'medtech:examFilm:delete'"
-                       link type="danger" @click="doDelete(row)">
-              <el-icon class="mr-0.5">
-                <Delete/>
-              </el-icon>
-              作废
+                       link type="danger" @click="doDelete(row)">作废
             </el-button>
           </template>
         </el-table-column>
@@ -250,7 +234,7 @@
  * 金额一律服务端按 单价 × 张数 现算，前端不传钱。
  */
 import {computed, onMounted, ref} from 'vue';
-import {Box, Coin, Delete, Plus, Printer, Search, Setting, Edit, CircleClose, Money} from '@element-plus/icons-vue';
+import {Box, Delete, Plus, Printer, Search, Setting, Edit, CircleClose, Money} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   examFilmCharge,

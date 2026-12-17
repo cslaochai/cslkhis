@@ -74,26 +74,14 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="viewDetail(row)">
-              <el-icon class="mr-0.5">
-                <View/>
-              </el-icon>
-              详情
+            <el-button :icon="View" link type="primary" @click="viewDetail(row)">详情
             </el-button>
             <template v-if="row.reviewStatus === 1">
               <el-button :icon="CircleCheck" v-perm="'emr:medicalReview:edit'" link type="success"
-                         @click="handleReview(row, true)">
-                <el-icon class="mr-0.5">
-                  <Check/>
-                </el-icon>
-                通过
+                         @click="handleReview(row, true)">通过
               </el-button>
               <el-button :icon="CircleClose" v-perm="'emr:medicalReview:edit'" link type="danger"
-                         @click="handleReview(row, false)">
-                <el-icon class="mr-0.5">
-                  <Close/>
-                </el-icon>
-                驳回
+                         @click="handleReview(row, false)">驳回
               </el-button>
             </template>
           </template>

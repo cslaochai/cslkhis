@@ -53,6 +53,12 @@ public interface BizDaySurgeryApplyMapper extends BaseMapper<BizDaySurgeryApply>
                                             @Param("dateFrom") String dateFrom,
                                             @Param("dateTo") String dateTo);
 
+    /**
+     * 当日已用最大登记号（含已删除行：唯一键 uk_dsapply_no 不含 del_flag，软删行同样占号）
+     */
+    @Select("SELECT MAX(apply_no) FROM biz_day_surgery_apply WHERE apply_no LIKE CONCAT(#{prefix}, '%')")
+    String selectMaxApplyNo(@Param("prefix") String prefix);
+
     @Select("SELECT a.* FROM biz_day_surgery_apply a WHERE a.id = #{id} AND a.del_flag = 0")
     DaySurgeryApplyVO selectApplyById(@Param("id") Long id);
 

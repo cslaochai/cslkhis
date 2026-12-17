@@ -288,7 +288,7 @@ CREATE TABLE `sys_employee_post` (
 CREATE TABLE `sys_employee_qualification` (
   `id` bigint NOT NULL COMMENT '主键（雪花ID）',
   `employee_id` bigint NOT NULL COMMENT '员工ID',
-  `cert_type` varchar(8) NOT NULL COMMENT '证书类型（2-医师执业证 3-护士执业证 4-药师资格证 5-技术职称聘书 9-其他）',
+  `cert_type` varchar(8) NOT NULL COMMENT '证书类型（1-医师资格证 2-医师执业证 3-护士执业证 4-药师资格证 5-技术职称聘书 9-其他）',
   `cert_no` varchar(64) NOT NULL COMMENT '证书编号',
   `issue_org` varchar(8) COMMENT '发证机关',
   `issue_date` date COMMENT '发证日期',

@@ -4,7 +4,7 @@
         :closable="false"
         class="mb-3"
         show-icon
-        title="价格只能通过调价单变更：政府指导价（手术、治疗等）在省定区间内申报执行价；药品耗材检查检验按挂网价/集采/目录文件发起直接调价。单据按调整幅度自动定审批层级（≤5% 物价科负责人复核、≤15% 分管副院长、更高上价格管理委员会），审批通过才回写执行价。"
+        title="价格只能通过调价单变更：政府指导价（手术、治疗等）在省定区间内申报执行价；药品耗材检查检验按挂网价/集采/目录文件发起直接调价。提交后进入统一待办：财务科负责人初审；幅度超过 5% 加院领导终审。审批通过才回写执行价。"
         type="info"
     />
 
@@ -94,13 +94,10 @@
           <el-button :icon="CircleCheck" v-if="row.status === 0" v-perm="'finance:price:edit'" link type="primary"
                      @click="handleSubmit(row)">提交
           </el-button>
-          <el-button :icon="CircleCheck" v-if="row.status === 1" v-perm="'finance:price:approve'" link type="primary"
-                     @click="openAudit(row)">审批
-          </el-button>
           <el-button :icon="CircleClose" v-if="row.status === 0 || row.status === 1" v-perm="'finance:price:edit'" link
                      type="danger" @click="handleWithdraw(row)">撤回
           </el-button>
-          <el-button :icon="View" link type="primary" @click="openAudit(row, true)">详情</el-button>
+          <el-button :icon="View" link type="primary" @click="openAudit(row)">详情</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -194,10 +191,8 @@
       </template>
     </el-dialog>
 
-    <!-- 审批 / 详情 -->
-    <el-dialog v-model="auditVisible" :close-on-click-modal="false"
-               :title="auditReadonly ? '调价单详情' : (current && current.approvalLevelDesc ? '调价审批 · ' + current.approvalLevelDesc : '调价审批')"
-               width="620px">
+    <!-- 详情 -->
+    <el-dialog v-model="auditVisible" :close-on-click-modal="false" title="调价单详情" width="620px">
       <el-descriptions v-if="current" :column="2" border size="small">
         <el-descriptions-item label="单号">{{ current.applyNo }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ current.statusDesc }}</el-descriptions-item>
@@ -224,20 +219,8 @@
         </el-descriptions-item>
         <el-descriptions-item :span="2" label="审批意见">{{ current.approveOpinion || '—' }}</el-descriptions-item>
       </el-descriptions>
-      <el-form v-if="!auditReadonly" :model="auditForm" class="mt-4" label-width="96px">
-        <el-form-item label="审批结论">
-          <el-radio-group v-model="auditForm.pass">
-            <el-radio :value="true">通过（回写执行价）</el-radio>
-            <el-radio :value="false">驳回（价格不变）</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item :required="auditForm.pass === false" label="审批意见">
-          <el-input v-model="auditForm.opinion" :rows="3" maxlength="500" show-word-limit type="textarea"/>
-        </el-form-item>
-      </el-form>
       <template #footer>
-        <el-button @click="auditVisible = false">{{ auditReadonly ? '关闭' : '取消' }}</el-button>
-        <el-button v-if="!auditReadonly" type="primary" @click="handleAudit">确定</el-button>
+        <el-button @click="auditVisible = false">关闭</el-button>
       </template>
     </el-dialog>
 
@@ -294,7 +277,6 @@ import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Plus, Refresh, Search, Setting, View, CircleClose, CircleCheck} from '@element-plus/icons-vue';
 import {
-  auditPriceFloat,
   getPriceFloatList,
   getPriceList,
   savePriceFloat,
@@ -344,8 +326,6 @@ const applyForm = reactive({
 const selectedProject = ref(null);
 
 const auditVisible = ref(false);
-const auditReadonly = ref(false);
-const auditForm = reactive({id: null, pass: true, opinion: ''});
 const current = ref(null);
 
 const rangeVisible = ref(false);
@@ -520,27 +500,9 @@ async function handleWithdraw(row) {
   }
 }
 
-function openAudit(row, readonly = false) {
+function openAudit(row) {
   current.value = row;
-  auditReadonly.value = readonly || row.status !== 1;
-  auditForm.id = row.id;
-  auditForm.pass = true;
-  auditForm.opinion = '';
   auditVisible.value = true;
-}
-
-async function handleAudit() {
-  if (auditForm.pass === false && !auditForm.opinion) {
-    ElMessage.warning('驳回必须填写审批意见');
-    return;
-  }
-  try {
-    await auditPriceFloat({id: auditForm.id, pass: auditForm.pass, opinion: auditForm.opinion || undefined});
-    ElMessage.success(auditForm.pass ? '已通过，执行价已回写' : '已驳回，价格未变动');
-    auditVisible.value = false;
-    await loadList();
-  } catch (e) {
-  }
 }
 
 function openRange() {

@@ -91,7 +91,7 @@
     <!-- 表格区域 -->
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="tableData" :max-height="tableMaxHeight" stripe>
-        <el-table-column label="工号" prop="empCode" width="100"/>
+        <el-table-column label="工号" prop="empCode" width="140"/>
         <el-table-column label="员工姓名" prop="empName" width="120"/>
         <!-- 列表接口已脱敏（前 4 后 4，中间打星），页面直接渲染，不要再自己打码一次 -->
         <el-table-column label="身份证号" prop="idCard" width="180">
@@ -143,14 +143,26 @@
             <span v-if="row.leaveDate" class="ml-1 text-xs text-slate-400">{{ row.leaveDate }}</span>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="400">
+        <el-table-column fixed="right" label="操作" width="320">
           <template #default="{ row }">
             <el-button :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
             <el-button :icon="EditPen" link type="primary" @click="handleSignImage(row)">签名笔迹</el-button>
-            <el-button :icon="Switch" link type="primary" @click="handlePost(row)">岗位调配</el-button>
-            <el-button :icon="Postcard" link type="warning" @click="handleCertDialog(row)">数字证书</el-button>
-            <el-button :icon="Right" v-if="row.employmentStatus === 1" v-perm="'org:employee:add'" link type="danger"
-                       @click="handleLeave(row)">办理离职</el-button>
+            <!-- 低频动作收进「更多」，操作列只留编辑 / 签名笔迹 / 更多 / 删除 -->
+            <el-dropdown trigger="click" @command="(cmd) => handleRowCommand(cmd, row)">
+              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px">
+                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item :icon="Switch" command="post">岗位调配</el-dropdown-item>
+                  <el-dropdown-item :icon="Postcard" command="cert">数字证书</el-dropdown-item>
+                  <el-dropdown-item v-if="row.employmentStatus === 1" v-perm="'org:employee:add'" :icon="Right"
+                                    command="leave" divided>
+                    <span style="color: var(--el-color-danger)">办理离职</span>
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
             <el-button v-perm="'org:employee:delete'" :icon="Delete" link type="danger" @click="handleDelete(row)">
               删除
             </el-button>
@@ -199,7 +211,19 @@
 <script lang="js" setup>
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Edit, Plus, Refresh, Search, Right, Postcard, Switch, EditPen} from '@element-plus/icons-vue'
+import {
+  ArrowDown,
+  Delete,
+  Edit,
+  EditPen,
+  MoreFilled,
+  Plus,
+  Postcard,
+  Refresh,
+  Right,
+  Search,
+  Switch
+} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import EmployeeEdit from './EmployeeEdit.vue'
@@ -365,6 +389,13 @@ const handleCertDialog = (row) => {
 const handleLeave = (row) => {
   leaveDialogRow.value = row
   leaveDialogVisible.value = true
+}
+
+// 操作列「更多」菜单分发
+const handleRowCommand = (cmd, row) => {
+  if (cmd === 'post') return handlePost(row)
+  if (cmd === 'cert') return handleCertDialog(row)
+  if (cmd === 'leave') return handleLeave(row)
 }
 
 const handleDelete = async (row) => {

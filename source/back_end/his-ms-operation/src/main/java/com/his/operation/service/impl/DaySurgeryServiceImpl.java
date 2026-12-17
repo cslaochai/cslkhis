@@ -612,8 +612,22 @@ public class DaySurgeryServiceImpl extends ServiceImpl<BizDaySurgeryApplyMapper,
         return DaySurgeryStatusEnum.getLabelOrUnknown(status);
     }
 
-    private String nextApplyNo() {
-        return BizCodeConst.DAY_SURGERY_NO_PREFIX + LocalDate.now().format(DateFormats.COMPACT_DATE)
-                + String.format("%04d", redisSequenceService.next("DAY_SURGERY"));
+    /**
+     * 当日登记号：Redis 递增与库内当日最大号取大者，避免 Redis 键过期/重建后从 0001 重发撞唯一键。
+     * 单进程部署，synchronized 足够保证同 JVM 并发不重号。
+     */
+    private synchronized String nextApplyNo() {
+        String prefix = BizCodeConst.DAY_SURGERY_NO_PREFIX + LocalDate.now().format(DateFormats.COMPACT_DATE);
+        long dbNext = 1L;
+        String max = bizDaySurgeryApplyMapper.selectMaxApplyNo(prefix);
+        if (max != null && max.length() > prefix.length()) {
+            try {
+                dbNext = Long.parseLong(max.substring(prefix.length())) + 1;
+            } catch (NumberFormatException ignore) {
+                dbNext = 1L;
+            }
+        }
+        long redisNext = redisSequenceService.next("DAY_SURGERY");
+        return prefix + String.format("%04d", Math.max(dbNext, redisNext));
     }
 }

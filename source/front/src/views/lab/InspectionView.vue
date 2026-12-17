@@ -75,11 +75,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="handleViewDetail(row)">
-              <el-icon class="mr-0.5">
-                <View/>
-              </el-icon>
-              详情
+            <el-button :icon="View" link type="primary" @click="handleViewDetail(row)">详情
             </el-button>
             <el-button :icon="VideoPlay"
                 v-if="row.statusCode === 1"
@@ -97,20 +93,12 @@
             <el-button :icon="CircleCheck"
                 v-if="row.statusCode === 3 && row.itemType === 1"
                 link type="success"
-                @click="handleFinishShoot(row)">
-              <el-icon class="mr-0.5">
-                <Aim/>
-              </el-icon>
-              拍片完成
+                @click="handleFinishShoot(row)">拍片完成
             </el-button>
             <el-button :icon="EditPen"
                 v-if="row.statusCode === 3 && row.itemType !== 1"
                 link type="warning"
-                @click="handleResultEntry(row)">
-              <el-icon class="mr-0.5">
-                <Edit/>
-              </el-icon>
-              录入
+                @click="handleResultEntry(row)">录入
             </el-button>
             <el-button :icon="CircleCheck"
                 v-if="row.statusCode === 4"
@@ -277,7 +265,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {Aim, Check, Edit, Search, View, CircleCheck, EditPen, VideoPlay} from '@element-plus/icons-vue';
+import {Check, Search, View, CircleCheck, EditPen, VideoPlay} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   auditInspection,

@@ -56,7 +56,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class EquipmentMaintainPlanServiceImpl implements EquipmentMaintainPlanService {
 
-    private static final DateTimeFormatter ORDER_DATE = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final DateTimeFormatter ORDER_DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final SysEquipmentMapper sysEquipmentMapper;
     private final BizEquipmentMaintainPlanMapper planMapper;
@@ -108,13 +108,27 @@ public class EquipmentMaintainPlanServiceImpl implements EquipmentMaintainPlanSe
         }
 
         String operator = UserUtils.getCurrentUser().getRealName();
+        LocalDate today = LocalDate.now();
+        // 计划只往前排：排到过去的日期等于生成当天就逾期，真医院 PM 不会这么出计划。
+        // 往年补排（year < 今年）仍按该年度 1 月 1 日起，用来复算历史缺口。
+        LocalDate floor = first.isAfter(today) ? first : (last.isBefore(today) ? first : today);
         for (SysEquipment e : equipments) {
             int cycle = cycleOf(e);
-            LocalDate cursor = e.getLastMaintainDate() == null
-                    ? first : e.getLastMaintainDate().plusDays(cycle);
-            // 上一次维保太早：按周期一路滚到本年度；周期很短时本年度会排多次
+            // 没有维保记录的设备从购置日起算（新机保修期内由原厂首保）；两者都没有就按设备序号
+            // 摊到全年——月度均衡是设备科人力的硬约束，一次堆在年初排不完
+            LocalDate base;
+            if (e.getLastMaintainDate() != null) {
+                base = e.getLastMaintainDate().plusDays(cycle);
+            } else if (e.getPurchaseDate() != null) {
+                // 同批到货购置日相同，首保会全撞一天：按设备序号后错 0~30 天摊开
+                base = e.getPurchaseDate().plusDays(cycle).plusDays(Math.floorMod(safeId(e), 31L));
+            } else {
+                base = first.plusDays(Math.floorMod(safeId(e), 11L) * 30L);
+            }
+            LocalDate cursor = base;
+            // 上一轮维保太早 / 购置日很早：按周期一路滚到本年度的排期下限
             int guard = 0;
-            while (cursor.isBefore(first) && guard++ < 200) {
+            while (cursor.isBefore(floor) && guard++ < 400) {
                 cursor = cursor.plusDays(cycle);
             }
             if (cursor.isAfter(last)) {
@@ -203,6 +217,10 @@ public class EquipmentMaintainPlanServiceImpl implements EquipmentMaintainPlanSe
         String operator = UserUtils.getCurrentUser().getRealName();
         String handler = TextUtil.hasText(dto.getHandlerName()) ? dto.getHandlerName().trim() : operator;
         LocalDate today = LocalDate.now();
+        // 当天流水从已有单号续号：从 001 重数会撞 uk_pm_order_no，第二次派工就失败
+        String prefix = "WB" + today.format(ORDER_DATE);
+        long seq = orderMapper.selectCount(new LambdaQueryWrapper<BizEquipmentMaintainOrder>()
+                .likeRight(BizEquipmentMaintainOrder::getOrderNo, prefix));
         int created = 0;
         for (Long planId : dto.getPlanIds()) {
             BizEquipmentMaintainPlan p = planMapper.selectById(planId);
@@ -213,7 +231,7 @@ public class EquipmentMaintainPlanServiceImpl implements EquipmentMaintainPlanSe
                 throw new BusinessException("计划「" + p.getEquipmentName() + "」不是待执行状态，不能派工");
             }
             BizEquipmentMaintainOrder o = new BizEquipmentMaintainOrder();
-            o.setOrderNo("WB" + today.format(ORDER_DATE) + String.format("%03d", created + 1));
+            o.setOrderNo(prefix + String.format("%03d", ++seq));
             o.setPlanId(p.getId());
             o.setEquipmentId(p.getEquipmentId());
             o.setEquipmentCode(p.getEquipmentCode());
@@ -342,9 +360,13 @@ public class EquipmentMaintainPlanServiceImpl implements EquipmentMaintainPlanSe
         return 365;
     }
 
+    /** 主键为空的兜底（排期扰动用），避免 Integer/Long 混算时 NPE */
+    private long safeId(SysEquipment e) {
+        return e.getId() == null ? 0L : e.getId();
+    }
+
     /** 责任方：保修覆盖计划日期→原厂；已脱保且有供应商→第三方；其余自修 */
-    private int responsibleOf(SysEquipment e, LocalDate planDate) {
-        if (e.getWarrantyEnd() != null && !e.getWarrantyEnd().isBefore(planDate)) {
+    private int responsibleOf(SysEquipment e, LocalDate planDate) {        if (e.getWarrantyEnd() != null && !e.getWarrantyEnd().isBefore(planDate)) {
             return MaintainResponsibleEnum.ORIGINAL.getCode();
         }
         if (e.getSupplierId() != null) {

@@ -106,11 +106,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="220">
           <template #default="{ row }">
-            <el-button :icon="Document" link type="primary" @click="openRecordPage(row)">
-              <el-icon class="mr-0.5">
-                <Document/>
-              </el-icon>
-              门诊病案首页
+            <el-button :icon="Document" link type="primary" @click="openRecordPage(row)">门诊病案首页
             </el-button>
             <el-button :icon="EditPen"
               v-if="Number(row.recordStatus) === 1"

@@ -8,7 +8,7 @@
                       @keyup.enter="handleSearch"/>
           </el-form-item>
           <el-form-item label="项目类型">
-            <el-select v-model="searchForm.itemType" clearable placeholder="全部">
+            <el-select v-model="searchForm.itemType" class="!w-40" clearable placeholder="全部">
               <el-option v-for="(label, val) in typeMap" :key="val" :label="label" :value="Number(val)"/>
             </el-select>
           </el-form-item>
@@ -18,7 +18,7 @@
           </el-form-item>
         </el-form>
         <div class="flex shrink-0 items-start gap-3">
-          <el-button :icon="Plus" type="primary" @click="handleAdd">新增</el-button>
+          <el-button v-perm="'medtech:laboratoryItems:add'" :icon="Plus" type="primary" @click="handleAdd">新增</el-button>
         </div>
       </div>
     </el-card>
@@ -54,9 +54,9 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="250">
           <template #default="{row}">
-            <el-button :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-perm="'medtech:laboratoryItems:add'" :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
             <el-button :icon="Setting" link type="success" @click="handleConfigDetail(row)">明细</el-button>
-            <el-button :icon="Delete" link type="danger" @click="handleDelete(row)">删除</el-button>
+            <el-button v-perm="'medtech:laboratoryItems:delete'" :icon="Delete" link type="danger" @click="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

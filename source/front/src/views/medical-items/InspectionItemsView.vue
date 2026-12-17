@@ -8,7 +8,7 @@
                       @keyup.enter="handleSearch"/>
           </el-form-item>
           <el-form-item label="项目类型">
-            <el-select v-model="searchForm.itemType" clearable placeholder="全部">
+            <el-select v-model="searchForm.itemType" class="!w-40" clearable placeholder="全部">
               <el-option v-for="(label, val) in typeMap" :key="val" :label="label" :value="Number(val)"/>
             </el-select>
           </el-form-item>

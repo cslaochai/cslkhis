@@ -120,22 +120,14 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">
-              <el-icon class="mr-0.5">
-                <View/>
-              </el-icon>
-              详情
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情
             </el-button>
             <el-button :icon="CircleCheck"
                 v-if="row.status === 1"
                 v-perm="'medtech:criticalValue:edit'"
                 link type="warning"
                 @click="handleReceive(row)"
-            >
-              <el-icon class="mr-0.5">
-                <Check/>
-              </el-icon>
-              接收
+            >接收
             </el-button>
             <el-button :icon="Tools"
                 v-if="canOperate(row)"
@@ -211,7 +203,7 @@
  *    所以处置按钮不要求先接收。
  */
 import {computed, onMounted, ref} from 'vue';
-import {Bell, Check, Clock, Refresh, Search, View, Warning, Tools, CircleCheck} from '@element-plus/icons-vue';
+import {Bell, Clock, Refresh, Search, View, Warning, Tools, CircleCheck} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';

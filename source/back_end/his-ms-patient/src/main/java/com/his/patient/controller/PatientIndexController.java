@@ -112,6 +112,18 @@ public class PatientIndexController {
     }
 
     /**
+     * 「质量问题」清单：证件重复 / 姓名生日重复 / 手机号共用 / 缺证件四类，
+     * 每类带数量、匹配级别与处理建议，前端据此跳到可处理的视图。
+     * 用于「患者主索引」页首屏标签卡——先告诉使用者"问题有多少、先干哪个"。
+     */
+    @PreAuthorize(READ)
+    @Operation(summary = "质量问题清单（四类计数 + 处理建议）")
+    @GetMapping("/qualityIssues")
+    public Result<List<PatientQualityIssueVO>> qualityIssues() {
+        return Result.success(patientIndexService.qualityIssues());
+    }
+
+    /**
      * 主索引字典：匹配级别清单与参与匹配的档案关键字段清单，与后端判定规则同源。
      * 用于「患者主索引」页挂载时取筛选下拉与列头文案，前端不自行硬编码。
      */

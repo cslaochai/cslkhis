@@ -4,7 +4,7 @@
     <div class="space-y-4">
       <div class="flex items-center justify-between">
         <span class="text-sm text-slate-500">配置该检验项目包含的明细指标，检验科录入结果时会自动加载</span>
-        <el-button :icon="Plus" type="primary" @click="handleAddDetail">新增指标</el-button>
+        <el-button v-perm="'medtech:laboratoryItems:add'" :icon="Plus" type="primary" @click="handleAddDetail">新增指标</el-button>
       </div>
 
       <el-table v-loading="detailLoading" :data="detailList" border>
@@ -15,8 +15,8 @@
         <el-table-column align="center" label="排序" prop="sortOrder" width="80"/>
         <el-table-column fixed="right" label="操作" width="140">
           <template #default="{row}">
-            <el-button :icon="Edit" link type="primary" @click="handleEditDetail(row)">编辑</el-button>
-            <el-button :icon="Delete" link type="danger" @click="handleDeleteDetail(row)">删除</el-button>
+            <el-button v-perm="'medtech:laboratoryItems:add'" :icon="Edit" link type="primary" @click="handleEditDetail(row)">编辑</el-button>
+            <el-button v-perm="'medtech:laboratoryItems:delete'" :icon="Delete" link type="danger" @click="handleDeleteDetail(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>

@@ -133,10 +133,10 @@
             <span v-if="certRows.length > 0" class="text-sm text-slate-500">共 {{ certRows.length }} 本证书</span>
           </div>
           <el-table v-if="formData.id" :data="certRows" border max-height="260" size="small">
-            <el-table-column width="130">
+            <el-table-column width="170">
               <template #header><span class="text-red-500">*</span> 证书类型</template>
               <template #default="{ row }">
-                <el-select v-model="row.certType" class="w-full" filterable placeholder="请选择证书类型">
+                <el-select v-model="row.certType" :fit-input-width="false" class="w-full" filterable placeholder="请选择证书类型">
                   <el-option
                       v-for="item in certTypeOptions"
                       :key="item.dictValue"

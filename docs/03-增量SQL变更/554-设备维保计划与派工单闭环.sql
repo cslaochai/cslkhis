@@ -81,27 +81,27 @@ CREATE TABLE IF NOT EXISTS `biz_equipment_maintain_order` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='设备维保派工单';
 
 -- 4. 菜单：设备管理（902）下加「维保计划」页 + 4 个按钮码
-INSERT INTO `sys_menu` (`id`,`menu_name`,`parent_id`,`menu_key`,`path`,`component`,`permission`,`menu_type`,`sort_order`,`status`,`icon`,`create_by`,`create_time`,`update_by`,`update_time`)
-SELECT 5540000000000000001,'维保计划',902,'equipment-maintain-plan','/equipment-maintain-plan','equipment/MaintainPlanView','asset:equipment:plan:list',2,3,1,'Calendar',
+INSERT INTO `sys_menu` (`id`,`menu_name`,`parent_id`,`menu_key`,`path`,`component`,`permission`,`menu_type`,`sort_order`,`status`,`icon`,`is_frame`,`is_cache`,`is_visible`,`create_by`,`create_time`,`update_by`,`update_time`)
+SELECT 5540000000000000001,'维保计划',902,'equipment-maintain-plan','/equipment-maintain-plan','equipment/MaintainPlanView','asset:equipment:plan:list',2,3,1,'Calendar',0,0,1,
        'system',NOW(),'system',NOW()
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `id` = 5540000000000000001
                    OR `menu_key` = 'equipment-maintain-plan'
                    OR `permission` = 'asset:equipment:plan:list');
 
-INSERT INTO `sys_menu` (`id`,`menu_name`,`parent_id`,`menu_key`,`path`,`component`,`permission`,`menu_type`,`sort_order`,`status`,`create_by`,`create_time`,`update_by`,`update_time`)
-SELECT 5540000000000000101,'维保计划-生成',5540000000000000001,'equipment-maintain-plan-generate',NULL,NULL,'asset:equipment:plan:generate',3,1,1,'system',NOW(),'system',NOW()
+INSERT INTO `sys_menu` (`id`,`menu_name`,`parent_id`,`menu_key`,`path`,`component`,`permission`,`menu_type`,`sort_order`,`status`,`is_frame`,`is_cache`,`is_visible`,`create_by`,`create_time`,`update_by`,`update_time`)
+SELECT 5540000000000000101,'维保计划-生成',5540000000000000001,'equipment-maintain-plan-generate',NULL,NULL,'asset:equipment:plan:generate',3,1,1,0,0,1,'system',NOW(),'system',NOW()
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `id` = 5540000000000000101 OR `permission` = 'asset:equipment:plan:generate');
 
-INSERT INTO `sys_menu` (`id`,`menu_name`,`parent_id`,`menu_key`,`path`,`component`,`permission`,`menu_type`,`sort_order`,`status`,`create_by`,`create_time`,`update_by`,`update_time`)
-SELECT 5540000000000000102,'维保计划-派工',5540000000000000001,'equipment-maintain-plan-assign',NULL,NULL,'asset:equipment:order:assign',3,2,1,'system',NOW(),'system',NOW()
+INSERT INTO `sys_menu` (`id`,`menu_name`,`parent_id`,`menu_key`,`path`,`component`,`permission`,`menu_type`,`sort_order`,`status`,`is_frame`,`is_cache`,`is_visible`,`create_by`,`create_time`,`update_by`,`update_time`)
+SELECT 5540000000000000102,'维保计划-派工',5540000000000000001,'equipment-maintain-plan-assign',NULL,NULL,'asset:equipment:order:assign',3,2,1,0,0,1,'system',NOW(),'system',NOW()
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `id` = 5540000000000000102 OR `permission` = 'asset:equipment:order:assign');
 
-INSERT INTO `sys_menu` (`id`,`menu_name`,`parent_id`,`menu_key`,`path`,`component`,`permission`,`menu_type`,`sort_order`,`status`,`create_by`,`create_time`,`update_by`,`update_time`)
-SELECT 5540000000000000103,'维保计划-完工',5540000000000000001,'equipment-maintain-plan-finish',NULL,NULL,'asset:equipment:order:finish',3,3,1,'system',NOW(),'system',NOW()
+INSERT INTO `sys_menu` (`id`,`menu_name`,`parent_id`,`menu_key`,`path`,`component`,`permission`,`menu_type`,`sort_order`,`status`,`is_frame`,`is_cache`,`is_visible`,`create_by`,`create_time`,`update_by`,`update_time`)
+SELECT 5540000000000000103,'维保计划-完工',5540000000000000001,'equipment-maintain-plan-finish',NULL,NULL,'asset:equipment:order:finish',3,3,1,0,0,1,'system',NOW(),'system',NOW()
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `id` = 5540000000000000103 OR `permission` = 'asset:equipment:order:finish');
 
-INSERT INTO `sys_menu` (`id`,`menu_name`,`parent_id`,`menu_key`,`path`,`component`,`permission`,`menu_type`,`sort_order`,`status`,`create_by`,`create_time`,`update_by`,`update_time`)
-SELECT 5540000000000000104,'维保计划-作废',5540000000000000001,'equipment-maintain-plan-void',NULL,NULL,'asset:equipment:order:void',3,4,1,'system',NOW(),'system',NOW()
+INSERT INTO `sys_menu` (`id`,`menu_name`,`parent_id`,`menu_key`,`path`,`component`,`permission`,`menu_type`,`sort_order`,`status`,`is_frame`,`is_cache`,`is_visible`,`create_by`,`create_time`,`update_by`,`update_time`)
+SELECT 5540000000000000104,'维保计划-作废',5540000000000000001,'equipment-maintain-plan-void',NULL,NULL,'asset:equipment:order:void',3,4,1,0,0,1,'system',NOW(),'system',NOW()
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE `id` = 5540000000000000104 OR `permission` = 'asset:equipment:order:void');
 
 -- 5. 授权：系统管理员（role 1）与设备与供应室管理员（role 39）
