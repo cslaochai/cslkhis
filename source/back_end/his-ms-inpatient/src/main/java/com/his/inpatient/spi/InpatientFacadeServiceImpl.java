@@ -13,6 +13,7 @@ import com.his.inpatient.entity.*;
 import com.his.inpatient.mapper.*;
 import com.his.inpatient.support.SummaryOperationSeq;
 import com.his.inpatient.vo.InpatientAdmitNotifyPayloadVO;
+import com.his.inpatient.vo.BedTeamDefaultVO;
 import com.his.spi.dto.ClosedLoopRecordDTO;
 import com.his.spi.dto.AdmissionTeamBindDTO;
 import com.his.spi.dto.InpatientAdmitDTO;
