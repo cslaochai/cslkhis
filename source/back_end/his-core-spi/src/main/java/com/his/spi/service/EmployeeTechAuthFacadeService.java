@@ -2,6 +2,9 @@ package com.his.spi.service;
 
 import com.his.spi.dto.TechAuthGateDTO;
 
+import java.time.LocalDate;
+import java.util.List;
+
 /**
  * 医疗技术准入闸端口：开单/申请前问一句「这个人此刻有没有做这台（项）的授权」。
  *
@@ -19,4 +22,15 @@ public interface EmployeeTechAuthFacadeService {
      * @throws com.his.common.exception.BusinessException 无授权且非急诊时抛出，文案带项目名与拦截原因
      */
     void gate(TechAuthGateDTO gate);
+
+    /**
+     * 某技术类别下当前有效且满足级别/限定术式要求的员工ID清单。
+     * 与 {@link #gate} 同一判定口径，只做批量筛选，供排台候选下拉使用。
+     *
+     * @param authCategory  技术授权类别（见 TechAuthCategoryEnum）
+     * @param requiredLevel 所需最低级别（为空不限）
+     * @param itemCode      术式/项目编码（为空跳过限定术式校验）
+     * @param operateDate   判定日期（为空按今天）
+     */
+    List<Long> listQualifiedEmployeeIds(Integer authCategory, Integer requiredLevel, String itemCode, LocalDate operateDate);
 }

@@ -3,6 +3,7 @@ package com.his.operation.service;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.operation.dto.*;
 import com.his.operation.vo.OperationApplyVO;
+import com.his.operation.vo.OperationScheduleCandidatesVO;
 import com.his.operation.vo.OperationScheduleMatrixVO;
 import com.his.operation.vo.AiSuggestResultVO;
 import com.his.operation.vo.RoomUtilizationVO;
@@ -38,6 +39,11 @@ public interface OperationApplyService {
      * 排台/改期（待排期 → 已排期，同时置「已占位」，24 小时内需审批并定版）
      */
     void schedule(OperationScheduleDTO dto);
+
+    /**
+     * 排台人员候选：按申请单的申请科室 + 术式级别 + 技术授权收口（主刀/助手/麻醉/护士）。
+     */
+    OperationScheduleCandidatesVO scheduleCandidates(Long applyId);
 
     /**
      * 审批（科主任 / 医务科；驳回释放已占位的间与时段）

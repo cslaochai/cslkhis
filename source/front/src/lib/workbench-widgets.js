@@ -73,6 +73,5 @@ export const QUICK_ACTIONS = [
  */
 export const FALLBACK_ACTIONS = [
     {label: '统一待办', desc: '跨模块待办与消息', to: '/todos', icon: 'List'},
-    {label: '患者 360', desc: '查患者全量诊疗记录', to: '/cdr', perm: 'patient:cdr:list', icon: 'User'},
     {label: '消息中心', desc: '未读通知与公告', to: '/messages', icon: 'ChatDotRound'},
 ]

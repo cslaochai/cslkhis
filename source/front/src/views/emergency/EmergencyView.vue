@@ -115,8 +115,6 @@
         <el-button :icon="Search" type="primary" @click="handleSearch">查询</el-button>
         <el-button :icon="Refresh" @click="handleReset">重置</el-button>
         <div class="flex-1"></div>
-        <!-- 台账是纯查询（只读），不挂权限码：系统管理员/质控也要能查 -->
-        <el-button :icon="Refresh" data-testid="emg-btn-ledger" @click="openHoLedger">交班台账</el-button>
         <!-- 写动作：等权限集合到手再渲染，避免集合未到时闪一下按钮（v-perm 在集合未就绪时放行） -->
         <template v-if="canWrite">
           <el-button v-perm="'opd:emergency:add'" :icon="Plus" type="danger" @click="handleAdd">分诊登记</el-button>
@@ -442,10 +440,6 @@
     />
     <!-- 急诊交班清零在医生站（值班医师负责制，责任过户由交出人自己签），科室台不放这个写动作 -->
 
-    <!-- 交班台账：每班一单的定格事实，只读凭证 -->
-    <!-- 交班台账（与医生站共用同一份组件） -->
-    <EmergencyHandoverLedger v-model="hoLedgerVisible"/>
-
     <!-- 一键转归面板 -->
     <EmergencyTransferEdit v-model="transferVisible" :row="transferRow" :wards="wards" @saved="reloadAfterSave"/>
 
@@ -491,7 +485,6 @@ import {ensurePerms, hasPerm} from '@/lib/perm';
 import EmergencyAdd from './EmergencyAdd.vue';
 import EmergencyAdmitEdit from './EmergencyAdmitEdit.vue';
 import EmergencyDetail from './EmergencyDetail.vue';
-import EmergencyHandoverLedger from './EmergencyHandoverLedger.vue';
 import EmergencyObsEdit from './EmergencyObsEdit.vue';
 import EmergencyReevalEdit from './EmergencyReevalEdit.vue';
 import EmergencyTransferEdit from './EmergencyTransferEdit.vue';
@@ -955,11 +948,6 @@ const getObsTime = (row) => {
   if (minutes < 60)
     return `${minutes}分钟`;
   return `${Math.floor(minutes / 60)}小时${minutes % 60}分钟`;
-};
-// 交班台账：只读凭证，弹框与分页在 EmergencyHandoverLedger 内（与医生站共用）
-const hoLedgerVisible = ref(false);
-const openHoLedger = () => {
-  hoLedgerVisible.value = true;
 };
 // 「在岗」点每分钟重算一次（纯展示，不重拉数据）
 let clock = null;

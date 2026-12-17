@@ -267,6 +267,7 @@
                     >器械清点</el-dropdown-item>
                     <el-dropdown-item
                         :icon="View"
+                        v-perm="'ipd:surgery:detail'"
                         data-testid="p4-op-detail"
                         @click="openDetail(row)"
                     >详情</el-dropdown-item>
@@ -557,11 +558,8 @@
 
     <SurgeryRoomAssign
         v-model="scheduleVisible"
-        :anesthetists="anesthetistOptions"
-        :nurses="nurseOptions"
         :rooms="rooms"
         :row="scheduleRow"
-        :surgeons="surgeonOptions"
         @saved="refreshAfterChange"
     />
 
@@ -642,7 +640,6 @@ import {Plus, Refresh, Search, Setting, Warning, View, CircleCheck, CircleClose,
 import {
   cancelOperation,
   confirmOperationSchedule,
-  getOperationApplyDetail,
   getOperationApplyListPage,
   getOperationRoomList,
   getOperationRoomUtilization,
@@ -952,13 +949,8 @@ const openCountFromRoute = async () => {
   const isCountLink = route.query.bizType === 'op-count' || route.query.count === '1';
   const applyId = route.query.applyId || route.query.bizId;
   if (!isCountLink || !applyId) return;
-  try {
-    const res = await getOperationApplyDetail(String(applyId));
-    const row = res.data || null;
-    if (row) goCount(row);
-  } catch (e) {
-    console.error('按待办定位手术台次失败:', e);
-  }
+  // 器械清点只需带 applyId 定位台次（清点单接口自会带患者/术式），不再借详情接口取整单
+  goCount({id: String(applyId)});
 };
 // ---------------- 手术间利用率（P134.1.3） ----------------
 const utilRange = ref([today(), today()]);

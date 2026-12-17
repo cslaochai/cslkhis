@@ -49,6 +49,11 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
     private final PatientFacadeService patientFacadeService;
     private final RedisSequenceService redisSequenceService;
 
+    /** biz_inpatient_transfer.order_remark 列宽（varchar(1000)） */
+    private static final int ORDER_REMARK_MAX_LEN = 1000;
+    /** biz_inpatient_transfer.remark / transfer_reason / cancel_reason 列宽（varchar(500)） */
+    private static final int TRANSFER_TEXT_MAX_LEN = 500;
+
     // 转科状态
 
     // 床位状态
@@ -209,7 +214,7 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
         entity.setToBedNo(bed.getBedNo());
 
         entity.setTransferType(type);
-        entity.setTransferReason(dto.getTransferReason());
+        entity.setTransferReason(TextUtil.cut(dto.getTransferReason(), TRANSFER_TEXT_MAX_LEN));
         entity.setHospitalDays(calcHospitalDays(admission.getAdmitTime(), now));
         entity.setStopOrdersCount(0);
         entity.setApplyDoctorId(operatorUser.getEmployeeId());
@@ -217,7 +222,7 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
         entity.setApplyTime(now);
         entity.setTransferStatus(TransferStatusEnum.PENDING.getCode());
         if (TextUtil.hasText(dto.getRemark())) {
-            entity.setRemark(dto.getRemark());
+            entity.setRemark(TextUtil.cut(dto.getRemark(), TRANSFER_TEXT_MAX_LEN));
         }
         bizInpatientTransferMapper.insert(entity);
 
@@ -311,10 +316,10 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
         entity.setStopOrdersCount(countStoppedFromRemark(orderRemark));
         entity.setOrderRemark(orderRemark);
         if (TextUtil.hasText(acceptRemark)) {
-            entity.setRemark(appendNote(entity.getRemark(), acceptRemark));
+            entity.setRemark(TextUtil.cut(appendNote(entity.getRemark(), acceptRemark), TRANSFER_TEXT_MAX_LEN));
         }
         if (summaryNote != null) {
-            entity.setRemark(appendNote(entity.getRemark(), summaryNote));
+            entity.setRemark(TextUtil.cut(appendNote(entity.getRemark(), summaryNote), TRANSFER_TEXT_MAX_LEN));
         }
         bizInpatientTransferMapper.updateById(entity);
 
@@ -472,7 +477,7 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
         entity.setToBedId(toBed.getBedId());
         entity.setToBedNo(toBed.getBedNo());
         entity.setTransferType(type);
-        entity.setTransferReason(reason);
+        entity.setTransferReason(TextUtil.cut(reason, TRANSFER_TEXT_MAX_LEN));
         entity.setHospitalDays(calcHospitalDays(admission.getAdmitTime(), effectiveTime));
         entity.setStopOrdersCount(0);
         entity.setApplyDoctorId(operatorUser.getEmployeeId());
@@ -480,7 +485,7 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
         entity.setApplyTime(effectiveTime);
         entity.setTransferStatus(TransferStatusEnum.PENDING.getCode());
         if (TextUtil.hasText(remark)) {
-            entity.setRemark(remark);
+            entity.setRemark(TextUtil.cut(remark, TRANSFER_TEXT_MAX_LEN));
         }
         return entity;
     }
@@ -505,7 +510,7 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
                     + "」，只有「待接收」可以取消；已接收的转科要转回去，请再发起一次转科");
         }
         entity.setTransferStatus(TransferStatusEnum.CANCELLED.getCode());
-        entity.setCancelReason(dto.getCancelReason());
+        entity.setCancelReason(TextUtil.cut(dto.getCancelReason(), TRANSFER_TEXT_MAX_LEN));
         bizInpatientTransferMapper.updateById(entity);
 
         log.info("转科申请已取消 transferNo={} 原因={} 操作人={}",
@@ -544,7 +549,8 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
                     .collect(Collectors.joining("、")));
             sb.append("），需由原科室医生处理");
         }
-        return sb.toString();
+        // 超列宽兜底：直接截断，绝不因 Data too long 让转科接收整个事务炸掉
+        return TextUtil.cut(sb.toString(), ORDER_REMARK_MAX_LEN);
     }
 
     /**
@@ -692,8 +698,8 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
         body.append("医嘱处置：").append(TextUtil.blankToDefault(orderRemark, "—"));
         record.setCourseNote(body.toString());
         // 转科原因写在 remark（结构化要素清单取的也是这一列，与会诊记录同口径）
-        record.setRemark("系统回写：转科单号 " + entity.getTransferNo()
-                + "，转科原因：" + entity.getTransferReason());
+        record.setRemark(TextUtil.cut("系统回写：转科单号 " + entity.getTransferNo()
+                + "，转科原因：" + entity.getTransferReason(), TRANSFER_TEXT_MAX_LEN));
         record.setRecordStatus(RecordStatusEnum.SUBMITTED.getCode());
         record.setDoctorId(entity.getReceiveDoctorId() != null ? entity.getReceiveDoctorId() : operatorUser.getEmployeeId());
         record.setDoctorName(entity.getReceiveDoctorName() != null ? entity.getReceiveDoctorName() : operatorUser.getRealName());

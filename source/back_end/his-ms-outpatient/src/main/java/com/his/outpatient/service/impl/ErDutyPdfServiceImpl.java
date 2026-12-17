@@ -106,7 +106,7 @@ public class ErDutyPdfServiceImpl implements ErDutyPdfService {
         addCell(table, "值班医生", headerFont);
         addCell(table, "响应形态", headerFont);
         for (StaffScheduleVO r : rows) {
-            addCell(table, dash(TextUtil.hasText(r.getDeptName()) ? r.getDeptName() : r.getOrgName()), normalFont);
+            addCell(table, dash(r.getDeptName()), normalFont);
             addCell(table, dash(r.getShiftName()), normalFont);
             addCell(table, (r.getStartTime() == null ? "" : r.getStartTime())
                     + " – " + (r.getEndTime() == null ? "" : r.getEndTime()), normalFont);

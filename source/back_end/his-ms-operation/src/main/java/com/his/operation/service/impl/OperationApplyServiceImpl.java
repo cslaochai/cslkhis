@@ -31,9 +31,12 @@ import com.his.operation.support.OperationChargeBiller;
 import com.his.operation.support.OperationCheckItems;
 import com.his.operation.support.OperationGenderRule;
 import com.his.operation.support.OperationIndicationRule;
+import com.his.operation.support.OperationRoleConst;
 import com.his.operation.support.SafetyCheckItems;
 import com.his.operation.vo.OperationApplyVO;
 import com.his.operation.vo.OperationChargeSummaryVO;
+import com.his.operation.vo.OperationScheduleCandidatesVO;
+import com.his.operation.vo.OperationStaffOptionVO;
 import com.his.operation.vo.OperationScheduleMatrixVO;
 import com.his.operation.vo.AiSuggestResultVO;
 import com.his.operation.vo.AiSuggestionVO;
@@ -879,7 +882,36 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         entity.setPlannedEndTime(end);
         entity.setSurgeonId(dto.getSurgeonId());
         entity.setSurgeonName(surgeonName);
-        entity.setAssistantName(dto.getAssistantName());
+        // 助手：优先按多选员工ID落库，姓名快照由后端回填；未传 assistantIds 时兼容旧文本入参
+        if (dto.getAssistantIds() != null) {
+            List<Long> ids = dto.getAssistantIds().stream().filter(Objects::nonNull).distinct().toList();
+            if (ids.size() > 9) {
+                throw new BusinessException("助手最多选择 9 人");
+            }
+            if (ids.isEmpty()) {
+                entity.setAssistantIds(null);
+                entity.setAssistantName(null);
+            } else {
+                Map<Long, OperationStaffOptionVO> allowed = new HashMap<>();
+                for (OperationStaffOptionVO opt : loadScheduleCandidates(entity).getAssistants()) {
+                    allowed.put(opt.getId(), opt);
+                }
+                List<String> names = new ArrayList<>();
+                for (Long id : ids) {
+                    OperationStaffOptionVO opt = allowed.get(id);
+                    if (opt == null) {
+                        throw new BusinessException("助手「" + textOr(employeeNameOf(id), String.valueOf(id))
+                                + "」不在本科室具备手术授权的医师范围内，请重新选择");
+                    }
+                    names.add(opt.getEmpName());
+                }
+                entity.setAssistantIds(ids.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(",")));
+                entity.setAssistantName(String.join(",", names));
+            }
+        } else {
+            entity.setAssistantIds(null);
+            entity.setAssistantName(TextUtil.trimToNull(dto.getAssistantName()));
+        }
         entity.setAnesthetistId(dto.getAnesthetistId());
         entity.setAnesthetistName(employeeNameOf(dto.getAnesthetistId()));
         entity.setCirculatingNurseId(dto.getCirculatingNurseId());
@@ -913,6 +945,69 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         log.info("排台 applyNo={} 手术间={} {}~{} 主刀={} 排台人={}",
                 entity.getApplyNo(), dto.getOperationRoom(),
                 start.format(DateFormats.DATETIME), end.format(DateFormats.DATETIME), surgeonName, operatorUser.getRealName());
+    }
+
+    @Override
+    public OperationScheduleCandidatesVO scheduleCandidates(Long applyId) {
+        if (applyId == null) {
+            throw new BusinessException("手术申请单ID不能为空");
+        }
+        return loadScheduleCandidates(mustGet(applyId));
+    }
+
+    /**
+     * 排台人员候选：主刀/助手按「申请科室医生岗 + 技术授权」收口，麻醉按角色 + 麻醉授权收口，护士按手术室护士角色。
+     */
+    private OperationScheduleCandidatesVO loadScheduleCandidates(BizOperationApply entity) {
+        LocalDate operateDate = entity.getPlannedStartTime() == null
+                ? LocalDate.now() : entity.getPlannedStartTime().toLocalDate();
+        List<EmployeeBriefVO> deptDoctors = systemFacadeService.listActiveEmployeesByPost(
+                entity.getApplyDeptId(), StaffTypeEnum.DOCTOR.getCode(), null);
+        Set<Long> surgeonAuthIds = new HashSet<>(employeeTechAuthService.listQualifiedEmployeeIds(
+                TechAuthCategoryEnum.SURGERY.getCode(), entity.getOperationLevel(),
+                entity.getPlannedOperationCode(), operateDate));
+        Set<Long> assistantAuthIds = new HashSet<>(employeeTechAuthService.listQualifiedEmployeeIds(
+                TechAuthCategoryEnum.SURGERY.getCode(), 1, null, operateDate));
+        List<OperationStaffOptionVO> surgeons = deptDoctors.stream()
+                .filter(e -> surgeonAuthIds.contains(e.getId()))
+                .map(this::toStaffOption)
+                .toList();
+        List<OperationStaffOptionVO> assistants = deptDoctors.stream()
+                .filter(e -> assistantAuthIds.contains(e.getId()))
+                .map(this::toStaffOption)
+                .toList();
+
+        Set<Long> anesthetistAuthIds = new HashSet<>(employeeTechAuthService.listQualifiedEmployeeIds(
+                TechAuthCategoryEnum.ANESTHESIA.getCode(), entity.getOperationLevel(),
+                entity.getPlannedOperationCode(), operateDate));
+        List<OperationStaffOptionVO> anesthetists = systemFacadeService.listActiveEmployeesByPost(
+                        null, null, OperationRoleConst.ANESTHETIST_ROLE_CODE)
+                .stream()
+                .filter(e -> anesthetistAuthIds.contains(e.getId()))
+                .map(this::toStaffOption)
+                .toList();
+        List<OperationStaffOptionVO> nurses = systemFacadeService.listActiveEmployeesByPost(
+                        null, null, OperationRoleConst.THEATRE_NURSE_ROLE_CODE)
+                .stream()
+                .map(this::toStaffOption)
+                .toList();
+
+        OperationScheduleCandidatesVO vo = new OperationScheduleCandidatesVO();
+        vo.setSurgeons(surgeons);
+        vo.setAssistants(assistants);
+        vo.setAnesthetists(anesthetists);
+        vo.setNurses(nurses);
+        return vo;
+    }
+
+    private OperationStaffOptionVO toStaffOption(EmployeeBriefVO emp) {
+        OperationStaffOptionVO vo = new OperationStaffOptionVO();
+        vo.setId(emp.getId());
+        vo.setEmpName(emp.getEmpName());
+        vo.setDeptId(emp.getDeptId());
+        vo.setDeptName(emp.getDeptName());
+        vo.setTitle(emp.getTitle());
+        return vo;
     }
 
     @Override

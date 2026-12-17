@@ -7,6 +7,7 @@ import lombok.Data;
 
 import java.io.Serializable;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 排台入参：手术室把申请单落到"哪个手术间 + 哪个时段 + 谁主刀"。
@@ -47,7 +48,12 @@ public class OperationScheduleDTO implements Serializable {
     private Long surgeonId;
 
     /**
-     * 助手姓名（多人逗号分隔，可空）
+     * 助手员工ID列表（多选，可空；姓名快照由后端按ID回填）
+     */
+    private List<Long> assistantIds;
+
+    /**
+     * 助手姓名（历史兜底：未传 assistantIds 时按文本保存，多人逗号分隔）
      */
     private String assistantName;
 

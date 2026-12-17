@@ -41,6 +41,11 @@ export function scheduleOperation(data) {
     return request.post('/patient/inpatient/operationApply/schedule', data)
 }
 
+// 排台人员候选（按申请单的申请科室 + 术式级别 + 技术授权收口：主刀/助手/麻醉/护士）
+export function getOperationScheduleCandidates(applyId) {
+    return request.get('/patient/inpatient/operationApply/scheduleCandidates', {params: {applyId}})
+}
+
 // 审批（approvalLevel 1-科主任 / 2-医务科；approveResult 1-通过 2-驳回，驳回必须填 opinion）
 export function approveOperation(data) {
     return request.post('/patient/inpatient/operationApply/approve', data)

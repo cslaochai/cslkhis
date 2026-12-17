@@ -1,7 +1,7 @@
 <template>
   <!-- 排台 -->
   <el-dialog v-model="visible" data-testid="p4-op-schedule-dialog" title="手术室排台" width="620px">
-    <div v-if="scheduleTarget" class="space-y-3">
+    <div v-if="scheduleTarget" v-loading="candidatesLoading" class="space-y-3">
       <div class="rounded border border-slate-200 bg-slate-50 p-3 text-sm">
         <div class="text-slate-900">
           {{ text(scheduleTarget.patientName) }}（{{ text(scheduleTarget.admissionNo) }}）
@@ -12,7 +12,9 @@
           {{ text(scheduleTarget.operationLevelText) }}手术 ·
           {{ text(scheduleTarget.anesthesiaTypeText) }}
         </div>
-        <div class="text-[12px] text-slate-500">术前诊断：{{ text(scheduleTarget.preopDiagnosis) }}</div>
+        <div class="text-[12px] text-slate-500">
+          申请科室：{{ text(scheduleTarget.applyDeptName) }} · 术前诊断：{{ text(scheduleTarget.preopDiagnosis) }}
+        </div>
       </div>
       <el-form label-width="100px">
         <el-form-item label="手术间" required>
@@ -57,18 +59,41 @@
               class="!w-full"
               data-testid="p4-op-schedule-surgeon"
               filterable
-              placeholder="选择主刀医师"
+              :no-data-text="surgeonEmptyText"
+              placeholder="选择主刀医师（申请科室 + 对应级别手术授权）"
           >
             <el-option
                 v-for="e in surgeonList"
                 :key="e.id"
-                :label="`${e.empName || e.id}${e.deptName ? '（' + e.deptName + '）' : ''}`"
+                :label="staffLabel(e)"
                 :value="String(e.id)"
             />
           </el-select>
         </el-form-item>
         <el-form-item label="助手">
-          <el-input v-model="scheduleForm.assistantName" placeholder="多人用逗号分隔，可空"/>
+          <el-select
+              v-model="scheduleForm.assistantIds"
+              class="!w-full"
+              clearable
+              collapse-tags
+              collapse-tags-tooltip
+              data-testid="p4-op-schedule-assistant"
+              filterable
+              multiple
+              :no-data-text="assistantEmptyText"
+              placeholder="选择助手（可多选，申请科室有手术授权的医师）"
+          >
+            <el-option
+                v-for="e in assistantList"
+                :key="e.id"
+                :disabled="String(e.id) === String(scheduleForm.surgeonId)"
+                :label="staffLabel(e)"
+                :value="String(e.id)"
+            />
+          </el-select>
+          <div v-if="legacyAssistantName" class="mt-1 text-[12px] text-slate-400">
+            原记录为文本助手「{{ legacyAssistantName }}」，请改选具体医师
+          </div>
         </el-form-item>
         <el-form-item label="麻醉医师">
           <el-select
@@ -76,9 +101,10 @@
               class="!w-full"
               clearable
               filterable
-              placeholder="可空（未指定）"
+              :no-data-text="anesthetistEmptyText"
+              placeholder="可空（麻醉医师 + 对应级别麻醉授权）"
           >
-            <el-option v-for="e in anesthetistList" :key="e.id" :label="e.empName || e.id" :value="String(e.id)"/>
+            <el-option v-for="e in anesthetistList" :key="e.id" :label="staffLabel(e)" :value="String(e.id)"/>
           </el-select>
         </el-form-item>
         <el-form-item label="巡回护士">
@@ -87,12 +113,12 @@
               class="!w-full"
               clearable
               filterable
-              placeholder="可空（未指定）"
+              placeholder="可空（手术室护士）"
           >
             <el-option
                 v-for="e in nurseList"
                 :key="e.id"
-                :label="`${e.empName || e.id}${e.deptName ? '（' + e.deptName + '）' : ''}`"
+                :label="staffLabel(e)"
                 :value="String(e.id)"
             />
           </el-select>
@@ -103,12 +129,12 @@
               class="!w-full"
               clearable
               filterable
-              placeholder="可空（未指定）"
+              placeholder="可空（手术室护士）"
           >
             <el-option
                 v-for="e in nurseList"
                 :key="e.id"
-                :label="`${e.empName || e.id}${e.deptName ? '（' + e.deptName + '）' : ''}`"
+                :label="staffLabel(e)"
                 :value="String(e.id)"
             />
           </el-select>
@@ -131,19 +157,13 @@
 <script setup>
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {scheduleOperation} from '@/api/inpatientOperation';
+import {getOperationScheduleCandidates, scheduleOperation} from '@/api/inpatientOperation';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
   // 当前要排台/改期的那一条手术申请
   row: {type: Object, default: null},
   rooms: {type: Array, default: () => []},
-  // 三类人力候选各按岗位收口（见 SurgeryView.loadBaseData 与 lib/operationSchedule.js）：
-  // 主刀=医生岗、麻醉医师=角色 10041、巡回/器械护士=角色 10042。
-  // 不再用全院员工列表 —— 那会让「麻醉医师」下拉出现行政、药房、病房护士。
-  surgeons: {type: Array, default: () => []},
-  anesthetists: {type: Array, default: () => []},
-  nurses: {type: Array, default: () => []},
 });
 const emit = defineEmits(['update:modelValue', 'saved']);
 
@@ -153,14 +173,37 @@ const visible = computed({
 });
 
 const text = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
+const staffLabel = (e) => `${e.empName || e.id}${e.deptName ? '（' + e.deptName + '）' : ''}${e.outOfScope ? '·原记录' : ''}`;
 
 const scheduleSubmitting = ref(false);
+const candidatesLoading = ref(false);
 const scheduleTarget = computed(() => props.row);
+// 排台候选按当前申请单实时收口：主刀/助手=申请科室+手术授权，麻醉=角色10041+麻醉授权，护士=角色10042
+const candidates = ref({surgeons: [], assistants: [], anesthetists: [], nurses: []});
+const surgeonEmptyText = computed(() =>
+    candidatesLoading.value ? '加载中…' : '申请科室暂无具备该级别手术授权的医师');
+const assistantEmptyText = computed(() =>
+    candidatesLoading.value ? '加载中…' : '申请科室暂无具备手术授权的医师');
+const anesthetistEmptyText = computed(() =>
+    candidatesLoading.value ? '加载中…' : '暂无具备该级别麻醉授权的麻醉医师');
+
+const loadCandidates = async (applyId) => {
+  candidatesLoading.value = true;
+  try {
+    const res = await getOperationScheduleCandidates(applyId);
+    candidates.value = res.data || {surgeons: [], assistants: [], anesthetists: [], nurses: []};
+  } catch (error) {
+    console.error('加载排台人员候选失败:', error);
+    candidates.value = {surgeons: [], assistants: [], anesthetists: [], nurses: []};
+  } finally {
+    candidatesLoading.value = false;
+  }
+};
 
 /**
- * 候选收口后的历史值兜底：单据上原来是 A，而 A 不在当前岗位候选里（排台时还没有「麻醉医师」
- * /「手术室护士」角色，或 A 已调岗），必须把 A 原样补进候选 —— 否则 el-select 找不到 label
- * 会把一串雪花 id 显示出来，看着像坏了；而且提交时仍会原样回传，不会把人改掉。
+ * 候选收口后的历史值兜底：单据上原来是 A，而 A 不在当前候选里（调岗 / 授权到期），
+ * 必须把 A 原样补进候选 —— 否则 el-select 找不到 label 会把一串雪花 id 显示出来，
+ * 提交时仍原样回传，不会静默把人改掉。
  */
 const withCurrent = (list, id, name) => {
   if (!id || !name) {
@@ -172,42 +215,64 @@ const withCurrent = (list, id, name) => {
   return [{id: String(id), empName: name, outOfScope: true}, ...list];
 };
 const surgeonList = computed(() =>
-    withCurrent(props.surgeons, scheduleTarget.value?.surgeonId, scheduleTarget.value?.surgeonName));
+    withCurrent(candidates.value.surgeons || [], scheduleTarget.value?.surgeonId, scheduleTarget.value?.surgeonName));
 const anesthetistList = computed(() =>
-    withCurrent(props.anesthetists, scheduleTarget.value?.anesthetistId, scheduleTarget.value?.anesthetistName));
+    withCurrent(candidates.value.anesthetists || [], scheduleTarget.value?.anesthetistId, scheduleTarget.value?.anesthetistName));
 const nurseList = computed(() => {
   const row = scheduleTarget.value;
-  let list = props.nurses;
+  let list = candidates.value.nurses || [];
   list = withCurrent(list, row?.circulatingNurseId, row?.circulatingNurseName);
   list = withCurrent(list, row?.scrubNurseId, row?.scrubNurseName);
   return list;
 });
+// 助手：候选 + 当前已选但已不在候选里的历史 ID（姓名按顺序从快照取）
+const assistantList = computed(() => {
+  let list = candidates.value.assistants || [];
+  const row = scheduleTarget.value;
+  if (!row?.assistantIds) {
+    return list;
+  }
+  const ids = String(row.assistantIds).split(',').filter(Boolean);
+  const names = String(row.assistantName || '').split(',');
+  ids.forEach((id, idx) => {
+    if (!list.some((e) => String(e.id) === id)) {
+      list = [{id, empName: names[idx] || id, outOfScope: true}, ...list];
+    }
+  });
+  return list;
+});
+const legacyAssistantName = computed(() => {
+  const row = scheduleTarget.value;
+  return row && !row.assistantIds && row.assistantName ? row.assistantName : '';
+});
+
 const scheduleForm = reactive({
   operationRoom: '',
   plannedStartTime: '',
   plannedEndTime: '',
   surgeonId: '',
-  assistantName: '',
+  assistantIds: [],
   anesthetistId: '',
   circulatingNurseId: '',
   scrubNurseId: '',
   scheduleRemark: '',
 });
 
-watch(visible, (open) => {
+watch(visible, async (open) => {
   if (!open || !props.row) return;
   const row = props.row;
   scheduleForm.operationRoom = row.operationRoom || '';
   scheduleForm.plannedStartTime = row.plannedStartTime || '';
   scheduleForm.plannedEndTime = row.plannedEndTime || '';
   scheduleForm.surgeonId = row.surgeonId || '';
-  scheduleForm.assistantName = row.assistantName || '';
+  scheduleForm.assistantIds = row.assistantIds ? String(row.assistantIds).split(',').filter(Boolean) : [];
   // 四个排台人力字段必须**全部**回填：漏一个就是「改期时静默把那个人抹掉」——
   // 后端 schedule() 是整组覆盖写（setXxx(dto.getXxx())），不传就等于清空。
   scheduleForm.anesthetistId = row.anesthetistId || '';
   scheduleForm.circulatingNurseId = row.circulatingNurseId || '';
   scheduleForm.scrubNurseId = row.scrubNurseId || '';
   scheduleForm.scheduleRemark = row.scheduleRemark || '';
+  await loadCandidates(row.id);
 });
 
 const submitSchedule = async () => {
@@ -233,7 +298,7 @@ const submitSchedule = async () => {
       plannedStartTime: scheduleForm.plannedStartTime,
       plannedEndTime: scheduleForm.plannedEndTime,
       surgeonId: scheduleForm.surgeonId,
-      assistantName: scheduleForm.assistantName.trim() || undefined,
+      assistantIds: scheduleForm.assistantIds,
       anesthetistId: scheduleForm.anesthetistId || undefined,
       circulatingNurseId: scheduleForm.circulatingNurseId || undefined,
       scrubNurseId: scheduleForm.scrubNurseId || undefined,

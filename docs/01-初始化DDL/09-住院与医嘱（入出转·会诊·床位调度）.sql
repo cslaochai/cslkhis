@@ -762,7 +762,7 @@ CREATE TABLE `biz_inpatient_transfer` (
   `transfer_reason` varchar(500) NOT NULL DEFAULT '' COMMENT '转科原因',
   `hospital_days` int COMMENT '发起转科时该次住院的已住院天数',
   `stop_orders_count` int NOT NULL DEFAULT '0' COMMENT '接收时随之停止的长期医嘱条数',
-  `order_remark` varchar(500) COMMENT '医嘱处置说明',
+  `order_remark` varchar(1000) COMMENT '医嘱处置说明',
   `apply_doctor_id` bigint COMMENT '转出方发起医生ID',
   `apply_doctor_name` varchar(64) COMMENT '转出方发起医生姓名（快照）',
   `receive_doctor_id` bigint COMMENT '转入方接收医生ID（员工ID）',

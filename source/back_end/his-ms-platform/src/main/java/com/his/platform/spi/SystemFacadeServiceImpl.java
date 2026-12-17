@@ -303,6 +303,35 @@ public class SystemFacadeServiceImpl implements SystemFacadeService {
     }
 
     @Override
+    public List<EmployeeBriefVO> listActiveEmployeesByPost(Long deptId, Integer staffType, String roleCode) {
+        if (staffType == null && !TextUtil.hasText(roleCode)) {
+            return List.of();
+        }
+        LambdaQueryWrapper<SysRole> roleWrapper = new LambdaQueryWrapper<>();
+        roleWrapper.eq(staffType != null, SysRole::getStaffType, staffType)
+                .eq(TextUtil.hasText(roleCode), SysRole::getRoleCode, roleCode == null ? null : roleCode.trim());
+        List<Long> roleIds = sysRoleMapper.selectList(roleWrapper).stream().map(SysRole::getId).toList();
+        if (roleIds.isEmpty()) {
+            return List.of();
+        }
+        LocalDate today = LocalDate.now();
+        List<Long> empIds = sysEmployeePostMapper.selectList(new LambdaQueryWrapper<SysEmployeePost>()
+                        .eq(deptId != null, SysEmployeePost::getDeptId, deptId)
+                        .in(SysEmployeePost::getRoleId, roleIds)
+                        .and(w -> w.isNull(SysEmployeePost::getEffectiveDate)
+                                .or().le(SysEmployeePost::getEffectiveDate, today))
+                        .and(w -> w.isNull(SysEmployeePost::getExpireDate)
+                                .or().ge(SysEmployeePost::getExpireDate, today)))
+                .stream().map(SysEmployeePost::getEmployeeId).distinct().toList();
+        if (empIds.isEmpty()) {
+            return List.of();
+        }
+        return toEmployeeBriefList(sysEmployeeMapper.selectList(new LambdaQueryWrapper<SysEmployee>()
+                .in(SysEmployee::getId, empIds)
+                .eq(SysEmployee::getStatus, EnableStatusEnum.ENABLED.getCode())));
+    }
+
+    @Override
     public List<EmployeeBriefVO> listActiveEmployeesByTitles(Long deptId, Collection<String> titles) {
         if (deptId == null || titles == null || titles.isEmpty()) {
             return List.of();

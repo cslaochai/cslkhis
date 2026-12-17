@@ -73,6 +73,12 @@ public interface EmployeeTechAuthService {
     TechAuthCheckVO checkAuthorized(Long employeeId, Integer authCategory, Integer requiredLevel, String itemCode, LocalDate operateDate);
 
     /**
+     * 某类别下当前有效且满足级别/限定术式要求的员工ID清单，供排台候选下拉收口。
+     * 口径与 checkAuthorized 一致：已授权、有效期内、级别 ≥ requiredLevel、itemScope 为空或包含 itemCode。
+     */
+    List<Long> listQualifiedEmployeeIds(Integer authCategory, Integer requiredLevel, String itemCode, LocalDate operateDate);
+
+    /**
      * 准入闸：有权限则放行；无权限且非急诊直接抛 {@code BusinessException}；
      * 无权限但急诊则写一笔越权登记后放行。
      */

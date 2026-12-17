@@ -172,6 +172,20 @@ public interface SystemFacadeService {
     List<EmployeeBriefVO> listActiveEmployeesByDept(Long deptId);
 
     /**
+     * 按「岗位（角色 × 科室）」取在职员工，用于排台候选按真实岗位收口。
+     *
+     * <p>判的是 sys_employee_post 当前有效岗位（未到生效日 / 已过失效日不算），
+     * 不是 sys_employee.dept_id 主科室快照。deptId 为空时不限科室；
+     * staffType 与 roleCode 至少传一个，都为空返回空列表。
+     *
+     * @param deptId    岗位所在科室ID（可空）
+     * @param staffType 岗位类别（sys_role.staff_type，可空）
+     * @param roleCode  具体角色编码（sys_role.role_code，可空）
+     * @return 停用员工不出现在结果里
+     */
+    List<EmployeeBriefVO> listActiveEmployeesByPost(Long deptId, Integer staffType, String roleCode);
+
+    /**
      * 取某科室中担任指定职称的在职员工，用于急诊候诊升级、危急值上报找科主任。
      *
      * @param deptId 科室ID（可空，为空返回空列表）

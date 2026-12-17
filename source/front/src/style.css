@@ -1101,25 +1101,5 @@ main p, main span, main div {
     line-height: inherit;
 }
 
-/* ---------- 患者 360 视图弹框：整框限高，内容区独占滚动 ----------
-   360 只在患者上下文（列表行按钮 / 右键菜单）以弹框打开，不给独立菜单入口。
-   脉络 + 患者级事项两个页签内容高度不可控，必须 flex 分配：只有 __body 滚，
-   否则整框顶出视口、浏览器右侧多一条滚动条。
-   必须写全局：el-dialog teleport 到 body，组件内 scoped :deep 命中不到。 */
-.cdr-dialog {
-    display: flex;
-    flex-direction: column;
-    max-height: 92vh;
-    margin-bottom: 0;
-}
-
-.cdr-dialog .el-dialog__header {
-    flex: none;
-}
-
-.cdr-dialog .el-dialog__body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
+/* ---------- 患者详情弹框里的临床摘要条 ----------
+   高度由内容决定、不参与滚动（patient-detail-fixed）；四列为 lg 断点，窄屏自动叠成一行一列。 */

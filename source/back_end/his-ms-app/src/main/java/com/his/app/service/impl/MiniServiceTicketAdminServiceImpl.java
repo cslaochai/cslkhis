@@ -68,21 +68,16 @@ public class MiniServiceTicketAdminServiceImpl extends ServiceImpl<MiniServiceMe
         }
         boolean onlyMine = Boolean.TRUE.equals(query.getOnlyMine());
 
-        LambdaQueryWrapper<BizServiceMessage> w = new LambdaQueryWrapper<>();
+        // 数据范围与 stats() 共用 visibleWrapper：只改一处，列表与统计不会漂移
+        LambdaQueryWrapper<BizServiceMessage> w = onlyMine
+                ? new LambdaQueryWrapper<BizServiceMessage>().eq(BizServiceMessage::getAcceptBy, current)
+                : visibleWrapper(current);
         w.and(TextUtil.hasText(keyword), q -> q.like(BizServiceMessage::getMessageNo, keyword)
                         .or().like(BizServiceMessage::getContent, keyword)
                         .or().like(BizServiceMessage::getPatientName, keyword)
                         .or().like(BizServiceMessage::getContactPhone, keyword))
                 .eq(query.getStatus() != null, BizServiceMessage::getStatus, query.getStatus())
                 .eq(TextUtil.hasText(query.getCategoryCode()), BizServiceMessage::getCategoryCode, query.getCategoryCode());
-        if (onlyMine) {
-            // 只看自己接的单（不含未分配的抢单池）
-            w.eq(BizServiceMessage::getAcceptBy, current);
-        } else {
-            // 默认：未分配的抢单池（任意客服可见）+ 我接的工单；已分配给他人的不可见
-            w.and(q -> q.isNull(BizServiceMessage::getAcceptBy)
-                    .or().eq(BizServiceMessage::getAcceptBy, current));
-        }
         // 待受理优先：客服进来是找新单，不是翻历史
         w.orderByAsc(BizServiceMessage::getStatus)
                 .orderByDesc(BizServiceMessage::getCreateTime)
@@ -109,14 +104,20 @@ public class MiniServiceTicketAdminServiceImpl extends ServiceImpl<MiniServiceMe
 
     @Override
     public MiniTicketStatsVO stats() {
+        String current = currentUsername();
+        if (current == null) {
+            throw new BusinessException("未获取到登录用户");
+        }
+        // 统计口径必须与 listPage 的数据范围逐字一致（抢单池 + 我接的）：
+        // 全库 count 会让页面显示「处理中 13」，点进列表只有自己的 3 张，数字与列表永远对不上。
         MiniTicketStatsVO vo = new MiniTicketStatsVO();
-        vo.setWaitAccept(countBy(null, ServiceTicketStatusEnum.WAIT_ACCEPT.getCode()));
-        vo.setHandling(countBy(null, ServiceTicketStatusEnum.HANDLING.getCode()));
-        vo.setFinished(countBy(null, ServiceTicketStatusEnum.FINISHED.getCode()));
-        vo.setClosed(countBy(null, ServiceTicketStatusEnum.CLOSED.getCode()));
+        vo.setWaitAccept(countVisible(current, ServiceTicketStatusEnum.WAIT_ACCEPT.getCode()));
+        vo.setHandling(countVisible(current, ServiceTicketStatusEnum.HANDLING.getCode()));
+        vo.setFinished(countVisible(current, ServiceTicketStatusEnum.FINISHED.getCode()));
+        vo.setClosed(countVisible(current, ServiceTicketStatusEnum.CLOSED.getCode()));
 
         LocalDateTime deadline = LocalDateTime.now().minusHours(OVERDUE_HOURS);
-        Long overdue = miniServiceMessageMapper.selectCount(new LambdaQueryWrapper<BizServiceMessage>()
+        Long overdue = miniServiceMessageMapper.selectCount(visibleWrapper(current)
                 .eq(BizServiceMessage::getStatus, ServiceTicketStatusEnum.WAIT_ACCEPT.getCode())
                 .lt(BizServiceMessage::getCreateTime, deadline));
         vo.setOverdueWaitAccept(overdue == null ? 0 : overdue.intValue());
@@ -255,13 +256,16 @@ public class MiniServiceTicketAdminServiceImpl extends ServiceImpl<MiniServiceMe
         return ticket;
     }
 
-    private int countBy(String acceptBy, Integer status) {
-        LambdaQueryWrapper<BizServiceMessage> w = new LambdaQueryWrapper<BizServiceMessage>()
-                .eq(BizServiceMessage::getStatus, status);
-        if (TextUtil.hasText(acceptBy)) {
-            w.eq(BizServiceMessage::getAcceptBy, acceptBy);
-        }
-        Long n = miniServiceMessageMapper.selectCount(w);
+    /** 客服可见范围：未分配的抢单池（任意客服可见）+ 我接的工单；已分配给他人的不可见（与 requireTicket 同一口径） */
+    private LambdaQueryWrapper<BizServiceMessage> visibleWrapper(String current) {
+        return new LambdaQueryWrapper<BizServiceMessage>()
+                .and(q -> q.isNull(BizServiceMessage::getAcceptBy)
+                        .or().eq(BizServiceMessage::getAcceptBy, current));
+    }
+
+    private int countVisible(String current, Integer status) {
+        Long n = miniServiceMessageMapper.selectCount(
+                visibleWrapper(current).eq(BizServiceMessage::getStatus, status));
         return n == null ? 0 : n.intValue();
     }
 

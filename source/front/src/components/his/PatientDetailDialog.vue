@@ -5,7 +5,7 @@
       destroy-on-close
       title="患者详情"
       top="6vh"
-      width="1120px"
+      width="min(1360px, 95vw)"
   >
     <!-- patient-detail-shell / patient-detail-fixed 两个类配合全局 style.css 把高度链接通：
          shell 吃掉 body 剩余高度，fixed 的部分（身份卡/概览/警告）固定不压缩，
@@ -147,6 +147,79 @@
           <p class="text-xs text-slate-400">时间跨度</p>
           <p class="text-sm font-semibold text-slate-900">{{ timeToDate(summary.firstVisitTime) }}</p>
           <p class="text-[11px] text-slate-400">至 {{ timeToDate(summary.lastVisitTime) }}</p>
+        </div>
+      </div>
+
+      <!-- 临床摘要（画像）：接诊前 10 秒看"这是个什么病人"。
+           原来长在独立的「患者 360 视图」弹框里，与详情的内容重复度太高，整体并到这里。
+           四项全空时整条不渲染 —— 空白条只会让人以为"没加载出来"。 -->
+      <div
+          v-if="clinical && hasClinicalSignal"
+          class="patient-detail-fixed mb-4 rounded-lg border border-slate-200 bg-white"
+          data-testid="p6-cdr-clinical-bar"
+      >
+        <div class="border-b border-slate-200 bg-slate-50 px-3 py-1.5">
+          <p class="text-xs font-medium text-slate-600">临床摘要</p>
+        </div>
+        <div class="grid grid-cols-1 gap-x-6 gap-y-2 px-3 py-2 text-sm lg:grid-cols-4">
+          <!-- 过敏：结构化档案优先，档案自述补充 -->
+          <div data-testid="p6-cdr-allergy">
+            <p class="text-[11px] text-slate-400">过敏</p>
+            <template v-if="allergyList.length">
+              <p v-for="(a, ai) in allergyList" :key="ai" class="leading-5">
+                <el-tag class="mr-1" effect="dark" size="small" type="danger">过敏</el-tag>
+                <span class="font-medium text-slate-800">{{ a.allergenName }}</span>
+                <span v-if="a.allergySeverity" class="ml-1 text-red-600">{{ a.allergySeverity }}</span>
+                <span v-if="a.allergySymptoms" class="text-xs text-slate-500">· {{ a.allergySymptoms }}</span>
+              </p>
+            </template>
+            <p v-else class="text-slate-400">—</p>
+          </div>
+
+          <!-- 慢病 / 重大病史 -->
+          <div data-testid="p6-cdr-chronic">
+            <p class="text-[11px] text-slate-400">慢病 / 重大病史</p>
+            <template v-if="chronicTags.length">
+              <el-tag v-for="t in chronicTags" :key="t" class="mr-1 mb-1" effect="plain" size="small" type="warning">
+                {{ t }}
+              </el-tag>
+            </template>
+            <p v-else class="text-slate-400">—</p>
+          </div>
+
+          <!-- 危急值 / 异常检验 -->
+          <div data-testid="p6-cdr-risk">
+            <p class="text-[11px] text-slate-400">危急值 / 异常检验</p>
+            <p class="leading-5">
+              危急值
+              <span :class="(criticalPart.totalCount || 0) > 0 ? 'font-bold text-red-600' : 'text-slate-800'">
+                {{ criticalPart.totalCount ?? 0 }}
+              </span>
+              条
+              <span v-if="(criticalPart.openCount || 0) > 0" class="text-red-600">（{{ criticalPart.openCount }} 条未处置）</span>
+            </p>
+            <p class="leading-5">
+              近 90 天异常
+              <span :class="(abnormalPart.abnormalCount || 0) > 0 ? 'font-bold text-red-600' : 'text-slate-800'">
+                {{ abnormalPart.abnormalCount ?? 0 }}
+              </span>
+              项
+              <span v-if="(abnormalPart.unjudgedCount || 0) > 0" class="text-amber-600">（{{ abnormalPart.unjudgedCount }} 项未判定）</span>
+            </p>
+          </div>
+
+          <!-- 近 30 天就诊 + 重复检查 -->
+          <div data-testid="p6-cdr-visits30d">
+            <p class="text-[11px] text-slate-400">近 30 天就诊</p>
+            <p class="leading-5 text-slate-800">
+              门诊 <span class="font-bold">{{ visits30d.outpatientCount ?? 0 }}</span> /
+              急诊 <span class="font-bold">{{ visits30d.emergencyCount ?? 0 }}</span> /
+              住院 <span class="font-bold">{{ visits30d.inpatientCount ?? 0 }}</span>
+            </p>
+            <p v-for="r in repeatExams" :key="r.itemName" class="text-xs text-amber-700">
+              重复检查「{{ r.itemName }}」{{ r.count }} 次
+            </p>
+          </div>
         </div>
       </div>
 
@@ -433,28 +506,20 @@
         </div>
         <div class="flex items-center gap-2">
           <el-button v-if="canViewClinical" :icon="FirstAidKit" @click="openHealthRecord">维护健康档案</el-button>
-          <el-button v-if="showTimelineEntry && canViewClinical" :icon="Document" @click="openFullTimeline">
-            打开完整时间轴
-          </el-button>
           <el-button type="primary" @click="visible = false">关闭</el-button>
         </div>
       </div>
     </template>
     </el-dialog>
-
-  <!-- 完整时间轴：在详情弹框之上再叠一层，看完直接关掉，不打断当前上下文；
-       无临床查阅权限的岗位不挂载（与后端 CdrController 三个码同口径），避免空发请求 -->
-  <PatientCdrDialog v-if="canViewClinical" v-model="cdrOpen" :patient-id="props.patientId"/>
 </template>
 
 <script lang="js" setup>
 import {computed, ref, watch} from 'vue'
 import {useRouter} from 'vue-router'
 import {ElMessage} from 'element-plus'
-import {Clock, CopyDocument, Document, FirstAidKit, Link, WarningFilled} from '@element-plus/icons-vue'
+import {Clock, CopyDocument, FirstAidKit, Link, WarningFilled} from '@element-plus/icons-vue'
 import {getPatientFullDetail} from '@/api/patient'
-import {getPatientCdr} from '@/api/cdr'
-import PatientCdrDialog from '@/components/his/PatientCdrDialog.vue'
+import {getClinicalSummary, getPatientCdr} from '@/api/cdr'
 import {patientAgeText, patientAvatarTone, patientGenderText} from '@/lib/patientGender'
 import {copyText} from '@/lib/clipboard'
 import {hasAnyPermission, loadPermissions} from '@/lib/permission'
@@ -476,8 +541,6 @@ const props = defineProps({
   patientId: {type: [String, Number], default: ''},
   // 可选：列表行已有数据，先渲染头部避免弹框刚打开时一片空白
   patient: {type: Object, default: null},
-  // 是否显示「打开完整时间轴」入口
-  showTimelineEntry: {type: Boolean, default: true},
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -515,6 +578,22 @@ const cdr = ref(null)
 const cdrLoading = ref(false)
 const cdrFailed = ref(false)
 
+/* ---------- 临床摘要（画像条）：与时间轴并行取，失败不挡时间轴 ---------- */
+const clinical = ref(null)
+const allergyList = computed(() => clinical.value?.allergies || [])
+const chronicTags = computed(() => clinical.value?.chronicTags || [])
+const criticalPart = computed(() => clinical.value?.criticalValues || {})
+const abnormalPart = computed(() => clinical.value?.abnormalLabs || {})
+const visits30d = computed(() => clinical.value?.visits30d || {})
+const repeatExams = computed(() => clinical.value?.repeatExams || [])
+// 四项全空就不出这条：留一条全"无"的空条，用户会以为没加载出来
+const hasClinicalSignal = computed(() => allergyList.value.length > 0
+    || chronicTags.value.length > 0
+    || (criticalPart.value.totalCount || 0) > 0
+    || (abnormalPart.value.abnormalCount || 0) > 0
+    || (visits30d.value.outpatientCount || 0) + (visits30d.value.emergencyCount || 0) + (visits30d.value.inpatientCount || 0) > 0
+    || repeatExams.value.length > 0)
+
 /* ---------- 就诊脉络里的事件类型筛选 ---------- */
 const eventFilter = ref('')
 
@@ -523,6 +602,7 @@ const reset = () => {
   eventFilter.value = ''
   detail.value = null
   cdr.value = null
+  clinical.value = null
   detailFailed.value = false
   cdrFailed.value = false
 }
@@ -548,12 +628,22 @@ const loadDetail = async (id) => {
 const loadCdr = async (id) => {
   cdrLoading.value = true
   cdrFailed.value = false
+  // 时间轴与临床摘要并行：摘要失败只记日志（时间轴照常出），不把整块标成失败
+  const [res, cs] = await Promise.allSettled([
+    getPatientCdr({patientId: String(id)}),
+    getClinicalSummary({patientId: String(id)}),
+  ])
   try {
-    const res = await getPatientCdr({patientId: String(id)})
-    if (res?.code === 200 && res.data) {
-      cdr.value = res.data
+    if (res.status === 'fulfilled' && res.value?.code === 200 && res.value.data) {
+      cdr.value = res.value.data
     } else {
       cdrFailed.value = true
+    }
+    if (cs.status === 'fulfilled' && cs.value?.code === 200 && cs.value.data) {
+      clinical.value = cs.value.data
+    } else {
+      clinical.value = null
+      console.error('临床摘要加载失败', cs.status === 'rejected' ? cs.reason : cs.value)
     }
   } catch (e) {
     console.error('加载患者全景时间轴失败', e)
@@ -765,12 +855,6 @@ const basicGroups = computed(() => {
     },
   ]
 })
-
-// 完整时间轴就地叠一层弹框：跳 /cdr 会把下面这个详情弹框的状态一起丢掉，回来还得重搜
-const cdrOpen = ref(false)
-const openFullTimeline = () => {
-  cdrOpen.value = true
-}
 
 /**
  * 跳到健康档案页维护这一患者。

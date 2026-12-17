@@ -598,7 +598,11 @@ const routes = [
             },
             {path: 'patients', name: 'Patients', component: () => import('@/views/patients/PatientsView.vue')},
             {path: 'empi', name: 'PatientIndex', component: () => import('@/views/empi/PatientIndexView.vue')},
-            {path: 'cdr', name: 'PatientCdr', component: () => import('@/views/cdr/PatientCdrView.vue')},
+            // 360 已下线侧边栏菜单，只在患者上下文（列表行 / 详情弹框）以弹框打开；
+            // 本路由只作旧链接/深链兜底。侧边栏没有它 → 必须标 standalone，
+            // 否则 router/guard.js 第 ⑤ 条会按「不在菜单树」把它弹回工作台。
+            // /cdr（患者 360 视图）路由已随「详情与 360 合并」删除：全景内容现由 PatientDetailDialog 承担，
+            // 菜单 703 也已在 558 下线。外部深链一律走患者详情弹框，不再保留独立路由。
             {path: 'data-quality', name: 'DataQuality', component: () => import('@/views/quality/DataQualityView.vue')},
             {
                 path: 'medical-record-qc',

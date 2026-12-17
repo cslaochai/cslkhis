@@ -289,6 +289,26 @@ public class EmployeeTechAuthServiceImpl extends ServiceImpl<SysEmployeeTechAuth
     }
 
     @Override
+    public List<Long> listQualifiedEmployeeIds(Integer authCategory, Integer requiredLevel, String itemCode, LocalDate operateDate) {
+        if (authCategory == null) {
+            return List.of();
+        }
+        LocalDate date = operateDate == null ? LocalDate.now() : operateDate;
+        LambdaQueryWrapper<SysEmployeeTechAuth> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(SysEmployeeTechAuth::getAuthCategory, authCategory)
+                .eq(SysEmployeeTechAuth::getAuthStatus, TechAuthStatusEnum.GRANTED.getCode());
+        applyEffective(wrapper, date);
+        String code = TextUtil.trimToNull(itemCode);
+        return sysEmployeeTechAuthMapper.selectList(wrapper).stream()
+                .filter(row -> requiredLevel == null || (row.getTechLevel() != null && row.getTechLevel() >= requiredLevel))
+                .filter(row -> !TextUtil.hasText(row.getItemScope()) || code == null || scopeContains(row.getItemScope(), code))
+                .map(SysEmployeeTechAuth::getEmployeeId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public TechAuthCheckVO gate(TechAuthGateDTO gate) {
         if (gate == null) {

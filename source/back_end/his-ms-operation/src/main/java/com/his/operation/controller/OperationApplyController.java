@@ -5,6 +5,7 @@ import com.his.common.base.Result;
 import com.his.operation.dto.*;
 import com.his.operation.service.OperationApplyService;
 import com.his.operation.vo.OperationApplyVO;
+import com.his.operation.vo.OperationScheduleCandidatesVO;
 import com.his.operation.vo.OperationScheduleMatrixVO;
 import com.his.operation.vo.AiSuggestResultVO;
 import com.his.operation.vo.RoomUtilizationVO;
@@ -35,6 +36,7 @@ public class OperationApplyController {
         return Result.success(operationApplyService.listPage(query));
     }
 
+    @PreAuthorize("hasAuthority('ipd:surgery:detail')")
     @Operation(summary = "手术申请详情")
     @GetMapping("/getDetailById")
     public Result<OperationApplyVO> getDetailById(@RequestParam Long applyId) {
@@ -60,6 +62,13 @@ public class OperationApplyController {
     public Result<Void> schedule(@RequestBody @Valid OperationScheduleDTO dto) {
         operationApplyService.schedule(dto);
         return Result.success("已排台占位，24 小时内需完成审批与定版", null);
+    }
+
+    @PreAuthorize("hasAuthority('ipd:surgery:schedule')")
+    @Operation(summary = "排台人员候选（申请科室 + 术式级别 + 技术授权收口）")
+    @GetMapping("/scheduleCandidates")
+    public Result<OperationScheduleCandidatesVO> scheduleCandidates(@RequestParam Long applyId) {
+        return Result.success(operationApplyService.scheduleCandidates(applyId));
     }
 
     @PreAuthorize("hasAuthority('ipd:surgery:approve')")

@@ -183,6 +183,11 @@ public class BizOperationApply extends BaseEntity {
     private String surgeonName;
 
     /**
+     * 助手员工ID列表（逗号分隔）
+     */
+    private String assistantIds;
+
+    /**
      * 助手姓名（多人逗号分隔）
      */
     private String assistantName;
