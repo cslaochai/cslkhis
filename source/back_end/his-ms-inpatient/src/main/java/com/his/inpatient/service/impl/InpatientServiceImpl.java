@@ -153,7 +153,7 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
     private final PrintRecordFacadeService printRecordFacadeService;
 
     /**
-     * 住院结算状态与预交金余额端口（实现在 his-charge）
+     * 住院结算状态端口（实现在 his-charge）
      */
     private final ChargeFacadeService chargeFacadeService;
 
@@ -1857,7 +1857,7 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
     }
 
     private SettlementStateVO settlementState(Long admissionId) {
-        // 结算状态口径归收费域（含预交金余额文案），住院域不再自建账单/流水查询，避免两套口径漂移
+        // 结算状态口径归收费域，住院域不再自建账单/流水查询，避免两套口径漂移
         return chargeFacadeService.state(admissionId);
     }
 }

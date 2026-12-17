@@ -89,16 +89,6 @@ public class InpatientSettlementVO implements Serializable {
     private BigDecimal paidAmount;
 
     /**
-     * 本次从住院账户（预交金）抵扣掉的钱
-     */
-    private BigDecimal balanceUsed;
-
-    /**
-     * 出院退差（住院账户剩下的钱转入患者院内余额，不是现金流出）
-     */
-    private BigDecimal refundAmount;
-
-    /**
      * 欠费金额（应缴 − 已收，不欠为 0）
      */
     private BigDecimal arrearsAmount;

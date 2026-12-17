@@ -303,8 +303,7 @@ public class ChaipayChannelServiceImpl implements ChaipayChannelService {
     }
 
     private String subjectOf(PayOrderVO order) {
-        String scene = Objects.equals(order.getBizType(), PayOrderBizTypeEnum.INPATIENT_DEPOSIT.getCode())
-                ? "住院预交金" : "门诊缴费";
+        String scene = "诊疗缴费";
         String patient = TextUtil.trimToEmpty(order.getPatientName());
         return patient.isEmpty() ? scene + " " + order.getPayNo() : scene + " " + patient + " " + order.getPayNo();
     }

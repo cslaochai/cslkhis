@@ -15,12 +15,12 @@ import java.math.BigDecimal;
 public class PayOrderCreateDTO {
 
     /**
-     * 业务类型（1-门诊缴费 2-挂号费 3-住院押金）
+     * 业务类型（1-门诊缴费 2-挂号费）
      */
     private Integer bizType;
 
     /**
-     * 业务单ID（账单ID / 挂号单ID / 入院ID）
+     * 业务单ID（账单ID / 挂号单ID）
      */
     private Long bizId;
 

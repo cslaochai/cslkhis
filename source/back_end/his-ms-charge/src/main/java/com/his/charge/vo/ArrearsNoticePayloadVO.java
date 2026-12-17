@@ -26,11 +26,6 @@ public class ArrearsNoticePayloadVO implements Serializable {
     private String arrears;
 
     /**
-     * 住院账户余额（元，字符串形态）
-     */
-    private String balance;
-
-    /**
      * 触发场景（如"入院登记" / "出院结算"）
      */
     private String scene;

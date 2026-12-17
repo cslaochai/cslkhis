@@ -760,10 +760,37 @@ public class EmrSignatureServiceImpl extends ServiceImpl<BizEmrSignatureMapper, 
         // 所以 Redis 是正常路径，count 只是"Redis 挂了也要能签名"的兜底。
         try {
             long seq = redisSequenceService.next("SIGN");
+            // Redis 当日键丢失/过期重建后会从 1 重数，与库里当天已用的 uk_sign_no 相撞：
+            // 外层重试每次只消耗 3 个号，一天已用几千个号永远追不上。发现候选号已存在，
+            // 就按库里当天最大号把计数器一次性抬过去（nextAbove）。
+            if (isSignNoUsed(prefix, seq)) {
+                seq = redisSequenceService.nextAbove("SIGN", maxUsedSeq(prefix));
+            }
             return prefix + String.format("%06d", seq);
         } catch (Exception e) {
             log.warn("签名号取号失败，回落为计数方式（{}）", e.getMessage());
             return prefix + String.format("%06d", bizEmrSignatureMapper.countBySignNoPrefix(prefix) + 1);
+        }
+    }
+
+    /** 候选签名号是否已被占用（sign_no 全表唯一，不滤 del_flag）。 */
+    private boolean isSignNoUsed(String prefix, long seq) {
+        String candidate = prefix + String.format("%06d", seq);
+        Long cnt = bizEmrSignatureMapper.selectCount(new LambdaQueryWrapper<BizEmrSignature>()
+                .eq(BizEmrSignature::getSignNo, candidate));
+        return cnt != null && cnt > 0;
+    }
+
+    /** 当天号段已用的最大序号（无记录返回 0）。 */
+    private long maxUsedSeq(String prefix) {
+        String maxSignNo = bizEmrSignatureMapper.selectMaxSignNoByPrefix(prefix);
+        if (!TextUtil.hasText(maxSignNo) || maxSignNo.length() <= prefix.length()) {
+            return 0;
+        }
+        try {
+            return Long.parseLong(maxSignNo.substring(prefix.length()));
+        } catch (NumberFormatException e) {
+            return bizEmrSignatureMapper.countBySignNoPrefix(prefix);
         }
     }
 

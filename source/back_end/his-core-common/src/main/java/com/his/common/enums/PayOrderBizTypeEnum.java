@@ -10,8 +10,7 @@ import org.apache.commons.lang3.StringUtils;
 public enum PayOrderBizTypeEnum {
 
     OUTPATIENT_PAY(1, "门诊缴费"),
-    REGISTER_FEE(2, "挂号费"),
-    INPATIENT_DEPOSIT(3, "住院押金");
+    REGISTER_FEE(2, "挂号费");
 
     private final Integer code;
     private final String label;

@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * 床旁结算病区榜行（在院患者 + 钱况 + 结算单状态）。
  *
  * <p>金额口径与欠费榜逐项一致（同一个患者两个页面两个欠费额就等于没有口径）：
- * 已发生 = L1 应收净额；已收 = 净预交 + 账单上直接收的钱（排除余额抵扣）；
+ * 已发生 = L1 应收净额；已收 = 账单上直接收的钱；
  * 欠费 = max(0, 已发生 − 已收)。账单列取最新一张未作废的出院结算单。
  */
 @Data
@@ -54,9 +54,6 @@ public class BedsideWardPatientVO {
     @Schema(description = "入院时间")
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime admitTime;
-
-    @Schema(description = "预交金余额（住院资金账户净额）")
-    private BigDecimal prepayBalance;
 
     @Schema(description = "累计费用（L1 应收净额）")
     private BigDecimal chargedAmount;

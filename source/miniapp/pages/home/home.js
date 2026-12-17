@@ -21,8 +21,7 @@ Page({
       { id: 1, name: '预约挂号', icon: '/images/icons/appointment.svg', bg: '#e8f4fd', page: '/pages/appointment/appointment' },
       { id: 5, name: '复诊预约', icon: '/images/icons/clipboard.svg', bg: '#e0f2f1', page: '/pages/revisit/revisit' },
       { id: 2, name: '门诊缴费', icon: '/images/icons/payment.svg', bg: '#e8f5e9', page: '/pages/payment/payment' },
-      { id: 3, name: '报告查询', icon: '/images/icons/report.svg', bg: '#fef3e2', page: '/pages/report/report' },
-      { id: 4, name: '住院服务', icon: '/images/icons/bed.svg', bg: '#fce4ec', page: '/pages/deposit/deposit' }
+      { id: 3, name: '报告查询', icon: '/images/icons/report.svg', bg: '#fef3e2', page: '/pages/report/report' }
     ],
     services: [
       { id: 1, name: '智能导诊', icon: '/images/icons/robot.svg', bg: '#e8f4fd', page: '/pages/triage/triage' },

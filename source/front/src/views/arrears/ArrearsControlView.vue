@@ -59,9 +59,6 @@
         <el-table-column label="入院时间" prop="admitTime" width="160">
           <template #default="{ row }">{{ (row.admitTime || '').slice(0, 16).replace('T', ' ') }}</template>
         </el-table-column>
-        <el-table-column align="right" label="住院账户余额" prop="prepayBalance" width="120">
-          <template #default="{ row }">¥{{ fmt(row.prepayBalance) }}</template>
-        </el-table-column>
         <el-table-column align="right" label="已发生费用" prop="chargedAmount" width="120">
           <template #default="{ row }">¥{{ fmt(row.chargedAmount) }}</template>
         </el-table-column>

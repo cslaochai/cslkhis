@@ -24,7 +24,7 @@ public interface BedsideSettlementMapper {
      *
      * <p>科室范围由服务端按当前岗位科室算好传进来（{@code deptIds}），SQL 不再接受任何科室参数。
      * 已发生 = L1 应收净额（fee_status&lt;&gt;4 的正负行合计）；
-     * 已收 = 净预交（无账单锚的 source_type=3 流水）+ 账单上直接收的钱（排除 pay_method=5 余额抵扣）；
+     * 已收 = 账单上直接收的钱（bill_id IS NOT NULL，收正退负净额；本系统不设住院预交金）；
      * 欠费 = max(0, 已发生 − 已收)。账单列 = 该入院最新一张未作废的出院结算单。
      */
     @Select("""
@@ -35,9 +35,8 @@ public interface BedsideSettlementMapper {
                      p.patient_name AS patientName, p.gender AS gender, p.age AS age,
                      d.dept_name AS deptName, b.bed_no AS bedNo,
                      a.diagnosis AS diagnosis, a.admit_time AS admitTime,
-                     IFNULL(fa.bal, 0) AS prepayBalance,
                      IFNULL(fr.tot, 0) AS chargedAmount,
-                     GREATEST(IFNULL(fr.tot, 0) - IFNULL(pp.net, 0) - IFNULL(bc.net, 0), 0) AS arrearsAmount,
+                     GREATEST(IFNULL(fr.tot, 0) - IFNULL(bc.net, 0), 0) AS arrearsAmount,
                      sb.id AS billId, sb.bill_no AS billNo,
                      sb.payable_amount AS billPayable, sb.paid_amount AS billPaid,
                      GREATEST(IFNULL(sb.payable_amount, 0) - IFNULL(sb.paid_amount, 0), 0) AS billUnpaid,
@@ -51,17 +50,9 @@ public interface BedsideSettlementMapper {
                             GROUP BY encounter_id) fr
                        ON fr.encounter_id = a.admission_id
                 LEFT JOIN (SELECT encounter_id, SUM(amount) net FROM biz_payment_txn
-                            WHERE del_flag = 0 AND txn_status = 1 AND bill_id IS NULL AND source_type = 3
-                              AND encounter_type = 2 GROUP BY encounter_id) pp
-                       ON pp.encounter_id = a.admission_id
-                LEFT JOIN (SELECT encounter_id, SUM(amount) net FROM biz_payment_txn
-                            WHERE del_flag = 0 AND txn_status = 1 AND bill_id IS NOT NULL AND pay_method &lt;&gt; 5
+                            WHERE del_flag = 0 AND txn_status = 1 AND bill_id IS NOT NULL
                               AND encounter_type = 2 GROUP BY encounter_id) bc
                        ON bc.encounter_id = a.admission_id
-                LEFT JOIN (SELECT admission_id, SUM(amount) bal FROM biz_fund_account_txn
-                            WHERE del_flag = 0 AND txn_status = 1 AND owner_type = 2
-                            GROUP BY admission_id) fa
-                       ON fa.admission_id = a.admission_id
                 LEFT JOIN (SELECT s1.* FROM biz_settlement_bill s1
                              JOIN (SELECT encounter_id, MAX(id) AS mid FROM biz_settlement_bill
                                     WHERE del_flag = 0 AND encounter_type = 2 AND bill_type = 4

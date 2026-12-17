@@ -21,7 +21,7 @@ public class FundAccountListVO {
     private Long id;
 
     /**
-     * 账户主体（字典 his_account_owner_type：1-患者 2-住院就诊次）
+     * 账户主体（字典 his_account_owner_type：1-患者）
      */
     private Integer ownerType;
 

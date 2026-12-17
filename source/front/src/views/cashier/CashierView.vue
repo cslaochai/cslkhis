@@ -2,7 +2,7 @@
   <div class="space-y-4">
     <el-card shadow="never">
       <div class="flex flex-wrap items-center gap-3">
-        <!-- 收费台=门诊收费窗：住院不走这里（住院有专属的「住院结算」页，管预交金+出院汇总+多退少补）。
+        <!-- 收费台=门诊收费窗：住院不走这里（住院有专属的「住院结算」页，管出院汇总与结算）。
              真实 HIS 也是按岗位分窗口，绝不在收费台内切门诊/住院，否则会和住院结算页抢同一批费（同 encounter_id=admission_id）造成双重计费 -->
         <el-input
             v-model="keyword"

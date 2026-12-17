@@ -43,7 +43,7 @@ public class BedsideSettlementController {
     private final BedsideSettlementService bedsideSettlementService;
 
     /**
-     * 病区在院患者榜（按床号排序，带预交金余额/累计费用/欠费/结算单状态）。
+     * 病区在院患者榜（按床号排序，带累计费用/欠费/结算单状态）。
      * 用于床旁结算工作区加载分管病房的患者列表。
      */
     @Operation(summary = "病区在院患者榜（钱况 + 结算状态）")
@@ -55,7 +55,7 @@ public class BedsideSettlementController {
     }
 
     /**
-     * 出院结算试算：费用明细 + 医保拆分 + 余额抵扣/退差/欠费结论（不落库）。
+     * 出院结算试算：费用明细 + 医保拆分 + 应缴/欠费结论（不落库）。
      */
     @Operation(summary = "出院结算试算")
     @PostMapping("/settlePreview")

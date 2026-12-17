@@ -1,10 +1,7 @@
 package com.his.spi.service;
 
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.spi.dto.BillPayDTO;
 import com.his.spi.dto.FeeBookDTO;
-import com.his.spi.dto.PrepayPageQueryDTO;
-import com.his.spi.dto.PrepayUpsertDTO;
 import com.his.spi.vo.BillBriefVO;
 import com.his.spi.vo.BillItemVO;
 import com.his.spi.vo.BizSettlementBillVO;
@@ -16,8 +13,6 @@ import com.his.spi.vo.InsuranceBriefVO;
 import com.his.spi.vo.InsuredVerifyVO;
 import com.his.spi.vo.PendingBillVO;
 import com.his.spi.vo.PolicyPriceVO;
-import com.his.spi.vo.PrepayBalanceVO;
-import com.his.spi.vo.PrepayVO;
 import com.his.spi.vo.RegistChargeCommandVO;
 import com.his.spi.vo.SettlementStateVO;
 
@@ -29,7 +24,7 @@ import java.util.Set;
 
 /**
  * 收费域对外提供的端口（依赖倒置，实现落在 his-charge）：
- * 记账/红冲、账单查询与收款、待缴账单、预交金、挂号费结算/退号联动、住院结算状态。
+ * 记账/红冲、账单查询与收款、待缴账单、挂号费结算/退号联动、住院结算状态。
  *
  * <p>事务口径：除特别注明外，本端口方法<b>加入调用方事务</b>；
  * 需要"记账失败不拖垮主流程"的调用方自己用 {@code REQUIRES_NEW} 包一层。
@@ -248,23 +243,6 @@ public interface ChargeFacadeService {
      * @param startDate 账务归属日起（yyyy-MM-dd，可空）；endDate 账务归属日止（可空）
      */
     List<BizSettlementBillVO> paidBills(String startDate, String endDate);
-
-    // ---------- 住院预交金 ----------
-
-    /**
-     * 预交金充值/退款（患者端自助充值与柜面同入口、同一套流水）。
-     */
-    void savePrepay(PrepayUpsertDTO dto);
-
-    /**
-     * 住院预交金余额（充值/退款合计与现算余额）。
-     */
-    PrepayBalanceVO prepayBalance(Long admissionId);
-
-    /**
-     * 预交金流水分页。
-     */
-    IPage<PrepayVO> prepayPage(PrepayPageQueryDTO query);
 
     // ---------- 挂号费联动 ----------
 

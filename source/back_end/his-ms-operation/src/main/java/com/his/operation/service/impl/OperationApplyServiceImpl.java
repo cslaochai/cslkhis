@@ -92,6 +92,11 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     private static final long OCCUPY_HOURS = 24;
 
     /**
+     * 跨日未完成台次自动结清的原因文案（写进 cancel_reason）。
+     */
+    private static final String STALE_CANCEL_REASON = "超期未执行（跨日自动作废）";
+
+    /**
      * 审批层级（1-科主任 2-医务科）
      */
     private static final int APPROVAL_LEVEL_DEPT = 1;
@@ -1043,6 +1048,45 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
             log.info("占位超时释放 applyNo={} 原手术间={}", entity.getApplyNo(), entity.getOperationRoom());
         }
         return released;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int expireStale() {
+        CurrentUser operator = UserUtils.getCurrentUser();
+        Long operatorId = operator == null ? null : operator.getEmployeeId();
+        String operatorName = operator == null ? "系统定时任务" : operator.getRealName();
+        LocalDateTime todayStart = LocalDate.now().atStartOfDay();
+        List<BizOperationApply> stale = bizOperationApplyMapper.selectList(new LambdaQueryWrapper<BizOperationApply>()
+                .in(BizOperationApply::getOperationStatus,
+                        OperationApplyStatusEnum.PENDING_SCHEDULE.getCode(),
+                        OperationApplyStatusEnum.SCHEDULED.getCode(),
+                        OperationApplyStatusEnum.PREOP_CHECKED.getCode())
+                .isNotNull(BizOperationApply::getPlannedStartTime)
+                .lt(BizOperationApply::getPlannedStartTime, todayStart));
+        int closed = 0;
+        for (BizOperationApply entity : stale) {
+            Integer beforeStatus = entity.getOperationStatus();
+            // 台次过了计划日期仍没开台/收台：等同手术室当日停台登记，作废并写明原因，避免永远挂在待建单/待开台
+            entity.setOperationStatus(OperationApplyStatusEnum.CANCELLED.getCode());
+            entity.setCancelReason(STALE_CANCEL_REASON);
+            entity.setCancelDoctorId(operatorId);
+            entity.setCancelDoctorName(operatorName);
+            entity.setCancelTime(TimeUtil.nowSeconds());
+            int rows = bizOperationApplyMapper.update(entity, new LambdaUpdateWrapper<BizOperationApply>()
+                    .eq(BizOperationApply::getId, entity.getId())
+                    .in(BizOperationApply::getOperationStatus,
+                            OperationApplyStatusEnum.PENDING_SCHEDULE.getCode(),
+                            OperationApplyStatusEnum.SCHEDULED.getCode(),
+                            OperationApplyStatusEnum.PREOP_CHECKED.getCode()));
+            if (rows > 0) {
+                closed++;
+                log.info("跨日超时台次自动作废 applyNo={} 计划={} {} 原状态={}",
+                        entity.getApplyNo(), entity.getPlannedStartTime(), entity.getPatientName(),
+                        OperationApplyStatusEnum.getLabel(beforeStatus));
+            }
+        }
+        return closed;
     }
 
     /**

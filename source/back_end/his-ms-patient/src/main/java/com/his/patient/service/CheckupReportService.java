@@ -64,4 +64,11 @@ public interface CheckupReportService {
      * @param recordId 体检登记ID
      */
     java.io.File pdfFile(Long recordId);
+
+    /**
+     * 报告 PDF 下载名：患者{姓名}_{套餐名}检查_{体检日期}.pdf（不含路径，仅文件名）。
+     *
+     * @param recordId 体检登记ID
+     */
+    String pdfDownloadName(Long recordId);
 }

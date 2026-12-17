@@ -111,14 +111,6 @@ public class FundAccountServiceImpl extends ServiceImpl<BizFundAccountMapper, Bi
     }
 
     @Override
-    public BigDecimal admissionBalance(Long admissionId) {
-        if (admissionId == null) {
-            return BigDecimal.ZERO;
-        }
-        return NumUtil.orZero(bizFundAccountTxnMapper.sumAdmissionBalance(admissionId));
-    }
-
-    @Override
     public PageResult<FundAccountListVO> accountListPage(FundAccountPageQueryDTO query) {
         LambdaQueryWrapper<BizFundAccount> wrapper = new LambdaQueryWrapper<BizFundAccount>()
                 .eq(query.getOwnerType() != null, BizFundAccount::getOwnerType, query.getOwnerType())
@@ -189,8 +181,7 @@ public class FundAccountServiceImpl extends ServiceImpl<BizFundAccountMapper, Bi
             after = NumUtil.orZero(account.getBalance()).add(signed).setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
             if (after.signum() < 0) {
                 // 余额是医院欠患者的钱，扣成负数等于凭空多收一笔，绝不能放行
-                throw new BusinessException((AccountOwnerTypeEnum.ADMISSION.getCode().equals(account.getOwnerType())
-                        ? "住院预交金" : "账户余额") + "不足，当前 " + NumUtil.orZero(account.getBalance()).toPlainString()
+                throw new BusinessException("账户余额不足，当前 " + NumUtil.orZero(account.getBalance()).toPlainString()
                         + "，本次需要 " + signed.abs().toPlainString());
             }
 
@@ -217,7 +208,6 @@ public class FundAccountServiceImpl extends ServiceImpl<BizFundAccountMapper, Bi
         txn.setTxnType(type.getCode());
         txn.setAmount(signed);
         txn.setBalanceAfter(after);
-        txn.setAdmissionId(spec.admissionId());
         txn.setBillId(spec.billId());
         txn.setPaymentTxnId(spec.paymentTxnId());
         txn.setPayMethod(spec.payMethod());

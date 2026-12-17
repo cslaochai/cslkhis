@@ -57,7 +57,7 @@ public class ArrearsControlGateServiceImpl extends ServiceImpl<BizArrearsPolicyM
         }
         String classNames = hit.stream().map(c -> ArrearsFeeClassEnum.getLabel(c, "其他")).collect(Collectors.joining("、"));
         return CheckResult.deny(String.format(
-                "该患者已欠费 %.2f 元（停费线 %.2f 元），按院方管控策略暂停「%s」类新开医嘱；药品/手术/急救类不受影响，请通知补缴预交金",
+                "该患者已欠费 %.2f 元（停费线 %.2f 元），按院方管控策略暂停「%s」类新开医嘱；药品/手术/急救类不受影响，请通知在出院结算后办理缴费",
                 arrears, policy.getStopLine(), classNames));
     }
 }

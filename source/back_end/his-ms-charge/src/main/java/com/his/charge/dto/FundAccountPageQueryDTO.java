@@ -17,7 +17,7 @@ public class FundAccountPageQueryDTO extends PageParam {
     private String keyword;
 
     /**
-     * 账户主体类型（字典 his_account_owner_type：1-患者（门诊余额） 2-住院就诊次（预交金））
+     * 账户主体类型（字典 his_account_owner_type：1-患者（门诊余额））
      */
     private Integer ownerType;
 

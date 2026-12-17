@@ -71,7 +71,7 @@ public class CdrEventVO {
     @Schema(description = "副码中文标签（如「文书类型」）")
     private String secondaryLabel;
 
-    /** 金额（仅收费/结算/预交金类事件有值，其余为空） */
+    /** 金额（仅收费/结算类事件有值，其余为空） */
     @Schema(description = "金额（可空）")
     private BigDecimal amount;
 

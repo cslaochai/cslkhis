@@ -13,7 +13,7 @@ VALUES
 (7, '检验危急值-血糖', 'critical_value', 'result_value OUT OF (2.8,22.2) mmol/L', NULL, 'system+sms', 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 1, 1),
 (8, '检验危急值-血小板', 'critical_value', 'result_value < 30 ×10^9/L', 30, 'system+sms', 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 1, 1),
 (9, '检验危急值-血红蛋白', 'critical_value', 'result_value < 50 g/L', 50, 'system+sms', 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 1, 1),
-(10, '住院欠费预警', 'arrears', 'prepay_balance - daily_cost < ?', 1000, 'system', 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 1, 1),
+(10, '住院欠费预警', 'arrears', 'daily_cost - paid_amount > ?', 1000, 'system', 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 1, 1),
 (11, '门诊候诊超时', 'queue_wait', 'waiting_time > ? MINUTE', 30, 'system', 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 1, 1),
 (12, '药品近效期', 'expiry', 'expiry_date <= NOW() + INTERVAL ? DAY', 90, 'system', 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 1, 1),
 (13, '药品呆滞库存', 'slow_moving', 'last_dispense_date < NOW() - INTERVAL ? DAY', 180, 'system', 1, NULL, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 1, 1),

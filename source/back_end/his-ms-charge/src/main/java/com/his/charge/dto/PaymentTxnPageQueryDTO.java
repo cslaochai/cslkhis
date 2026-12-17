@@ -16,7 +16,7 @@ public class PaymentTxnPageQueryDTO extends PageParam {
 
     /**
      * 关键字：流水号 / 账单号 / 患者姓名 / 渠道流水号 / 备注模糊匹配
-     * （备注参与检索是为了能按「小程序微信充值（支付单 PAY…）」捞出患者端押金流水）
+     * （备注参与检索是为了能按「患者端支付 支付单 PAY…」等备注说明捞出对应流水）
      */
     private String keyword;
 

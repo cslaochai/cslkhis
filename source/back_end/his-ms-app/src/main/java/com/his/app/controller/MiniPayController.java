@@ -30,7 +30,7 @@ public class MiniPayController {
 
     /**
      * 下单支付：按业务单建患者端支付单并发起收款，桩模式直接置为已支付，真收银台模式回吐调起参数。
-     * 用于小程序挂号缴费、门诊缴费与住院押金充值的确认支付动作。
+     * 用于小程序挂号缴费与门诊缴费的确认支付动作。
      */
     @Operation(summary = "下单支付（模式直接返回已支付；真收银台模式返回 payParams）")
     @PostMapping("/createOrder")

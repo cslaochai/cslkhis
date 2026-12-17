@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
 
 
 /**
- * 资金账户：门诊余额挂在「人」上、住院预交金挂在「这次入院」上，
+ * 资金账户：门诊余额挂在「人」上（不设住院预交金账户），
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -22,7 +22,7 @@ import java.time.LocalDateTime;
 public class BizFundAccount extends BaseEntity {
 
     /**
-     * 账户主体，字典 {@code his_account_owner_type}：1-患者 2-住院就诊次
+     * 账户主体，字典 {@code his_account_owner_type}：1-患者
      */
     private Integer ownerType;
 

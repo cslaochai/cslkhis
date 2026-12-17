@@ -641,7 +641,7 @@ const eventTag = (t) => {
     return 'danger';
   if (['qualityControl', 'referral'].includes(t))
     return 'warning';
-  if (['charge', 'prepay', 'inpatientSettlement', 'insuranceSettlement'].includes(t))
+  if (['charge', 'inpatientSettlement', 'insuranceSettlement'].includes(t))
     return 'success';
   return 'info';
 };

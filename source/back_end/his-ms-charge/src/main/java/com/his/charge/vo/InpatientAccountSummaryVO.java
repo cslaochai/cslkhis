@@ -30,17 +30,12 @@ public class InpatientAccountSummaryVO implements Serializable {
     private String patientName;
 
     /**
-     * 预交金余额
-     */
-    private BigDecimal prepayBalance;
-
-    /**
      * 已发生费用合计
      */
     private BigDecimal totalAmount;
 
     /**
-     * 是否欠费（余额不足以覆盖已发生费用）
+     * 是否欠费（已发生费用尚未收齐）
      */
     private Boolean arrears;
 

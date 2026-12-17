@@ -22,17 +22,6 @@ public interface BizFundAccountTxnMapper extends BaseMapper<BizFundAccountTxn> {
             """)
     BigDecimal sumBalance(@Param("accountId") Long accountId);
 
-    /**
-     * 某次住院的预交金余额（欠费管控按入院算，不是按人算 ——
-     * 同一个人可能同时有门诊余额和这次住院的预交金）。
-     */
-    @Select("""
-            SELECT IFNULL(SUM(t.amount), 0)
-            FROM biz_fund_account_txn t
-            WHERE t.del_flag = 0 AND t.txn_status = 1 AND t.owner_type = 2 AND t.admission_id = #{admissionId}
-            """)
-    BigDecimal sumAdmissionBalance(@Param("admissionId") Long admissionId);
-
     @Select("""
             SELECT t.*
             FROM biz_fund_account_txn t

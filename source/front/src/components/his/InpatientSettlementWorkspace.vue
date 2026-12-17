@@ -19,16 +19,7 @@
     </div>
 
     <!-- 概览卡片 -->
-    <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-      <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-xs text-slate-500">住院账户余额</p>
-        <p class="text-lg font-bold text-slate-900" data-testid="p3-balance-value">{{ money(balance.balance) }}</p>
-        <p class="text-[11px] text-slate-400">
-          充值 {{ money(balance.rechargeTotal) }} / 柜面退 {{ money(balance.refundTotal) }} / {{
-            balance.flowCount || 0
-          }} 笔
-        </p>
-      </div>
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <p class="text-xs text-slate-500">已发生费用</p>
         <p class="text-lg font-bold text-slate-900" data-testid="p3-total-value">{{ money(summary.totalAmount) }}</p>
@@ -58,53 +49,6 @@
     </div>
 
     <el-tabs v-model="activeTab" class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <!-- ============== 预交金 ============== -->
-      <el-tab-pane label="预交金" name="prepay">
-        <div class="mb-3 flex items-center justify-between">
-          <span class="text-sm font-medium text-slate-700">流水（充值正、退款负）</span>
-          <el-button
-              v-if="canPrepay"
-              :icon="Wallet" data-testid="p3-open-prepay" type="primary" @click="openPrepay">收/退预交金
-          </el-button>
-        </div>
-        <el-table v-loading="loading" :data="prepayRows" data-testid="p3-prepay-table" style="width: 100%">
-          <el-table-column label="流水号" prop="prepayNo" width="170"/>
-          <el-table-column align="center" label="类型" width="80">
-            <template #default="{ row }">
-              <el-tag :type="row.prepayType === 1 ? 'success' : 'warning'" size="small">{{
-                  row.prepayTypeText
-                }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column align="right" label="金额" width="110">
-            <template #default="{ row }">
-              <span :class="row.amount < 0 ? 'text-green-600' : 'text-slate-900'">{{ money(row.amount) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column align="right" label="余额（本笔后）" width="130">
-            <template #default="{ row }">{{ money(row.balanceAfter) }}</template>
-          </el-table-column>
-          <el-table-column label="支付方式" prop="payMethodText" width="100"/>
-          <el-table-column label="票据号" prop="receiptNo" show-overflow-tooltip width="120"/>
-          <el-table-column label="时间" width="160">
-            <template #default="{ row }">{{ (row.payTime || '').replace('T', ' ') }}</template>
-          </el-table-column>
-          <el-table-column label="操作人" prop="operatorName" width="100"/>
-          <el-table-column label="备注" min-width="160" prop="remark" show-overflow-tooltip/>
-        </el-table>
-        <div class="mt-3 flex justify-end">
-          <el-pagination
-              v-model:current-page="prepayPagination.pageNum"
-              v-model:page-size="prepayPagination.pageSize"
-              :total="prepayTotal"
-              layout="total, prev, pager, next"
-              @current-change="loadPrepay"
-              @size-change="loadPrepay"
-          />
-        </div>
-      </el-tab-pane>
-
       <!-- ============== 日清单 ============== -->
       <el-tab-pane label="日清单" name="daily">
         <div class="mb-3 flex items-center justify-between">
@@ -163,7 +107,7 @@
               @click="runSettle"
           >办理结算
           </el-button>
-          <span class="text-xs text-slate-400">一次住院一张有效结算单；欠费也留单，不允许没结算就出院</span>
+          <span class="text-xs text-slate-400">一次住院一张有效结算单；欠费也留单，结算后在收费台或床旁结算直接缴费</span>
         </div>
 
         <div v-if="settlement" class="mb-4 rounded border border-green-200 bg-green-50 p-4">
@@ -180,8 +124,7 @@
             <div>个账：<b>{{ money(settlement.accountAmount) }}</b></div>
             <div>自付：<b>{{ money(settlement.selfAmount) }}</b></div>
             <div>应缴：<b>{{ money(settlement.payableAmount) }}</b></div>
-            <div>已收：<b>{{ money(settlement.paidAmount) }}</b>（账户抵扣 {{ money(settlement.balanceUsed) }}）</div>
-            <div>应退：<b>{{ money(settlement.refundAmount) }}</b></div>
+            <div>已收：<b>{{ money(settlement.paidAmount) }}</b></div>
             <div>欠费：<b :class="Number(settlement.arrearsAmount) > 0 ? 'text-red-600' : ''">{{
                 money(settlement.arrearsAmount)
               }}</b></div>
@@ -204,9 +147,6 @@
             <el-descriptions-item label="个账">{{ money(preview.accountAmount) }}</el-descriptions-item>
             <el-descriptions-item label="自付">{{ money(preview.selfAmount) }}</el-descriptions-item>
             <el-descriptions-item label="应缴">{{ money(preview.payableAmount) }}</el-descriptions-item>
-            <el-descriptions-item label="账户余额">{{ money(preview.prepayBalance) }}</el-descriptions-item>
-            <el-descriptions-item label="本次抵扣">{{ money(preview.balanceUsed) }}</el-descriptions-item>
-            <el-descriptions-item label="应退">{{ money(preview.refundAmount) }}</el-descriptions-item>
             <el-descriptions-item label="欠费">{{ money(preview.arrearsAmount) }}</el-descriptions-item>
             <el-descriptions-item label="结算方式">{{ preview.settleModeText }}</el-descriptions-item>
           </el-descriptions>
@@ -232,83 +172,27 @@
         </div>
       </el-tab-pane>
     </el-tabs>
-
-    <!-- ============== 收/退预交金 ============== -->
-    <el-dialog v-model="prepayDialog" title="收/退预交金" width="480px">
-      <el-form label-width="100px">
-        <el-form-item label="流水类型" required>
-          <el-select v-model="prepayForm.prepayType" class="!w-full" data-testid="p3-prepay-type">
-            <el-option :value="1" label="充值"/>
-            <el-option :value="2" label="退款"/>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="金额" required>
-          <el-input-number
-              v-model="prepayForm.amount"
-              :min="0"
-              :precision="2"
-              :step="100"
-              class="!w-full"
-              controls-position="right"
-              data-testid="p3-prepay-amount"
-          />
-          <div class="mt-1 text-xs text-slate-400">退款也填正数（方向由流水类型决定），不能超过当前余额</div>
-        </el-form-item>
-        <el-form-item label="支付方式">
-          <el-select v-model="prepayForm.payMethod" class="!w-full" data-testid="p3-prepay-method">
-            <!-- 字典 his_pay_method：4-医保个账 / 5-院内余额 不在这里给，后端会拒 -->
-            <el-option :value="1" label="现金"/>
-            <el-option :value="2" label="微信"/>
-            <el-option :value="3" label="支付宝"/>
-            <el-option :value="6" label="银行卡"/>
-            <el-option :value="7" label="转账"/>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="票据号">
-          <el-input v-model="prepayForm.receiptNo" placeholder="可留空"/>
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="prepayForm.remark" :rows="2" placeholder="退款建议写清原因" type="textarea"/>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button :loading="saving" data-testid="p3-submit-prepay" type="primary" @click="submitPrepay">保存
-        </el-button>
-        <el-button @click="prepayDialog = false">取消</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {DataAnalysis, Money, Refresh, Wallet} from '@element-plus/icons-vue';
+import {DataAnalysis, Money, Refresh} from '@element-plus/icons-vue';
 import {getInpatientListPage} from '@/api/inpatient';
 import {
   getAccountSummary,
   getDailyBill,
-  getPrepayBalance,
-  getPrepayListPage,
   getSettlementDetail,
   getSettlementPreview,
-  savePrepay,
   settleInpatient,
 } from '@/api/inpatientSettlement';
-import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
-import {hasPerm} from '@/lib/perm';
-import {PREPAY_ROLES, hasAnyRole} from '@/lib/inpatientOps';
-
-// 预交金收退：仅收费窗口（收费员）+ ipd:settlement:add，与后端 SAVE_PREPAY 同口径
-const currentRole = localStorage.getItem('currentRole') || '';
-const canPrepay = computed(() => hasAnyRole(currentRole, PREPAY_ROLES) && hasPerm('ipd:settlement:add'));
 
 const money = (v) => (v === null || v === undefined ? '' : Number(v).toFixed(2));
 // ---------------- 基础数据 ----------------
 const admissions = ref([]);
 const admissionId = ref('');
-const activeTab = ref('prepay');
-const loading = ref(false);
+const activeTab = ref('daily');
 const patientLabel = (a) => `${a.bedNo || ''} ${a.patientName || ''}（${a.wardName || a.deptName || ''}）`;
 const loadAdmissions = async () => {
   try {
@@ -323,79 +207,18 @@ const loadAdmissions = async () => {
 };
 // ---------------- 概览 ----------------
 const summary = ref({});
-const balance = ref({});
 const loadSummary = async () => {
   if (!admissionId.value)
     return;
   try {
-    const [s, b] = await Promise.all([
-      getAccountSummary(admissionId.value),
-      getPrepayBalance(admissionId.value),
-    ]);
-    summary.value = s.data || {};
-    balance.value = b.data || {};
+    const res = await getAccountSummary(admissionId.value);
+    summary.value = res.data || {};
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
+    console.error('加载账务概览失败', error);
   }
 };
 const arrears = computed(() => !!summary.value?.arrears);
 const settled = computed(() => !!summary.value?.settled);
-// ---------------- 预交金 ----------------
-const prepayRows = ref([]);
-const prepayTotal = ref(0);
-const prepayPagination = ref({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE});
-const loadPrepay = async () => {
-  if (!admissionId.value)
-    return;
-  loading.value = true;
-  try {
-    const res = await getPrepayListPage({
-      admissionId: admissionId.value,
-      pageNum: prepayPagination.value.pageNum,
-      pageSize: prepayPagination.value.pageSize,
-    });
-    prepayRows.value = (res.data?.records || []);
-    prepayTotal.value = Number(res.data?.total || 0);
-  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
-  } finally {
-    loading.value = false;
-  }
-};
-const prepayDialog = ref(false);
-const saving = ref(false);
-const prepayForm = ref({prepayType: 1, payMethod: 1});
-const emptyPrepayForm = () => ({
-  admissionId: admissionId.value,
-  prepayType: 1,
-  amount: undefined,
-  payMethod: 1,
-  receiptNo: '',
-  remark: '',
-});
-const openPrepay = () => {
-  prepayForm.value = emptyPrepayForm();
-  prepayDialog.value = true;
-};
-const submitPrepay = async () => {
-  if (!prepayForm.value.amount || Number(prepayForm.value.amount) <= 0) {
-    ElMessage.warning('请输入大于 0 的金额（退款也填正数，方向由流水类型决定）');
-    return;
-  }
-  saving.value = true;
-  try {
-    // 退款按 FIFO 可能摊成多笔（微信收的退回微信、现金收的退现金），所以返回的是数组
-    const res = await savePrepay({...prepayForm.value, admissionId: admissionId.value});
-    const rows = res.data || [];
-    ElMessage.success(rows.length > 1 ? `已登记 ${rows.length} 笔流水` : '预交金已登记');
-    prepayDialog.value = false;
-    await Promise.all([loadPrepay(), loadSummary(), loadBill(), loadSettlement()]);
-  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
-  } finally {
-    saving.value = false;
-  }
-};
 // ---------------- 日清单 ----------------
 const bill = ref({days: []});
 const billLoading = ref(false);
@@ -407,7 +230,7 @@ const loadBill = async () => {
     const res = await getDailyBill({admissionId: admissionId.value});
     bill.value = res.data || {days: []};
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
+    console.error('加载日清单失败', error);
   } finally {
     billLoading.value = false;
   }
@@ -438,7 +261,7 @@ const runPreview = async () => {
     preview.value = res.data || null;
   } catch (error) {
     preview.value = null;
-    
+    console.error('结算试算失败', error);
   } finally {
     previewLoading.value = false;
   }
@@ -463,17 +286,16 @@ const runSettle = async () => {
     preview.value = null;
     await Promise.all([loadSummary(), loadBill()]);
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
+    console.error('住院结算失败', error);
   } finally {
     settling.value = false;
   }
 };
 // ---------------- 刷新 ----------------
 const reloadAll = async () => {
-  await Promise.all([loadSummary(), loadPrepay(), loadBill(), loadSettlement()]);
+  await Promise.all([loadSummary(), loadBill(), loadSettlement()]);
 };
 const handleAdmissionChange = async () => {
-  prepayPagination.value.pageNum = 1;
   preview.value = null;
   await reloadAll();
 };

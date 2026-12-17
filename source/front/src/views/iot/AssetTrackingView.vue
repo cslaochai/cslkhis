@@ -26,30 +26,30 @@
 
     <div v-loading="loading" class="space-y-2">
       <div v-for="zone in groups" :key="zone.area" class="bg-white rounded-lg shadow-sm px-2.5 py-1.5">
-        <div class="flex items-center gap-2 mb-1">
-          <span class="text-[13px] font-semibold text-gray-800">{{ zone.area }}</span>
-          <span class="text-[11px] text-gray-400">{{ zone.items.length }} 台</span>
-          <span v-if="zone.outCount" class="text-[11px] text-red-600">{{ zone.outCount }} 离位</span>
-          <span v-if="zone.offlineCount" class="text-[11px] text-red-600">{{ zone.offlineCount }} 离线</span>
-          <span v-if="zone.weakCount" class="text-[11px] text-orange-600">{{ zone.weakCount }} 信号弱</span>
-          <span v-if="zone.maintainCount" class="text-[11px] text-orange-600">{{ zone.maintainCount }} 待保养</span>
+        <div class="flex items-center gap-2 mb-1.5">
+          <span class="text-[12px] font-semibold text-gray-800">{{ zone.area }}</span>
+          <span class="text-[12px] text-gray-400">{{ zone.items.length }} 台</span>
+          <span v-if="zone.outCount" class="text-[12px] text-red-600">{{ zone.outCount }} 离位</span>
+          <span v-if="zone.offlineCount" class="text-[12px] text-red-600">{{ zone.offlineCount }} 离线</span>
+          <span v-if="zone.weakCount" class="text-[12px] text-orange-600">{{ zone.weakCount }} 信号弱</span>
+          <span v-if="zone.maintainCount" class="text-[12px] text-orange-600">{{ zone.maintainCount }} 待保养</span>
         </div>
 
-        <div class="grid gap-1.5 [grid-template-columns:repeat(auto-fill,minmax(172px,1fr))]">
+        <div class="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]">
           <div v-for="box in zone.items" :key="box.deviceNo"
-               class="rounded border overflow-hidden bg-white" :class="box.abnormal ? 'border-red-300' : 'border-gray-100'">
-            <div class="px-1.5 py-0.5 flex items-center gap-1" :class="box.abnormal ? 'bg-red-50' : 'bg-[#F2F7FC]'">
-              <span class="text-[12px] font-semibold text-gray-800 truncate" :title="box.equipmentName">{{ box.equipmentName }}</span>
+               class="rounded border overflow-hidden bg-white h-[100px] flex flex-col" :class="box.abnormal ? 'border-red-300' : 'border-gray-100'">
+            <div class="px-2 py-1 flex items-center gap-1" :class="box.abnormal ? 'bg-red-50' : 'bg-[#F2F7FC]'">
+              <span class="text-[13px] font-semibold text-gray-800 truncate" :title="box.equipmentName">{{ box.equipmentName }}</span>
               <el-tag class="ml-auto shrink-0" size="small" :type="box.badgeType" effect="dark">{{ box.statusText }}</el-tag>
             </div>
 
-            <div class="px-1.5 py-0.5">
-              <div class="flex items-center gap-1 text-[10px] text-gray-400 leading-4">
+            <div class="px-2 py-1 flex-1 flex flex-col justify-center gap-1">
+              <div class="flex items-center gap-1 text-[11px] text-gray-400 leading-[15px]">
                 <span class="font-mono truncate" :title="box.equipmentCode">{{ box.equipmentCode || '未建档' }}</span>
                 <span class="ml-auto shrink-0">{{ box.lastSeen }}</span>
               </div>
 
-              <div class="flex items-center gap-1 text-[11px] leading-4 whitespace-nowrap">
+              <div class="flex items-center gap-1 text-[12px] leading-[16px] whitespace-nowrap">
                 <span :class="box.battery != null && box.battery < 20 ? 'text-red-600 font-semibold' : 'text-gray-700'">
                   {{ box.battery == null ? '—' : box.battery + '%' }}
                 </span>
@@ -59,9 +59,9 @@
                 <span class="truncate" :class="box.maintain.cls" :title="box.maintain.text">维保{{ box.maintain.text }}</span>
               </div>
 
-              <div v-if="box.abnormal" class="text-[10px] leading-4 truncate" :class="box.out || !box.online ? 'text-red-600' : 'text-orange-600'"
+              <!-- 正常卡不再重复写授权区（上面分区名就是），只有异常才占这一行，把屏宽留给设备数 -->
+              <div v-if="box.abnormal" class="text-[11px] leading-[15px] truncate" :class="box.out || !box.online ? 'text-red-600' : 'text-orange-600'"
                    :title="box.abnormalText">{{ box.abnormalText }}</div>
-              <div v-else class="text-[10px] leading-4 text-gray-400 truncate" :title="box.homeArea">{{ box.homeArea || '授权区未登记' }}</div>
             </div>
           </div>
         </div>
@@ -313,3 +313,7 @@ onMounted(async () => {
 });
 onUnmounted(() => timer && clearInterval(timer));
 </script>
+
+
+
+

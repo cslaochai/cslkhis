@@ -16,9 +16,6 @@ export const DISCHARGE_ROLES = ['10013', '10019', '10037']
 /** 跨医疗组换床（换床同时转组）：与后端 PatientTeamRoles 同一批岗位 */
 export const TEAM_SWITCH_ROLES = ['10013', '10021']
 
-/** 预交金收退：仅住院收费窗口（收费员），不向护士站开放 */
-export const PREPAY_ROLES = ['10015']
-
 /** 科主任：可代本科室主管医师办理出院 */
 export const CHIEF_DOCTOR_ROLE = '10037'
 

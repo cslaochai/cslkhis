@@ -281,7 +281,7 @@
         <el-table-column label="操作" :width="opColumnWidth">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <!-- 费用日清单是只读账目，人人可看；收/退预交金不在在院患者列表出现，只在住院结算页对收费员开放 -->
+            <!-- 费用日清单是只读账目，人人可看 -->
             <el-button :icon="Document" link type="primary" @click="openDailyBill(row)">日清单</el-button>
             <!-- 腕带：查看按读权限放开（核对身份不碰钱也不改数据），出纸在弹框里按护理岗再收一道 -->
             <el-button
@@ -516,7 +516,7 @@ const onStatusChange = () => {
   loadList();
 };
 // ------------------------------------------------------------------
-// 费用（日清单只读；预交金收退在住院结算页由收费员办理）
+// 费用（日清单只读）
 // ------------------------------------------------------------------
 const dailyBillVisible = ref(false);
 const feeRow = ref(null);

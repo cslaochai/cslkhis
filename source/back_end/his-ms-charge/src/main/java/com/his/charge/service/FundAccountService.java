@@ -14,7 +14,7 @@ import java.math.BigDecimal;
 import java.util.List;
 
 /**
- * 资金账户服务：门诊余额与住院预交金统一建模，差别只在 owner_type。
+ * 资金账户服务：患者门诊余额账户（院内余额只挂在患者名下，不设住院预交金账户）。
  */
 public interface FundAccountService extends IService<BizFundAccount> {
 
@@ -29,12 +29,7 @@ public interface FundAccountService extends IService<BizFundAccount> {
     BigDecimal balance(Integer ownerType, Long ownerId);
 
     /**
-     * 某次住院的预交金余额（欠费管控按入院算，不按人算）
-     */
-    BigDecimal admissionBalance(Long admissionId);
-
-    /**
-     * 账户台账分页（门诊余额 / 住院预交金）
+     * 账户台账分页（患者门诊余额）
      */
     PageResult<FundAccountListVO> accountListPage(FundAccountPageQueryDTO query);
 
@@ -59,7 +54,7 @@ public interface FundAccountService extends IService<BizFundAccount> {
  * 一笔账户变动。
  */
     record FundTxnSpec(Integer ownerType, Long ownerId, Long patientId, String patientNo, String patientName,
-                       Integer txnType, BigDecimal amount, Long admissionId, Long billId, Long paymentTxnId,
+                       Integer txnType, BigDecimal amount, Long billId, Long paymentTxnId,
                        Integer payMethod, String channelTxnNo, String reason) implements Serializable {
     }
 }

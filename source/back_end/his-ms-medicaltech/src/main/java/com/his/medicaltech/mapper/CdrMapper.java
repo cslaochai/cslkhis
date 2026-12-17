@@ -332,19 +332,6 @@ public interface CdrMapper {
                AND n.patient_id IN <foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach>
             
             UNION ALL
-            SELECT 'prepay', 'biz_payment_txn', p.id, 'ADMISSION', p.encounter_id,
-                   COALESCE(p.txn_time, p.create_time),
-                   CONCAT('预交金 ', p.txn_no),
-                   CONCAT('金额 ', COALESCE(p.amount, 0),
-                          CASE WHEN p.receipt_no IS NULL OR p.receipt_no = '' THEN ''
-                               ELSE CONCAT(' / 收据 ', p.receipt_no) END),
-                   NULL, p.cashier_name, CAST(NULL AS SIGNED), p.pay_method, p.amount,
-                   CAST(p.patient_id AS CHAR)
-              FROM biz_payment_txn p
-             WHERE p.del_flag = 0 AND p.bill_id IS NULL AND p.source_type = 3 AND p.encounter_type = 2
-               AND p.patient_id IN <foreach collection='ids' item='id' open='(' separator=',' close=')'>#{id}</foreach>
-            
-            UNION ALL
             SELECT 'discharge', 'biz_discharge', d.discharge_id, 'ADMISSION', d.admission_id,
                    COALESCE(d.discharge_time, d.create_time),
                    CONCAT('出院 ', d.discharge_no),

@@ -36,8 +36,7 @@ Page({
       { id: 2, name: '报告查询', icon: '/images/icons/filetext.svg', bg: '#e8f5e9', key: 'report', page: '/pages/report/report' },
       { id: 3, name: '门诊缴费', icon: '/images/icons/payment.svg', bg: '#fef3e2', key: 'payment', page: '/pages/payment/payment' },
       { id: 4, name: '处方查询', icon: '/images/icons/pill.svg', bg: '#fce4ec', key: 'prescription', page: '/pages/prescription/prescription' },
-      { id: 5, name: '排队叫号', icon: '/images/icons/clock.svg', bg: '#e0f2f1', key: 'queue', page: '/pages/queue/queue' },
-      { id: 6, name: '住院押金', icon: '/images/icons/bed.svg', bg: '#f3e5f5', key: 'deposit', page: '/pages/deposit/deposit' }
+      { id: 5, name: '排队叫号', icon: '/images/icons/clock.svg', bg: '#e0f2f1', key: 'queue', page: '/pages/queue/queue' }
     ]
   },
 

@@ -66,21 +66,6 @@ public class InpatientSettlementPreviewVO implements Serializable {
     private BigDecimal payableAmount;
 
     /**
-     * 住院账户当前余额（可用预交金）
-     */
-    private BigDecimal prepayBalance;
-
-    /**
-     * 本次将从余额抵扣（min(应缴, 余额)）
-     */
-    private BigDecimal balanceUsed;
-
-    /**
-     * 结算后应退（余额抵完还剩的钱，转入患者院内余额）
-     */
-    private BigDecimal refundAmount;
-
-    /**
      * 结算后欠费（应缴抵不完的部分）
      */
     private BigDecimal arrearsAmount;

@@ -39,6 +39,27 @@ public class RedisSequenceServiceImpl implements RedisSequenceService {
         return seq;
     }
 
+    @Override
+    public long nextAbove(String module, long floor) {
+        String key = module + ":" + LocalDate.now().format(DateFormats.COMPACT_DATE);
+        Long seq = stringRedisTemplate.opsForValue().increment(key);
+        if (seq == null) {
+            throw new BusinessException("发号服务未返回序号：" + module);
+        }
+        if (seq == 1L) {
+            stringRedisTemplate.expire(key, Duration.ofHours(24));
+        }
+        // 计数器落后于库里已用号（键重建/过期后从 1 重数）：一次自增直接抬到 floor+1 之上再取
+        if (seq <= floor) {
+            Long raised = stringRedisTemplate.opsForValue().increment(key, floor + 1 - seq);
+            if (raised == null) {
+                throw new BusinessException("发号服务未返回序号：" + module);
+            }
+            return raised;
+        }
+        return seq;
+    }
+
     private String no(String prefix, String module, int width) {
         return prefix + LocalDate.now().format(DateFormats.COMPACT_DATE)
                 + String.format("%0" + width + "d", next(module));

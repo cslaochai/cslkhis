@@ -276,7 +276,7 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
             throw new BusinessException("流水来源不合法");
         }
         if (!source.refundKind()) {
-            throw new BusinessException("退费流水的来源必须是退费类（退费申请执行/收费处直退/退号联动/出院结算退差）");
+            throw new BusinessException("退费流水的来源必须是退费类（退费申请执行/收费处直退/退号联动）");
         }
 
         List<BizSettlementBillItem> items = bizSettlementBillItemMapper.selectByBill(bill.getId());
@@ -381,7 +381,7 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         }
         TxnSourceEnum source = TxnSourceEnum.fromCode(sourceType);
         if (source == null || !source.refundKind()) {
-            throw new BusinessException("退费流水的来源必须是退费类（退费申请执行/收费处直退/退号联动/出院结算退差）");
+            throw new BusinessException("退费流水的来源必须是退费类（退费申请执行/收费处直退/退号联动）");
         }
         BigDecimal net = NumUtil.scale(NumUtil.orZero(bill.getPaidAmount()).subtract(NumUtil.orZero(bill.getRefundAmount())), AMOUNT_SCALE);
         if (amount.compareTo(net) > 0) {
@@ -432,8 +432,6 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
         }
         return refunds;
     }
-
-    // 住院预交金：bill_id 为空的收/退流水 + 住院资金账户（sql/140）
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -538,194 +536,6 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
                 .le(BizPaymentTxn::getTxnTime, periodEnd));
     }
 
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public BizPaymentTxn prepayDeposit(PrepaySpec spec) {
-        BigDecimal amount = requirePrepayAmount(spec);
-        PaymentMethodEnum payMethod = PaymentMethodEnum.fromCode(spec.payMethod());
-        if (payMethod == null) {
-            throw new BusinessException("支付方式不合法");
-        }
-        if (payMethod == PaymentMethodEnum.BALANCE || payMethod == PaymentMethodEnum.INSURANCE_ACCOUNT) {
-            // 拿院内余额去"充"预交金，钱没进过现金抽屉却在流水里成了收入，日结必然多出一块；
-            // 医保个账是刷参保人卡扣的额度，它该出现在账单的自付侧，不是预交金来源
-            throw new BusinessException("预交金充值只能用现金/微信/支付宝/银行卡/转账，不能用" + payMethod.getDesc());
-        }
-        LocalDateTime txnTime = spec.txnTime() == null ? LocalDateTime.now() : spec.txnTime();
-        BizPaymentTxn txn = newTxn();
-        txn.setTxnNo(redisSequenceService.generatePayTxnNo());
-        // bill_id / bill_no 留空：这笔钱没有对应账单（为什么不为它造一张 0 元账单，见接口注释）
-        txn.setPatientId(spec.patientId());
-        txn.setPatientNo(spec.patientNo());
-        txn.setPatientName(spec.patientName());
-        txn.setEncounterType(EncounterTypeEnum.INPATIENT.getCode());
-        txn.setEncounterId(spec.admissionId());
-        txn.setDirection(PayDirectionEnum.CHARGE.getCode());
-        txn.setPayMethod(payMethod.getCode());
-        txn.setAmount(amount);
-        txn.setTxnStatus(PayTxnStatusEnum.SUCCESS.getCode());
-        txn.setSourceType(TxnSourceEnum.PREPAY.getCode());
-        txn.setChannelTxnNo(TextUtil.cut(channelNoOf(payMethod, null, spec.channelTxnNo(), txn), W_CHANNEL_TXN_NO));
-        txn.setCashierId(currentCashier());
-        txn.setCashierName(UserUtils.getCurrentUser().getRealName());
-        txn.setTxnTime(txnTime);
-        txn.setTxnDate(txnTime.toLocalDate());
-        txn.setReceiptNo(spec.receiptNo());
-        txn.setRemark(spec.remark());
-        this.save(txn);
-
-        fundAccountService.apply(new FundAccountService.FundTxnSpec(
-                AccountOwnerTypeEnum.ADMISSION.getCode(), spec.admissionId(),
-                spec.patientId(), spec.patientNo(), spec.patientName(),
-                AccountTxnTypeEnum.PREPAY_RECHARGE.getCode(), amount,
-                spec.admissionId(), null, txn.getId(),
-                payMethod.getCode(), txn.getTxnNo(), "住院预交金充值 " + txn.getTxnNo() + "（" + payMethod.getDesc() + "）"));
-        log.info("[预交金收款] 入院 {} 流水 {} ¥{} 方式={} 收据={} 操作人={}", spec.admissionId(), txn.getTxnNo(),
-                amount.toPlainString(), payMethod.getDesc(), spec.receiptNo(), txn.getCashierName());
-        return txn;
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public List<BizPaymentTxn> prepayRefund(PrepaySpec spec) {
-        BigDecimal amount = requirePrepayAmount(spec);
-        BigDecimal balance = NumUtil.scale(NumUtil.orZero(fundAccountService.admissionBalance(spec.admissionId())), AMOUNT_SCALE);
-        if (amount.compareTo(balance) > 0) {
-            throw new BusinessException("退款金额 " + amount.toPlainString() + " 超过当前预交金余额 "
-                    + balance.toPlainString() + "，不能退款");
-        }
-        return refundPrepay(spec, amount, false);
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public List<BizPaymentTxn> dischargeRemainder(PrepaySpec spec) {
-        BigDecimal amount = requirePrepayAmount(spec);
-        BigDecimal balance = NumUtil.scale(NumUtil.orZero(fundAccountService.admissionBalance(spec.admissionId())), AMOUNT_SCALE);
-        if (amount.compareTo(balance) > 0) {
-            throw new BusinessException("出院退差 " + amount.toPlainString() + " 超过住院账户余额 "
-                    + balance.toPlainString() + "，请先核对本次结算");
-        }
-        return refundPrepay(spec, amount, true);
-    }
-
-    /**
-     * 按原充值流水 FIFO 逐笔退回：一笔充值退一笔钱，退超了渠道侧就成了长款。
-     */
-    private List<BizPaymentTxn> refundPrepay(PrepaySpec spec, BigDecimal amount, boolean toPatientWallet) {
-        BigDecimal left = amount;
-        List<BizPaymentTxn> refunds = new ArrayList<>();
-        for (BizPaymentTxn orig : baseMapper.selectPrepayDeposits(spec.admissionId())) {
-            if (left.signum() <= 0) {
-                break;
-            }
-            BigDecimal refundable = NumUtil.scale(NumUtil.orZero(baseMapper.sumRefundableByTxn(orig.getId())), AMOUNT_SCALE);
-            if (refundable.signum() <= 0) {
-                continue;
-            }
-            BigDecimal part = refundable.compareTo(left) >= 0 ? left : refundable;
-            refunds.add(refundPrepayOne(spec, orig, part, toPatientWallet));
-            left = NumUtil.scale(left.subtract(part), AMOUNT_SCALE);
-        }
-        if (left.signum() > 0) {
-            // 账户说还有这么多钱，可退的充值流水却摊不完 —— 两边已经不一致，宁可拒绝也不许硬退
-            throw new BusinessException("可退的预交金充值流水不足，尚差 " + left.toPlainString() + "，请先核对支付流水");
-        }
-        return refunds;
-    }
-
-    private BizPaymentTxn refundPrepayOne(PrepaySpec spec, BizPaymentTxn orig, BigDecimal amount, boolean toPatientWallet) {
-        LocalDateTime txnTime = spec.txnTime() == null ? LocalDateTime.now() : spec.txnTime();
-        String txnNo = redisSequenceService.generateRefundTxnNo();
-        Integer origMethod = orig.getPayMethod();
-        BizFundAccountTxn walletTxn = null;
-        String channelRefundNo;
-        if (toPatientWallet) {
-            // 钱没离开医院，只是从这次住院的预交金搬到患者的院内余额账户
-            walletTxn = fundAccountService.apply(new FundAccountService.FundTxnSpec(
-                    AccountOwnerTypeEnum.PATIENT.getCode(), spec.patientId(),
-                    spec.patientId(), spec.patientNo(), spec.patientName(),
-                    AccountTxnTypeEnum.DISCHARGE_DIFF_IN.getCode(), amount,
-                    null, null, null, PaymentMethodEnum.BALANCE.getCode(), txnNo,
-                    "出院结算退差入账（入院 " + spec.admissionId() + "）"));
-            channelRefundNo = walletTxn.getTxnNo();
-        } else if (RefundMethodEnum.viaChannel(origMethod)) {
-            // 渠道请求放在落库之前：失败就整笔回滚，不允许"台账冲了、钱没退出去"
-            // 第三个参数必须是原收款流水的渠道号（预交金扫码充值存的就是渠道交易号），
-            // 拿院内流水号去退，渠道只会答"交易不存在"
-            PayRefundService.RefundReceipt receipt = payRefundService.refund(new PayRefundService.RefundRequest(
-                    origMethod, orig.getTxnNo(), orig.getChannelTxnNo(), txnNo, amount, spec.remark()));
-            if (receipt == null || !receipt.success()) {
-                String err = receipt == null ? "渠道无响应" : receipt.errMsg();
-                throw new BusinessException("渠道原路退回失败，本次预交金退款已撤销：" + TextUtil.cut(err, 200));
-            }
-            channelRefundNo = receipt.channelRefundNo();
-        } else {
-            // 现金由柜面点钞出去、转账人工退回，都不产生渠道号
-            channelRefundNo = null;
-        }
-
-        Integer outMethod = toPatientWallet ? PaymentMethodEnum.BALANCE.getCode() : origMethod;
-        BizPaymentTxn txn = newTxn();
-        txn.setTxnNo(txnNo);
-        txn.setPatientId(spec.patientId());
-        txn.setPatientNo(spec.patientNo());
-        txn.setPatientName(spec.patientName());
-        txn.setEncounterType(EncounterTypeEnum.INPATIENT.getCode());
-        txn.setEncounterId(spec.admissionId());
-        txn.setDirection(PayDirectionEnum.REFUND.getCode());
-        txn.setPayMethod(outMethod);
-        txn.setAmount(amount.negate());
-        txn.setTxnStatus(PayTxnStatusEnum.SUCCESS.getCode());
-        txn.setOrigTxnId(orig.getId());
-        // 退差与柜面退现分码值：前者钱没离开医院（不进点钞），后者离开了。
-        // 混成 source_type=3 会让"柜面已退预交金"合计凭空多出一笔抽屉里没付过的钱
-        txn.setSourceType(toPatientWallet ? TxnSourceEnum.DISCHARGE_DIFF.getCode() : TxnSourceEnum.PREPAY.getCode());
-        txn.setRefundMethod(toPatientWallet ? RefundMethodEnum.BALANCE.getCode()
-                : RefundMethodEnum.ofPayMethod(origMethod).getCode());
-        txn.setChannelTxnNo(TextUtil.cut(channelRefundNo, W_CHANNEL_TXN_NO));
-        txn.setCashierId(currentCashier());
-        txn.setCashierName(UserUtils.getCurrentUser().getRealName());
-        txn.setTxnTime(txnTime);
-        txn.setTxnDate(txnTime.toLocalDate());
-        txn.setRemark(spec.remark());
-        this.save(txn);
-
-        fundAccountService.apply(new FundAccountService.FundTxnSpec(
-                AccountOwnerTypeEnum.ADMISSION.getCode(), spec.admissionId(),
-                spec.patientId(), spec.patientNo(), spec.patientName(),
-                AccountTxnTypeEnum.PREPAY_REFUND.getCode(), amount,
-                spec.admissionId(), null, txn.getId(), outMethod, txnNo,
-                (toPatientWallet ? "出院结算退差（" : "预交金退款 ") + txn.getTxnNo() + "）"));
-        if (walletTxn != null) {
-            // 两条账户流水指同一条支付流水：住院侧扣、患者侧入，缺任何一条这笔钱就凭空消失或多出来
-            walletTxn.setPaymentTxnId(txn.getId());
-            bizFundAccountTxnMapper.updateById(walletTxn);
-        }
-        log.info("[预交金退款] 入院 {} 流水 {} ¥{} 原流水={} 去向={} 操作人={}", spec.admissionId(), txn.getTxnNo(),
-                amount.toPlainString(), orig.getTxnNo(), toPatientWallet ? "患者院内余额" : "原路退回", txn.getCashierName());
-        return txn;
-    }
-
-    /**
-     * 预交金入参底线：主体齐全 + 金额为正。
-     *
-     * <p>方向由调的方法决定，所以这里必须挡住负数 —— 传 -500 的"退款"在 FIFO 摊派下会退出不存在的钱。
-     */
-    private BigDecimal requirePrepayAmount(PrepaySpec spec) {
-        if (spec == null || spec.admissionId() == null || spec.patientId() == null) {
-            throw new BusinessException("预交金缺少住院账户主体（入院ID/患者ID）");
-        }
-        if (spec.amount() == null) {
-            throw new BusinessException("缺少变动金额");
-        }
-        BigDecimal amount = NumUtil.scale(spec.amount(), AMOUNT_SCALE);
-        if (amount.signum() <= 0) {
-            throw new BusinessException("预交金金额必须大于 0，方向由接口决定（退款也传正数）");
-        }
-        return amount;
-    }
-
     /**
      * 一笔收款 = 一行流水。渠道类先定好流水号，渠道号由它派生（对账时两边勾得上）。
      */
@@ -794,21 +604,23 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
     /**
      * 余额支付：先扣账户（余额不足当场拒绝），再落收款流水。
      *
-     * <p>门诊余额挂在<b>患者</b>名下、住院预交金挂在<b>入院</b>名下，所以账户主体跟着账单走。
+     * <p>院内余额挂在<b>患者</b>名下，仅限门诊账单扣用。
      */
     private BizFundAccountTxn deductBalance(BizSettlementBill bill, BillPayDTO.PayItem item,
                                             BigDecimal amount, String payTxnNo) {
-        boolean inpatient = EncounterTypeEnum.INPATIENT.getCode().equals(bill.getEncounterType());
-        Integer ownerType = inpatient ? AccountOwnerTypeEnum.ADMISSION.getCode() : AccountOwnerTypeEnum.PATIENT.getCode();
-        Long ownerId = item.getOwnerId() != null ? item.getOwnerId()
-                : (inpatient ? bill.getEncounterId() : bill.getPatientId());
+        // 本系统不设住院预交金：院内余额只挂在患者名下、仅限门诊账单抵扣，住院一律直接缴费
+        if (EncounterTypeEnum.INPATIENT.getCode().equals(bill.getEncounterType())) {
+            throw new BusinessException("住院费用不支持院内余额支付，请在收费台或床旁结算直接缴费");
+        }
+        Long ownerId = item.getOwnerId() != null ? item.getOwnerId() : bill.getPatientId();
         if (ownerId == null) {
             throw new BusinessException("余额支付缺少账户主体");
         }
         return fundAccountService.apply(new FundAccountService.FundTxnSpec(
-                ownerType, ownerId, bill.getPatientId(), bill.getPatientNo(), bill.getPatientName(),
+                AccountOwnerTypeEnum.PATIENT.getCode(), ownerId,
+                bill.getPatientId(), bill.getPatientNo(), bill.getPatientName(),
                 AccountTxnTypeEnum.BALANCE_PAY.getCode(), amount,
-                inpatient ? bill.getEncounterId() : null, bill.getId(), null,
+                bill.getId(), null,
                 PaymentMethodEnum.BALANCE.getCode(), payTxnNo, "账单 " + bill.getBillNo() + " 余额支付"));
     }
 
@@ -935,16 +747,17 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
     }
 
     /**
-     * 退费回补账户余额：门诊挂患者、住院挂入院，与扣用时同一个主体。
+     * 退费回补账户余额：院内余额只挂患者（门诊），住院账单不走余额。
      */
     private BizFundAccountTxn refundBalance(BizSettlementBill bill, BigDecimal amount, String payTxnNo) {
-        boolean inpatient = EncounterTypeEnum.INPATIENT.getCode().equals(bill.getEncounterType());
+        if (EncounterTypeEnum.INPATIENT.getCode().equals(bill.getEncounterType())) {
+            throw new BusinessException("住院账单不支持院内余额退费");
+        }
         return fundAccountService.apply(new FundAccountService.FundTxnSpec(
-                inpatient ? AccountOwnerTypeEnum.ADMISSION.getCode() : AccountOwnerTypeEnum.PATIENT.getCode(),
-                inpatient ? bill.getEncounterId() : bill.getPatientId(),
+                AccountOwnerTypeEnum.PATIENT.getCode(), bill.getPatientId(),
                 bill.getPatientId(), bill.getPatientNo(), bill.getPatientName(),
                 AccountTxnTypeEnum.BALANCE_REFUND.getCode(), amount,
-                inpatient ? bill.getEncounterId() : null, bill.getId(), null,
+                bill.getId(), null,
                 PaymentMethodEnum.BALANCE.getCode(), payTxnNo, "账单 " + bill.getBillNo() + " 退费回补余额"));
     }
 
@@ -1073,8 +886,7 @@ public class PaymentServiceImpl extends ServiceImpl<BizPaymentTxnMapper, BizPaym
                 .eq(query.getCashierId() != null, BizPaymentTxn::getCashierId, query.getCashierId())
                 .ge(query.getBeginDate() != null, BizPaymentTxn::getTxnDate, query.getBeginDate())
                 .le(query.getEndDate() != null, BizPaymentTxn::getTxnDate, query.getEndDate())
-                // 备注也参与检索：押金类流水（source_type=3 住院预交金）不区分渠道，
-                // 「小程序微信充值（支付单 PAY…）」只在备注里 —— 不搜备注，财务就查不出今天小程序收了几笔押金
+                // 备注也参与检索：不区分渠道的流水（如患者端缴费回调）说明只在备注里，财务对账需要一并检索
                 .and(TextUtil.hasText(keyword), w -> w.like(BizPaymentTxn::getTxnNo, keyword)
                         .or().like(BizPaymentTxn::getBillNo, keyword)
                         .or().like(BizPaymentTxn::getPatientName, keyword)

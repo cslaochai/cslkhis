@@ -14,6 +14,17 @@ public interface RedisSequenceService {
     long next(String module);
 
     /**
+     * 取下一个序列号，且保证返回值大于 {@code floor}（计数器落后时一次性原子抬到 floor 之上）。
+     *
+     * <p>用于「Redis 当日键丢失/过期重建后从 1 重数，与库里已用最大号相撞」的场景：
+     * 逐号重试永远追不上一天几千个已用号，必须按库里的最大号把计数器抬过去。</p>
+     *
+     * @param module 模块标识（同 {@link #next}）
+     * @param floor  已用的最大序号（返回值一定 &gt; floor）
+     */
+    long nextAbove(String module, long floor);
+
+    /**
      * 生成患者号：P + 年月日 + 5位流水号（Redis 递增，24小时过期）
      */
     String generatePatientNo();

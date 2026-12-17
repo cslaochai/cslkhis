@@ -655,6 +655,8 @@ const notifiedAlarmIds = new Set()
  */
 const alarmBurst = new Map()
 const ALARM_BURST_WINDOW_MS = 10_000
+/** 墙屏页：不弹告警浮层（挂着没人点，浮层只盖读数；处置在告警中心）。 */
+const IOT_WALL_PATHS = new Set(['/iot-gas', '/iot-assets'])
 
 /**
  * 设备告警提示条（取代原先常驻的聚合浮层）：
@@ -991,7 +993,7 @@ const connectMessageStream = () => {
       // 消息到达先出声再弹通知：急会诊(urgent)三连音、重要提醒(warning)双音、普通通知单短音
       playAlert(alertLevelOfSeverity(data.severity))
       // 浏览器还没解锁（页面没被点过）时，声音一定不会响：只提示一次，别让用户以为功能坏了
-      if (!alertAudioReady.value && !audioHintShown) {
+      if (!IOT_WALL_PATHS.has(route.path) && !alertAudioReady.value && !audioHintShown) {
         audioHintShown = true
         ElMessage.warning('浏览器要求先点击页面才能播放提示音，点击页面任意位置即可开启')
       }
@@ -1038,7 +1040,7 @@ const connectIotAlarmStream = () => {
       const tone = level >= 3 ? 'critical' : 'warning'
       if (route.path !== '/iot-ward') playAlert(tone)
       // 大屏页不出这条提示：无值守墙屏没人会去点屏幕，弹一次只是遮挡读数
-      if (route.path !== '/iot-gas' && !alertAudioReady.value && !audioHintShown) {
+      if (!IOT_WALL_PATHS.has(route.path) && !alertAudioReady.value && !audioHintShown) {
         audioHintShown = true
         ElMessage.warning('浏览器要求先点击页面才能播放提示音，点击页面任意位置即可开启')
       }
@@ -1073,7 +1075,8 @@ const connectIotAlarmStream = () => {
       const head = locationText ? `${locationText}${deviceTag}` : (data.deviceNo || '未知设备')
       const typeText = data.deviceTypeLabel || data.deviceType || '设备'
       // 浮层被屏蔽时连面板都不进：屏蔽等于"别占我视线"，计数也归零，恢复时从下一条开始
-      if (!iotAlarmMuted.value) {
+      // 墙屏页（气体、资产定位）也不弹：挂着的屏幕没人点，浮层只会盖住读数，处置去告警中心
+      if (!iotAlarmMuted.value && !IOT_WALL_PATHS.has(route.path)) {
         pushIotAlarm({
           key,
           title: data.eventCodeText || '设备告警',

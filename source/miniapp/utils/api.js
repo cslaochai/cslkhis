@@ -12,7 +12,6 @@ import { getPatientId } from './auth'
  *  - 报告：/miniapp/report/*（只返回已发布 report_status=4）
  *  - 缴费：/miniapp/charge/*、/miniapp/pay/*（统一支付单）
  *  - 队列：/miniapp/queue/*
- *  - 押金：/miniapp/deposit/*
  *  - 就诊人：/patient/guardian/*（患者域自有端点，保持原样）
  */
 
@@ -196,15 +195,6 @@ export const aiApi = {
   triageNormalize: (data) => post('/ai/patient/triageNormalize', data)
 }
 
-// ========== 住院押金（复用院内预交金口径） ==========
-export const depositApi = {
-  // 我的住院记录（押金页选择入院单）
-  myAdmissions: (patientId) => get('/miniapp/deposit/myAdmissions', { patientId }),
-  // 押金余额（充值合计/退款合计/余额）
-  balance: (admissionId) => get('/miniapp/deposit/balance', { admissionId }),
-  // 押金流水分页
-  listPage: (data) => post('/miniapp/deposit/listPage', data)
-}
 
 // ========== 就诊人绑定（多就诊人基座，患者域自有端点） ==========
 export const guardianApi = {

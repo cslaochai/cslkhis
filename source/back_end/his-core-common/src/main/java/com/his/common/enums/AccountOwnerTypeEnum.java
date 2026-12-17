@@ -7,8 +7,7 @@ import org.apache.commons.lang3.StringUtils;
  */
 public enum AccountOwnerTypeEnum {
 
-    PATIENT(1, "患者（门诊余额）"),
-    ADMISSION(2, "住院就诊次（预交金）");
+    PATIENT(1, "患者（门诊余额）");
 
     private final Integer code;
     private final String desc;

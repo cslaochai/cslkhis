@@ -2,8 +2,8 @@ import request from './request'
 
 // ==================== L3 资金账户台账（biz_fund_account / _txn） ====================
 //
-// 门诊余额与住院预交金统一账本：余额永远 SUM(流水)，页面不提供改账口子。
-// 充值在住院账户 /charge/inpatient/account/prepay/save，抵扣在收款链里。
+// 患者门诊余额账户（本系统不设住院预交金）：余额永远 SUM(流水)，页面不提供改账口子。
+// 充值在门诊收款/余额账户链路，抵扣在门诊收款链里。
 
 export const ACCOUNT_STATUS = {
     1: '正常',

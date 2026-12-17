@@ -39,6 +39,12 @@ public interface BizEmrSignatureMapper extends BaseMapper<BizEmrSignature> {
     long countBySignNoPrefix(@Param("prefix") String prefix);
 
     /**
+     * 号段前缀下已用的最大签名号（不滤 del_flag：唯一索引 uk_sign_no 覆盖全表行，软删的号也不能再发）
+     */
+    @Select("SELECT MAX(sign_no) FROM biz_emr_signature WHERE sign_no LIKE CONCAT(#{prefix}, '%')")
+    String selectMaxSignNoByPrefix(@Param("prefix") String prefix);
+
+    /**
      * 今天新增签名数
      */
     @Select("SELECT COUNT(*) FROM biz_emr_signature WHERE del_flag = 0 AND signed_time >= #{from}")

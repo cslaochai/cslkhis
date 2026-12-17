@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 资金账户台账：门诊余额与住院预交金的统一账本查询。
+ * 资金账户台账：患者门诊余额账户的账本查询。
  */
 @Tag(name = "资金账户")
 @RestController
@@ -29,10 +29,10 @@ public class FundAccountController {
     private final FundAccountService fundAccountService;
 
     /**
-     * 分页查询资金账户（门诊余额账户与住院预交金账户）。
-     * 用于资金账户台账页按账户类型、患者检索真金白银的进出账面。
+     * 分页查询资金账户（患者门诊余额账户）。
+     * 用于资金账户台账页按账户类型、患者检索院内余额的进出账面。
      */
-    @Operation(summary = "分页查询资金账户（门诊余额 / 住院预交金）")
+    @Operation(summary = "分页查询资金账户（门诊余额）")
     @PreAuthorize("hasAuthority('finance:fundAccount:list')")
     @PostMapping("/listPage")
     public Result<PageResult<FundAccountListVO>> listPage(@Valid @RequestBody FundAccountPageQueryDTO query) {

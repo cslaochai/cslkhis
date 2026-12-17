@@ -77,8 +77,6 @@ public enum CdrEventTypeEnum {
     NURSING_RECORD("nursingRecord", "护理记录", CdrNodeTypeEnum.INPATIENT,
             InpatientRecordStatusEnum::getLabel, NursingDocTypeEnum::getLabel, "文书类型"),
 
-    PREPAY("prepay", "预交金", CdrNodeTypeEnum.INPATIENT, null, PaymentMethodEnum::getLabel, "支付方式"),
-
     DISCHARGE("discharge", "出院", CdrNodeTypeEnum.INPATIENT, CdrDischargeStatusEnum::getLabel, null, null),
 
     INPATIENT_SETTLE("inpatientSettlement", "住院结算", CdrNodeTypeEnum.INPATIENT,

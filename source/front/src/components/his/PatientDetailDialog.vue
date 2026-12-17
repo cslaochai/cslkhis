@@ -692,7 +692,7 @@ const nodeTypeTag = (t) =>
 const eventTag = (t) => {
   if (t === 'criticalValue') return 'danger'
   if (t === 'qualityControl' || t === 'referral') return 'warning'
-  if (t === 'charge' || t === 'prepay' || t === 'inpatientSettlement' || t === 'insuranceSettlement') return 'success'
+  if (t === 'charge' || t === 'inpatientSettlement' || t === 'insuranceSettlement') return 'success'
   return 'info'
 }
 

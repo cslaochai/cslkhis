@@ -55,6 +55,12 @@ public interface OperationApplyService {
     int expireOccupied();
 
     /**
+     * 跨日未完成台次超时结清：计划开始时间早于今日零点、仍停在待排期/已排期/术前核对完成的台次
+     * 自动置为已取消（等同手术室当日停台登记），返回结清条数（定时任务调用）
+     */
+    int expireStale();
+
+    /**
      * 术前核对（已排期 → 术前核对完成；必核项缺失直接拒绝）
      */
     void preopCheck(OperationPreopCheckDTO dto);

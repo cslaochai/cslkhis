@@ -264,8 +264,6 @@ VALUES
 (2480000000000000840, 'biz_pivas_item', 'admission_id', 'biz_admission', 'admission_id', 1, '入院ID（冗余）', 1, 260, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000841, 'biz_pivas_item', 'patient_id', 'biz_patient', 'patient_id', 1, '患者ID（冗余）', 1, 261, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000842, 'biz_pivas_item', 'ward_id', 'sys_ward', 'ward_id', 2, '病区ID（快照）', 1, 262, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
-(2480000000000000843, 'biz_prepay', 'admission_id', 'biz_admission', 'admission_id', 1, '入院ID', 1, 263, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
-(2480000000000000844, 'biz_prepay', 'patient_id', 'biz_patient', 'patient_id', 1, '患者ID', 1, 264, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000845, 'biz_prescription', 'doctor_id', 'sys_employee', 'id', 2, '医生ID', 1, 265, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000846, 'biz_prescription', 'patient_id', 'biz_patient', 'patient_id', 1, '患者ID', 1, 266, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000847, 'biz_prescription_audit_log', 'prescription_id', 'biz_prescription', 'id', 1, '处方 id', 1, 267, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),

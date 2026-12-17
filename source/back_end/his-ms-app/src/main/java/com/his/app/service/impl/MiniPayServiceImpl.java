@@ -5,7 +5,6 @@ import com.his.common.utils.UserUtils;
 import com.his.spi.service.RegistFacadeService;
 import com.his.spi.vo.RegistBriefVO;
 import com.his.spi.dto.BillPayDTO;
-import com.his.spi.dto.PrepayUpsertDTO;
 import com.his.spi.dto.PayOrderCreateDTO;
 import com.his.spi.dto.ChannelNotifyRecordDTO;
 import com.his.spi.service.ChargeFacadeService;
@@ -347,8 +346,6 @@ public class MiniPayServiceImpl implements MiniPayService {
             payBill(order.getBizId(), order, "门诊缴费");
         } else if (Objects.equals(bizType, PayOrderBizTypeEnum.REGISTER_FEE.getCode())) {
             payRegistBill(order);
-        } else if (Objects.equals(bizType, PayOrderBizTypeEnum.INPATIENT_DEPOSIT.getCode())) {
-            rechargeDeposit(order);
         } else {
             throw new BusinessException("未知业务类型：" + PayOrderBizTypeEnum.getLabelOrUnknown(bizType));
         }
@@ -383,7 +380,7 @@ public class MiniPayServiceImpl implements MiniPayService {
             }
             return unpaid;
         }
-        // 挂号费/押金：以患者端传值为准
+        // 挂号费：以患者端传值为准
         if (dto.getAmount() == null || dto.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException("支付金额必须大于0");
         }
@@ -420,28 +417,6 @@ public class MiniPayServiceImpl implements MiniPayService {
         chargeFacadeService.payBill(dto);
         log.info("[患者端支付] {}已入账账单 payNo={} billId={} 渠道={} amount=￥{}",
                 scene, order.getPayNo(), billId, payMethod.getDesc(), unpaid.toPlainString());
-    }
-
-    /**
-     * 押金推进：走住院预交金充值入口，余额与院内同一套流水、同一个账户。
-     *
-     * <p>渠道交易号必须带上：日后原路退回要靠它向渠道发起退款，不带就只能退现金，
-     * 收银台当天抽屉里会多出一笔说不清的现金。
-     */
-    private void rechargeDeposit(PayOrderInfoVO order) {
-        PaymentMethodEnum payMethod = payMethodOfChannel(order.getChannel());
-        PrepayUpsertDTO prepay = new PrepayUpsertDTO();
-        prepay.setAdmissionId(order.getBizId());
-        // 预交金流水类型与资金方向同码值（1-充值=收款、2-退款=退款），不另建一套码
-        prepay.setPrepayType(PayDirectionEnum.CHARGE.getCode());
-        prepay.setAmount(order.getAmount());
-        prepay.setPayMethod(payMethod.getCode());
-        prepay.setChannelTxnNo(order.getOutTradeNo());
-        prepay.setPayTime(order.getPayTime());
-        prepay.setRemark("患者端" + PayChannelEnum.getLabel(order.getChannel()) + "充值（支付单 " + order.getPayNo() + "）");
-        chargeFacadeService.savePrepay(prepay);
-        log.info("[患者端支付] 住院押金入账 payNo={} admissionId={} 渠道={} amount=￥{}",
-                order.getPayNo(), order.getBizId(), payMethod.getDesc(), order.getAmount().toPlainString());
     }
 
     /**

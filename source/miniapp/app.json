@@ -11,7 +11,6 @@
     "pages/chronic/chronic",
     "pages/payment/payment",
     "pages/queue/queue",
-    "pages/deposit/deposit",
     "pages/prescription/prescription",
     "pages/emr/emr",
     "pages/profile/profile",

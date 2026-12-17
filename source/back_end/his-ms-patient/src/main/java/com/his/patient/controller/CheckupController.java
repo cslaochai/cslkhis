@@ -246,18 +246,20 @@ public class CheckupController {
     }
 
     /**
-     * 下载已签发报告 PDF（签名归档文件，不是浏览器打印）。
-     * 用于体检报告页「下载 PDF」。
+     * 取已签发报告 PDF（签名归档文件，不是浏览器打印）。
+     * 用于体检报告页「打印」在新窗口打开归档 PDF；浏览器另存为 PDF 的默认文件名取
+     * Content-Disposition：患者{姓名}_{套餐名}检查_{日期}.pdf。
      */
     @PreAuthorize("hasAuthority('checkup:record:list')")
-    @Operation(summary = "体检报告 PDF 下载")
+    @Operation(summary = "体检报告 PDF 打开")
     @GetMapping("/report/pdf")
     public ResponseEntity<Resource> reportPdf(@RequestParam Long recordId) {
         File file = checkupReportService.pdfFile(recordId);
         if (file == null) {
             throw new BusinessException("报告 PDF 尚未生成，请确认报告已签发");
         }
-        String fileName = URLEncoder.encode(file.getName(), StandardCharsets.UTF_8).replace("+", "%20");
+        String fileName = URLEncoder.encode(checkupReportService.pdfDownloadName(recordId), StandardCharsets.UTF_8)
+                .replace("+", "%20");
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + fileName)
                 .contentType(MediaType.APPLICATION_PDF)

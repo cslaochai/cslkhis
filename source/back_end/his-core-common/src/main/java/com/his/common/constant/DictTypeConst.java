@@ -310,11 +310,6 @@ public interface DictTypeConst {
     public static final String POSITIVE_FLAG = "his_positive_flag";
 
     /**
-     * 预交金流水类型
-     */
-    public static final String PREPAY_TYPE = "his_prepay_type";
-
-    /**
      * 采购审批状态
      */
     public static final String PURCHASE_APPROVAL_STATUS = "his_purchase_approval_status";

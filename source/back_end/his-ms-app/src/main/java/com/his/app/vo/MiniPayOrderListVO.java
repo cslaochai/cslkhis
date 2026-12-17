@@ -26,7 +26,7 @@ public class MiniPayOrderListVO implements Serializable {
     private String payNo;
 
     /**
-     * 业务类型（1-门诊缴费 2-挂号费 3-住院押金）
+     * 业务类型（1-门诊缴费 2-挂号费）
      */
     private Integer bizType;
 

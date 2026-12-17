@@ -2,12 +2,9 @@ package com.his.charge.spi;
 
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.charge.dto.BillSettleUpsertDTO;
 import com.his.spi.dto.BillPayDTO;
 import com.his.spi.dto.FeeBookDTO;
-import com.his.spi.dto.PrepayPageQueryDTO;
-import com.his.spi.dto.PrepayUpsertDTO;
 import com.his.spi.service.ChargeFacadeService;
 import com.his.spi.vo.BillBriefVO;
 import com.his.spi.vo.BillItemVO;
@@ -19,8 +16,6 @@ import com.his.spi.vo.InsuranceBriefVO;
 import com.his.spi.vo.InsuredVerifyVO;
 import com.his.spi.vo.PendingBillVO;
 import com.his.spi.vo.PolicyPriceVO;
-import com.his.spi.vo.PrepayBalanceVO;
-import com.his.spi.vo.PrepayVO;
 import com.his.spi.vo.RegistChargeCommandVO;
 import com.his.spi.vo.SettlementStateVO;
 import com.his.charge.entity.BizFeeRecord;
@@ -34,7 +29,6 @@ import com.his.charge.mapper.BizInsuranceSettlementMapper;
 import com.his.charge.mapper.BizSettlementBillItemMapper;
 import com.his.charge.mapper.BizSettlementBillMapper;
 import com.his.charge.service.FeeRecordService;
-import com.his.charge.service.FundAccountService;
 import com.his.charge.service.InpatientAccountService;
 import com.his.charge.service.InsuranceChannelService;
 import com.his.charge.service.InsurancePolicyService;
@@ -73,7 +67,6 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
 
     private final PaymentService paymentService;
 
-    private final FundAccountService fundAccountService;
 
     private final InpatientAccountService inpatientAccountService;
 
@@ -434,23 +427,6 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
         return result;
     }
 
-    // ---------- 住院预交金 ----------
-
-    @Override
-    public void savePrepay(PrepayUpsertDTO dto) {
-        inpatientAccountService.savePrepay(dto);
-    }
-
-    @Override
-    public PrepayBalanceVO prepayBalance(Long admissionId) {
-        return inpatientAccountService.balance(admissionId);
-    }
-
-    @Override
-    public IPage<PrepayVO> prepayPage(PrepayPageQueryDTO query) {
-        return inpatientAccountService.prepayListPage(query);
-    }
-
     // ---------- 挂号费联动 ----------
 
     @Override
@@ -724,12 +700,10 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
         }
 
         BizSettlementBill discharge = settlementBillService.latestDischargeBill(admissionId);
-        BigDecimal balance = NumUtil.orZero(fundAccountService.admissionBalance(admissionId));
         if (discharge == null) {
-            // 未结算也要把预交金余额带回去：前台靠这句话判断"是没钱结、还是压根没办结算"
             state.setSettled(false);
             state.setArrearsAmount(BigDecimal.ZERO);
-            state.setText("尚未办理住院结算（预交金余额 " + balance.toPlainString() + " 元）");
+            state.setText("尚未办理住院结算");
             return state;
         }
 
@@ -740,8 +714,7 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
         // settle_status 是旧表字段语义，四层后由账单状态推导：1-已结清 2-欠费
         state.setSettleStatus(paidOff ? InpatientSettleStatusEnum.CLEARED.getCode() : InpatientSettleStatusEnum.ARREARS.getCode());
         state.setText("已结算（" + (paidOff ? "已结清" : "欠费 " + state.getArrearsAmount().toPlainString() + " 元")
-                + "，账单号 " + discharge.getBillNo() + "，" + BillStatusEnum.getLabel(discharge.getBillStatus())
-                + "，预交金余额 " + balance.toPlainString() + " 元）");
+                + "，账单号 " + discharge.getBillNo() + "，" + BillStatusEnum.getLabel(discharge.getBillStatus()) + "）");
         return state;
     }
 
@@ -780,7 +753,7 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
     }
 
     /**
-     * 是否已付清：应缴为 0 也算付清（预交金全额抵扣后账单应缴就是 0，没有流水但确实结清了）。
+     * 是否已付清：应缴为 0 也算付清（0 元账单没有收款流水，但确实结清了）。
      */
     private boolean isPaidOff(BizSettlementBill bill) {
         return NumUtil.orZero(bill.getPayableAmount()).subtract(NumUtil.orZero(bill.getPaidAmount())).compareTo(BigDecimal.ZERO) <= 0;

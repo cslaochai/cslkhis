@@ -28,9 +28,6 @@
               <span class="ml-1 text-xs text-slate-400">{{ row.gender === 1 ? '男' : row.gender === 2 ? '女' : '' }}{{ row.age ? ` ${row.age}岁` : '' }}</span>
             </template>
           </el-table-column>
-          <el-table-column align="right" label="预交金余额" prop="prepayBalance" width="104">
-            <template #default="{ row }">{{ money(row.prepayBalance) }}</template>
-          </el-table-column>
           <el-table-column align="right" label="累计费用" prop="chargedAmount" width="96">
             <template #default="{ row }">{{ money(row.chargedAmount) }}</template>
           </el-table-column>
@@ -76,11 +73,7 @@
                 (current.admitTime || '').replace('T', ' ').slice(0, 16)
               }}
             </div>
-            <div class="mt-3 grid grid-cols-4 gap-2">
-              <div class="rounded bg-slate-50 px-3 py-2" data-testid="bedside-card-prepay">
-                <div class="text-xs text-slate-500">预交金余额</div>
-                <div class="font-mono text-lg font-semibold text-slate-700">{{ money(current.prepayBalance) }}</div>
-              </div>
+            <div class="mt-3 grid grid-cols-3 gap-2">
               <div class="rounded bg-slate-50 px-3 py-2" data-testid="bedside-card-charged">
                 <div class="text-xs text-slate-500">累计费用</div>
                 <div class="font-mono text-lg font-semibold text-slate-700">{{ money(current.chargedAmount) }}</div>
@@ -144,9 +137,6 @@
               <el-descriptions-item label="个账">{{ money(preview.accountAmount) }}</el-descriptions-item>
               <el-descriptions-item label="自付">{{ money(preview.selfAmount) }}</el-descriptions-item>
               <el-descriptions-item label="应缴">{{ money(preview.payableAmount) }}</el-descriptions-item>
-              <el-descriptions-item label="账户余额">{{ money(preview.prepayBalance) }}</el-descriptions-item>
-              <el-descriptions-item label="本次抵扣">{{ money(preview.balanceUsed) }}</el-descriptions-item>
-              <el-descriptions-item label="应退">{{ money(preview.refundAmount) }}</el-descriptions-item>
               <el-descriptions-item label="欠费">
                 <b :class="Number(preview.arrearsAmount) > 0 ? 'text-red-600' : ''">{{
                     money(preview.arrearsAmount)

@@ -76,35 +76,6 @@ public interface PaymentService extends IService<BizPaymentTxn> {
     List<BizPaymentTxnVO> listByBillVO(Long billId);
 
     /**
-     * 收预交金：一行 {@code bill_id IS NULL} 的收款流水 + 一条住院账户入账流水，同一事务互指。
-     *
-     * <p><b>不建"0 元账单"去挂这笔钱</b>：预交金是医院欠患者的可退款项，不是"这批该收多少"的应收；
-     * 造一张空账单会把 L2 与 L3 混成一层， {@code refreshFromTxns} 还会把它算成"应收 0、已收 3000"。
-     * 代价是"这次住院收了多少钱"必须按 {@code encounter} 聚合，而不是顺着账单找 ——
-     * 所以本表为此加了 {@code idx_txn_encounter}（sql/140）。
-     */
-    BizPaymentTxn prepayDeposit(PrepaySpec spec);
-
-    /**
-     * 退预交金（柜面取现/原路退回）：按原充值流水 FIFO 逐笔退回，一条流水退一笔钱。
-     *
-     * <p>退款金额先跟<b>账户余额</b>比，再动渠道：先做渠道请求才判余额的话，
-     * 渠道已经把钱退出去了、本地却因为余额不足回滚，就成了"钱退了、账没冲"的长款。
-     * 而 FIFO 摊到具体原流水（{@code orig_txn_id}）是必需的 —— 微信收的钱只能退回微信，
-     * 拿柜面的现金去退它，现金抽屉当天就多出一笔谁也说不清的差额。
-     */
-    List<BizPaymentTxn> prepayRefund(PrepaySpec spec);
-
-    /**
-     * 出院结算退差：住院账户里剩下的预交金转入患者的院内余额账户（不动现金抽屉）。
-     *
-     * <p>表达成一笔 {@code source_type=7} 的退款流水 + 两条账户流水（住院账户扣、患者账户入）：
-     * 钱确实离开了这次住院的预交金，但没有离开医院，所以它既不是收入也不该出现在点钞数里。
-     * 患者要取现，再从院内余额走一次柜面退款即可 —— 那一步是真现金流出，会另起流水。
-     */
-    List<BizPaymentTxn> dischargeRemainder(PrepaySpec spec);
-
-    /**
      * 交班归集：把某收银员<b>在交班时刻之前到达、且尚未被认领</b>的成功流水挂到这张交班单上。
      *
      * <p>只写 {@code cashier_settlement_id} 这一个归集指针，金额、方向、状态一列都不动 ——
@@ -127,11 +98,4 @@ public interface PaymentService extends IService<BizPaymentTxn> {
      */
     int claimForShift(Long cashierId, LocalDateTime periodEnd, Long settlementId);
 
-/**
- * 住院预交金的一笔收/退（充值与退款共用同一份参数，方向由方法决定）。
- */
-    record PrepaySpec(Long admissionId, Long patientId, String patientNo, String patientName,
-                      BigDecimal amount, Integer payMethod, String receiptNo, String channelTxnNo,
-                      LocalDateTime txnTime, String remark) implements Serializable {
-    }
 }

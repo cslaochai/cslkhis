@@ -11,7 +11,6 @@ import com.his.common.utils.UserUtils;
 import com.his.patient.entity.BizCheckupReport;
 import com.his.patient.entity.BizCheckupResult;
 import com.his.patient.service.CheckupReportPdfService;
-import com.his.patient.support.CheckupExamFigureRenderer;
 import com.his.spi.service.SignCertFacadeService;
 import com.his.spi.service.SystemFacadeService;
 import com.his.spi.vo.EmployeeBriefVO;
@@ -281,7 +280,7 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
     }
 
     /**
-     * 检查（影像/功能）报告单：顺序为 检查项目 → 影像示意图 → 检查所见 → 诊断意见，
+     * 检查（影像/功能）报告单：顺序为 检查项目 → 检查所见 → 诊断意见，
      * 空项统一落「无」；页脚报告医师 / 审核医师。
      */
     private void examPage(Document document, BizCheckupReport report, String groupName, List<BizCheckupResult> rows)
@@ -309,32 +308,9 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
             }
         }
         document.add(labelledBlock("检查项目", groupName));
-        addExamFigure(document, groupName);
         document.add(labelledBlock("检查所见", finding.length() == 0 ? "无" : finding.toString()));
         document.add(labelledBlock("诊断意见", opinion.length() == 0 ? "无" : opinion.toString()));
         document.add(sheetFooter(rows, report, "报告医师", "审核医师"));
-    }
-
-    /**
-     * 检查报告单影像示意图：按组名匹配胸片 / 心电图 / 超声 / 头颅CT，未匹配到类型则不插图。
-     */
-    private void addExamFigure(Document document, String groupName) throws Exception {
-        byte[] png = CheckupExamFigureRenderer.render(groupName);
-        if (png == null) {
-            return;
-        }
-        com.lowagie.text.Image fig = com.lowagie.text.Image.getInstance(png);
-        fig.scaleToFit(300, 176);
-        // 独立块落图（不能塞进 Paragraph 内联：内联图片按基线向上撑，会盖住页眉）
-        fig.setAlignment(Element.ALIGN_CENTER);
-        fig.setSpacingBefore(8);
-        fig.setSpacingAfter(2);
-        document.add(fig);
-        Paragraph caption = new Paragraph("（影像示意图）",
-                new Font(baseFont(), 7.5f, Font.NORMAL, new Color(120, 130, 140)));
-        caption.setAlignment(Element.ALIGN_CENTER);
-        caption.setSpacingAfter(4);
-        document.add(caption);
     }
 
     /**

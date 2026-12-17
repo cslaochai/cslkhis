@@ -25,8 +25,8 @@ export const DICT_TYPE = {
     PAY_DIRECTION: 'his_pay_direction',          // 资金方向（1收款 2退款），流水金额带符号
     PAY_TXN_STATUS: 'his_pay_txn_status',        // 流水状态（1成功 2已冲正）
     TXN_SOURCE: 'his_txn_source',                // 流水来源（1收费台 … 9手工补账）
-    ACCOUNT_OWNER_TYPE: 'his_account_owner_type',// 资金账户主体（1患者门诊余额 2住院就诊次预交金）
-    ACCOUNT_TXN_TYPE: 'his_account_txn_type',    // 资金账户流水类型（1预交金充值 … 6手工调整）
+    ACCOUNT_OWNER_TYPE: 'his_account_owner_type',// 资金账户主体（1患者门诊余额）
+    ACCOUNT_TXN_TYPE: 'his_account_txn_type',    // 资金账户流水类型（3余额支付 4余额退费 6手工调整）
 
     // 挂号相关
     REGIST_TYPE: 'his_regist_type',              // 挂号类型

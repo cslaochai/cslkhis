@@ -22,7 +22,7 @@ public class FundTxnPageQueryDTO extends PageParam {
     private Long patientId;
 
     /**
-     * 流水类型（字典 his_account_txn_type：1-预交金充值 2-预交金退款 3-余额支付扣减 4-余额退款入账 5-出院结算退差入账 6-手工调整）
+     * 流水类型（字典 his_account_txn_type：3-余额支付扣减 4-余额退款入账 6-手工调整）
      */
     private Integer txnType;
 

@@ -1,10 +1,7 @@
 package com.his.charge.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.his.spi.dto.PrepayPageQueryDTO;
 import com.his.charge.entity.BizPaymentTxn;
-import com.his.spi.vo.PrepayVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -69,147 +66,20 @@ public interface BizPaymentTxnMapper extends BaseMapper<BizPaymentTxn> {
             """)
     BigDecimal sumRefundableByTxn(@Param("txnId") Long txnId);
 
-    // 住院预交金（bill_id IS NULL 的那一段）
-    //
-    // 集合条件必须是 `bill_id IS NULL AND source_type=3`，不能只按 direction 判：
-    // 账单收退款同样落在本表，只按"这次住院 + 收钱"聚合会把出院结算的余额抵扣算成第二笔充值，
-    // 预交金余额凭空翻倍（而它正是退款门禁的分母）。
-
     /**
-     * 预交金流水分页（充值正、退款负；余额快照从配对的账户流水带出来）。
+     * 某次就诊在<b>账单上直接收</b>的钱（收正退负，净额）：欠费口径里的"已收"。
      *
-     * <p>{@code prepayType} 直接输出 1/2 与 {@code direction} 同码值：充值=收款=1、退款=收款外=2，
-     * 这里用 CASE 写死映射而不是"刚好相等"，否则将来 direction 加第三种方向就静默错位。
-     */
-    @Select("""
-            SELECT t.id AS id,
-                   t.txn_no AS prepayNo,
-                   t.encounter_id AS admissionId,
-                   t.patient_id AS patientId,
-                   t.patient_no AS patientNo,
-                   t.patient_name AS patientName,
-                   CASE t.direction WHEN 1 THEN 1 ELSE 2 END AS prepayType,
-                   t.amount AS amount,
-                   a.balance_after AS balanceAfter,
-                   t.pay_method AS payMethod,
-                   t.receipt_no AS receiptNo,
-                   t.txn_time AS payTime,
-                   t.cashier_id AS operatorId,
-                   t.cashier_name AS operatorName,
-                   t.remark AS remark
-            FROM biz_payment_txn t
-            LEFT JOIN biz_fund_account_txn a ON a.del_flag = 0 AND a.payment_txn_id = t.id
-            WHERE t.del_flag = 0 AND t.bill_id IS NULL AND t.source_type = 3
-              AND (#{q.admissionId} IS NULL OR t.encounter_id = #{q.admissionId})
-              AND (#{q.patientId} IS NULL OR t.patient_id = #{q.patientId})
-              AND (#{q.prepayType} IS NULL
-                   OR (#{q.prepayType} = 1 AND t.direction = 1)
-                   OR (#{q.prepayType} = 2 AND t.direction = 2))
-            ORDER BY t.txn_time DESC, t.id DESC
-            """)
-    IPage<PrepayVO> selectPrepayPage(IPage<PrepayVO> page, @Param("q") PrepayPageQueryDTO query);
-
-    /**
-     * 本次住院的预交金净额（充值 − 柜面退款，SQL 侧带符号 SUM；不含账单收退款）
-     */
-    @Select("""
-            SELECT IFNULL(SUM(t.amount), 0)
-            FROM biz_payment_txn t
-            WHERE t.del_flag = 0 AND t.txn_status = 1 AND t.bill_id IS NULL AND t.source_type = 3
-              AND t.encounter_type = 2 AND t.encounter_id = #{admissionId}
-            """)
-    BigDecimal sumPrepayNet(@Param("admissionId") Long admissionId);
-
-    /**
-     * 本次住院的预交金充值合计（正数）
-     */
-    @Select("""
-            SELECT IFNULL(SUM(t.amount), 0)
-            FROM biz_payment_txn t
-            WHERE t.del_flag = 0 AND t.txn_status = 1 AND t.direction = 1
-              AND t.bill_id IS NULL AND t.source_type = 3
-              AND t.encounter_type = 2 AND t.encounter_id = #{admissionId}
-            """)
-    BigDecimal sumPrepayRecharge(@Param("admissionId") Long admissionId);
-
-    /**
-     * 本次住院已从柜面退出去的预交金合计（返回正数表示的退款总额；出院退差转余额的不算"退现"）
-     */
-    @Select("""
-            SELECT IFNULL(SUM(-t.amount), 0)
-            FROM biz_payment_txn t
-            WHERE t.del_flag = 0 AND t.txn_status = 1 AND t.direction = 2
-              AND t.bill_id IS NULL AND t.source_type = 3
-              AND t.encounter_type = 2 AND t.encounter_id = #{admissionId}
-            """)
-    BigDecimal sumPrepayRefunded(@Param("admissionId") Long admissionId);
-
-    @Select("""
-            SELECT COUNT(*)
-            FROM biz_payment_txn t
-            WHERE t.del_flag = 0 AND t.bill_id IS NULL AND t.source_type = 3
-              AND t.encounter_type = 2 AND t.encounter_id = #{admissionId}
-            """)
-    long countPrepay(@Param("admissionId") Long admissionId);
-
-    /**
-     * 出院结算退差合计（返回正数表示的搬走额）：这笔钱离开了这次住院、但没离开医院，
-     * 所以它既不是柜面退款、也不该出现在收银员的点钞数里。
-     */
-    @Select("""
-            SELECT IFNULL(SUM(-t.amount), 0)
-            FROM biz_payment_txn t
-            WHERE t.del_flag = 0 AND t.txn_status = 1 AND t.direction = 2 AND t.source_type = 7
-              AND t.encounter_type = 2 AND t.encounter_id = #{admissionId}
-            """)
-    BigDecimal sumDischargeDiff(@Param("admissionId") Long admissionId);
-
-    /**
-     * 某次就诊在<b>账单上直接收</b>的钱（收正退负，净额）：欠费口径里的"患者又掏了一部分"。
-     *
-     * <p>必须排除余额抵扣（{@code pay_method=5}）：它花的正是预交金那笔钱，
-     * 与"净预交"两边各算一次，等于同一笔钱计两遍收入，欠费榜会把欠 800 的人显示成不欠。
-     * 预交金充值/退款本身没有账单锚（{@code bill_id IS NULL}），已被上面的条件天然排除。
+     * <p>本系统不设住院预交金，患者的钱都落在账单收款流水上（bill_id IS NOT NULL）；
+     * 退款流水带负号参与 SUM，净额即实收。
      */
     @Select("""
             SELECT IFNULL(SUM(t.amount), 0)
             FROM biz_payment_txn t
             WHERE t.del_flag = 0 AND t.txn_status = 1 AND t.bill_id IS NOT NULL
-              AND t.pay_method <> 5
               AND t.encounter_type = #{encounterType} AND t.encounter_id = #{encounterId}
             """)
     BigDecimal sumDirectChargedByEncounter(@Param("encounterType") Integer encounterType,
                                            @Param("encounterId") Long encounterId);
-
-    /**
-     * 某张账单里"从住院账户抵扣"的那部分收款（余额支付的成功收款流水合计）。
-     *
-     * <p>不能拿 {@code paid_amount} 代替：出院结算那张账单往往既抵了预交金、又在柜面补了现金，
-     * 两个数混在一起就说不清"患者口袋里又掏了多少"。
-     */
-    @Select("""
-            SELECT IFNULL(SUM(t.amount), 0)
-            FROM biz_payment_txn t
-            WHERE t.del_flag = 0 AND t.txn_status = 1 AND t.direction = 1
-              AND t.pay_method = 5 AND t.bill_id = #{billId}
-            """)
-    BigDecimal sumBalanceDeductByBill(@Param("billId") Long billId);
-
-    /**
-     * 本次住院可退的充值流水（FIFO 原路退回的对象）。
-     *
-     * <p>只取成功收款：已冲正的行不代表"这笔钱还在"，退它会出现本地退了、渠道只收过 0。
-     */
-    @Select("""
-            SELECT t.*
-            FROM biz_payment_txn t
-            WHERE t.del_flag = 0 AND t.txn_status = 1 AND t.direction = 1
-              AND t.bill_id IS NULL AND t.source_type = 3
-              AND t.encounter_type = 2 AND t.encounter_id = #{admissionId}
-            ORDER BY t.txn_time, t.id
-            """)
-    List<BizPaymentTxn> selectPrepayDeposits(@Param("admissionId") Long admissionId);
-
     /**
      * 这些退费申请执行出去的退款流水（一页申请单一次 in 捞回来，别逐行查打成 N+1）。
      *

@@ -51,7 +51,6 @@ public class CdrServiceImpl implements CdrService {
     private static String amountLabel(String etype) {
         return switch (etype) {
             case "charge" -> "实收";
-            case "prepay" -> "本次预交";
             case "inpatientSummary", "inpatientSettlement", "insuranceSettlement" -> "费用总额";
             case "prescription", "laboratoryApply", "laboratoryReport",
                  "inspectionApply", "inspectionReport", "transfusion" -> "项目金额";

@@ -7,11 +7,8 @@ import org.apache.commons.lang3.StringUtils;
  */
 public enum AccountTxnTypeEnum {
 
-    PREPAY_RECHARGE(1, "住院预交金充值"),
-    PREPAY_REFUND(2, "预交金退款"),
     BALANCE_PAY(3, "余额支付扣减"),
     BALANCE_REFUND(4, "余额退款入账"),
-    DISCHARGE_DIFF_IN(5, "出院结算退差入账"),
     MANUAL_ADJUST(6, "手工调整");
 
     private final Integer code;
@@ -38,11 +35,11 @@ public enum AccountTxnTypeEnum {
     }
 
     /**
-     * 扣用类（钱从账户走出去：余额支付、预交金退给患者），流水记负；
+     * 扣用类（钱从账户走出去：余额支付），流水记负；
      * 其余为入账类记正。手工调整是唯一允许调用方自带符号的类型。
      */
     public boolean debit() {
-        return this == BALANCE_PAY || this == PREPAY_REFUND;
+        return this == BALANCE_PAY;
     }
 
     public static AccountTxnTypeEnum fromCode(Integer code) {

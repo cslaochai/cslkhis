@@ -516,7 +516,6 @@ VALUES
 (2983, '值班类型', 2945, 13, 2, '/duty-type', 'duty/DutyTypeView', 'dutyType', 'Calendar', 'org:dutyType:list', 0, 0, 1, 1, 1, 'admin', '2026-11-16 11:07:47', 'admin', '2026-12-02 17:22:57', 0, '值班线维护：医疗总值/护理总值/行政总值/院领导带班，含归口科室与资质要求', 1, 1),
 (2984, '值班类型-维护', 2983, 1, 3, '', '', 'dutyTypeEdit', '', 'org:dutyType:edit', 0, 0, 1, 1, 1, 'admin', '2026-11-16 11:07:47', 'admin', '2026-11-16 11:07:47', 0, '新增与修改共用（ORG 规范：编辑也走 add 同名码）', 1, 1),
 (2985, '值班类型-删除', 2983, 2, 3, '', '', 'dutyTypeDelete', '', 'org:dutyType:delete', 0, 0, 1, 1, 1, 'admin', '2026-11-16 11:07:47', 'admin', '2026-11-16 11:07:47', 0, NULL, 1, 1),
-(3051, '住院结算-收预交金', 305, 1, 3, NULL, NULL, 'ipd.settlement:add', NULL, 'ipd:settlement:add', 0, 1, 1, 0, 1, 'settle-perm-20261014', '2026-10-14 18:14:41', 'settle-perm-20261014', '2026-10-14 18:14:41', 0, NULL, 1, 1),
 (3052, '住院结算-出院结算', 305, 2, 3, NULL, NULL, 'ipd.settlement:edit', NULL, 'ipd:settlement:edit', 0, 1, 1, 0, 1, 'settle-perm-20261014', '2026-10-14 18:14:41', 'settle-perm-20261014', '2026-10-14 18:14:41', 0, NULL, 1, 1),
 (4101, '收费与结算', 0, 10, 1, '/fin-cashier', NULL, 'finance.groupCashier', 'Wallet', NULL, 0, 0, 1, 1, 1, 'system', '2026-11-10 21:13:10', 'admin', '2026-12-02 17:22:57', 0, '财务结算分组-按业务域', 0, 1),
 (4102, '发票管理', 1000, 20, 1, '/fin-invoice', NULL, 'finance.groupInvoice', 'Tickets', NULL, 0, 0, 1, 0, 1, 'system', '2026-11-10 21:13:10', 'admin', '2026-12-02 17:22:57', 0, '财务结算分组-按业务域', 0, 1),

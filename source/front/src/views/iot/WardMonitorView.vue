@@ -64,18 +64,18 @@
     </div>
 
     <!-- 床位卡：一床一卡，床旁设备指标挂在患者卡上。
-         最多 3 列：体征是 5 格定宽数字（血压 123/75 就占 ~60px），4 列时每格只剩 ~57px，
-         「血压 / 呼吸」两格会压字；3 列每格 ~79px，1920 屏也读得清。墙屏另有固定 3 列。 -->
-    <div v-loading="loading" class="grid gap-4"
-         :class="isWall ? 'p-screen-grid' : 'grid-cols-2 xl:grid-cols-3'">
+         作业页按卡片最小宽 460px 自适应列数（宽屏约 500px 一卡），避免大屏上 3 列把单卡拉到 700px 宽；
+         5 格体征 + 血压「123/75」在 500px 卡宽里仍读得清。墙屏另有固定 3 列。 -->
+    <div v-loading="loading" class="grid gap-3"
+         :class="isWall ? 'p-screen-grid' : 'grid-cols-[repeat(auto-fill,minmax(460px,1fr))]'">
       <div v-for="bed in visibleBeds" :key="bed.bedId"
            class="bg-white rounded-lg shadow-sm border border-gray-100 overflow-hidden transition hover:shadow-md"
            :class="[bed.patientName ? '' : 'opacity-60', (bed.patientName && (isWall || pumpsOf(bed).length || bedSensorOf(bed))) ? 'cursor-pointer' : '']"
            @click="openBed(bed)">
         <!-- 卡头：床号 + 护理级别 + 告警 -->
-        <div class="flex items-center gap-2 px-3 py-2 border-b"
+        <div class="flex items-center gap-1.5 px-2.5 py-1.5 border-b"
              :class="cardHeaderClass(bed)">
-          <span class="text-[17px] font-bold">{{ bed.bedNo }} 床</span>
+          <span class="text-[15px] font-bold">{{ bed.bedNo }} 床</span>
           <!-- 看“全部病区”时床号会重复（每个病区都有 01 床），必须带病区名才分得清 -->
           <span v-if="wardId === 'ALL' && bed.wardName" class="text-[12px] font-normal text-gray-500">{{ bed.wardName }}</span>
           <el-tag v-if="pumpsOf(bed).length" size="small" type="success" effect="plain">
@@ -90,13 +90,13 @@
           </el-tag>
         </div>
 
-        <div class="px-3 py-3" :class="bed.patientName ? '' : 'text-gray-400'">
+        <div class="px-2.5 py-2" :class="bed.patientName ? '' : 'text-gray-400'">
           <template v-if="bed.patientName">
             <div class="flex items-baseline gap-2">
-              <span class="text-[20px] font-semibold truncate">{{ bed.patientName }}</span>
-              <span class="text-[13px] text-gray-500">{{ genderText(bed.gender) }} · {{ bed.age ? bed.age + '岁' : '年龄未录' }}</span>
+              <span class="text-[17px] font-semibold truncate">{{ bed.patientName }}</span>
+              <span class="text-[12px] text-gray-500">{{ genderText(bed.gender) }} · {{ bed.age ? bed.age + '岁' : '年龄未录' }}</span>
             </div>
-            <div class="mt-1 text-[13px] text-gray-500 flex items-center gap-3">
+            <div class="mt-0.5 text-[12px] text-gray-500 flex items-center gap-3">
               <span>住院 <b class="text-gray-700">{{ bed.admitDays ?? '' }}</b> 天</span>
               <span class="truncate">医生 {{ bed.doctorName || '' }}</span>
             </div>
@@ -106,7 +106,7 @@
 
             <!-- 床旁设备实时指标：一台患者可挂多台泵（多通道输液），按绑定关系逐台列。
                  墙屏只留卡头的「输液泵 ×n」标签，通道明细属于坐下来的作业页 -->
-            <div class="mt-3 rounded-md border border-gray-100 bg-gray-50 px-3 py-2" v-if="!isWall && pumpsOf(bed).length">
+            <div class="mt-2 rounded-md border border-gray-100 bg-gray-50 px-2.5 py-1.5" v-if="!isWall && pumpsOf(bed).length">
               <div class="flex items-center justify-between mb-1">
                 <span class="text-[12px] text-gray-500">床旁输液泵</span>
                 <span class="text-[11px] text-gray-400">住院申领 · 设备科台账</span>
@@ -126,15 +126,15 @@
                 <div class="mt-1 flex items-end justify-between">
                   <div class="flex items-end gap-4">
                     <div>
-                      <span class="text-[19px] font-bold text-[#1269B5] leading-6">{{ metric(p.telemetry, 'rate') }}</span>
+                      <span class="text-[16px] font-bold text-[#1269B5] leading-5">{{ metric(p.telemetry, 'rate') }}</span>
                       <span class="text-[11px] text-gray-500 ml-0.5">滴/分</span>
                     </div>
                     <div>
-                      <span class="text-[19px] font-bold text-gray-700 leading-6">{{ metric(p.telemetry, 'remainingMl') }}</span>
+                      <span class="text-[16px] font-bold text-gray-700 leading-5">{{ metric(p.telemetry, 'remainingMl') }}</span>
                       <span class="text-[11px] text-gray-500 ml-0.5">ml</span>
                     </div>
                     <div>
-                      <span class="text-[19px] font-bold leading-6"
+                      <span class="text-[16px] font-bold leading-5"
                             :class="lowBattery(p.telemetry) ? 'text-red-600' : 'text-gray-700'">
                         {{ metric(p.telemetry, 'battery') }}</span>
                       <span class="text-[11px] text-gray-500 ml-0.5">%</span>
@@ -148,7 +148,7 @@
             </div>
 
             <!-- 床垫体征：与输液泵分开显示，护士一眼区分「输注」和「在床/生命体征」 -->
-            <div v-if="bedSensorOf(bed)" class="mt-2 rounded-md border border-gray-100 bg-gray-50 px-3 py-2">
+            <div v-if="bedSensorOf(bed)" class="mt-2 rounded-md border border-gray-100 bg-gray-50 px-2.5 py-1.5">
               <div class="flex items-center justify-between text-[12px] text-gray-500">
                 <span>智能床垫 <b class="text-gray-700">{{ bedSensorOf(bed).deviceNo }}</b></span>
                 <span class="flex items-center gap-1" :class="bedSensorOf(bed).online ? 'text-green-600' : 'text-gray-400'">
@@ -160,21 +160,21 @@
               <div class="mt-1 grid grid-cols-3 gap-2 text-center">
                 <div>
                   <div class="text-[11px] text-gray-400">心率</div>
-                  <div class="text-[18px] font-bold leading-6"
+                  <div class="text-[16px] font-bold leading-5"
                        :class="bedSensorOf(bed).hrBad ? 'text-red-600' : 'text-gray-800'">
                     {{ bedSensorOf(bed).inBed && bedSensorOf(bed).hr ? bedSensorOf(bed).hr : '' }}<span class="text-[10px] text-gray-400 ml-0.5">bpm</span>
                   </div>
                 </div>
                 <div>
                   <div class="text-[11px] text-gray-400">呼吸</div>
-                  <div class="text-[18px] font-bold leading-6"
+                  <div class="text-[16px] font-bold leading-5"
                        :class="bedSensorOf(bed).rrBad ? 'text-red-600' : 'text-gray-800'">
                     {{ bedSensorOf(bed).inBed && bedSensorOf(bed).rr ? bedSensorOf(bed).rr : '' }}<span class="text-[10px] text-gray-400 ml-0.5">次/分</span>
                   </div>
                 </div>
                 <div>
                   <div class="text-[11px] text-gray-400">在床状态</div>
-                  <div class="text-[18px] font-bold leading-6"
+                  <div class="text-[16px] font-bold leading-5"
                        :class="!bedSensorOf(bed).online ? 'text-gray-400' : bedSensorOf(bed).inBed ? 'text-[#0E9488]' : 'text-orange-600'">
                     {{ !bedSensorOf(bed).online ? '离线' : bedSensorOf(bed).inBed ? '在床' : '离床' }}
                   </div>
@@ -187,7 +187,7 @@
               </div>
             </div>
             <!-- 床旁监护仪：生命体征数值 + ECG 波形，固定床旁按床号对齐 -->
-            <div v-if="monitorOf(bed)" class="mt-2 rounded-md border border-gray-100 bg-gray-50 px-3 py-2">
+            <div v-if="monitorOf(bed)" class="mt-2 rounded-md border border-gray-100 bg-gray-50 px-2.5 py-1.5">
               <div class="flex items-center justify-between text-[12px] text-gray-500">
                 <span>床旁监护仪 <b class="text-gray-700">{{ monitorOf(bed).deviceNo }}</b></span>
                 <span class="flex items-center gap-1" :class="monitorOf(bed).online ? 'text-green-600' : 'text-gray-400'">
@@ -196,38 +196,38 @@
                   {{ monitorOf(bed).online ? '在线' : '离线' }}
                 </span>
               </div>
-              <div class="mt-1 grid grid-cols-5 gap-1.5 text-center">
+              <div class="mt-1 grid grid-cols-5 gap-1 text-center">
                 <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">心率</div>
-                  <div class="whitespace-nowrap text-[18px] font-bold leading-6"
+                  <div class="whitespace-nowrap text-[16px] font-bold leading-5"
                        :class="monitorOf(bed).hrBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).hr ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">bpm</span>
                   </div>
                 </div>
                 <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">血氧</div>
-                  <div class="whitespace-nowrap text-[18px] font-bold leading-6"
+                  <div class="whitespace-nowrap text-[16px] font-bold leading-5"
                        :class="monitorOf(bed).spo2Bad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).spo2 ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">%</span>
                   </div>
                 </div>
                 <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">血压</div>
-                  <div class="whitespace-nowrap text-[18px] font-bold leading-6"
+                  <div class="whitespace-nowrap text-[16px] font-bold leading-5"
                        :class="monitorOf(bed).bpBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).sbp ?? '—' }}/{{ monitorOf(bed).dbp ?? '—' }}
                   </div>
                 </div>
                 <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">呼吸</div>
-                  <div class="whitespace-nowrap text-[18px] font-bold leading-6"
+                  <div class="whitespace-nowrap text-[16px] font-bold leading-5"
                        :class="monitorOf(bed).rrBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).rr ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">次/分</span>
                   </div>
                 </div>
                 <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">体温</div>
-                  <div class="whitespace-nowrap text-[18px] font-bold leading-6"
+                  <div class="whitespace-nowrap text-[16px] font-bold leading-5"
                        :class="monitorOf(bed).tempBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).temp ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">℃</span>
                   </div>
@@ -241,12 +241,12 @@
             </div>
             <!-- 一个设备都没有时只给一行，不再铺三块虚线占位，护士扫一眼就知道“这张床没接设备” -->
             <div v-if="!pumpsOf(bed).length && !bedSensorOf(bed) && !monitorOf(bed)"
-                 class="mt-3 rounded-md border border-dashed border-gray-200 px-3 py-2 text-center text-[12px] text-gray-400"
+                 class="mt-2 rounded-md border border-dashed border-gray-200 px-2.5 py-1.5 text-center text-[12px] text-gray-400"
                  title="在「物资设备 · 设备共享调配」申请，设备科发放后绑定">
               未接入床旁设备
             </div>
             <div v-if="pumpsOf(bed).length || bedSensorOf(bed) || monitorOf(bed)"
-                 class="mt-3 flex items-center justify-between text-[12px] text-gray-400">
+                 class="mt-2 flex items-center justify-between text-[12px] text-gray-400">
               <span>{{ lastDeviceTime(bed) ? '更新 ' + lastDeviceTime(bed) : '' }}</span>
               <span v-if="!isWall" class="text-[#1269B5] cursor-pointer" @click.stop="openTrend(bed)">查看患者趋势 ›</span>
             </div>

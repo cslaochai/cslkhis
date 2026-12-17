@@ -21,7 +21,7 @@ public interface PayOrderService {
     /**
      * 建单入参（内部指令，不是 HTTP 入参，所以字段校验由调用方负责）。
      *
-     * @param bizType     业务类型（1-门诊缴费 2-挂号费 3-住院押金）
+     * @param bizType     业务类型（1-门诊缴费 2-挂号费）
      * @param bizId       业务单ID（账单ID / 挂号单ID / 入院ID）
      * @param amount      本单应收金额，必须大于 0；金额必须由调用方按账单实时应缴算出来再传，不要传页面缓存值
      * @param channel     渠道（1-微信 2-支付宝 3-云闪付）

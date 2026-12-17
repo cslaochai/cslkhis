@@ -219,7 +219,7 @@ CREATE TABLE `biz_fee_record` (
 -- ----------------------------
 CREATE TABLE `biz_fund_account` (
   `id` bigint NOT NULL COMMENT '主键（雪花）',
-  `owner_type` tinyint NOT NULL COMMENT '账户主体（1-患者 2-住院就诊次）',
+  `owner_type` tinyint NOT NULL COMMENT '账户主体（1-患者）',
   `owner_id` bigint NOT NULL COMMENT '主体ID',
   `patient_id` bigint NOT NULL DEFAULT '0' COMMENT '患者ID',
   `patient_no` varchar(32) COMMENT '患者号（快照）',
@@ -296,7 +296,6 @@ CREATE TABLE `biz_inpatient_settlement` (
   `total_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '住院总费用',
   `insurance_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '统筹支付',
   `patient_pay_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '患者应付',
-  `prepay_balance` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '结算时预交金余额',
   `refund_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '应退患者',
   `arrears_amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '欠费',
   `settle_status` tinyint NOT NULL DEFAULT '1' COMMENT '结算状态（1-已结清 2-欠费 3-已作废）',
@@ -427,8 +426,8 @@ CREATE TABLE `biz_pay_notify_log` (
 CREATE TABLE `biz_pay_order` (
   `id` bigint NOT NULL COMMENT '主键（雪花）',
   `pay_no` varchar(32) NOT NULL COMMENT '支付单号',
-  `biz_type` tinyint NOT NULL DEFAULT '0' COMMENT '业务类型（1-门诊缴费 2-挂号费 3-住院押金）',
-  `biz_id` bigint NOT NULL DEFAULT '0' COMMENT '业务单ID（收费单ID/挂号单ID/入院ID）',
+  `biz_type` tinyint NOT NULL DEFAULT '0' COMMENT '业务类型（1-门诊缴费 2-挂号费）',
+  `biz_id` bigint NOT NULL DEFAULT '0' COMMENT '业务单ID（收费单ID/挂号单ID）',
   `patient_id` bigint COMMENT '患者ID',
   `patient_name` varchar(64) COMMENT '患者姓名',
   `amount` decimal(10,2) NOT NULL DEFAULT '0.00' COMMENT '金额（元）',
