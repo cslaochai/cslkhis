@@ -72,7 +72,7 @@
       <el-table-column label="操作" width="76" align="center">
         <template #default="{ row }">
           <el-button :icon="CircleCheck"
-              v-perm="'ipd:surgery:edit'"
+              v-perm="'ipd:surgery:schedule'"
               link
               type="primary"
               :disabled="applying"

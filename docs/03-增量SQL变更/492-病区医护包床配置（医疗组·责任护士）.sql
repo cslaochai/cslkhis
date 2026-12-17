@@ -128,6 +128,14 @@ WHERE rm.menu_id = 317
     SELECT 1 FROM `sys_role_menu` x WHERE x.role_id = rm.role_id AND x.menu_id = m.id
   );
 
+-- 补授系统管理员（role_id=1）：该角色 317 授权早于本文件执行，上面的自动授权没覆盖到
+SET @rm_base := (SELECT IFNULL(MAX(id), 0) FROM `sys_role_menu`);
+INSERT INTO `sys_role_menu` (`id`, `role_id`, `menu_id`, `create_by`, `create_time`, `update_by`, `update_time`, `create_by_id`, `update_by_id`)
+SELECT @rm_base + ROW_NUMBER() OVER (ORDER BY m.id), 1, m.id, 'sql492fix', NOW(), 'sql492fix', NOW(), 0, 0
+FROM `sys_menu` m
+WHERE m.id IN (4920000000000000101, 4920000000000000102)
+  AND NOT EXISTS (SELECT 1 FROM `sys_role_menu` x WHERE x.role_id = 1 AND x.menu_id = m.id);
+
 -- 回查（人工执行后核对两行是否落库、绑了几个角色）
 -- SELECT id, menu_name, parent_id, menu_type, permission, is_visible FROM sys_menu WHERE id IN (4920000000000000101, 4920000000000000102);
 -- SELECT role_id, menu_id FROM sys_role_menu WHERE menu_id IN (4920000000000000101, 4920000000000000102);

@@ -63,6 +63,20 @@ public interface FollowupTaskService extends IService<BizFollowupTask> {
     int autoCreateFromDischarge(int limit);
 
     /**
+     * 慢病随访：按患者有效慢病档案的病种建一条慢病随访任务（建档/结诊共用同一入口）。
+     *
+     * <p>幂等：同一患者已有「待随访/随访中」的慢病随访任务时不再新建，返回 null ——
+     * 建档时建一次、结诊时又触发一次，靠这一道闸保证同一患者只有一条在跑。
+     *
+     * @param diagnosis 病种/诊断（写成「高血压、2型糖尿病」一类的病种串）
+     * @param daysAhead 计划随访距今天数（30 天）
+     * @param operator  操作人姓名（建档医生 / 结诊医生）
+     */
+    BizFollowupTask createChronicFollowupIfAbsent(Long patientId, String patientNo, String patientName,
+                                                  String diagnosis, Long deptId, String deptName,
+                                                  int daysAhead, String operator);
+
+    /**
      * 获取随访任务详情（明文手机号只服务编辑回显，列表一律脱敏）
      */
     BizFollowupTaskVO getFollowupTaskDetail(Long taskId);

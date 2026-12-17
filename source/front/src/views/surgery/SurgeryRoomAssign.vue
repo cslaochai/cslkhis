@@ -119,7 +119,7 @@
       </el-form>
     </div>
     <template #footer>
-      <el-button v-perm="'ipd:surgery:edit'" :loading="scheduleSubmitting" data-testid="p4-op-schedule-submit"
+      <el-button v-perm="'ipd:surgery:schedule'" :loading="scheduleSubmitting" data-testid="p4-op-schedule-submit"
                  type="primary" @click="submitSchedule">
         确认排台
       </el-button>

@@ -167,7 +167,7 @@
                 </div>
                 <div class="text-xs text-slate-400">等候 {{ waitText(q) }} · {{ q.deptName }}</div>
               </div>
-              <el-button link size="small" type="danger" @click="handleRejoin(q, 1)">置为优先</el-button>
+              <el-button v-perm="'opd:triage:edit'" link size="small" type="danger" @click="handleRejoin(q, 1)">置为优先</el-button>
             </div>
             <div v-if="revisitTimeout.length === 0 && revisitLoading" class="py-5 text-center text-xs text-slate-400">
               超时复诊加载中…
@@ -253,14 +253,14 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="150">
             <template #default="{ row }">
-              <el-button :icon="DArrowRight" v-if="row.queueStatus === 2" link type="warning"
+              <el-button v-perm="'opd:triage:edit'" :icon="DArrowRight" v-if="row.queueStatus === 2" link type="warning"
                          @click.stop="handleOverdue(row)">过号
               </el-button>
-              <el-button :icon="Top" v-if="row.queueStatus === 2" link type="danger"
+              <el-button v-perm="'opd:triage:edit'" :icon="Top" v-if="row.queueStatus === 2" link type="danger"
                          @click.stop="handleRejoin(row, 1)">优先
               </el-button>
               <!-- 过号回队：过号患者人又来了的唯一出口（排到队尾，不插队） -->
-              <el-button :icon="RefreshRight" v-if="row.queueStatus === 6" link type="danger" @click.stop="handleRejoin(row, 2)">重新入队
+              <el-button v-perm="'opd:triage:edit'" :icon="RefreshRight" v-if="row.queueStatus === 6" link type="danger" @click.stop="handleRejoin(row, 2)">重新入队
               </el-button>
               <span v-if="row.queueStatus === 3" class="text-xs text-slate-400">医生接诊中</span>
               <span v-else-if="row.queueStatus !== 2 && row.queueStatus !== 6"
@@ -361,33 +361,33 @@
                 <div class="grid grid-cols-2 gap-2">
                   <div>
                     <label class="mb-1 block text-xs text-slate-500">体温(℃)</label>
-                    <el-input-number v-model="form.temperature" :max="45" :min="30" :precision="1" :step="0.1"
+                    <el-input-number v-model="form.temperature" :disabled="!canSave" :max="45" :min="30" :precision="1" :step="0.1"
                                      class="w-full" controls-position="right" size="small"/>
                   </div>
                   <div>
                     <label class="mb-1 block text-xs text-slate-500">脉搏(次/分)</label>
-                    <el-input-number v-model="form.pulse" :max="300" :min="0" class="w-full" controls-position="right"
+                    <el-input-number v-model="form.pulse" :disabled="!canSave" :max="300" :min="0" class="w-full" controls-position="right"
                                      size="small"/>
                   </div>
                   <div>
                     <label class="mb-1 block text-xs text-slate-500">呼吸(次/分)</label>
-                    <el-input-number v-model="form.respiration" :max="100" :min="0" class="w-full"
+                    <el-input-number v-model="form.respiration" :disabled="!canSave" :max="100" :min="0" class="w-full"
                                      controls-position="right" size="small"/>
                   </div>
                   <div>
                     <label class="mb-1 block text-xs text-slate-500">血氧 SpO₂(%)</label>
-                    <el-input-number v-model="form.spo2" :max="100" :min="0" class="w-full" controls-position="right"
+                    <el-input-number v-model="form.spo2" :disabled="!canSave" :max="100" :min="0" class="w-full" controls-position="right"
                                      size="small"/>
                   </div>
                   <div>
                     <label class="mb-1 block text-xs text-slate-500">收缩压(mmHg)</label>
-                    <el-input-number v-model="form.systolicBp" :max="400" :min="0" class="w-full"
+                    <el-input-number v-model="form.systolicBp" :disabled="!canSave" :max="400" :min="0" class="w-full"
                                      controls-position="right"
                                      size="small"/>
                   </div>
                   <div>
                     <label class="mb-1 block text-xs text-slate-500">舒张压(mmHg)</label>
-                    <el-input-number v-model="form.diastolicBp" :max="300" :min="0" class="w-full"
+                    <el-input-number v-model="form.diastolicBp" :disabled="!canSave" :max="300" :min="0" class="w-full"
                                      controls-position="right"
                                      size="small"/>
                   </div>
@@ -396,12 +396,12 @@
                   <el-button v-perm="['opd:triage:add', 'opd:triage:edit']" :loading="saving" class="flex-1"
                              type="primary" @click="handleSaveTriage">保存分诊
                   </el-button>
-                  <el-button @click="clearForm">清空</el-button>
+                  <el-button v-perm="['opd:triage:add', 'opd:triage:edit']" @click="clearForm">清空</el-button>
                 </div>
               </div>
 
               <!-- 队列调度（候诊中/过号） -->
-              <div v-if="selected.queueStatus === 2 || selected.queueStatus === 6"
+              <div v-if="canEdit && (selected.queueStatus === 2 || selected.queueStatus === 6)"
                    class="rounded border border-blue-100 bg-blue-50 p-2">
                 <div class="mb-1.5 text-xs font-semibold text-blue-700">队列调度</div>
                 <template v-if="selected.queueStatus === 2">
@@ -501,7 +501,7 @@
       </div>
       <template #footer>
         <el-button @click="reassignVisible = false">取消</el-button>
-        <el-button :loading="reassigning" type="primary" @click="doReassign">确认改派</el-button>
+        <el-button v-perm="'opd:triage:edit'" :loading="reassigning" type="primary" @click="doReassign">确认改派</el-button>
       </template>
     </el-dialog>
 
@@ -552,12 +552,16 @@ import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import TriageAddNumberEdit from './TriageAddNumberEdit.vue';
 import {QUEUE_STATUS, REGIST_TYPE, statusOf} from '@/lib/statusColor';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {hasAnyPerm, hasPerm} from '@/lib/perm';
 import {shortQueueNo} from '@/lib/utils';
 import {patientGenderText} from '@/lib/patientGender';
 import {staffOptionLabel, STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 import {useRoute} from 'vue-router';
 import {msgDeeplinkOf, pickRowByDeeplink} from '@/lib/msgDeeplink';
 
+// 按钮/区块级权限：管理员只有分诊页只读（opd:triage:list），队列写操作一律按 opd:triage:edit 收口
+const canEdit = computed(() => hasPerm('opd:triage:edit'));
+const canSave = computed(() => hasAnyPerm(['opd:triage:add', 'opd:triage:edit']));
 const loading = ref(false);
 const rows = ref([]);
 const depts = ref([]);

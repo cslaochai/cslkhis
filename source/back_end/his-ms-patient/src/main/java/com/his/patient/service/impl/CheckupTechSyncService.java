@@ -140,6 +140,9 @@ public class CheckupTechSyncService {
                     ? snapshot.getConclusion() : null;
             abnormal = looksNormal(value) ? 0 : 1;
         } else if (snapshot.getDetails() != null) {
+            log.info("[诊断体检回填] 进检验匹配块 code={} details={} 首条={}", row.getItemCode(),
+                    snapshot.getDetails().size(),
+                    snapshot.getDetails().isEmpty() ? "-" : snapshot.getDetails().get(0).getItemCode() + "=" + snapshot.getDetails().get(0).getValue());
             CheckupTechVOs.Detail matched = null;
             for (CheckupTechVOs.Detail detail : snapshot.getDetails()) {
                 if (TextUtil.hasText(row.getItemCode()) && row.getItemCode().equalsIgnoreCase(detail.getItemCode())) {

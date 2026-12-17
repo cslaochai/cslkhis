@@ -208,7 +208,7 @@
                 </el-button>
                 <el-button :icon="row.operationStatus === 0 ? Calendar : Calendar"
                     v-if="row.canSchedule"
-                    v-perm="'ipd:surgery:edit'"
+                    v-perm="'ipd:surgery:schedule'"
                     data-testid="p4-op-schedule"
                     link
                     type="primary"
@@ -218,7 +218,7 @@
                 </el-button>
                 <el-button :icon="CircleCheck"
                     v-if="row.canPreopCheck"
-                    v-perm="'ipd:surgery:edit'"
+                    v-perm="'ipd:surgery:preopCheck'"
                     data-testid="p4-op-preopcheck"
                     link
                     type="warning"
@@ -228,7 +228,7 @@
                 </el-button>
                 <el-button :icon="Plus"
                     v-if="row.canFinish"
-                    v-perm="'ipd:surgery:edit'"
+                    v-perm="'ipd:surgery:finish'"
                     data-testid="p4-op-finish"
                     link
                     type="success"
@@ -258,7 +258,7 @@
                 </el-button>
                 <el-button :icon="CircleCheck"
                     v-if="row.operationStatus === 1 || row.operationStatus === 2"
-                    v-perm="['ipd:surgery:edit', 'ipd:anesthesia:edit']"
+                    v-perm="['ipd:surgery:preopCheck', 'ipd:anesthesia:edit']"
                     data-testid="p134-op-safety"
                     link
                     type="primary"
@@ -304,7 +304,7 @@
           />
           <el-button :icon="Refresh" data-testid="p134-mx-refresh" @click="loadMatrix">刷新</el-button>
           <el-button
-              v-perm="'ipd:surgery:edit'"
+              v-perm="'ipd:surgery:schedule'"
               type="primary"
               plain
               :icon="Setting"
@@ -376,7 +376,7 @@
                   <div class="mt-1 flex flex-wrap gap-x-2">
                     <el-button
                         v-if="op.operationStatus === 1 || op.operationStatus === 2"
-                        v-perm="['ipd:surgery:edit', 'ipd:anesthesia:edit']"
+                        v-perm="['ipd:surgery:preopCheck', 'ipd:anesthesia:edit']"
                         data-testid="p134-mx-safety"
                         link
                         size="small"
@@ -387,7 +387,7 @@
                     </el-button>
                     <el-button
                         v-if="op.canSchedule"
-                        v-perm="'ipd:surgery:edit'"
+                        v-perm="'ipd:surgery:schedule'"
                         link
                         size="small"
                         type="warning"
@@ -397,7 +397,7 @@
                     </el-button>
                     <el-button
                         v-if="op.canPreopCheck"
-                        v-perm="'ipd:surgery:edit'"
+                        v-perm="'ipd:surgery:preopCheck'"
                         link
                         size="small"
                         type="warning"
@@ -434,7 +434,7 @@
                   </div>
                   <el-button
                       v-if="op.canSchedule"
-                      v-perm="'ipd:surgery:edit'"
+                      v-perm="'ipd:surgery:schedule'"
                       class="mt-1"
                       data-testid="p134-mx-schedule"
                       link

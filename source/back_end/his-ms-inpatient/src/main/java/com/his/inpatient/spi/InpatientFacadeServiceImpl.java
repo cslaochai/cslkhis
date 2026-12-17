@@ -14,6 +14,7 @@ import com.his.inpatient.mapper.*;
 import com.his.inpatient.support.SummaryOperationSeq;
 import com.his.inpatient.vo.InpatientAdmitNotifyPayloadVO;
 import com.his.spi.dto.ClosedLoopRecordDTO;
+import com.his.spi.dto.AdmissionTeamBindDTO;
 import com.his.spi.dto.InpatientAdmitDTO;
 import com.his.spi.dto.SurgeryOperationDTO;
 import com.his.spi.service.*;
@@ -50,6 +51,12 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
     private final BizInpatientSummaryMapper bizInpatientSummaryMapper;
 
     private final BizInpatientOperationMapper bizInpatientOperationMapper;
+
+    private final BizInpatientDiagnosisMapper bizInpatientDiagnosisMapper;
+
+    private final BedTeamMapper bedTeamMapper;
+
+    private final AdmissionTeamBindFacadeService admissionTeamBindFacadeService;
 
     private final BizInpatientRecordMapper bizInpatientRecordMapper;
 
@@ -255,6 +262,8 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         // 未分床时 bed_id 落库为 0（列 NOT NULL DEFAULT 0，与「0=未记」同口径），不写 0 当真实床位
         occupyBed(bed, dto.getPatientId(), dto.getWardId());
         createSummaryDraft(admission, patient, ward, bed);
+        // 与入出院管理走同一套「分床按病区包床配置带出管床医师与责任护士」，否则急诊收治的在院患者没有管床团队
+        autoBindTeam(admission, bed, admitTime);
 
         // 收治回填必须放在最后：入院记录真的落库了，才把证置为已收治
         if (order != null) {
@@ -665,6 +674,57 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
                 ? admission.getAdmitDiagnosisName() : admission.getDiagnosis());
         summary.setSummaryStatus(SummaryStatusEnum.DRAFT.getCode());
         bizInpatientSummaryMapper.insert(summary);
+        // 入院主诊断要直接成为首页「主要诊断」（与入出院管理口径一致），否则医生打开首页看到「暂无诊断」
+        if (bizInpatientDiagnosisMapper.selectCount(new LambdaQueryWrapper<BizInpatientDiagnosis>()
+                .eq(BizInpatientDiagnosis::getAdmissionId, admission.getAdmissionId())) == 0
+                && TextUtil.hasText(summary.getMainDiagnosisName())) {
+            BizInpatientDiagnosis diagnosis = new BizInpatientDiagnosis();
+            diagnosis.setAdmissionId(admission.getAdmissionId());
+            diagnosis.setSeqNo(1);
+            diagnosis.setDiagType(1);
+            diagnosis.setIcdCode(summary.getMainDiagnosisCode());
+            diagnosis.setIcdName(summary.getMainDiagnosisName());
+            diagnosis.setAdmitCondition(1);
+            diagnosis.setCcLevel("NONE");
+            bizInpatientDiagnosisMapper.insert(diagnosis);
+        }
+    }
+
+    /**
+     * 分床按病区包床配置带出管床团队（与 InpatientServiceImpl#autoBindTeam 同口径）。
+     * 端口实现不注入本模块编排 Service，这里直接用 mapper 读包床配置。
+     */
+    private void autoBindTeam(BizAdmission admission, SysBed bed, LocalDateTime effective) {
+        if (admission == null || bed == null || bed.getBedId() == null) {
+            return;
+        }
+        try {
+            BedTeamDefaultVO doctorCfg = bedTeamMapper.selectDefaultDoctor(bed.getBedId());
+            BedTeamDefaultVO nurseCfg = bedTeamMapper.selectDefaultNurse(bed.getBedId());
+            if (doctorCfg == null && nurseCfg == null) {
+                return;
+            }
+            AdmissionTeamBindDTO bind = new AdmissionTeamBindDTO();
+            bind.setAdmissionId(admission.getAdmissionId());
+            bind.setPatientId(admission.getPatientId());
+            bind.setDeptId(admission.getDeptId());
+            DeptBriefVO dept = admission.getDeptId() == null ? null
+                    : systemFacadeService.findDepartment(admission.getDeptId());
+            bind.setDeptName(dept == null || dept.getDeptName() == null ? "" : dept.getDeptName());
+            bind.setWardId(admission.getWardId());
+            bind.setBedId(bed.getBedId());
+            bind.setAttendingDoctorId(admission.getAdmitDoctorId() != null && admission.getAdmitDoctorId() != 0L
+                    ? admission.getAdmitDoctorId() : (doctorCfg == null ? null : doctorCfg.getDoctorId()));
+            bind.setChiefDoctorId(doctorCfg == null ? null : doctorCfg.getDoctorId());
+            bind.setChargeNurseId(nurseCfg == null ? null : nurseCfg.getNurseId());
+            bind.setEffectiveTime(effective == null ? LocalDateTime.now() : effective);
+            bind.setRemark("分床自动带出（病区包床配置："
+                    + (doctorCfg == null || !TextUtil.hasText(doctorCfg.getGroupName()) ? "未分组" : doctorCfg.getGroupName()) + "）");
+            admissionTeamBindFacadeService.autoBindTeam(bind);
+        } catch (Exception e) {
+            // 配置层出错不能把入院整笔回滚：人已经住进来了
+            log.warn("[入院登记] 自动带出管床团队失败 admissionId={}", admission.getAdmissionId(), e);
+        }
     }
 
     private BizAdmissionOrder requireAdmittable(Long orderId) {

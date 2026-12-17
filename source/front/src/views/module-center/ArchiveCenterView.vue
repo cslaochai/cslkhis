@@ -37,7 +37,9 @@ const permOf = {
 };
 const visibleTabs = computed(() => order.filter((k) => hasPermission(permOf[k])));
 /** 待办深链：按消息类型直接落到对应 tab（归档超期→归档、借阅超期→借阅、编码退修→编码池） */
-const MSG_TAB = {'emr-arch': 'archive', 'arch-borrow': 'borrow', 'code-task': 'coding'};
+const MSG_TAB = {'emr-arch': 'archive', 'arch-borrow': 'borrow', 'code-task': 'coding',
+  // 统一待办流程深链：点「单据」带 bizType=流程编码 过来，直接落到对应 tab
+  ARCHIVE_BORROW: 'borrow'};
 
 onMounted(async () => {
   await loadPermissions();

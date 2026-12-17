@@ -291,6 +291,44 @@ public class FollowupTaskServiceImpl extends ServiceImpl<BizFollowupTaskMapper, 
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public BizFollowupTask createChronicFollowupIfAbsent(Long patientId, String patientNo, String patientName,
+                                                         String diagnosis, Long deptId, String deptName,
+                                                         int daysAhead, String operator) {
+        if (patientId == null || !TextUtil.hasText(diagnosis)) {
+            return null;
+        }
+        // 幂等：同一患者已有未完成的慢病随访（待随访/随访中）就不再建 —— 建档建一次、结诊又会触发一次
+        Long pending = bizFollowupTaskMapper.selectCount(new LambdaQueryWrapper<BizFollowupTask>()
+                .eq(BizFollowupTask::getPatientId, patientId)
+                .eq(BizFollowupTask::getFollowupType, FollowupTypeEnum.CHRONIC.getCode())
+                .in(BizFollowupTask::getFollowupStatus, FollowupTaskStatusEnum.PENDING.getCode(),
+                        FollowupTaskStatusEnum.DOING.getCode()));
+        if (pending != null && pending > 0) {
+            return null;
+        }
+        int days = Math.max(daysAhead, 1);
+        String disease = TextUtil.cut(diagnosis, 200);
+        BizFollowupTask task = new BizFollowupTask();
+        task.setTaskNo(redisSequenceService.generateFollowupTaskNo());
+        task.setPatientId(patientId);
+        task.setPatientNo(patientNo);
+        task.setPatientName(patientName);
+        task.setDeptId(deptId);
+        task.setDeptName(deptName);
+        task.setDiagnosis(disease);
+        task.setFollowupType(FollowupTypeEnum.CHRONIC.getCode());
+        task.setFollowupContent(TextUtil.cut("慢病随访：关注「" + disease + "」病情变化，指导用药", 500));
+        task.setFollowupTime(LocalDateTime.now().plusDays(days));
+        task.setFollowupStatus(FollowupTaskStatusEnum.PENDING.getCode());
+        task.setRemark(TextUtil.cut("按慢病档案自动生成（+" + days + " 天）", 500));
+        task.setCreateBy(TextUtil.hasText(operator) ? operator : SYSTEM_AUTO_FOLLOWUP_OPERATOR);
+        task.setCreateTime(LocalDateTime.now());
+        this.save(task);
+        return task;
+    }
+
+    @Override
     public BizFollowupTaskVO getFollowupTaskDetail(Long taskId) {
         return toVo(loadTask(taskId), true);
     }

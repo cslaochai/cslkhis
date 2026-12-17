@@ -13,6 +13,7 @@ import com.his.clinical.mapper.*;
 import com.his.clinical.service.AiDraftDiffService;
 import com.his.clinical.service.ChronicRecordService;
 import com.his.clinical.service.EmrService;
+import com.his.clinical.service.FollowupTaskService;
 import com.his.clinical.service.EmrHandoverService;
 import com.his.clinical.service.EmrSignatureService;
 import com.his.clinical.service.QualityControlService;
@@ -88,6 +89,7 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
     private final BizMedicalRecordArchiveMapper bizMedicalRecordArchiveMapper;
     private final QualityControlService qualityControlService;
     private final BizFollowupTaskMapper bizFollowupTaskMapper;
+    private final FollowupTaskService followupTaskService;
     private final ChronicRecordService chronicRecordService;
     private final MedicalTechFacadeService medicalTechFacadeService;
     private final AiDraftDiffService aiDraftDiffService;
@@ -1965,22 +1967,24 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
             // 6. 生成病案首页
             generateArchive(bizMedicalRecord);
 
-            // 10. 生成随访任务（慢病或需要复诊的患者）
+            // 10. 生成随访任务：慢病随访认「有效慢病档案」的病种（17 个病种一视同仁），
+            //     没有档案的才退回诊断关键词兜底（糖尿病/高血压/冠心病）；建档与结诊共用幂等入口
             String diagnosis = recordSaveDTO.getDiagnosis();
-            if (diagnosis != null && Arrays.stream(HUIFANG_TYPE).anyMatch(diagnosis::contains)) {
-                BizFollowupTask task = new BizFollowupTask();
-                task.setTaskNo(redisSequenceService.generateFollowupTaskNo());
-                task.setPatientId(patientInfo.getId());
-                task.setPatientNo(patientInfo.getPatientNo());
-                task.setPatientName(patientInfo.getPatientName());
-                task.setDiagnosis(diagnosis);
-                task.setFollowupType(FollowupTypeEnum.CHRONIC.getCode());
-                task.setFollowupContent("慢病随访：关注病情变化，指导用药");
-                task.setFollowupTime(LocalDateTime.now().plusDays(30)); // 30天后随访
-                task.setFollowupStatus(FollowupTaskStatusEnum.PENDING.getCode());
-                task.setCreateBy(currentUser.getRealName());
-                task.setCreateTime(LocalDateTime.now());
-                bizFollowupTaskMapper.insert(task);
+            List<ChronicRecordListVO> chronicActives = patientInfo.getId() == null
+                    ? List.of() : chronicRecordService.activeList(patientInfo.getId());
+            String chronicDisease = chronicActives.stream()
+                    .map(ChronicRecordListVO::getDiseaseName)
+                    .filter(TextUtil::hasText)
+                    .distinct()
+                    .collect(Collectors.joining("、"));
+            if (TextUtil.hasText(chronicDisease)) {
+                followupTaskService.createChronicFollowupIfAbsent(patientInfo.getId(), patientInfo.getPatientNo(),
+                        patientInfo.getPatientName(), chronicDisease, bizMedicalRecord.getDeptId(),
+                        bizMedicalRecord.getDeptName(), 30, currentUser.getRealName());
+            } else if (diagnosis != null && Arrays.stream(HUIFANG_TYPE).anyMatch(diagnosis::contains)) {
+                followupTaskService.createChronicFollowupIfAbsent(patientInfo.getId(), patientInfo.getPatientNo(),
+                        patientInfo.getPatientName(), diagnosis, bizMedicalRecord.getDeptId(),
+                        bizMedicalRecord.getDeptName(), 30, currentUser.getRealName());
             }
 
             // 11. 生成病历归档记录

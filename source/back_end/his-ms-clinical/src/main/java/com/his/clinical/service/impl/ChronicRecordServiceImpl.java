@@ -16,6 +16,7 @@ import com.his.common.enums.ChronicConfirmStatusEnum;
 import com.his.clinical.mapper.BizChronicRecordMapper;
 import com.his.clinical.mapper.BizPrescriptionMapper;
 import com.his.clinical.service.ChronicRecordService;
+import com.his.clinical.service.FollowupTaskService;
 import com.his.clinical.vo.ChronicStatDiseaseVO;
 import com.his.clinical.vo.ChronicStatVO;
 import com.his.common.enums.YbChronicDisplayStatusEnum;
@@ -62,6 +63,7 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
     private final DeptScopeService deptScopeService;
     private final SysMessageService sysMessageService;
     private final YbChronicRegFacadeService ybChronicRegFacadeService;
+    private final FollowupTaskService followupTaskService;
 
     @Override
     public ChronicRecordListVO upsert(ChronicUpsertDTO dto) {
@@ -100,6 +102,15 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
         record.setReviewCount(0);
         record.setRemark(dto.getRemark());
         bizChronicRecordMapper.insert(record);
+        // 建档即纳入慢病随访计划（30 天后）；与结诊生成同一幂等入口，已有待随访/随访中则不重复建。
+        // 随访是建档后的配套义务，生成失败只 warn，不回滚已建好的档案
+        try {
+            followupTaskService.createChronicFollowupIfAbsent(record.getPatientId(), record.getPatientNo(),
+                    record.getPatientName(), record.getDiseaseName(), record.getDeptId(), record.getDeptName(),
+                    30, current.getRealName());
+        } catch (Exception e) {
+            log.warn("[慢病] 建档后生成慢病随访任务失败 patientId={}：{}", record.getPatientId(), e.getMessage());
+        }
         return toVO(record);
     }
 
@@ -339,6 +350,14 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
             sysMessageService.closeTodoByBiz(BizTypeEnum.CHRONIC_REVIEW.getType(), record.getId(), 1);
         } catch (Exception e) {
             log.warn("[慢病] 复审后关闭到期待办失败 recordNo={}：{}", record.getRecordNo(), e.getMessage());
+        }
+        // 复审 = 新一轮年度评估，重新纳入慢病随访计划（已有待随访/随访中则被幂等闸拦下，不重复建）
+        try {
+            followupTaskService.createChronicFollowupIfAbsent(record.getPatientId(), record.getPatientNo(),
+                    record.getPatientName(), record.getDiseaseName(), record.getDeptId(), record.getDeptName(),
+                    30, UserUtils.getCurrentUser().getRealName());
+        } catch (Exception e) {
+            log.warn("[慢病] 复审后生成慢病随访任务失败 patientId={}：{}", record.getPatientId(), e.getMessage());
         }
         return toVO(record);
     }

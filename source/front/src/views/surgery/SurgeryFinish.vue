@@ -87,7 +87,7 @@
     </div>
     <template #footer>
       <el-button
-          v-perm="'ipd:surgery:edit'"
+          v-perm="'ipd:surgery:finish'"
           :loading="finishSubmitting"
           data-testid="p4-op-finish-submit"
           type="primary"

@@ -39,7 +39,7 @@
     </div>
     <template #footer>
       <el-button
-          v-perm="'ipd:surgery:edit'"
+          v-perm="'ipd:surgery:preopCheck'"
           :loading="checkSubmitting"
           data-testid="p4-op-check-submit"
           type="primary"

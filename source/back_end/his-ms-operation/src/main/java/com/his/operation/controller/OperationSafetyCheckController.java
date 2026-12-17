@@ -31,7 +31,7 @@ public class OperationSafetyCheckController {
         return Result.success(operationSafetyCheckService.cardsByApply(applyId));
     }
 
-    @PreAuthorize("hasAnyAuthority('ipd:surgery:edit', 'ipd:anesthesia:edit')")
+    @PreAuthorize("hasAnyAuthority('ipd:surgery:preopCheck', 'ipd:anesthesia:edit')")
     @Operation(summary = "签某一阶段（三方签名齐 + 必核项齐 + 时段顺序对），返回核查单号")
     @PostMapping("/sign")
     public Result<String> sign(@RequestBody @Valid SafetyCheckSignDTO dto) {

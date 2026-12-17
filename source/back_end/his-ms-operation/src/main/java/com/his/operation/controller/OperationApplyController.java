@@ -54,7 +54,7 @@ public class OperationApplyController {
         return Result.success("手术申请已提交（等待手术室排台）", operationApplyService.save(dto));
     }
 
-    @PreAuthorize("hasAuthority('ipd:surgery:edit')")
+    @PreAuthorize("hasAuthority('ipd:surgery:schedule')")
     @Operation(summary = "排台（占位：锁手术间与时段，24 小时内需审批并定版）")
     @PostMapping("/schedule")
     public Result<Void> schedule(@RequestBody @Valid OperationScheduleDTO dto) {
@@ -78,7 +78,7 @@ public class OperationApplyController {
         return Result.success("已定版", null);
     }
 
-    @PreAuthorize("hasAuthority('ipd:surgery:edit')")
+    @PreAuthorize("hasAuthority('ipd:surgery:preopCheck')")
     @Operation(summary = "术前核对（已排期→术前核对完成；4 项必核项缺一不可）")
     @PostMapping("/preopCheck")
     public Result<Void> preopCheck(@RequestBody @Valid OperationPreopCheckDTO dto) {
@@ -86,7 +86,7 @@ public class OperationApplyController {
         return Result.success("术前核对已完成", null);
     }
 
-    @PreAuthorize("hasAuthority('ipd:surgery:edit')")
+    @PreAuthorize("hasAuthority('ipd:surgery:start')")
     @Operation(summary = "手术开始（记实际开始时间，公告屏转「进行中」）")
     @PostMapping("/start")
     public Result<Void> start(@RequestBody @Valid OperationStartDTO dto) {
@@ -94,7 +94,7 @@ public class OperationApplyController {
         return Result.success("已登记开台时间", null);
     }
 
-    @PreAuthorize("hasAuthority('ipd:surgery:edit')")
+    @PreAuthorize("hasAuthority('ipd:surgery:finish')")
     @Operation(summary = "手术完成（回写病案首页手术明细 + 手术记录病历）")
     @PostMapping("/finish")
     public Result<Void> finish(@RequestBody @Valid OperationFinishDTO dto) {
@@ -150,3 +150,4 @@ public class OperationApplyController {
         return Result.success(operationApplyService.checkItems());
     }
 }
+

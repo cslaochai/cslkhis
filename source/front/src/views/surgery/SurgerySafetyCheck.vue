@@ -110,7 +110,7 @@
     <template #footer>
       <el-button
           v-if="safetyForm.phase"
-          v-perm="['ipd:surgery:edit', 'ipd:anesthesia:edit']"
+          v-perm="['ipd:surgery:preopCheck', 'ipd:anesthesia:edit']"
           :loading="safetySubmitting"
           data-testid="p134-safety-submit"
           type="primary"
