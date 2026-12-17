@@ -36,8 +36,15 @@
         <el-table-column align="center" label="适用性别" width="90">
           <template #default="{ row }">{{ genderText(row.genderLimit) }}</template>
         </el-table-column>
-        <el-table-column align="right" label="原价(元)" width="100">
-          <template #default="{ row }">{{ money(row.listPrice) }}</template>
+        <el-table-column align="right" label="原价(元)" width="140">
+          <template #default="{ row }">
+            <span>{{ money(row.listPrice) }}</span>
+            <el-tooltip v-if="row.priceOutdated"
+                        :content="`当前目录价合计 ￥${money(row.currentListPrice)}，原价快照 ￥${money(row.listPrice)}；编辑保存后按现行目录价重算并回到草稿`"
+                        placement="top">
+              <el-tag class="ml-1" size="small" type="warning">已过期</el-tag>
+            </el-tooltip>
+          </template>
         </el-table-column>
         <el-table-column align="right" label="套餐价(元)" prop="price" width="110"/>
         <el-table-column align="center" label="折扣率" width="80">
@@ -119,6 +126,7 @@
  *    审批动作（提交/撤回/通过/驳回）在「体检价格定价」29901（sql/493），本页只管套餐构成与启停。
  */
 import {onMounted, reactive, ref} from 'vue';
+import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Plus, Refresh, Search, CircleClose, Edit, View} from '@element-plus/icons-vue';
 import {checkupPackageDisable, checkupPackageListPage} from '@/api/checkup';
@@ -223,8 +231,16 @@ const disable = async (row) => {
     
   }
 };
-// 定价审批（提交/撤回/通过/驳回）已收口到同目录「体检价格定价」29901（sql/493），本页只管套餐构成与启停
+// 定价审批（提交/撤回/通过/驳回）已收口到同目录「体检价格定价」29901（sql/493），本页只管套餐构成与启停；
+// 审批动作已迁入工作流「统一待办」（流程 CHECKUP_PACKAGE_PRICE，sql/487）
+const route = useRoute();
 onMounted(() => {
   loadList();
+  // 从统一待办「单据」跳过来带 bizId：直接打开该套餐详情弹框
+  if (route.query.bizId) {
+    detailId.value = String(route.query.bizId);
+    detailRow.value = null;
+    detailVisible.value = true;
+  }
 });
 </script>

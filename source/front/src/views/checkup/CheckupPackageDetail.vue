@@ -34,6 +34,10 @@
         <el-descriptions-item :span="3" label="备注">{{ detail.remark || '' }}</el-descriptions-item>
       </el-descriptions>
 
+      <!-- 原价是保存套餐时的快照，目录调价不回刷：实时比对后在此提示 -->
+      <el-alert v-if="detail.priceOutdated" class="mt-3" :closable="false" show-icon type="warning"
+                :title="`项目原价已过期：当前目录价合计 ￥${money(detail.currentListPrice)}，原价快照 ￥${money(detail.listPrice)}。编辑保存后明细金额与套餐价将按现行目录价重算，并回到草稿重新审批。`"/>
+
       <el-table :data="detail.items || []" border class="mt-3" max-height="360" size="small">
         <el-table-column label="项目名称" min-width="180" prop="itemName" show-overflow-tooltip/>
         <el-table-column label="项目编码" prop="itemCode" width="120"/>
@@ -45,6 +49,13 @@
         </el-table-column>
         <el-table-column align="right" label="单项金额(元)" width="110">
           <template #default="{ row }">{{ money(row.amount) }}</template>
+        </el-table-column>
+        <el-table-column align="right" label="目录现价(元)" width="110">
+          <template #default="{ row }">
+            <span :class="row.amountChanged ? 'text-red-500 font-medium' : ''">
+              {{ row.currentAmount == null ? '已停用/删除' : money(row.currentAmount) }}
+            </span>
+          </template>
         </el-table-column>
       </el-table>
     </div>

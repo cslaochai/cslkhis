@@ -37,6 +37,8 @@ import com.his.charge.service.PaymentService;
 import com.his.charge.service.SettlementBillService;
 import com.his.charge.service.ArrearsControlGateService;
 import com.his.charge.service.ChargePolicyPriceService;
+import com.his.charge.service.YbMappingService;
+import com.his.charge.vo.YbMappingMatchVO;
 import com.his.spi.vo.ArrearsControlCheckResultVO;
 import com.his.common.enums.*;
 import com.his.common.util.NumUtil;
@@ -83,6 +85,8 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
     private final InsuranceRealTimeSettleService insuranceRealTimeSettleService;
 
     private final ChargePolicyPriceService chargePolicyPriceService;
+
+    private final YbMappingService ybMappingService;
 
     // ---------- 政策价 ----------
 
@@ -830,5 +834,45 @@ public class ChargeFacadeServiceImpl implements ChargeFacadeService {
             this.code = code;
             this.name = name;
         }
+    }
+
+    // ---------- 医保目录类别（与 2204/2301 明细上传同一口径） ----------
+
+    @Override
+    public Integer resolveYbCatalogType(Integer paymentItemType, String itemCode) {
+        if (!TextUtil.hasText(itemCode)) {
+            return FeeCatalogTypeEnum.SELF_PAY.getCode();
+        }
+        Map<String, Integer> hit = resolveYbCatalogTypes(paymentItemType, List.of(itemCode));
+        return hit.getOrDefault(itemCode, FeeCatalogTypeEnum.SELF_PAY.getCode());
+    }
+
+    @Override
+    public Map<String, Integer> resolveYbCatalogTypes(Integer paymentItemType, Collection<String> itemCodes) {
+        if (itemCodes == null || itemCodes.isEmpty()) {
+            return Map.of();
+        }
+        List<String> codes = itemCodes.stream().filter(TextUtil::hasText).distinct().toList();
+        if (codes.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, YbMappingMatchVO> mappings = ybMappingService.matchByItemCodes(codes);
+        Integer ybItemType = YbMappingService.mappingItemTypeOf(paymentItemType);
+        Map<String, Integer> out = new HashMap<>();
+        for (String code : codes) {
+            YbMappingMatchVO m = mappings.get(YbMappingService.matchKey(ybItemType, code));
+            if (m == null) {
+                // 字典外编码（item_type=6-账单项目）兜底反查：与 2204/2301 明细上传同口径
+                m = mappings.get(YbMappingService.matchKey(YbMappingItemTypeEnum.LEDGER.getCode(), code));
+            }
+            if (m == null || !TextUtil.hasText(m.getYbCode())) {
+                out.put(code, FeeCatalogTypeEnum.SELF_PAY.getCode());
+                continue;
+            }
+            FeeCatalogTypeEnum level = FeeCatalogTypeEnum.fromCode(m.getInsuranceLevel());
+            boolean usable = level != null && level != FeeCatalogTypeEnum.SELF_PAY;
+            out.put(code, usable ? level.getCode() : FeeCatalogTypeEnum.SELF_PAY.getCode());
+        }
+        return out;
     }
 }

@@ -1,6 +1,7 @@
 package com.his.patient.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.his.common.enums.CheckupItemSourceEnum;
 import com.his.common.enums.CheckupStatusEnum;
 import com.his.common.enums.InsRecordStatusEnum;
 import com.his.common.enums.LabRecordStatusEnum;
@@ -16,9 +17,11 @@ import com.his.spi.vo.CheckupTechVOs;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,8 +31,9 @@ import java.util.Objects;
  * 体检结果 ← 医技执行记录 同步。
  *
  * <p>只在医技**审核后**才把结果写进体检：设备刚出结果时只是技师草稿，总检不能拿它下结论。
- * 同步是拉取式的（打开体检详情/总检/签发时拉一次，另有定时兜底），不要求医技模块反向回调，
- * 避免两个模块互相依赖。</p>
+ * 主路径是事件驱动：医技审核落库后推 {@code TechResultPublishedDTO}，
+ * {@code CheckupTechResultListener} 按单回填；{@code CheckupTechSyncJob} 只做兜底对账。
+ * 体检详情/总检/签发打开时仍会拉一次，保证页面看到的是最新值。</p>
  */
 @Slf4j
 @Service
@@ -45,11 +49,38 @@ public class CheckupTechSyncService {
     private final CheckupReportService checkupReportService;
 
     /**
+     * 按单张医技记录回填（事件入口）。
+     *
+     * <p>医技审核落库后推 {@code TechResultPublishedDTO} 过来，这里反查「哪几张体检结果行挂了这张单」，
+     * 只同步这几张体检单。一张检验单常被一个组合的多行共享，所以先 distinct 体检单。
+     */
+    public void syncByTechRecord(Integer techType, Long techRecordId) {
+        if (techType == null || techRecordId == null) {
+            return;
+        }
+        List<Long> recordIds = bizCheckupResultMapper.selectList(new LambdaQueryWrapper<BizCheckupResult>()
+                        .select(BizCheckupResult::getRecordId)
+                        .eq(BizCheckupResult::getTechRecordId, techRecordId)
+                        .eq(BizCheckupResult::getDelFlag, 0))
+                .stream()
+                .map(BizCheckupResult::getRecordId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        for (Long recordId : recordIds) {
+            syncRecord(recordId);
+        }
+    }
+
+    /**
      * 把某次体检下所有挂了医技单的结果行与医技记录对齐。
+     *
+     * <p>REQUIRES_NEW：事件监听器在 AFTER_COMMIT 阶段调用，原事务已提交但连接还挂在同步上下文里，
+     * 默认的 REQUIRED 会"加入"那个已完成的事务，写入没人提交。这里必须开新事务。</p>
      *
      * @return true=有字段被更新
      */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public boolean syncRecord(Long recordId) {
         if (recordId == null) {
             return false;
@@ -63,7 +94,7 @@ public class CheckupTechSyncService {
         }
 
         Map<String, CheckupTechVOs.Snapshot> cache = new HashMap<>();
-        boolean changed = false;
+        List<BizCheckupResult> dirty = new ArrayList<>();
         for (BizCheckupResult row : rows) {
             String key = row.getTechRecordType() + ":" + row.getTechRecordId();
             CheckupTechVOs.Snapshot snapshot = cache.computeIfAbsent(key,
@@ -73,22 +104,22 @@ public class CheckupTechSyncService {
             }
             if (!Objects.equals(row.getTechRecordStatus(), snapshot.getStatus())) {
                 row.setTechRecordStatus(snapshot.getStatus());
-                changed = true;
+                dirty.add(row);
             }
-            boolean audited = isAudited(row.getTechRecordType(), snapshot.getStatus());
-            if (!audited) {
+            if (!isAudited(row.getTechRecordType(), snapshot.getStatus())) {
                 continue;
             }
-            if (applySnapshot(row, snapshot)) {
-                changed = true;
+            if (applySnapshot(row, snapshot) && !dirty.contains(row)) {
+                dirty.add(row);
             }
         }
-        if (changed) {
-            for (BizCheckupResult row : rows) {
+        if (!dirty.isEmpty()) {
+            for (BizCheckupResult row : dirty) {
                 bizCheckupResultMapper.updateById(row);
             }
+            log.info("[体检回填] 体检单 {} 回填 {} 行", recordId, dirty.size());
         }
-        // 状态推进不能挂在 changed 上：首轮回填后再次同步会因字段已一致而 changed=false，
+        // 状态推进不能挂在 dirty 上：首轮回填后再次同步会因字段已一致而 dirty 为空，
         // 登记单就会永远停在「已登记」。这里每次同步都按当前结果值校正一次。
         BizCheckupRecord record = bizCheckupRecordMapper.selectById(recordId);
         if (record != null) {
@@ -99,7 +130,7 @@ public class CheckupTechSyncService {
             }
             checkupReportService.markFinishedIfComplete(record, record.getUpdateBy());
         }
-        return changed;
+        return !dirty.isEmpty();
     }
 
     /**
@@ -109,7 +140,7 @@ public class CheckupTechSyncService {
         if (status == null) {
             return false;
         }
-        if (Objects.equals(techType, 2)) {
+        if (Objects.equals(techType, CheckupItemSourceEnum.INSPECTION.getCode())) {
             return status >= InsRecordStatusEnum.REVIEWED.getCode()
                     || status.equals(InsRecordStatusEnum.CANCELLED.getCode());
         }
@@ -123,7 +154,7 @@ public class CheckupTechSyncService {
     private boolean applySnapshot(BizCheckupResult row, CheckupTechVOs.Snapshot snapshot) {
         // 取消码两套枚举口径不同：检查 CANCELLED=7，检验 CANCELLED=8；必须按类型分别比对，
         // 否则检验已发布(7)会撞上检查取消码(7)被误判为取消、整组结果回填不上。
-        boolean cancelled = Objects.equals(row.getTechRecordType(), 2)
+        boolean cancelled = Objects.equals(row.getTechRecordType(), CheckupItemSourceEnum.INSPECTION.getCode())
                 ? Objects.equals(snapshot.getStatus(), InsRecordStatusEnum.CANCELLED.getCode())
                 : Objects.equals(snapshot.getStatus(), LabRecordStatusEnum.CANCELLED.getCode());
         if (cancelled) {
@@ -133,7 +164,7 @@ public class CheckupTechSyncService {
         String unit = null;
         String ref = null;
         Integer abnormal = null;
-        if (Objects.equals(row.getTechRecordType(), 2)) {
+        if (Objects.equals(row.getTechRecordType(), CheckupItemSourceEnum.INSPECTION.getCode())) {
             value = TextUtil.hasText(snapshot.getConclusion())
                     ? snapshot.getConclusion() : null;
             abnormal = looksNormal(value) ? 0 : 1;

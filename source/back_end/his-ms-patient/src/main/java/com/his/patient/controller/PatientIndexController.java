@@ -23,8 +23,10 @@ import java.util.List;
 @RestController
 @RequestMapping("/patient/patientIndex")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('patient:empi:list')")
 public class PatientIndexController {
+
+    /** 读权限唯一口径：能进「患者主索引」页就能看查询类结果，写动作各自单标 */
+    private static final String READ = "hasAuthority('patient:empi:list')";
 
     private final PatientIndexService patientIndexService;
 
@@ -32,6 +34,7 @@ public class PatientIndexController {
      * 患者主索引分页，逐行带出档案完整度与业务数据量，默认不含已并入主档的影子档案。
      * 用于「患者主索引」页的档案列表标签卡。
      */
+    @PreAuthorize(READ)
     @Operation(summary = "患者主索引分页（含档案完整度与业务数据量）")
     @PostMapping("/listPage")
     public Result<PageResult<PatientIndexVO>> listPage(@Valid @RequestBody PatientIndexQueryDTO queryDTO) {
@@ -42,6 +45,7 @@ public class PatientIndexController {
      * 疑似重复档案检测：按匹配强度分级成组返回，只提示「值得看一眼」，不构成可自动合并的结论。
      * 用于「患者主索引」页的疑似重复检测标签卡，是人工发起合并的前置环节。
      */
+    @PreAuthorize(READ)
     @Operation(summary = "疑似重复档案检测（分级；返回的是'值得看一眼'而非'应该合并'）")
     @PostMapping("/duplicateList")
     public Result<List<PatientDuplicateGroupVO>> duplicateList(@Valid @RequestBody PatientIndexQueryDTO queryDTO) {
@@ -52,6 +56,7 @@ public class PatientIndexController {
      * 单份档案的主索引详情，含其所属主档下的其他档案与各自的业务数据量。
      * 用于档案列表与疑似重复检测两处打开的档案详情抽屉。
      */
+    @PreAuthorize(READ)
     @Operation(summary = "患者主索引详情（含同主档下的其他档案）")
     @GetMapping("/getDetailById")
     public Result<PatientIndexVO> getDetailById(@RequestParam Long patientId) {
@@ -83,8 +88,12 @@ public class PatientIndexController {
     /**
      * 合并历史分页：合并单号、主档与被并档案、匹配级别、理由、操作人及当前状态。
      * 用于「患者主索引」页的合并历史标签卡，也是发起撤销的取数来源。
+     *
+     * <p>读权限挂 list 而不是 edit：历史是查询结果，与「能不能发起合并」是两件事。
+     * 曾按 edit 守卫——系统管理员按 557 只保留只读码，于是点开标签卡 403、
+     * 历史明明有 33 条却显示"暂无数据"。
      */
-    @PreAuthorize("hasAuthority('patient:empi:edit')")
+    @PreAuthorize(READ)
     @Operation(summary = "合并历史分页")
     @PostMapping("/mergeLogListPage")
     public Result<PageResult<PatientMergeLogVO>> mergeLogListPage(@Valid @RequestBody PatientIndexQueryDTO queryDTO) {
@@ -95,6 +104,7 @@ public class PatientIndexController {
      * 主索引概览指标：档案唯一性与完整性两组数。
      * 用于「患者主索引」页顶部统计卡片，合并与撤销完成后随列表一并刷新。
      */
+    @PreAuthorize(READ)
     @Operation(summary = "EMPI 概览指标（唯一性/完整性）")
     @GetMapping("/stats")
     public Result<PatientIndexStatVO> stats() {
@@ -105,6 +115,7 @@ public class PatientIndexController {
      * 主索引字典：匹配级别清单与参与匹配的档案关键字段清单，与后端判定规则同源。
      * 用于「患者主索引」页挂载时取筛选下拉与列头文案，前端不自行硬编码。
      */
+    @PreAuthorize(READ)
     @Operation(summary = "字典：匹配级别 / 档案关键字段清单")
     @GetMapping("/dict")
     public Result<PatientIndexDictVO> dict() {

@@ -508,18 +508,13 @@ const handleResultEntry = async (row) => {
 const handleSubmitResult = async () => {
   if (!selectedOrder.value)
     return;
-  // 出结果即落报告医师签名：先取 PIN，取消则不提交
-  const pin = await pinDialogRef.value.askPin();
-  if (pin == null) {
-    ElMessage.info('已取消签名，检查结果未提交');
-    return;
-  }
+  // 出结果是过程签（报告尚未定稿）：凭登录态落报告医师签名，不弹 PIN；审核才要本人确认。
   try {
     await executeInspection(selectedOrder.value.id, {
       resultDescription: inspectionResultForm.value.resultDescription,
       resultConclusion: inspectionResultForm.value.resultConclusion,
       suggestions: inspectionResultForm.value.suggestions,
-    }, pin);
+    }, '');
     ElMessage.success('检查结果提交成功');
     showResultDialog.value = false;
     loadData();

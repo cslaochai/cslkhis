@@ -88,6 +88,12 @@ public class SignCertFacadeServiceImpl implements SignCertFacadeService {
     }
 
     @Override
+    public String signWithCertNoConfirm(Long certId, String content) {
+        SysSignCert cert = sysSignCertMapper.selectById(certId);
+        return signCertService.signWithoutPinConfirm(cert, content);
+    }
+
+    @Override
     public SignPreCheckVO preCheckForSign(Long empId) {
         return signCertService.preCheckForSign(empId);
     }

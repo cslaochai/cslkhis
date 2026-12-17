@@ -146,8 +146,12 @@ public class EmrSignatureServiceImpl extends ServiceImpl<BizEmrSignatureMapper, 
 
         String content = subject.contentWithPrev(prevDigest);
         String digest = signCertFacadeService.sha256Hex(content);
-        // 软签：PIN 校验与私钥使用都在签名域内完成，这里只拿签名值
-        String signValue = signCertFacadeService.signWithCert(cert.getId(), content, cmd.getPin());
+        // 软签：PIN 校验与私钥使用都在签名域内完成，这里只拿签名值。
+        // 过程签（报告书写/申请开立）不弹 PIN：凭登录态签，避免每写一份都被弹框卡住；
+        // 责任签（提交/归档/校对/开方/审方/审核/签发/审批）必须本人确认，走 PIN 或免输入窗口。
+        String signValue = scene.isPinRequired()
+                ? signCertFacadeService.signWithCert(cert.getId(), content, cmd.getPin())
+                : signCertFacadeService.signWithCertNoConfirm(cert.getId(), content);
         LocalDateTime now = TimeUtil.nowSeconds();
 
         BizEmrSignature e = new BizEmrSignature();

@@ -151,6 +151,15 @@ public interface SignCertService {
     String signWithPin(SysSignCert cert, String content, String pin);
 
     /**
+     * 过程签名：只凭登录态用证书签名，**不做 PIN 二次确认**。
+     *
+     * <p>只允许「报告书写 / 申请单开立」这类过程性文书使用：它们要留可验真的签名值，
+     * 但不是责任签发，不该每写一份都让操作员输口令。责任签发（审核、提交、归档、审方、
+     * 危急值签发、审批）一律走 {@link #signWithPin}。
+     */
+    String signWithoutPinConfirm(SysSignCert cert, String content);
+
+    /**
      * 签名人本人换掉自己的签名 PIN：验当前口令 → 用新口令重算哈希落库。
      *
      * <p>用于首次软签前把建号下发的初始口令换成签名人自己的口令；证书行按当前登录人的员工ID定位。

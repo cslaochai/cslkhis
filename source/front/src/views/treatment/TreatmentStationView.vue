@@ -168,9 +168,11 @@
                 <div class="text-xs text-gray-500 mb-1">治疗项目（仅治疗室项目，单价取价表快照）</div>
                 <el-select v-model="openForm.treatmentItemId" :fit-input-width="false" :loading="openForm.itemLoading" data-testid="open-item"
                            filterable placeholder="选择项目" style="width: 100%">
-                  <el-option v-for="i in openForm.itemOptions" :key="i.itemId" :label="`${i.itemName}（${i.itemCode}，${money(i.price)}/次）`"
+                  <el-option v-for="i in openForm.itemOptions" :key="i.itemId" :label="`${i.itemName}（${i.itemCode}，${money(i.price)}/次，${i.catalogTypeText || '自费'}）`"
                              :value="i.itemId"/>
                 </el-select>
+                <div v-if="openSelectedItem && openSelectedItem.catalogType === 0" data-testid="open-self-pay-tip"
+                     class="text-xs text-red-500 mt-1">该项目未纳入医保目录，本次费用患者自费</div>
               </div>
               <div>
                 <div class="text-xs text-gray-500 mb-1">疗程开始日期</div>
@@ -568,6 +570,7 @@ const priceOf = (itemId) => {
   const hit = openForm.itemOptions.find((i) => String(i.itemId) === String(itemId));
   return hit ? Number(hit.price || 0) : 0;
 };
+const openSelectedItem = computed(() => openForm.itemOptions.find((i) => String(i.itemId) === String(openForm.treatmentItemId)) || null);
 const openPlanAmount = computed(() => (priceOf(openForm.treatmentItemId) * Number(openForm.totalTimes || 0)).toFixed(2));
 const loadRegists = async (patientId) => {
   openForm.registOptions = [];

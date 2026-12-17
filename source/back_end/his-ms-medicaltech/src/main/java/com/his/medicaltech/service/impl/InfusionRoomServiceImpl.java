@@ -868,10 +868,53 @@ public class InfusionRoomServiceImpl extends ServiceImpl<BizOutpInfusionMapper, 
 
     /**
      * 单号：前缀 + yyyyMMdd + 5 位 Redis 流水（与挂号单号同一套机制）。
+     * Redis 当日键丢失/过期重建会从 1 重数，与库里当天已发的号撞 uk_infusion_no / uk_test_no：
+     * 候选号已被占用就按库里当天最大号把计数器一次性抬过去（nextAbove）。
      */
     private String nextNo(String prefix) {
-        return prefix + LocalDate.now().format(DateFormats.COMPACT_DATE)
-                + String.format("%05d", redisSequenceService.next("INFUSION_" + prefix));
+        String head = prefix + LocalDate.now().format(DateFormats.COMPACT_DATE);
+        long seq = redisSequenceService.next("INFUSION_" + prefix);
+        if (noUsed(prefix, head + String.format("%05d", seq))) {
+            seq = redisSequenceService.nextAbove("INFUSION_" + prefix, maxUsedSeq(prefix, head));
+        }
+        return head + String.format("%05d", seq);
+    }
+
+    /** 候选单号是否已被占用（单号全表唯一，不滤 del_flag）。 */
+    private boolean noUsed(String prefix, String candidate) {
+        Long cnt;
+        if ("PS".equals(prefix)) {
+            cnt = bizSkinTestMapper.selectCount(new LambdaQueryWrapper<BizSkinTest>()
+                    .eq(BizSkinTest::getTestNo, candidate));
+        } else {
+            cnt = bizOutpInfusionMapper.selectCount(new LambdaQueryWrapper<BizOutpInfusion>()
+                    .eq(BizOutpInfusion::getInfusionNo, candidate));
+        }
+        return cnt != null && cnt > 0;
+    }
+
+    /** 当天该前缀号段已用的最大序号（无记录返回 0）。 */
+    private long maxUsedSeq(String prefix, String head) {
+        String maxNo;
+        if ("PS".equals(prefix)) {
+            List<BizSkinTest> rows = bizSkinTestMapper.selectList(new LambdaQueryWrapper<BizSkinTest>()
+                    .select(BizSkinTest::getTestNo).likeRight(BizSkinTest::getTestNo, head)
+                    .orderByDesc(BizSkinTest::getTestNo).last("LIMIT 1"));
+            maxNo = rows.isEmpty() ? null : rows.get(0).getTestNo();
+        } else {
+            List<BizOutpInfusion> rows = bizOutpInfusionMapper.selectList(new LambdaQueryWrapper<BizOutpInfusion>()
+                    .select(BizOutpInfusion::getInfusionNo).likeRight(BizOutpInfusion::getInfusionNo, head)
+                    .orderByDesc(BizOutpInfusion::getInfusionNo).last("LIMIT 1"));
+            maxNo = rows.isEmpty() ? null : rows.get(0).getInfusionNo();
+        }
+        if (!TextUtil.hasText(maxNo) || maxNo.length() <= head.length()) {
+            return 0;
+        }
+        try {
+            return Long.parseLong(maxNo.substring(head.length()));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
 }

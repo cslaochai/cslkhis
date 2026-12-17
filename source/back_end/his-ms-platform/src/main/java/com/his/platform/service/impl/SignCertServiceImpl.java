@@ -1375,6 +1375,21 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
     }
 
     /**
+     * 过程签名：不做 PIN 二次确认，只凭登录态用证书签。
+     *
+     * <p>调用方必须先在场景枚举上声明「本场景不需要 PIN」（{@code SignSceneEnum.pinRequired=false}），
+     * 这里不再判断业务含义——把「要签什么」留在业务域，签名域只负责签。
+     */
+    @Override
+    public String signWithoutPinConfirm(SysSignCert cert, String content) {
+        if (cert == null) {
+            throw new BusinessException("证书不存在");
+        }
+        String privatePem = privatePemOf(cert);
+        return SignCryptoUtil.sign(privatePem, content);
+    }
+
+    /**
      * 签名人确认：PIN 校验通过，或落在本人近期的 PIN 免输入窗口内；两条都不满足就拒绝签名。
      *
      * <p>校验先于私钥解密：口令不对就不碰私钥。通过后统一顺延窗口——所以「窗口内又签了一笔」

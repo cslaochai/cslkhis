@@ -31,16 +31,6 @@ public class PatientIndexStatVO implements Serializable {
     private Long idCardMissing;
 
     /**
-     * 缺联系电话的档案数
-     */
-    private Long phoneMissing;
-
-    /**
-     * 缺过敏史的档案数
-     */
-    private Long allergyMissing;
-
-    /**
      * 唯一性 %
      */
     private Double uniqueRate;
@@ -49,16 +39,6 @@ public class PatientIndexStatVO implements Serializable {
      * 证件号码完整率 %
      */
     private Double idCardCompleteRate;
-
-    /**
-     * 联系电话完整率 %
-     */
-    private Double phoneCompleteRate;
-
-    /**
-     * 过敏史完整率 %
-     */
-    private Double allergyCompleteRate;
 
     /**
      * 合并动作累计次数

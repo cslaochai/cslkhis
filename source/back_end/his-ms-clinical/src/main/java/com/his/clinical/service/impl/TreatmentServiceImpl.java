@@ -34,6 +34,7 @@ import com.his.clinical.vo.TreatmentItemSnapshotVO;
 import com.his.clinical.vo.TreatmentVO;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.DictCacheService;
+import com.his.spi.service.ChargeFacadeService;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
@@ -75,6 +76,8 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
     private final TreatmentChargeInvoker chargeInvoker;
 
     private final DeptScopeService deptScopeService;
+
+    private final ChargeFacadeService chargeFacadeService;
 
     private static String str(Object o) {
         return o == null ? null : String.valueOf(o);
@@ -212,15 +215,22 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
      * 治疗室项目；临床路径模板配置不传，取全量。
      */
     public List<TreatmentVO.ItemSelectListVO> itemSelectList(String keyword, Integer limit, Integer stationKind) {
+        List<TreatmentItemSnapshotVO> rows = sysTreatmentItemMapper.selectOptions(TextUtil.trim(keyword),
+                Math.min(NumUtil.orDefault(limit, 50), 200), stationKind);
+        // 医保目录类别按国家医保目录对照实算：未对照（如拆线）= 自费，开单前让医生看见
+        Map<String, Integer> catalogTypes = chargeFacadeService.resolveYbCatalogTypes(PaymentItemTypeEnum.TREATMENT.getCode(),
+                rows.stream().map(TreatmentItemSnapshotVO::getItemCode).toList());
         List<TreatmentVO.ItemSelectListVO> out = new ArrayList<>();
-        for (TreatmentItemSnapshotVO row : sysTreatmentItemMapper.selectOptions(TextUtil.trim(keyword),
-                Math.min(NumUtil.orDefault(limit, 50), 200), stationKind)) {
+        for (TreatmentItemSnapshotVO row : rows) {
             TreatmentVO.ItemSelectListVO v = new TreatmentVO.ItemSelectListVO();
             v.setItemId(row.getItemId());
             v.setItemCode(row.getItemCode());
             v.setItemName(row.getItemName());
             v.setItemType(row.getItemType());
             v.setItemTypeText(dictCacheService.getDicDataLabel(DictTypeConst.TREATMENT_ITEM_TYPE, v.getItemType()));
+            Integer catalogType = catalogTypes.getOrDefault(row.getItemCode(), FeeCatalogTypeEnum.SELF_PAY.getCode());
+            v.setCatalogType(catalogType);
+            v.setCatalogTypeText(FeeCatalogTypeEnum.getLabel(catalogType));
             v.setPrice(row.getPrice());
             v.setDuration(row.getDuration());
             v.setUsageMethod(row.getUsageMethod());
@@ -547,7 +557,8 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         dto.setSourceId(exec.getRecordId());
         dto.setSourceNo(TextUtil.hasText(apply.getApplyNo())
                 ? apply.getApplyNo() : ("EXEC-" + exec.getRecordId()));
-        dto.setCatalogType(FeeCatalogTypeEnum.byItemType(dto.getItemType()));
+        // 医保目录类别按国家医保目录对照实算（未对照=自费 0）；不按项目大类拍脑袋写甲类
+        dto.setCatalogType(chargeFacadeService.resolveYbCatalogType(dto.getItemType(), apply.getItemCode()));
         // 备注带上部位：收费窗口看到的是一条「换药(中) · 左小腿」，患者问起来才对得上
         String part = TextUtil.hasText(apply.getBodyPart()) ? " · " + apply.getBodyPart() : "";
         dto.setRemark(TextUtil.cut("门诊处置：" + apply.getItemName() + part + "，第 " + exec.getExecSeq() + " 次", 200));

@@ -9,9 +9,11 @@
       <el-form-item label="治疗项目" required>
         <el-select v-model="form.treatmentItemId" :loading="loading" filterable
                    placeholder="搜索治疗项目（换药 / 拆线 / 雾化 / 导尿…）" style="width: 100%">
-          <el-option v-for="i in items" :key="i.itemId" :label="`${i.itemName}（${i.itemCode}，${money(i.price)}/次）`"
+          <el-option v-for="i in items" :key="i.itemId" :label="`${i.itemName}（${i.itemCode}，${money(i.price)}/次，${i.catalogTypeText || '自费'}）`"
                      :value="i.itemId"/>
         </el-select>
+        <div v-if="selectedItem && selectedItem.catalogType === 0" data-testid="apply-self-pay-tip"
+             class="mt-1 text-xs text-red-500">该项目未纳入医保目录，本次费用患者自费</div>
       </el-form-item>
       <el-form-item label="处置部位" required>
         <el-input v-model="form.bodyPart" maxlength="100"
@@ -72,6 +74,7 @@ const items = ref([]);
 const loading = ref(false);
 const saving = ref(false);
 const form = reactive({treatmentItemId: null, bodyPart: '', diagnosis: '', startDate: today, remark: ''});
+const selectedItem = computed(() => items.value.find((i) => String(i.itemId) === String(form.treatmentItemId)) || null);
 
 const loadItems = async () => {
   loading.value = true;

@@ -32,4 +32,12 @@ public class PatientIndexQueryDTO extends PageParam {
      * 是否只返回"存在疑似重复"的档案（重复检测用）
      */
     private Boolean duplicateOnly;
+
+    /**
+     * 重复检测是否把「仅姓名相同」也纳入候选（默认 false）。
+     * <p>27.8 万份档案里同名组有 32567 组（造数姓名池小），逐组展开既无甄别力又把接口拖到秒级，
+     * 所以默认只检「身份证 / 手机号 / 姓名+性别+生日」三种有甄别力的组合；
+     * 确实要查同名噪声时由使用人显式勾选。
+     */
+    private Boolean nameOnly;
 }

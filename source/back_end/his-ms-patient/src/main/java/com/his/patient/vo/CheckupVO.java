@@ -41,6 +41,14 @@ public class CheckupVO {
          * 价格底线金额（原价 × 最低折扣率），便于前端直接提示
          */
         private BigDecimal floorPrice;
+        /**
+         * 当前目录价合计（按项目目录实时价重算，不是套餐快照）
+         */
+        private BigDecimal currentListPrice;
+        /**
+         * 原价是否已过期：套餐明细保存后项目目录价发生变化，或目录项已停用/删除
+         */
+        private Boolean priceOutdated;
         private String description;
         private Integer status;
         /**
@@ -103,6 +111,14 @@ public class CheckupVO {
         private Integer itemType;
         private String refStandard;
         private BigDecimal amount;
+        /**
+         * 当前目录单价（实时取项目目录；目录项已停用/不存在时为空）
+         */
+        private BigDecimal currentAmount;
+        /**
+         * 目录单价是否已与保存时的快照金额不一致
+         */
+        private Boolean amountChanged;
     }
 
     @Data

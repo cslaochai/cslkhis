@@ -438,7 +438,7 @@ import {
 import {openMessageStream} from '@/api/messageStream'
 import {openIotAlarmStream} from '@/api/iotAlarmStream'
 // 站内提示音：Web Audio 合成，不引音频文件；开关状态存在 localStorage（见 lib/alertSound）
-import {alertAudioReady, alertLevelOfSeverity, alertMuted, playAlert, toggleAlertMuted} from '@/lib/alertSound'
+import {alertLevelOfSeverity, alertMuted, playAlert, toggleAlertMuted} from '@/lib/alertSound'
 import {getMyToday, myCheckIn, myCheckOut} from '@/api/staffAttendance'
 import {encryptPassword} from '@/lib/password'
 import {loadDictDataMap} from '@/lib/dict-cache'
@@ -544,8 +544,6 @@ const currentWeekday = ref('')
 const dayNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 let clockTimer = null
 let messagePollTimer = null
-// 音频未解锁提示每会话只弹一次（反复弹会盖住消息内容）
-let audioHintShown = false
 
 // ========== 自助打卡胶囊按钮（顶栏右侧）==========
 // 状态机：none(未签到) → checkedIn(已签到未签退) → checkedOut(已签退)
@@ -992,11 +990,6 @@ const connectMessageStream = () => {
       unreadCount.value = typeof data.unread === 'number' && data.unread >= 0 ? data.unread : unreadCount.value + 1
       // 消息到达先出声再弹通知：急会诊(urgent)三连音、重要提醒(warning)双音、普通通知单短音
       playAlert(alertLevelOfSeverity(data.severity))
-      // 浏览器还没解锁（页面没被点过）时，声音一定不会响：只提示一次，别让用户以为功能坏了
-      if (!IOT_WALL_PATHS.has(route.path) && !alertAudioReady.value && !audioHintShown) {
-        audioHintShown = true
-        ElMessage.warning('浏览器要求先点击页面才能播放提示音，点击页面任意位置即可开启')
-      }
       ElNotification({
         title: messageLabel(data.bizType) || '新消息',
         message: data.title || '您有一条新消息',
@@ -1039,11 +1032,6 @@ const connectIotAlarmStream = () => {
       if (level < 2) return
       const tone = level >= 3 ? 'critical' : 'warning'
       if (route.path !== '/iot-ward') playAlert(tone)
-      // 大屏页不出这条提示：无值守墙屏没人会去点屏幕，弹一次只是遮挡读数
-      if (!IOT_WALL_PATHS.has(route.path) && !alertAudioReady.value && !audioHintShown) {
-        audioHintShown = true
-        ElMessage.warning('浏览器要求先点击页面才能播放提示音，点击页面任意位置即可开启')
-      }
       // 同类告警合并：一台网关掉线会同时带出几十台设备离线，逐条弹会把屏幕和声音都刷爆
       const key = `${data.deviceType || ''}|${data.eventCode || ''}`
       let burst = alarmBurst.get(key)

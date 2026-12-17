@@ -9,19 +9,9 @@
                       @keyup.enter="query.pageNum = 1; loadList()"/>
           </el-form-item>
           <el-form-item label="状态">
-            <el-select v-model="query.recordStatus" :fit-input-width="false" clearable placeholder="状态"
+            <el-select v-model="query.status" :fit-input-width="false" clearable placeholder="状态"
                        style="width: 130px">
-              <el-option v-for="d in statusDict" :key="d.dictValue" :label="d.dictLabel"
-                         :value="Number(d.dictValue)"/>
-            </el-select>
-          </el-form-item>
-          <el-form-item label="报告">
-            <el-select v-model="query.reportStatus" :fit-input-width="false" clearable placeholder="报告状态"
-                       style="width: 130px">
-              <el-option label="草稿" :value="0"/>
-              <el-option label="待审核" :value="1"/>
-              <el-option label="已签发" :value="2"/>
-              <el-option label="已退回" :value="3"/>
+              <el-option v-for="s in STATUS_OPTIONS" :key="s.value" :label="s.label" :value="s.value"/>
             </el-select>
           </el-form-item>
           <el-form-item label="只看异常">
@@ -71,17 +61,9 @@
             <span v-else class="font-medium text-red-600">{{ row.abnormalCount || 0 }} / {{ row.pendingCount || 0 }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="状态" prop="recordStatus" width="95">
+        <el-table-column label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="statusTag(row.recordStatus)">{{ statusText(row.recordStatus) }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="报告" width="92">
-          <template #default="{ row }">
-            <el-tag v-if="row.reportStatus != null" :type="reportTag(row.reportStatus)" effect="plain">
-              {{ row.reportStatusText }}
-            </el-tag>
-            <span v-else class="text-gray-400">—</span>
+            <el-tag :type="unifiedStatus(row).type">{{ unifiedStatus(row).text }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="报告时间" width="140">
@@ -190,14 +172,43 @@ const rows = ref([]);
 const total = ref(0);
 const query = reactive({
   keyword: '',
-  recordStatus: null,
-  reportStatus: null,
+  status: null,
   abnormalOnly: -1,
   pageNum: 1,
   pageSize: DEFAULT_PAGE_SIZE,
 });
-/** 报告状态标签：草稿灰、待审核橙、已签发绿、已退回红 */
-const reportTag = (v) => ({0: 'info', 1: 'warning', 2: 'success', 3: 'danger'})[v] || 'info';
+/**
+ * 单一口径的体检状态（登记状态 × 报告状态的合并视图，列表只展示/筛选一个「状态」）：
+ *   已登记(1) → 检查中(2) → 待总检(3，报告草稿/未提交) → 待审核(3 且报告待审核) → 已退回(3 且报告退回) → 已出报告(4)
+ * 筛选值到后端两个字段的映射：登记状态直接传 recordStatus；待审核/已退回/待总检再叠加 reportStatus。
+ */
+const STATUS_OPTIONS = [
+  {value: 1, label: '已登记'},
+  {value: 2, label: '检查中'},
+  {value: 3, label: '待总检'},
+  {value: 4, label: '待审核'},
+  {value: 5, label: '已退回'},
+  {value: 6, label: '已出报告'},
+];
+const toQueryParams = (status) => {
+  switch (status) {
+    case 1: return {recordStatus: 1};
+    case 2: return {recordStatus: 2};
+    case 3: return {recordStatus: 3, reportStatus: 0};
+    case 4: return {recordStatus: 3, reportStatus: 1};
+    case 5: return {recordStatus: 3, reportStatus: 3};
+    case 6: return {recordStatus: 4};
+    default: return {};
+  }
+};
+/** 行状态 = 登记状态 + 报告状态合并后的唯一标签（待审核橙、已退回红、已出报告绿） */
+const unifiedStatus = (row) => {
+  const rs = row.recordStatus;
+  if (rs === 3 && row.reportStatus === 1) return {text: '待审核', type: 'warning'};
+  if (rs === 3 && row.reportStatus === 3) return {text: '已退回', type: 'danger'};
+  if (rs === 3) return {text: statusText(3) || '待总检', type: statusTag(3)};
+  return {text: statusText(rs), type: statusTag(rs)};
+};
 // 两卡式列表页：表格只设最大高度，超高内部滚动（口径参照 views/system/user/UserView.vue）
 const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight();
 const loadList = async () => {
@@ -205,8 +216,7 @@ const loadList = async () => {
   try {
     const res = await checkupRecordListPage({
       keyword: query.keyword.trim() || undefined,
-      recordStatus: query.recordStatus ?? undefined,
-      reportStatus: query.reportStatus ?? undefined,
+      ...toQueryParams(query.status),
       // 哨兵 -1 = 全部，发请求前映射回契约值
       abnormalOnly: query.abnormalOnly === 1 ? true : undefined,
       pageNum: query.pageNum, pageSize: query.pageSize,
@@ -221,8 +231,7 @@ const loadList = async () => {
 };
 const reset = () => {
   query.keyword = '';
-  query.recordStatus = null;
-  query.reportStatus = null;
+  query.status = null;
   query.abnormalOnly = -1;
   query.pageNum = 1;
   loadList();

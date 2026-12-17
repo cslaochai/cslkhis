@@ -108,6 +108,12 @@ public class SysEquipment extends BaseEntity {
     private LocalDate lastMaintainDate;
 
     /**
+     * 保修到期日（编辑时可清空）。到期日之前由原厂承担，之后转第三方维保或自修。
+     */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private LocalDate warrantyEnd;
+
+    /**
      * 删除标志（0-正常 1-删除）
      */
     @TableLogic

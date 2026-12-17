@@ -238,23 +238,32 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
      * 按主要诊断的 ICD-10 前缀匹配病种，取最长前缀命中的那一套标准，避免 J18 与 J18.9 两套同时生效。
      */
     private List<BizDischargeCriteria> matchCriteria(BizAdmission admission) {
-        String diagnosisCode = admission.getAdmitDiagnosisCode();
-        if (!TextUtil.hasText(diagnosisCode)) {
-            // 存量与部分入院没有回填主诊断码，退到诊断明细里的主要诊断（diag_type=1、seq_no 最小）
-            List<BizInpatientDiagnosis> mainDiagnoses = diagnosisMapper.selectList(
-                    new LambdaQueryWrapper<BizInpatientDiagnosis>()
-                            .eq(BizInpatientDiagnosis::getAdmissionId, admission.getAdmissionId())
-                            .eq(BizInpatientDiagnosis::getDiagType, 1)
-                            .orderByAsc(BizInpatientDiagnosis::getSeqNo)
-                            .last("LIMIT 1"));
-            diagnosisCode = mainDiagnoses.isEmpty() ? null : mainDiagnoses.get(0).getIcdCode();
-        }
-        if (!TextUtil.hasText(diagnosisCode)) {
-            return List.of();
-        }
         List<BizDischargeCriteria> all = criteriaMapper.selectList(new LambdaQueryWrapper<BizDischargeCriteria>()
                 .eq(BizDischargeCriteria::getStatus, 1)
                 .orderByAsc(BizDischargeCriteria::getSortNo));
+        List<BizDischargeCriteria> matched = matchByCode(all, admission.getAdmitDiagnosisCode());
+        if (!matched.isEmpty()) {
+            return matched;
+        }
+        // 入院主诊断码为空，或住院期间主要诊断已细化/更正但入院诊断码未同步时，
+        // 退到诊断明细里的主要诊断（diag_type=1、seq_no 最小）
+        List<BizInpatientDiagnosis> mainDiagnoses = diagnosisMapper.selectList(
+                new LambdaQueryWrapper<BizInpatientDiagnosis>()
+                        .eq(BizInpatientDiagnosis::getAdmissionId, admission.getAdmissionId())
+                        .eq(BizInpatientDiagnosis::getDiagType, 1)
+                        .orderByAsc(BizInpatientDiagnosis::getSeqNo)
+                        .last("LIMIT 1"));
+        String detailCode = mainDiagnoses.isEmpty() ? null : mainDiagnoses.get(0).getIcdCode();
+        if (!TextUtil.hasText(detailCode)) {
+            return List.of();
+        }
+        return matchByCode(all, detailCode);
+    }
+
+    private List<BizDischargeCriteria> matchByCode(List<BizDischargeCriteria> all, String diagnosisCode) {
+        if (!TextUtil.hasText(diagnosisCode)) {
+            return List.of();
+        }
         String bestDisease = null;
         int bestLength = 0;
         for (BizDischargeCriteria criteria : all) {

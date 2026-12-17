@@ -52,6 +52,27 @@ public interface ChargeFacadeService {
      */
     PolicyPriceVO policyPrice(String policyCode, Integer tierCode);
 
+    // ---------- 医保目录类别 ----------
+
+    /**
+     * 按国家医保目录对照解析院内项目的医保目录类别（{@code FeeCatalogTypeEnum} 码值：0-自费 1-甲类 2-乙类 3-丙类）。
+     *
+     * <p>口径与医保明细上传一致：项目未对照、对照编码为空、或目录没填甲乙类 → <b>0-自费</b>；
+     * 宁可少报，也绝不把未对照项目记成甲类让医保端拒付。调用方记账时用它写 L1.catalog_type。
+     *
+     * @param paymentItemType 收费项目大类（{@code PaymentItemTypeEnum}，如 7-治疗）
+     * @param itemCode        院内项目编码（如 TR013）
+     * @return 目录类别码，永不为 null
+     */
+    Integer resolveYbCatalogType(Integer paymentItemType, String itemCode);
+
+    /**
+     * 批量版：一次查一批院内项目编码的医保目录类别（开单下拉展示甲乙类/自费用）。
+     *
+     * @return itemCode → 目录类别码；未对照的编码不在 map 里，调用方按 0-自费兜底
+     */
+    Map<String, Integer> resolveYbCatalogTypes(Integer paymentItemType, Collection<String> itemCodes);
+
     // ---------- 参保核验（登记环节） ----------
 
     /**

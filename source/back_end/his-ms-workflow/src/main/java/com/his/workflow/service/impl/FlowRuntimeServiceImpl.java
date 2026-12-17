@@ -247,7 +247,7 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         instanceMapper.insert(instance);
 
         insertHis(instance, null, startNode, "START", starterId, starterName, "发起流程");
-        advance(instance, startNode, starterId, starterName);
+        advance(instance, startNode, starterId, starterName, null);
         return instance;
     }
 
@@ -255,13 +255,17 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
 
     /**
      * 从当前节点往后推进，直到停在审批节点或结束。
+     *
+     * @param finishMessage 走到结束节点时带给业务回调的意见（取最后一笔审批通过意见；无审批节点时为 null）
      */
-    private void advance(FlowInstance instance, FlowNode fromNode, Long operatorId, String operatorName) {
+    private void advance(FlowInstance instance, FlowNode fromNode, Long operatorId, String operatorName,
+                         String finishMessage) {
         FlowNode current = fromNode;
         for (int guard = 0; guard < MAX_STEPS; guard++) {
             int type = current.getNodeType() == null ? -1 : current.getNodeType();
             if (type == FlowNodeTypeEnum.END.getCode()) {
-                finishInstance(instance, FlowInstanceStatusEnum.APPROVED, operatorId, operatorName, "流程结束");
+                finishInstance(instance, FlowInstanceStatusEnum.APPROVED, operatorId, operatorName,
+                        TextUtil.hasText(finishMessage) ? finishMessage : "流程结束");
                 return;
             }
             if (type == FlowNodeTypeEnum.APPROVAL.getCode()) {
@@ -299,14 +303,15 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
      * <p>不能直接复用 {@link #advance}——那里把传入节点当"还没处理"，遇到审批节点会再建一次待办，
      * 表现为"点了通过，单据还是待审批，待办里又多一条同样的"。
      */
-    private void advanceAfterApproval(FlowInstance instance, FlowNode approvedNode, Long operatorId, String operatorName) {
+    private void advanceAfterApproval(FlowInstance instance, FlowNode approvedNode, Long operatorId, String operatorName,
+                                      String approveMessage) {
         FlowNode next = passTarget(instance, approvedNode);
         if (next == null) {
             throw new BusinessException("流程配置不完整：审批节点「" + approvedNode.getNodeName() + "」没有通过出口");
         }
         move(instance, approvedNode, next);
-        // 从这里开始，后续节点都是"尚未处理"，交回常规推进
-        advance(instance, next, operatorId, operatorName);
+        // 从这里开始，后续节点都是"尚未处理"，交回常规推进；审批意见一路带到结束节点回调业务
+        advance(instance, next, operatorId, operatorName, approveMessage);
     }
 
     private FlowNode passTarget(FlowInstance instance, FlowNode node) {
@@ -536,7 +541,7 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
 
         int passed = countTasks(task.getInstanceId(), task.getNodeCode(), FlowTaskStatusEnum.PASS);
         if (passed >= requiredPassCount(task, node)) {
-            advanceAfterApproval(instance, node, operatorId(user), user.getRealName());
+            advanceAfterApproval(instance, node, operatorId(user), user.getRealName(), dto.getMessage());
         }
     }
 

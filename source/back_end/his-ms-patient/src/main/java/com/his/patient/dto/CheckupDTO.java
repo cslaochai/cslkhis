@@ -116,19 +116,6 @@ public class CheckupDTO {
     }
 
     /**
-     * 套餐审核动作（通过 / 驳回）
-     */
-    @Data
-    public static class PackageReview {
-        @NotNull(message = "套餐不能为空")
-        private Long id;
-        /**
-         * 审批意见：通过可空，驳回必填（服务端校验）
-         */
-        private String opinion;
-    }
-
-    /**
      * 体检登记
      */
     @Data

@@ -36,6 +36,7 @@ import com.his.medicaltech.mapper.SysLaboratoryItemDetailMapper;
 import com.his.medicaltech.mapper.SysLaboratoryItemMapper;
 import com.his.spi.vo.DeptBriefVO;
 import com.his.common.enums.InsRecordStatusEnum;
+import com.his.common.enums.CheckupItemSourceEnum;
 import com.his.common.enums.LabAbnormalFlagEnum;
 import com.his.common.enums.LabRecordStatusEnum;
 import com.his.common.enums.ReportStatusEnum;
@@ -52,6 +53,7 @@ import com.his.medicaltech.support.LabReferenceRangeResolver;
 import com.his.medicaltech.support.SimlabNotifyClient;
 import com.his.medicaltech.vo.*;
 import com.his.spi.dto.SignCommandDTO;
+import com.his.spi.dto.TechResultPublishedDTO;
 import com.his.common.entity.CurrentUser;
 import com.his.common.enums.BizTypeEnum;
 import com.his.spi.service.DeptScopeService;
@@ -71,6 +73,7 @@ import com.his.spi.vo.SignatureVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -135,6 +138,11 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
      * 仿真平台下发客户端：缴费建单 / 签到后把检查单快照推给 cssimlab，失败不阻断主流程
      */
     private final SimlabNotifyClient simlabNotifyClient;
+    /**
+     * 结果发布事件：审核落库后广播一次，体检等消费方自行回填（只依赖 his-core-spi 契约，
+     * 医技不反向依赖任何业务模块）
+     */
+    private final ApplicationEventPublisher eventPublisher;
 
     private static String truncateForNote(String text) {
         if (text == null) {
@@ -388,6 +396,8 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
         record.setAuditTime(sign.getSignedTime());
         record.setRecordStatus(InsRecordStatusEnum.REVIEWED.getCode()); // 已审核
         this.updateById(record);
+        // 审核落库即广播（AFTER_COMMIT 才触发，回滚不推）：体检挂的检查结果行由体检侧自己回填
+        eventPublisher.publishEvent(new TechResultPublishedDTO(CheckupItemSourceEnum.INSPECTION.getCode(), recordId));
 
         // 审核通过后自动生成签名报告 PDF（含报告医师/审核医师签名区、审核医师手写笔迹 + 文件级数字签名）。
         // 生成失败不阻断审核：PDF 是交付物不是审核前置条件，失败留日志可在报告页重试。
@@ -890,6 +900,8 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
         record.setAuditTime(sign.getSignedTime());
         record.setRecordStatus(LabRecordStatusEnum.RELEASED.getCode());
         bizLaboratoryRecordMapper.updateById(record);
+        // 审核落库即广播（AFTER_COMMIT 才触发，回滚不推）：体检挂的检验结果行由体检侧自己回填
+        eventPublisher.publishEvent(new TechResultPublishedDTO(CheckupItemSourceEnum.LABORATORY.getCode(), recordId));
 
         // 审核通过后自动生成签名报告 PDF（检验结果表格 + 审核医师手写笔迹 + 文件级数字签名）。失败不阻断审核。
         try {

@@ -7,6 +7,10 @@
            class="mb-2 text-xs text-orange-600">
         当前套餐已生效：保存改动后会回到草稿并需要重新提交审批，审批通过前不参与新的体检登记。
       </div>
+      <div v-if="outdatedItems.length" class="mb-2 text-xs text-orange-600">
+        项目目录价已变动：当前目录价合计 ￥{{ fmtMoney(currentItemsTotal) }}（原价快照 ￥{{ fmtMoney(itemsTotal) }}），
+        标红行为变价或已停用项目；保存后明细金额与套餐价将按现行目录价重算，并回到草稿重新审批。
+      </div>
       <div class="flex flex-wrap gap-x-6">
         <el-form-item label="套餐名称" required>
           <el-input v-model="form.packageName" style="width: 220px"/>
@@ -63,6 +67,13 @@
             </el-table-column>
             <el-table-column align="right" label="单项金额(元)" width="110">
               <template #default="{ row }">{{ fmtMoney(row.amount) }}</template>
+            </el-table-column>
+            <el-table-column align="right" label="目录现价(元)" width="110">
+              <template #default="{ row }">
+                <span :class="isRowOutdated(row) ? 'text-red-500 font-medium' : ''">
+                  {{ !row.key ? '' : (rowCurrentPrice(row) == null ? '已停用/删除' : fmtMoney(rowCurrentPrice(row))) }}
+                </span>
+              </template>
             </el-table-column>
             <el-table-column align="center" label="" width="60">
               <template #default="{ $index }">
@@ -151,6 +162,26 @@ const fmtMoney = (v) => (v == null || v === '' ? '' : Number(v).toFixed(2));
 
 const itemsTotal = computed(() => form.items.reduce((sum, i) => sum + Number(i.amount || 0), 0));
 
+// 目录现价：按「来源:ID」从目录实时取价，取不到 = 目录项已停用/删除
+const rowCurrentPrice = (row) => {
+  if (!row.key) return null;
+  const c = catalogMap.value.get(row.key);
+  return c ? Number(c.price || 0) : null;
+};
+// 快照金额与目录现价不一致（含目录项已停用/删除）= 该行价格已过期
+const isRowOutdated = (row) => {
+  if (!row.key) return false;
+  const cur = rowCurrentPrice(row);
+  if (cur == null) return true;
+  return row.amount == null || Math.abs(Number(row.amount) - cur) > 0.001;
+};
+const outdatedItems = computed(() => form.items.filter(isRowOutdated));
+// 按现行目录价重算的合计（与后端保存时回填口径一致）
+const currentItemsTotal = computed(() => form.items.reduce((sum, i) => {
+  const cur = rowCurrentPrice(i);
+  return sum + (cur == null ? Number(i.amount || 0) : cur);
+}, 0));
+
 // 价格底线 = 原价合计 × 最低折扣率；套餐价低于它就是越权定价，后端也会拦
 const floorPrice = computed(() => itemsTotal.value * Number(form.floorRatePercent || 100) / 100);
 
@@ -211,7 +242,7 @@ watch(
   () => props.modelValue,
   async (v) => {
     if (!v) return;
-    loadCatalog();
+    await loadCatalog();
     if (!props.row) {
       Object.assign(form, {
         id: null, packageName: '', genderLimit: 0, price: null, floorRatePercent: 100,

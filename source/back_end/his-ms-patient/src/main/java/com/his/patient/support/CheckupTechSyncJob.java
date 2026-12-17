@@ -12,9 +12,10 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 体检结果拉取兜底：没人在体检页面打开详情时，医技审核完的结果也能自动落回体检。
+ * 体检结果的医技回填「兜底对账」，不是主路径。
  *
- * <p>只扫还在检查中/待总检、且挂了医技单的登记，单次最多 200 条，避免长事务。</p>
+ * <p>主路径：医技审核落库 → 推 {@code TechResultPublishedDTO} → {@link CheckupTechResultListener} 当场回填。
+ * 这里只捞「推送丢了」的少数单：挂了医技单但结果值仍为空（进程重启、监听异常、历史遗留）。</p>
  */
 @Slf4j
 @Component
@@ -25,23 +26,34 @@ public class CheckupTechSyncJob {
 
     private final CheckupTechSyncService checkupTechSyncService;
 
-    @Scheduled(initialDelay = 60_000L, fixedDelay = 30_000L)
-    public void syncAuditedTechResults() {
+    /**
+     * 每 5 分钟对一次账，单轮最多 200 张，日志只打一条汇总。
+     */
+    @Scheduled(initialDelay = 300_000L, fixedDelay = 300_000L)
+    public void reconcileMissingResults() {
         List<BizCheckupRecord> records = bizCheckupRecordMapper.selectList(new LambdaQueryWrapper<BizCheckupRecord>()
                 .in(BizCheckupRecord::getRecordStatus, 1, 2, 3)
                 .eq(BizCheckupRecord::getDelFlag, 0)
                 .inSql(BizCheckupRecord::getId,
-                        "SELECT record_id FROM biz_checkup_result WHERE del_flag = 0 AND tech_record_id > 0")
+                        "SELECT record_id FROM biz_checkup_result WHERE del_flag = 0 AND tech_record_id > 0"
+                                + " AND (result_value IS NULL OR result_value = '')")
                 .orderByAsc(BizCheckupRecord::getId)
                 .last("LIMIT 200"));
+        if (records.isEmpty()) {
+            return;
+        }
+        int filled = 0;
         for (BizCheckupRecord record : records) {
             try {
-                checkupTechSyncService.syncRecord(record.getId());
+                if (checkupTechSyncService.syncRecord(record.getId())) {
+                    filled++;
+                }
             } catch (Exception e) {
-                // 单条失败不影响下一轮：医技侧可能正在审核，事务冲突下轮会再拉
-                log.warn("[体检] 医技结果同步失败 recordNo={} {}: {}", record.getRecordNo(),
+                // 单条失败不影响下一轮：医技侧可能正在审核，事务冲突下次再对
+                log.warn("[体检对账] 同步失败 recordNo={} {}: {}", record.getRecordNo(),
                         e.getClass().getSimpleName(), e.getMessage());
             }
         }
+        log.info("[体检对账] 待补 {} 张，本轮补齐 {} 张", records.size(), filled);
     }
 }

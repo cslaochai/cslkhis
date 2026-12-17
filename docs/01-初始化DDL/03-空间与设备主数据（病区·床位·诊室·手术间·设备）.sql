@@ -115,6 +115,75 @@ CREATE TABLE `biz_equipment_maintain` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='设备维保记录';
 
 -- ----------------------------
+-- biz_equipment_maintain_plan  设备维保计划
+-- ----------------------------
+CREATE TABLE `biz_equipment_maintain_plan` (
+  `id` bigint NOT NULL COMMENT '维保计划ID',
+  `plan_year` smallint NOT NULL COMMENT '计划年度',
+  `plan_month` tinyint NOT NULL COMMENT '计划月份（1-12）',
+  `equipment_id` bigint NOT NULL DEFAULT '0' COMMENT '设备ID',
+  `equipment_code` varchar(32) COMMENT '设备编码（快照）',
+  `equipment_name` varchar(200) COMMENT '设备名称（快照）',
+  `dept_id` bigint COMMENT '使用科室ID（快照）',
+  `dept_name` varchar(100) COMMENT '使用科室名称（快照）',
+  `maintain_type` tinyint NOT NULL DEFAULT '1' COMMENT '计划类型（1-保养 2-维修 3-巡检）',
+  `cycle_days` int NOT NULL DEFAULT '180' COMMENT '本次计划周期（天）',
+  `plan_date` date NOT NULL COMMENT '计划执行日期',
+  `responsible` tinyint NOT NULL DEFAULT '1' COMMENT '责任方（1-原厂保修 2-第三方维保 3-自修）',
+  `budget` decimal(12,2) COMMENT '预算费用（元）',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '计划状态（1-待执行 2-已派工 3-已完成 4-已取消）',
+  `order_id` bigint COMMENT '最新派工单ID',
+  `remark` varchar(255) COMMENT '备注',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_pm_plan` (`equipment_id`,`plan_year`,`plan_month`,`maintain_type`,`del_flag`),
+  KEY `idx_pm_plan_date` (`plan_date`),
+  KEY `idx_pm_plan_status` (`status`,`plan_year`,`plan_month`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='设备维保计划';
+
+-- ----------------------------
+-- biz_equipment_maintain_order  设备维保派工单
+-- ----------------------------
+CREATE TABLE `biz_equipment_maintain_order` (
+  `id` bigint NOT NULL COMMENT '派工单ID',
+  `order_no` varchar(32) NOT NULL COMMENT '工单号',
+  `plan_id` bigint COMMENT '维保计划ID',
+  `equipment_id` bigint NOT NULL DEFAULT '0' COMMENT '设备ID',
+  `equipment_code` varchar(32) COMMENT '设备编码（快照）',
+  `equipment_name` varchar(200) COMMENT '设备名称（快照）',
+  `dept_id` bigint COMMENT '使用科室ID（快照）',
+  `dept_name` varchar(100) COMMENT '使用科室名称（快照）',
+  `maintain_type` tinyint NOT NULL DEFAULT '1' COMMENT '维保类型（1-保养 2-维修 3-巡检）',
+  `responsible` tinyint NOT NULL DEFAULT '1' COMMENT '责任方（1-原厂保修 2-第三方维保 3-设备科自修）',
+  `assigner_name` varchar(50) COMMENT '派单人',
+  `handler_name` varchar(50) COMMENT '执行人',
+  `plan_date` date NOT NULL COMMENT '计划日期',
+  `finish_date` date COMMENT '完工日期',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '工单状态（1-待派工 2-已派工 3-已完成 4-已作废）',
+  `maintain_id` bigint COMMENT '完工生成的维保记录ID',
+  `cost` decimal(12,2) COMMENT '实际费用（元）',
+  `maintain_result` tinyint COMMENT '维保结果（0-异常 1-正常）',
+  `overdue_days` int NOT NULL DEFAULT '0' COMMENT '建单时已逾期天数',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_pm_order_no` (`order_no`),
+  KEY `idx_pm_order_plan` (`plan_id`),
+  KEY `idx_pm_order_status` (`status`,`plan_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='设备维保派工单';
+
+-- ----------------------------
 -- biz_equipment_metering  设备计量记录
 -- ----------------------------
 CREATE TABLE `biz_equipment_metering` (
@@ -431,6 +500,7 @@ CREATE TABLE `sys_equipment` (
   `rentable` tinyint NOT NULL DEFAULT '0' COMMENT '是否进入共享池（0-否 1-是）',
   `maintain_cycle_days` int COMMENT '维保周期(天)',
   `last_maintain_date` date COMMENT '最近维保日期',
+  `warranty_end` date COMMENT '保修到期日',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
   `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
   `update_by` varchar(64) NOT NULL COMMENT '更新人',

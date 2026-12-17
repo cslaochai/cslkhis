@@ -1,14 +1,5 @@
 <template>
   <div class="space-y-6">
-    <!-- 标题 -->
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div class="flex items-center gap-3">
-        <el-button :icon="Refresh" @click="loadStats(); loadDuplicates(); loadList(); loadLogs()">
-          刷新
-        </el-button>
-      </div>
-    </div>
-
     <!-- 统计卡片 -->
     <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
       <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
@@ -67,13 +58,28 @@
             <el-button :icon="Search" data-testid="p5-empi-dup-search" type="primary" @click="loadDuplicates">
               检测
             </el-button>
+            <el-checkbox v-model="dupNameOnly" data-testid="p5-empi-dup-nameonly">
+              含「仅姓名相同」
+            </el-checkbox>
             <span class="text-xs text-slate-400">
-              共 {{ groups.length }} 组可疑档案（结果是"值得看一眼"，不是"应该合并"）
+              {{
+                dupDetected ? `共 ${groups.length} 组可疑档案（结果是"值得看一眼"，不是"应该合并"）` : '尚未检测'
+              }}
             </span>
           </div>
 
+          <p v-if="dupNameOnly" class="mb-3 text-xs text-amber-600">
+            仅姓名相同的组量极大（本院 27.8 万份档案里有 3 万余组，因姓名池小），逐组核对没有意义；
+            建议配合姓名关键字使用，或直接看身份证 / 手机号 / 姓名+性别+生日三类。
+          </p>
+
           <el-empty
-              v-if="!loading && groups.length === 0"
+              v-if="!dupDetected && !loading"
+              data-testid="p5-empi-dup-guide"
+              description="点「检测」开始扫描：默认按身份证 / 手机号 / 姓名+性别+生日三种组合查重"
+          />
+          <el-empty
+              v-else-if="!loading && groups.length === 0"
               data-testid="p5-empi-dup-empty"
               description="没有发现可疑的重复档案"
           />
@@ -183,7 +189,7 @@
             </el-button>
           </div>
 
-          <el-table v-loading="loading" :data="rows" data-testid="p5-empi-table" size="small">
+          <el-table v-if="listLoaded" v-loading="loading" :data="rows" data-testid="p5-empi-table" size="small">
             <el-table-column label="患者号" prop="patientNo" width="140"/>
             <el-table-column label="姓名" prop="patientName" width="130"/>
             <el-table-column label="性别/年龄" width="100">
@@ -202,7 +208,6 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="业务数据量" prop="totalDataCount" width="110"/>
             <el-table-column label="主索引" width="150">
               <template #default="{ row }">
                 <el-tag v-if="Number(row.mergeStatus) === 1" size="small" type="warning">
@@ -221,7 +226,14 @@
             </el-table-column>
           </el-table>
 
-          <div class="mt-4 flex justify-end">
+          <!-- 不默认铺开全量：27.8 万份档案按页翻没有意义，也让首屏卡在 COUNT 上 -->
+          <el-empty
+              v-if="!listLoaded"
+              data-testid="p5-empi-list-guide"
+              :description="`共 ${stats.patientTotal ?? '—'} 份档案。输入姓名 / 患者号 / 手机号 / 身份证号后查询，不默认铺开全量。`"
+          />
+
+          <div v-if="listLoaded" class="mt-4 flex justify-end">
             <el-pagination
                 v-model:current-page="listQuery.pageNum"
                 v-model:page-size="listQuery.pageSize"
@@ -408,7 +420,7 @@
  *   - 合并**可撤销**，所以每次合并都要求写清依据。
  */
 import {computed, onMounted, reactive, ref} from 'vue';
-import {Link, Refresh, RefreshLeft, Search, WarnTriangleFilled, View} from '@element-plus/icons-vue';
+import {Link, RefreshLeft, Search, WarnTriangleFilled, View} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {
@@ -444,27 +456,37 @@ const loadStats = async () => {
 };
 // ---------- 疑似重复检测 ----------
 const groups = ref([]);
+const dupKeyword = ref('');
+const dupNameOnly = ref(false);
+/** 是否已点过"检测"：区分"还没扫"和"扫了没有"，两种空态文案不同 */
+const dupDetected = ref(false);
 const loadDuplicates = async () => {
   loading.value = true;
   try {
-    const res = await getDuplicateGroups({keyword: dupKeyword.value || undefined});
+    const res = await getDuplicateGroups({
+      keyword: dupKeyword.value || undefined,
+      nameOnly: dupNameOnly.value,
+    });
     groups.value = res.data || [];
+    dupDetected.value = true;
   } finally {
     loading.value = false;
   }
 };
-const dupKeyword = ref('');
 const levelTagType = (level) => level === 1 ? 'danger' : level === 2 ? 'warning' : level === 3 ? 'info' : 'info';
 // ---------- 档案列表 ----------
 const listQuery = reactive({keyword: '', includeShadow: false, pageNum: 1, pageSize: DEFAULT_PAGE_SIZE});
 const rows = ref([]);
 const total = ref(0);
+/** 是否查过一次：27.8 万份档案不默认铺开，也避免首屏卡在 COUNT 上 */
+const listLoaded = ref(false);
 const loadList = async () => {
   loading.value = true;
   try {
     const res = await getPatientIndexList({...listQuery});
     rows.value = res.data?.records || [];
     total.value = Number(res.data?.total || 0);
+    listLoaded.value = true;
   } finally {
     loading.value = false;
   }
@@ -531,7 +553,15 @@ const submitMerge = async () => {
     const res = await mergePatientIndex({...mergeForm});
     ElMessage.success(`合并完成：${res.data?.mergedNo} 并入 ${res.data?.masterNo}，级别「${res.data?.matchTypeText}」。已写入审计，可撤销。`);
     mergeVisible.value = false;
-    await Promise.all([loadDuplicates(), loadStats(), loadList()]);
+    // 只刷新"本来就在看"的卡片：没查过的列表不因为合并过一次就突然铺开全量
+    await loadStats();
+    await loadLogs();
+    if (dupDetected.value) {
+      await loadDuplicates();
+    }
+    if (listLoaded.value) {
+      await loadList();
+    }
   } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
     
   } finally {
@@ -548,7 +578,11 @@ const handleRevert = async (log) => {
     });
     await revertPatientMerge({logId: log.id, revertReason: value});
     ElMessage.success('已撤销合并，档案重新在册');
-    await Promise.all([loadLogs(), loadStats(), loadDuplicates()]);
+    await loadStats();
+    await loadLogs();
+    if (dupDetected.value) {
+      await loadDuplicates();
+    }
   } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
     
   }
@@ -561,8 +595,11 @@ const openDetail = (row) => {
   detailVisible.value = true;
 };
 // ---------- 初始化 ----------
+// 进页面只取"轻"的三项（字典 / 概览 / 合并历史）。
+// 重复检测与档案列表都要扫全表，不能跟着挂载一起发：27.8 万份档案时
+// 首屏会被查重拖到好几秒，而使用者第一眼要的只是"现在有多少档、有多少已合并"。
 onMounted(async () => {
   await loadDict();
-  await Promise.all([loadStats(), loadDuplicates(), loadList(), loadLogs()]);
+  await Promise.all([loadStats(), loadLogs()]);
 });
 </script>

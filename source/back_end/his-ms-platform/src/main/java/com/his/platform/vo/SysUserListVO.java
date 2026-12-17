@@ -30,6 +30,12 @@ public class SysUserListVO {
     private String realName;
 
     /**
+     * 关联员工ID（sys_user.emp_id）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long empId;
+
+    /**
      * 用户类型（1-系统用户 2-外部用户）
      */
     private Integer userType;

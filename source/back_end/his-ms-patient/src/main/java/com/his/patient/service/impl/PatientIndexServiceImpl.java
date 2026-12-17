@@ -82,8 +82,10 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
         }
         w.orderByDesc(BizPatient::getId);
         Page<BizPatient> page = bizPatientMapper.selectPage(new Page<>(dto.getPageNum(), dto.getPageSize()), w);
+        // 列表不带"业务数据量"：那一列要对 10 张业务表各发一条 IN 统计，
+        // 27.8 万份档案规模下每次翻页都白跑一遍；要看分项去详情抽屉。
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(),
-                enrich(page.getRecords()));
+                enrich(page.getRecords(), false));
     }
 
     @Override
@@ -92,7 +94,7 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
         if (p == null) {
             throw new BusinessException("患者不存在");
         }
-        PatientIndexVO vo = enrich(List.of(p)).get(0);
+        PatientIndexVO vo = enrich(List.of(p), true).get(0);
         // 同主档下的其他档案：主档看影子，影子看主档，便于"这一串是一个人"
         Long masterId = p.getMasterId() != null ? p.getMasterId() : p.getId();
         LambdaQueryWrapper<BizPatient> w = new LambdaQueryWrapper<>();
@@ -124,7 +126,8 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
     @Override
     public List<PatientDuplicateGroupVO> detectDuplicates(PatientIndexQueryDTO dto) {
         List<BizPatient> suspects = patientIndexMapper.selectSuspectPatients(
-                TextUtil.hasText(dto.getKeyword()) ? dto.getKeyword().trim() : null);
+                TextUtil.hasText(dto.getKeyword()) ? dto.getKeyword().trim() : null,
+                Boolean.TRUE.equals(dto.getNameOnly()));
         if (suspects.isEmpty()) {
             return List.of();
         }
@@ -169,7 +172,7 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
                 g.setStrong(PatientMatchRules.isStrong(real));
                 g.setMinReasonLength(PatientMatchRules.minReasonLength(real));
                 g.setTip(tipOf(real));
-                g.setMembers(enrich(members));
+                g.setMembers(enrich(members, true));
                 // 数据多的排前面：合并时应以"有业务数据的那份"为主档
                 g.getMembers().sort((x, y) -> Integer.compare(
                         y.getTotalDataCount() == null ? 0 : y.getTotalDataCount(),
@@ -392,20 +395,15 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
 
     @Override
     public PatientIndexStatVO stats() {
-        // 6 个标量子查询恒返回一行且 COUNT(*) 不会为 null，直接取值
+        // 标量子查询恒返回一行且 COUNT(*) 不会为 null，直接取值
         PatientIndexStatVO vo = patientIndexMapper.selectIndexStats();
         long total = vo.getPatientTotal();
         long strongDup = vo.getStrongDupGroups();
-        long merged = vo.getMergedCount();
         long idCardMissing = vo.getIdCardMissing();
-        long phoneMissing = vo.getPhoneMissing();
-        long allergyMissing = vo.getAllergyMissing();
 
         // 唯一性：身份证重复组不超标才算过（口径见 Mapper 注释）
         vo.setUniqueRate(rate(total - strongDup, total));
         vo.setIdCardCompleteRate(rate(total - idCardMissing, total));
-        vo.setPhoneCompleteRate(rate(total - phoneMissing, total));
-        vo.setAllergyCompleteRate(rate(total - allergyMissing, total));
         // 合并动作本身也是"唯一性治理"的进展指标
         vo.setMergeActions(bizPatientMergeLogMapper.selectCount(null));
         return vo;
@@ -413,13 +411,16 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
 
     /**
      * 批量补齐完整度 / 数据量 / 主档信息（禁止逐条查，列表页会退化成 N+1）
+     *
+     * @param withDataCount 是否统计 10 张业务表的数据量。列表页传 false（那一列已不在列表上），
+     *                      详情与重复检测传 true（合并时要看"数据在谁名下"）
      */
-    private List<PatientIndexVO> enrich(List<BizPatient> patients) {
+    private List<PatientIndexVO> enrich(List<BizPatient> patients, boolean withDataCount) {
         if (patients == null || patients.isEmpty()) {
             return new ArrayList<>();
         }
         List<Long> ids = patients.stream().map(BizPatient::getId).toList();
-        Map<Long, Map<String, Integer>> dataMap = loadDataCounts(ids);
+        Map<Long, Map<String, Integer>> dataMap = withDataCount ? loadDataCounts(ids) : Map.of();
         Map<Long, Integer> shadowMap = loadShadowCounts(ids);
         Map<Long, BizPatient> masterMap = loadMasters(patients);
 
@@ -435,20 +436,22 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
             vo.setCompleteRate(sc.rate());
             vo.setMissingFields(sc.missingFields());
 
-            Map<String, Integer> counts = dataMap.getOrDefault(p.getId(), Map.of());
-            List<PatientIndexVO.DataCountItem> items = new ArrayList<>();
-            int sum = 0;
-            for (Map.Entry<String, String> e : PatientDataTables.LABELS.entrySet()) {
-                int c = counts.getOrDefault(e.getKey(), 0);
-                sum += c;
-                PatientIndexVO.DataCountItem item = new PatientIndexVO.DataCountItem();
-                item.setKey(e.getKey());
-                item.setLabel(e.getValue());
-                item.setCount(c);
-                items.add(item);
+            if (withDataCount) {
+                Map<String, Integer> counts = dataMap.getOrDefault(p.getId(), Map.of());
+                List<PatientIndexVO.DataCountItem> items = new ArrayList<>();
+                int sum = 0;
+                for (Map.Entry<String, String> e : PatientDataTables.LABELS.entrySet()) {
+                    int c = counts.getOrDefault(e.getKey(), 0);
+                    sum += c;
+                    PatientIndexVO.DataCountItem item = new PatientIndexVO.DataCountItem();
+                    item.setKey(e.getKey());
+                    item.setLabel(e.getValue());
+                    item.setCount(c);
+                    items.add(item);
+                }
+                vo.setDataCounts(items);
+                vo.setTotalDataCount(sum);
             }
-            vo.setDataCounts(items);
-            vo.setTotalDataCount(sum);
 
             if (p.getMasterId() != null) {
                 BizPatient m = masterMap.get(p.getMasterId());

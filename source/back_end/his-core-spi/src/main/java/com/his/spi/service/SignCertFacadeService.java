@@ -88,6 +88,19 @@ public interface SignCertFacadeService {
     String signWithCert(Long certId, String content, String pin);
 
     /**
+     * 过程签名：不做 PIN 二次确认，凭登录态用证书签名值。
+     *
+     * <p>只给「报告书写 / 申请单开立 / 结果录入」这类过程性文书用——它们要留可验真的签名，
+     * 但不是责任签发，不该每写一份都让操作员输 PIN。责任签发（审核、提交、归档、审方、
+     * 危急值签发、审批）一律走 {@link #signWithCert}。
+     *
+     * @param certId  证书ID
+     * @param content 待签内容
+     * @return Base64 签名值
+     */
+    String signWithCertNoConfirm(Long certId, String content);
+
+    /**
      * 签名预检：证书能不能用于本次签名、PIN 是否还需本人输入。
      *
      * <p>用于业务动作（结诊、开立、执行等）发起签名前决定放行还是拦下：无证书与已过期属于

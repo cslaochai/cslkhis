@@ -52,48 +52,70 @@ public interface PatientIndexMapper {
     /**
      * 拉出"有可能存在重复"的候选档案（重复检测的输入集）。
      *
-     * <p>绝不做全表两两比对：候选集只用三个**已被索引的键**（姓名 / 身份证 / 手机号）
-     * 的重复组筛出来，服务端再按成组键线性分组。44 个患者的库跑得动，
-     * 真实规模（几万患者）也跑得动，因为筛的是"重复键"不是"全表"。
+     * <p>候选键只有三个**有甄别力的组合**：身份证号、手机号、姓名+性别+出生日期。
+     * 单姓名相同**默认不算候选**——本院 27.8 万份档案里同名组有 32567 组（造数姓名池小），
+     * 逐组展开既无意义又把接口拖到秒级；需要看同名噪声时由 nameOnly 显式打开。
      *
-     * <p>三个键各自的重复判定都要求非空：空值一律不成组 ——
-     * 否则所有没填身份证的患者会被聚成一个巨大的假重复组。
+     * <p>三个键各自 **JOIN 一次**再 UNION，而不是写成 `x IN (子查询) OR y IN (子查询)`：
+     * 后者要 MySQL 对全表做半连接，实测 27.8 万行 6.7 秒；JOIN 走的是
+     * `(merge_status, del_flag, 键)` 复合索引，全量 205 行只要 0.4 秒。索引见增量 SQL 558。
+     *
+     * <p>空值一律不成组 —— 否则所有没填身份证的患者会被聚成一个巨大的假重复组。
+     *
+     * @param nameOnly 是否把"仅姓名相同"也纳入候选（默认 false，噪声极大）
      */
     @Select("<script>" +
-            "SELECT * FROM biz_patient " +
-            " WHERE del_flag = 0 AND merge_status = 0 AND (" +
-            "   patient_name IN (SELECT patient_name FROM (SELECT patient_name FROM biz_patient " +
-            "     WHERE del_flag = 0 AND merge_status = 0 AND patient_name IS NOT NULL AND patient_name &lt;&gt; '' " +
-            "     GROUP BY patient_name HAVING COUNT(*) &gt; 1) a) " +
-            "   OR id_card IN (SELECT id_card FROM (SELECT id_card FROM biz_patient " +
-            "     WHERE del_flag = 0 AND merge_status = 0 AND id_card IS NOT NULL AND id_card &lt;&gt; '' " +
-            "     GROUP BY id_card HAVING COUNT(*) &gt; 1) b) " +
-            "   OR phone IN (SELECT phone FROM (SELECT phone FROM biz_patient " +
-            "     WHERE del_flag = 0 AND merge_status = 0 AND phone IS NOT NULL AND phone &lt;&gt; '' " +
-            "     GROUP BY phone HAVING COUNT(*) &gt; 1) c) " +
-            " ) " +
-            "<if test='keyword != null and keyword != \"\"'>" +
-            " AND (patient_name LIKE CONCAT('%', #{keyword}, '%') OR patient_no LIKE CONCAT('%', #{keyword}, '%') " +
-            "   OR phone LIKE CONCAT('%', #{keyword}, '%') OR id_card LIKE CONCAT('%', #{keyword}, '%')) " +
+            "SELECT * FROM (" +
+            // ① 身份证号重复
+            " SELECT p.* FROM biz_patient p JOIN (SELECT id_card AS k FROM biz_patient " +
+            "   WHERE del_flag = 0 AND merge_status = 0 AND id_card IS NOT NULL AND id_card &lt;&gt; '' " +
+            "   GROUP BY id_card HAVING COUNT(*) &gt; 1) d ON p.id_card = d.k " +
+            " WHERE p.del_flag = 0 AND p.merge_status = 0 " +
+            // ② 手机号重复
+            " UNION SELECT p.* FROM biz_patient p JOIN (SELECT phone AS k FROM biz_patient " +
+            "   WHERE del_flag = 0 AND merge_status = 0 AND phone IS NOT NULL AND phone &lt;&gt; '' " +
+            "   GROUP BY phone HAVING COUNT(*) &gt; 1) d ON p.phone = d.k " +
+            " WHERE p.del_flag = 0 AND p.merge_status = 0 " +
+            // ③ 姓名 + 性别 + 出生日期重复（无身份证时唯一的弱依据）
+            " UNION SELECT p.* FROM biz_patient p JOIN (SELECT patient_name, gender, birth_date FROM biz_patient " +
+            "   WHERE del_flag = 0 AND merge_status = 0 AND patient_name IS NOT NULL AND patient_name &lt;&gt; '' " +
+            "     AND gender IS NOT NULL AND birth_date IS NOT NULL " +
+            "   GROUP BY patient_name, gender, birth_date HAVING COUNT(*) &gt; 1) d " +
+            "   ON p.patient_name = d.patient_name AND p.gender = d.gender AND p.birth_date = d.birth_date " +
+            " WHERE p.del_flag = 0 AND p.merge_status = 0 " +
+            // ④ 仅姓名重复（显式要求时才纳入）
+            "<if test='nameOnly'>" +
+            " UNION SELECT p.* FROM biz_patient p JOIN (SELECT patient_name AS k FROM biz_patient " +
+            "   WHERE del_flag = 0 AND merge_status = 0 AND patient_name IS NOT NULL AND patient_name &lt;&gt; '' " +
+            "   GROUP BY patient_name HAVING COUNT(*) &gt; 1) d ON p.patient_name = d.k " +
+            " WHERE p.del_flag = 0 AND p.merge_status = 0 " +
             "</if>" +
-            " ORDER BY patient_name, id LIMIT 2000" +
+            ") t " +
+            "<if test='keyword != null and keyword != \"\"'>" +
+            " WHERE (t.patient_name LIKE CONCAT('%', #{keyword}, '%') OR t.patient_no LIKE CONCAT('%', #{keyword}, '%') " +
+            "   OR t.phone LIKE CONCAT('%', #{keyword}, '%') OR t.id_card LIKE CONCAT('%', #{keyword}, '%')) " +
+            "</if>" +
+            " ORDER BY t.patient_name, t.id LIMIT 400" +
             "</script>")
-    List<BizPatient> selectSuspectPatients(@Param("keyword") String keyword);
+    List<BizPatient> selectSuspectPatients(@Param("keyword") String keyword, @Param("nameOnly") boolean nameOnly);
 
     /**
      * EMPI 概览指标（唯一性 / 完整性维度）。
      *
      * <p>唯一性口径：**强重复组数 / 患者总数**。强重复 = 身份证号（非空）出现多次的一组
      * —— 手机号重复不计入，因为实测一号码挂 10 人（造数共用），那不叫重复档案。
+     *
+     * <p>只统计页面真渲染的两项（总量 / 已合并 / 缺证件 / 强重复组）。
+     * 曾顺带算"缺电话、缺过敏史"，但前端两张卡片从来不用，而过敏史是 text 列，
+     * 为两个不展示的数字把 27.8 万行的正文全读一遍（实测多花 0.23 秒）不值得。
      */
     @Select("SELECT " +
-            " (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0) AS patientTotal, " +
-            " (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0 AND merge_status = 1) AS mergedCount, " +
+            " COUNT(*) AS patientTotal, " +
+            " CAST(COALESCE(SUM(merge_status = 1), 0) AS SIGNED) AS mergedCount, " +
+            " CAST(COALESCE(SUM(id_card IS NULL OR id_card = ''), 0) AS SIGNED) AS idCardMissing, " +
             " (SELECT COUNT(*) FROM (SELECT id_card FROM biz_patient " +
             "    WHERE del_flag = 0 AND id_card IS NOT NULL AND id_card <> '' " +
-            "    GROUP BY id_card HAVING COUNT(*) > 1) t) AS strongDupGroups, " +
-            " (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0 AND (id_card IS NULL OR id_card = '')) AS idCardMissing, " +
-            " (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0 AND (phone IS NULL OR phone = '')) AS phoneMissing, " +
-            " (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0 AND (allergy_history IS NULL OR allergy_history = '')) AS allergyMissing")
+            "    GROUP BY id_card HAVING COUNT(*) > 1) t) AS strongDupGroups " +
+            "FROM biz_patient WHERE del_flag = 0")
     PatientIndexStatVO selectIndexStats();
 }

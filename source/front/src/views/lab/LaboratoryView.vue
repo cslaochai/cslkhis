@@ -544,12 +544,8 @@ const loadLaboratoryItemDetails = async (row, itemId) => {
 const handleSubmitResult = async () => {
   if (!selectedOrder.value)
     return;
-  // 录入结果即落报告医师签名：先取 PIN，取消则不提交
-  const pin = await pinDialogRef.value.askPin();
-  if (pin == null) {
-    ElMessage.info('已取消签名，检验结果未提交');
-    return;
-  }
+  // 录入结果是过程签（报告尚未定稿）：只凭登录态落报告医师签名，不弹 PIN；
+  // 真正对外签发在「审核」，审核才要本人确认。
   try {
     await inputLabResult(selectedOrder.value.id, {
       results: laboratoryResultForm.value.map((r) => ({
@@ -558,7 +554,7 @@ const handleSubmitResult = async () => {
       })),
       diagnosis: laboratoryDiagnosis.value,
       suggestions: laboratorySuggestions.value,
-    }, pin);
+    }, '');
     ElMessage.success('检验结果提交成功');
     showResultDialog.value = false;
     loadData();

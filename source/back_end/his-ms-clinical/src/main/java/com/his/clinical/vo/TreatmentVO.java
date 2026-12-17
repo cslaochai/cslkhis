@@ -315,6 +315,11 @@ public class TreatmentVO {
         private Integer itemType;
         private String itemTypeText;
         /**
+         * 医保目录类别（0-自费 1-甲类 2-乙类 3-丙类），取自国家医保目录对照，未对照=自费
+         */
+        private Integer catalogType;
+        private String catalogTypeText;
+        /**
          * 单价
          */
         private BigDecimal price;

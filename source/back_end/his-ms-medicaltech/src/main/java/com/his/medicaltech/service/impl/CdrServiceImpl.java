@@ -1,6 +1,8 @@
 package com.his.medicaltech.service.impl;
 
+import com.his.spi.service.ChronicRecordFacadeService;
 import com.his.spi.service.PatientFacadeService;
+import com.his.spi.vo.ChronicRecordListVO;
 import com.his.spi.vo.PatientMasterVO;
 import com.his.spi.vo.PatientProfileScoreVO;
 import com.his.common.enums.AppointStatusEnum;
@@ -43,6 +45,8 @@ public class CdrServiceImpl implements CdrService {
     private final CdrMapper cdrMapper;
 
     private final PatientFacadeService patientFacadeService;
+
+    private final ChronicRecordFacadeService chronicRecordFacadeService;
 
 
     /**
@@ -726,13 +730,22 @@ public class CdrServiceImpl implements CdrService {
             allergies.add(a);
         }
 
-        // ② 慢病标签（从所有诊断名里匹配关键词）
-        List<String> diagnoses = cdrMapper.selectAllDiagnosisNames(ids);
+        // ② 慢病标签：以慢病档案为准（建档认定的病种，按 EMPI 归并的全部患者），
+        //     再用历史诊断关键词兜底（没建档但诊断已写明的患者不丢标签）
         List<String> chronicTags = new ArrayList<>();
+        for (Long id : ids) {
+            for (ChronicRecordListVO record : chronicRecordFacadeService.activeList(id)) {
+                if (TextUtil.hasText(record.getDiseaseName()) && !chronicTags.contains(record.getDiseaseName())) {
+                    chronicTags.add(record.getDiseaseName());
+                }
+            }
+        }
+        List<String> diagnoses = cdrMapper.selectAllDiagnosisNames(ids);
         String[] chronicKeywords = {"高血压", "糖尿病", "冠心病", "哮喘", "慢阻肺", "肝硬化", "肾病综合征", "脑卒中", "恶性肿瘤"};
         for (String diag : diagnoses) {
             for (String kw : chronicKeywords) {
-                if (diag.contains(kw) && !chronicTags.contains(kw)) {
+                boolean covered = chronicTags.stream().anyMatch(t -> t.contains(kw));
+                if (diag.contains(kw) && !covered) {
                     chronicTags.add(kw);
                 }
             }

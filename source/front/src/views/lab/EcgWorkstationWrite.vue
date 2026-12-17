@@ -223,9 +223,6 @@
       <el-button @click="visible = false">关闭</el-button>
     </template>
   </el-dialog>
-
-  <!-- 软签二次确认：提交报告要落报告医师签名，由签名人本人输入 PIN -->
-  <SignPinDialog ref="pinDialogRef" v-model="pinDialogVisible"/>
 </template>
 
 <script setup>
@@ -242,7 +239,6 @@ import {
 } from '@/api/medicaltech';
 import {patientGenderText} from '@/lib/patientGender';
 import EcgWavePanel from '@/components/his/EcgWavePanel.vue';
-import SignPinDialog from '@/components/his/SignPinDialog.vue';
 
 const props = defineProps({
   // v-model 控制显隐
@@ -260,9 +256,6 @@ const visible = computed({
 
 // ========== 报告书写（医师岗） ==========
 const submitting = ref(false);
-// 软签二次确认：PIN 由签名人本人输入，服务端校验通过才解密私钥
-const pinDialogRef = ref(null);
-const pinDialogVisible = ref(false);
 const detail = ref(null);
 const templates = ref([]);
 const form = ref({
@@ -451,16 +444,10 @@ const doSubmit = async () => {
   } catch {
     return;
   }
-  // 提交报告要落报告医师签名：先取 PIN，取消则不提交
-  const pin = await pinDialogRef.value.askPin();
-  if (pin == null) {
-    ElMessage.info('已取消签名，报告未提交');
-    return;
-  }
+  // 提报告是过程签（报告还没定稿，审核才签发）：凭登录态落报告医师签名，不弹 PIN
   submitting.value = true;
   try {
-    // 草稿不签名，只有提交带 pin
-    await ecgSubmit({...payload(), pin});
+    await ecgSubmit({...payload(), pin: ''});
     ElMessage.success('已提交审核（报告医师签名已完成）');
     visible.value = false;
     emit('saved');

@@ -9,6 +9,9 @@ import com.his.common.constant.DictTypeConst;
 import com.his.common.exception.BusinessException;
 import com.his.common.enums.CheckupAbnormalFlagEnum;
 import com.his.common.enums.CheckupItemSourceEnum;
+import com.his.patient.constant.CheckupFlowConst;
+import com.his.spi.dto.FlowStartRequestDTO;
+import com.his.spi.service.FlowFacadeService;
 import com.his.spi.service.MedicalItemCatalogFacadeService;
 import com.his.spi.service.MedicalTechFacadeService;
 import com.his.spi.dto.CheckupTechOrderDTO;
@@ -77,6 +80,8 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
     private final CheckupTechSyncService checkupTechSyncService;
 
     private final MedicalTechFacadeService medicalTechFacadeService;
+
+    private final FlowFacadeService flowFacadeService;
 
     @Override
     public List<ItemCatalogVO> selectItemList(Integer itemSource, String keyword) {
@@ -219,7 +224,9 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
                 .eq(dto.getReviewStatus() != null, SysCheckupPackage::getReviewStatus, dto.getReviewStatus())
                 .orderByDesc(SysCheckupPackage::getId);
         IPage<SysCheckupPackage> page = sysCheckupPackageMapper.selectPage(Page.of(dto.getPageNum(), dto.getPageSize()), qw);
-        return page.convert(this::toPackageVo);
+        // 整页只拉一次目录，逐套餐比对快照原价与当前目录价合计
+        Map<String, ItemCatalogVO> catalog = loadItemCatalog();
+        return page.convert(p -> toPackageVo(p, catalog));
     }
 
     public CheckupVO.PackageVO getPackage(Long id) {
@@ -253,6 +260,11 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         if (p.getStatus() == null || p.getStatus() != 1) {
             throw new BusinessException("请先启用套餐再提交审核");
         }
+        // 网关变量在清审批痕迹之前取：从未提交/审批过的算新套餐，让利额 = 原价合计 − 套餐价
+        boolean firstSubmit = p.getSubmitTime() == null && p.getApproveTime() == null;
+        BigDecimal listPrice = p.getListPrice() == null ? BigDecimal.ZERO : p.getListPrice();
+        BigDecimal price = p.getPrice() == null ? BigDecimal.ZERO : p.getPrice();
+        BigDecimal discountAmount = listPrice.subtract(price).max(BigDecimal.ZERO);
         p.setReviewStatus(CheckupPackageReviewStatusEnum.PENDING.getCode());
         p.setSubmitBy(operatorUser.getRealName());
         p.setSubmitTime(TimeUtil.nowSeconds());
@@ -270,54 +282,22 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
                 .set(SysCheckupPackage::getApproveTime, null)
                 .set(SysCheckupPackage::getApproveOpinion, null)
                 .set(SysCheckupPackage::getUpdateBy, p.getUpdateBy()));
+        // 进工作流：物价审核（财务科负责人 role:10058）→ 网关（新套餐 或 让利额>100 加院领导 role:10029）→ 结束
+        // 审批动作在统一待办，流程终态由 CheckupPackageFlowResultHandler 回写 review_status / 审批痕迹
+        FlowStartRequestDTO request = new FlowStartRequestDTO();
+        request.setFlowCode(CheckupFlowConst.CHECKUP_PACKAGE_PRICE);
+        request.setBizType(CheckupFlowConst.CHECKUP_PACKAGE_PRICE);
+        request.setBusinessId(String.valueOf(p.getId()));
+        request.setVariableJson("{\"" + CheckupFlowConst.IS_NEW_VAR + "\":" + (firstSubmit ? 1 : 0)
+                + ",\"" + CheckupFlowConst.DISCOUNT_AMOUNT_VAR + "\":" + discountAmount.toPlainString() + "}");
+        request.setStartedByUserId(operatorUser.getEmployeeId());
+        request.setStartedByName(operatorUser.getRealName());
+        flowFacadeService.startForBusiness(request);
         return toPackageVo(p);
     }
 
     /**
-     * 审批通过：待审核 → 已生效，套餐从这一刻起出现在体检登记下拉。
-     */
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public CheckupVO.PackageVO approve(CheckupDTO.PackageReview dto) {
-        CurrentUser operatorUser = UserUtils.getCurrentUser();
-        if (operatorUser == null) {
-            throw new BusinessException("当前用户信息不存在");
-        }
-        SysCheckupPackage p = requirePendingPackage(dto.getId());
-        p.setReviewStatus(CheckupPackageReviewStatusEnum.EFFECTIVE.getCode());
-        p.setApproveBy(operatorUser.getRealName());
-        p.setApproveTime(TimeUtil.nowSeconds());
-        p.setApproveOpinion(TextUtil.hasText(dto.getOpinion()) ? clipOpinion(dto.getOpinion()) : null);
-        p.setUpdateBy(operatorUser.getRealName());
-        sysCheckupPackageMapper.updateById(p);
-        return toPackageVo(p);
-    }
-
-    /**
-     * 审批驳回：待审核 → 已驳回，退回建价人修改后重新提交。驳回意见必填（谁驳的、为什么）。
-     */
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public CheckupVO.PackageVO reject(CheckupDTO.PackageReview dto) {
-        CurrentUser operatorUser = UserUtils.getCurrentUser();
-        if (operatorUser == null) {
-            throw new BusinessException("当前用户信息不存在");
-        }
-        if (!TextUtil.hasText(dto.getOpinion())) {
-            throw new BusinessException("驳回必须填写意见");
-        }
-        SysCheckupPackage p = requirePendingPackage(dto.getId());
-        p.setReviewStatus(CheckupPackageReviewStatusEnum.REJECTED.getCode());
-        p.setApproveBy(operatorUser.getRealName());
-        p.setApproveTime(TimeUtil.nowSeconds());
-        p.setApproveOpinion(clipOpinion(dto.getOpinion()));
-        p.setUpdateBy(operatorUser.getRealName());
-        sysCheckupPackageMapper.updateById(p);
-        return toPackageVo(p);
-    }
-
-    /**
-     * 撤回审核：待审核 → 草稿。仅提交人本人可撤回（防审批人以外的人反复撤回搅单）。
+     * 撤回审核：待审核 → 草稿，仅提交人本人可撤回；同时终止工作流里在跑的实例（待办一并取消）。
      */
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -344,6 +324,8 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
                 .set(SysCheckupPackage::getSubmitBy, null)
                 .set(SysCheckupPackage::getSubmitTime, null)
                 .set(SysCheckupPackage::getUpdateBy, p.getUpdateBy()));
+        flowFacadeService.cancelRunning(CheckupFlowConst.CHECKUP_PACKAGE_PRICE, String.valueOf(p.getId()),
+                "提交人撤回审核");
         return toPackageVo(p);
     }
 
@@ -355,26 +337,8 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         return p;
     }
 
-    private SysCheckupPackage requirePendingPackage(Long id) {
-        SysCheckupPackage p = requirePackage(id);
-        if (p.getReviewStatus() == null
-                || p.getReviewStatus() != CheckupPackageReviewStatusEnum.PENDING.getCode()) {
-            throw new BusinessException("套餐不在待审核状态，无法审批");
-        }
-        return p;
-    }
-
     private boolean isPending(SysCheckupPackage p) {
         return p.getReviewStatus() != null && p.getReviewStatus() == CheckupPackageReviewStatusEnum.PENDING.getCode();
-    }
-
-    /**
-     * 审批意见按列宽截断（approve_opinion varchar(500)）：不靠 DTO 长度校验，
-     * 否则粘贴长文会 400，把「意见写太长」变成请求失败。
-     */
-    private String clipOpinion(String opinion) {
-        String text = opinion == null ? "" : opinion.trim();
-        return text.length() <= 500 ? text : text.substring(0, 500);
     }
 
     // 登记 / 结果 / 总检
@@ -789,6 +753,14 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
     }
 
     private CheckupVO.PackageVO toPackageVo(SysCheckupPackage p) {
+        return toPackageVo(p, loadItemCatalog());
+    }
+
+    /**
+     * 套餐转 VO，并按「项目目录实时价」比对快照：算出当前目录价合计与是否过期。
+     * 套餐明细金额/原价是保存时的快照，目录调价不回刷，所以每次查看都现算一遍给前端提示。
+     */
+    private CheckupVO.PackageVO toPackageVo(SysCheckupPackage p, Map<String, ItemCatalogVO> catalog) {
         CheckupVO.PackageVO vo = new CheckupVO.PackageVO();
         vo.setId(p.getId());
         vo.setPackageName(p.getPackageName());
@@ -814,23 +786,52 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
         vo.setEffective(vo.getReviewStatus() == CheckupPackageReviewStatusEnum.EFFECTIVE.getCode()
                 && p.getStatus() != null && p.getStatus() == 1);
         vo.setRemark(p.getRemark());
-        vo.setItems(sysCheckupPackageItemMapper.selectList(new LambdaQueryWrapper<SysCheckupPackageItem>()
-                        .eq(SysCheckupPackageItem::getPackageId, p.getId())
-                        .eq(SysCheckupPackageItem::getDelFlag, 0)
-                        .orderByAsc(SysCheckupPackageItem::getSortOrder)
-                        .orderByAsc(SysCheckupPackageItem::getId))
-                .stream().map(it -> {
-                    CheckupVO.PackageItemVO iv = new CheckupVO.PackageItemVO();
-                    iv.setId(it.getId());
-                    iv.setItemSource(it.getItemSource());
-                    iv.setItemId(it.getItemId());
-                    iv.setItemCode(it.getItemCode());
-                    iv.setItemName(it.getItemName());
-                    iv.setItemType(it.getItemType());
-                    iv.setRefStandard(it.getRefStandard());
-                    iv.setAmount(it.getAmount());
-                    return iv;
-                }).collect(Collectors.toList()));
+        List<SysCheckupPackageItem> itemRows = sysCheckupPackageItemMapper.selectList(new LambdaQueryWrapper<SysCheckupPackageItem>()
+                .eq(SysCheckupPackageItem::getPackageId, p.getId())
+                .eq(SysCheckupPackageItem::getDelFlag, 0)
+                .orderByAsc(SysCheckupPackageItem::getSortOrder)
+                .orderByAsc(SysCheckupPackageItem::getId));
+        BigDecimal currentTotal = BigDecimal.ZERO;
+        boolean outdated = false;
+        List<CheckupVO.PackageItemVO> itemVos = new ArrayList<>(itemRows.size());
+        for (SysCheckupPackageItem it : itemRows) {
+            CheckupVO.PackageItemVO iv = new CheckupVO.PackageItemVO();
+            iv.setId(it.getId());
+            iv.setItemSource(it.getItemSource());
+            iv.setItemId(it.getItemId());
+            iv.setItemCode(it.getItemCode());
+            iv.setItemName(it.getItemName());
+            iv.setItemType(it.getItemType());
+            iv.setRefStandard(it.getRefStandard());
+            iv.setAmount(it.getAmount());
+            ItemCatalogVO c = it.getItemSource() == null || it.getItemId() == null ? null
+                    : catalog.get(itemKey(it.getItemSource(), it.getItemId()));
+            if (c == null) {
+                // 目录项已停用/删除：快照金额照计，但必须提示原价已过期
+                outdated = true;
+                currentTotal = currentTotal.add(it.getAmount() == null ? BigDecimal.ZERO : it.getAmount());
+                iv.setAmountChanged(true);
+            } else {
+                BigDecimal cur = c.getPrice() == null ? BigDecimal.ZERO : c.getPrice();
+                iv.setCurrentAmount(cur);
+                boolean changed = it.getAmount() == null || it.getAmount().compareTo(cur) != 0;
+                iv.setAmountChanged(changed);
+                if (changed) {
+                    outdated = true;
+                }
+                currentTotal = currentTotal.add(cur);
+            }
+            itemVos.add(iv);
+        }
+        currentTotal = currentTotal.setScale(2, RoundingMode.HALF_UP);
+        vo.setCurrentListPrice(currentTotal);
+        vo.setItems(itemVos);
+        // 明细逐项没变但原价快照本身与合计对不上（历史脏数据），同样算过期
+        BigDecimal snapshotTotal = vo.getListPrice() == null ? BigDecimal.ZERO : vo.getListPrice();
+        if (snapshotTotal.compareTo(currentTotal) != 0) {
+            outdated = true;
+        }
+        vo.setPriceOutdated(outdated);
         return vo;
     }
 

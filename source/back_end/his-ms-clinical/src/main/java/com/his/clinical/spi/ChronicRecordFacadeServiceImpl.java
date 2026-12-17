@@ -9,6 +9,7 @@ import com.his.spi.vo.ChronicRecordListVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -27,9 +28,13 @@ public class ChronicRecordFacadeServiceImpl implements ChronicRecordFacadeServic
         if (patientId == null) {
             return Collections.emptyList();
         }
+        // 有效档案 = 已认定 + 未过有效期（与 ChronicRecordServiceImpl.activeList 同口径，
+        // 过期未复审的档案对随访话术、CDR 标签等消费方同样不再有效）
         return bizChronicRecordMapper.selectList(new LambdaQueryWrapper<BizChronicRecord>()
                         .eq(BizChronicRecord::getPatientId, patientId)
                         .eq(BizChronicRecord::getConfirmStatus, ChronicConfirmStatusEnum.CONFIRMED.getCode())
+                        .and(w -> w.isNull(BizChronicRecord::getValidTo)
+                                .or().ge(BizChronicRecord::getValidTo, LocalDate.now()))
                         .orderByDesc(BizChronicRecord::getId)).stream()
                 .map(this::toVO)
                 .collect(Collectors.toList());
@@ -50,6 +55,10 @@ public class ChronicRecordFacadeServiceImpl implements ChronicRecordFacadeServic
         vo.setDeptName(row.getDeptName());
         vo.setConfirmStatus(row.getConfirmStatus());
         vo.setConfirmTime(row.getConfirmTime());
+        vo.setValidFrom(row.getValidFrom());
+        vo.setValidTo(row.getValidTo());
+        vo.setReviewCount(row.getReviewCount());
+        vo.setLastReviewTime(row.getLastReviewTime());
         vo.setRemark(row.getRemark());
         vo.setCreateTime(row.getCreateTime());
         return vo;
