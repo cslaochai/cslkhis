@@ -23,6 +23,15 @@
       </el-form-item>
       <el-form-item label="告知时间">{{ fmt(dv.notifyTime) }}</el-form-item>
       <el-form-item label="告知/见证医师">{{ dv.doctorName }} / {{ dv.witnessDoctorName || '' }}</el-form-item>
+      <el-form-item label="上级审签">
+        <template v-if="dv.seniorDoctorName">
+          <span data-testid="cn-detail-senior">{{ dv.seniorDoctorName }}　{{ fmt(dv.seniorReviewTime) }}</span>
+          <el-tag class="ml-2" size="small" :type="Number(dv.seniorSignStatus) === 1 ? 'success' : 'warning'">
+            {{ signTagText(dv.seniorSignStatus) }}
+          </el-tag>
+        </template>
+        <span v-else class="text-xs text-slate-400">尚未上级审签（须主治及以上上级医师复签后才能家属签收）</span>
+      </el-form-item>
       <el-form-item label="状态">
         <el-tag :type="statusTag(Number(dv.noticeStatus))" size="small">{{ statusText(dv.noticeStatus) }}</el-tag>
         <el-tag class="ml-2" size="small" type="info">{{ signTagText(dv.signStatus) }}</el-tag>
@@ -37,14 +46,14 @@
           </div>
         </div>
       </el-form-item>
-      <el-form-item v-if="dv.signNo" label="电子签名">
-        <span class="text-xs text-slate-500" data-testid="cn-detail-sign">签名流水 {{
-            dv.signNo
-          }}；摘要 {{
-            String(dv.contentDigest || '').slice(0, 16)
-          }}…；验签 {{
-            Number(dv.verifyStatus) === 1 ? '通过' : Number(dv.verifyStatus) === 2 ? '失败' : '未校验'
-          }}</span>
+      <el-form-item v-if="dv.signNo || dv.seniorSignNo" label="电子签名">
+        <div class="text-xs text-slate-500" data-testid="cn-detail-sign">
+          <div v-if="dv.signNo">
+            告知签名流水 {{ dv.signNo }}；摘要 {{ String(dv.contentDigest || '').slice(0, 16) }}…；验签
+            {{ Number(dv.verifyStatus) === 1 ? '通过' : Number(dv.verifyStatus) === 2 ? '失败' : '未校验' }}
+          </div>
+          <div v-if="dv.seniorSignNo">上级审签流水 {{ dv.seniorSignNo }}</div>
+        </div>
       </el-form-item>
       <el-form-item v-if="dv.noticeStatus === NS.VOID" label="作废">{{ dv.voidBy }} · {{ fmt(dv.voidTime) }} ·
         {{ dv.voidReason }}

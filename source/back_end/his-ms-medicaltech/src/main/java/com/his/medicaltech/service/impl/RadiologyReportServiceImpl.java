@@ -156,6 +156,10 @@ public class RadiologyReportServiceImpl extends ServiceImpl<BizReportMapper, Biz
         report.setReportStatus(ReportStatusEnum.PENDING_REVIEW.getCode());
         report.setRejectReason(null);
         saveOrUpdateReport(report);
+        // 报告结论/所见同步回写检查记录单：体检回填与医技总览读的是检查记录单上的结论字段，
+        // 只落 biz_report 会让检查记录单结论一直为空。
+        record.setResultConclusion(report.getConclusion());
+        record.setResultDescription(report.getReportContent());
         bizInspectionRecordMapper.updateById(record);
 
         sysAuditLogService.record(employeeId, UserUtils.getCurrentUser().getRealName(),

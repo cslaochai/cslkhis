@@ -96,6 +96,7 @@ public interface BizIcuStayMapper extends BaseMapper<BizIcuStay> {
                    (SELECT d.dept_name FROM sys_department d WHERE d.id = a.dept_id) AS deptName,
                    (SELECT b.bed_no FROM sys_bed b WHERE b.bed_id = a.bed_id AND b.del_flag = 0) AS bedNo,
                    a.diagnosis      AS diagnosis,
+                   a.admit_way      AS admitWay,
                    a.admit_time     AS admitTime
               FROM biz_admission a
               JOIN biz_patient p ON p.id = a.patient_id AND p.del_flag = 0
@@ -129,6 +130,7 @@ public interface BizIcuStayMapper extends BaseMapper<BizIcuStay> {
                    (SELECT d.dept_name FROM sys_department d WHERE d.id = a.dept_id) AS deptName,
                    a.diagnosis      AS diagnosis,
                    a.admit_status   AS admitStatus,
+                   a.admit_way      AS admitWay,
                    a.admit_time     AS admitTime
               FROM biz_admission a
               JOIN biz_patient p ON p.id = a.patient_id AND p.del_flag = 0
@@ -143,6 +145,9 @@ public interface BizIcuStayMapper extends BaseMapper<BizIcuStay> {
             <script>
             SELECT b.bed_id          AS bedId,
                    b.bed_no          AS bedNo,
+                   b.ward_id         AS wardId,
+                   w.ward_name       AS wardName,
+                   b.bed_type        AS bedType,
                    b.bed_status      AS bedStatus,
                    s.id              AS stayId,
                    s.stay_no         AS stayNo,
@@ -161,6 +166,7 @@ public interface BizIcuStayMapper extends BaseMapper<BizIcuStay> {
                    lm.temperature    AS lastTemperature,
                    lm.gcs_total      AS lastGcsTotal
               FROM sys_bed b
+              LEFT JOIN sys_ward w ON w.ward_id = b.ward_id
               LEFT JOIN biz_icu_stay s ON s.bed_id = b.bed_id AND s.del_flag = 0 AND s.status = 1
               LEFT JOIN biz_icu_monitor lm
                      ON lm.id = (SELECT m2.id FROM biz_icu_monitor m2

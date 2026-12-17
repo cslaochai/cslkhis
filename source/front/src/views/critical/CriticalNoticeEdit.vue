@@ -4,7 +4,7 @@
              width="720px">
     <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
       <el-form-item label="在院患者" prop="admissionId">
-        <el-select v-model="form.admissionId" :disabled="!!form.id" :fit-input-width="false" class="!w-full"
+        <el-select v-model="form.admissionId" :disabled="!!form.id || fixedAdmission" :fit-input-width="false" class="!w-full"
                    clearable
                    data-testid="cn-form-admission" filterable placeholder="搜索姓名/住院号选择在院患者"
                    @change="onAdmissionPick">
@@ -18,6 +18,9 @@
             form.wardName || ''
           }} {{ form.bedNo ? form.bedNo + '床' : '' }}
         </span>
+      </el-form-item>
+      <el-form-item label="告知医师">
+        <span class="text-sm text-slate-600">当前登录医师本人（保存时自动记录，签发须本人 PIN 电子签名）</span>
       </el-form-item>
       <el-form-item label="通知类别" prop="noticeType">
         <el-radio-group v-model="form.noticeType" data-testid="cn-form-type">
@@ -94,6 +97,8 @@ const props = defineProps({
   dict: {type: Object, required: true},
   // 在院患者候选：与横幅下拉同一份，父页面加载
   inpatients: {type: Array, default: () => []},
+  // 医生站/住院病历患者上下文弹框打开时锁定当前患者，不允许改挂别人
+  fixedAdmission: {type: Boolean, default: false},
 })
 
 const emit = defineEmits(['update:modelValue', 'saved'])

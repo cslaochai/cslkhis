@@ -62,16 +62,20 @@
             data-testid="p4-apply-bed"
             filterable
             placeholder="选择空闲床位"
+            @change="handleApplyBedChange"
         >
           <el-option
               v-for="b in targetBeds"
               :key="b.bedId"
-              :label="`${b.bedNo || b.bedId}床`"
+              :label="`${b.bedNo || b.bedId}床${b.bedType === 'ICU' ? '（ICU）' : ''}`"
               :value="String(b.bedId)"
           />
         </el-select>
         <div v-if="applyForm.toWardId && targetBeds.length === 0" class="mt-1 text-[11px] text-red-500">
           该病区当前没有空闲床位
+        </div>
+        <div v-if="applyForm.toBedId && isIcuBedPicked" class="mt-1 text-[11px] text-slate-500">
+          选的是 ICU 床位：接收后会自动登记 ICU 在科，进入 ICU 中央监护
         </div>
       </el-form-item>
       <el-form-item label="转科类型">
@@ -183,7 +187,8 @@ watch(visible, async (open) => {
   applyForm.toDeptId = '';
   applyForm.toWardId = '';
   applyForm.toBedId = '';
-  applyForm.transferType = 1;
+  applyForm.transferType = props.admissions.find(
+      (a) => String(a.admissionId) === String(applyForm.admissionId))?.deptName?.includes('ICU') ? 4 : 1;
   applyForm.transferReason = '';
   applyForm.remark = '';
   targetBeds.value = [];
@@ -198,6 +203,19 @@ const handleApplyAdmissionChange = () => {
   applyForm.toWardId = '';
   applyForm.toBedId = '';
   targetBeds.value = [];
+  // 转科类型跟随患者当前是否在 ICU（后端强校验：ICU 在科必须走「ICU转出」）
+  const picked = props.admissions.find((a) => String(a.admissionId) === String(applyForm.admissionId));
+  applyForm.transferType = String(picked?.deptName || '').includes('ICU') ? 4 : 1;
+};
+const isIcuBedPicked = computed(() => targetBeds.value.some(
+    (b) => String(b.bedId) === String(applyForm.toBedId) && b.bedType === 'ICU'));
+const handleApplyBedChange = () => {
+  // 选到 ICU 床自动切「转入ICU」（后端强校验：转入 ICU 床必须 type=3）
+  if (isIcuBedPicked.value) {
+    applyForm.transferType = 3;
+  } else if (applyForm.transferType === 3) {
+    applyForm.transferType = 1;
+  }
 };
 const handleApplyDeptChange = () => {
   // 同科室挪床请走换床：转入科室不能是患者当前科室
@@ -211,6 +229,9 @@ const handleApplyDeptChange = () => {
 };
 const handleApplyWardChange = () => {
   applyForm.toBedId = '';
+  if (applyForm.transferType === 3) {
+    applyForm.transferType = 1;
+  }
   loadTargetBeds(applyForm.toWardId);
 };
 const submitApply = async () => {

@@ -33,14 +33,10 @@ public class InpatientLeaveDTO {
         @AllowedValues(values = {"1", "2", "9"}, message = "请假类别取值不合法")
         private Integer leaveType;
         /**
-         * 状态（1-待审批 2-已批准 3-已离院 4-已返回 5-已拒绝 6-已取消）
+         * 状态（1-待审批 2-已批准 5-已拒绝 6-已取消）
          */
-        @AllowedValues(values = {"1", "2", "3", "4", "5", "6"}, message = "请假状态取值不合法")
+        @AllowedValues(values = {"1", "2", "5", "6"}, message = "请假状态取值不合法")
         private Integer leaveStatus;
-        /**
-         * 仅看超期未归（status=3 且 expected_return_time < now，查询时算）
-         */
-        private Boolean overdueOnly;
         /**
          * 申请时点所在科室ID
          */
@@ -154,63 +150,6 @@ public class InpatientLeaveDTO {
     }
 
     /**
-     * 登记离院 = 患方签署「离院风险告知与责任承诺书」三要素 + 实际离院时间
-     */
-    @Data
-    public static class Confirm {
-        /**
-         * 主键（雪花ID）
-         */
-        @NotNull(message = "缺少请假单ID")
-        private Long id;
-        /**
-         * 患方确认人姓名
-         */
-        @NotBlank(message = "患方确认人姓名不能为空")
-        @Size(min = 1, max = 50, message = "确认人姓名长度须在 1~50 字")
-        private String confirmName;
-        /**
-         * 确认人与患者关系
-         */
-        @NotNull(message = "确认人与患者的关系不能为空（责任界定必填）")
-        @AllowedValues(values = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "99"},
-                message = "确认人与患者的关系取值不合法")
-        private Integer confirmRelation;
-        /**
-         * 确认人联系电话
-         */
-        @NotBlank(message = "确认人联系电话不能为空")
-        @Size(min = 1, max = 20, message = "确认人电话长度须在 1~20 字")
-        private String confirmPhone;
-        /**
-         * 手写签名 dataURL（data:image/png;base64,...），服务端校验前缀与长度
-         */
-        @NotBlank(message = "患方手写签名不能为空（承诺书必须亲笔签署）")
-        private String confirmSignature;
-        /**
-         * 实际离院时间
-         */
-        @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
-        private LocalDateTime actualLeaveTime;
-    }
-
-    /**
-     * 返回销假
-     */
-    @Data
-    public static class Back {
-        /**
-         * 主键（雪花ID）
-         */
-        @NotNull(message = "缺少请假单ID")
-        private Long id;
-        /**
-         * 返回情况备注
-         */
-        private String returnNote;
-    }
-
-    /**
      * 取消（仅待审批/已批准；必填原因）
      */
     @Data
@@ -228,29 +167,7 @@ public class InpatientLeaveDTO {
     }
 
     /**
-     * 超期处置记录（仅已离院且超期的单可记）
-     */
-    @Data
-    public static class Contact {
-        /**
-         * 主键（雪花ID）
-         */
-        @NotNull(message = "缺少请假单ID")
-        private Long id;
-        @NotNull(message = "联系结果不能为空")
-        @AllowedValues(values = {"1", "2", "3"}, message = "联系结果取值不合法")
-        private Integer contactResult;
-        private String contactNote;
-        /**
-         * 上报对象（1-主管医师 2-病区护士长 3-医务科）
-         */
-        @NotNull(message = "上报对象不能为空（联系不上必须升级上报）")
-        @AllowedValues(values = {"1", "2", "3"}, message = "上报对象取值不合法")
-        private Integer reportTo;
-    }
-
-    /**
-     * 打印承诺书计数
+     * 打印备案单计数
      */
     @Data
     public static class Print {

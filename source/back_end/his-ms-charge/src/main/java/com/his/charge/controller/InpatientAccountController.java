@@ -38,12 +38,10 @@ public class InpatientAccountController {
     private static final String VIEW = "hasAnyAuthority('charge:arrearsControl:list', 'ipd:inpatient:list', 'ipd:settlement:list')";
 
     /**
-     * 收预交金：住院结算页用自己的按钮码，入出院管理页沿用 ipd:inpatient:add。
-     * 两侧都认是为了让「财务岗办住院收费」不必借医护页面的码 —— 借来的码收不回来（一收就把入出院管理的新增一起关掉）。
-     * <p>再叠一道岗位闸：预交金收退是收费窗口/护士站代收的作业动作，管理员持码但不碰钱
-     * （{@link InpatientOpsRoleConst#PREPAY_ROLES}）。
+     * 收预交金：住院结算页专属动作，仅收费窗口岗位（{@link InpatientOpsRoleConst#PREPAY_ROLES}）可办，
+     * 入出院管理页（护士站/入院处）不再开放。
      */
-    private static final String SAVE_PREPAY = "hasAnyAuthority('ipd:settlement:add', 'ipd:inpatient:add') and "
+    private static final String SAVE_PREPAY = "hasAuthority('ipd:settlement:add') and "
             + InpatientOpsRoleConst.PREPAY_EXPR;
 
     /**

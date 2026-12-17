@@ -98,27 +98,11 @@ public class InpatientLeaveVO {
          */
         private String doctorName;
         /**
-         * 状态（1-待审批 2-已批准 3-已离院 4-已返回 5-已拒绝 6-已取消）
+         * 状态（1-待审批 2-已批准 5-已拒绝 6-已取消）
          */
         private Integer leaveStatus;
         /**
-         * 超期未归展示态（expectedReturnTime 已过且 status=3，查询时算，不落库）
-         */
-        private Boolean overdue;
-        /**
-         * 超期小时数（向下取整；未超期为 0）
-         */
-        private Long overdueHours;
-        /**
-         * 超期联系结果（1-联系上并约定返回 2-联系不上 3-家属）
-         */
-        private Integer overdueContactResult;
-        /**
-         * 上报对象（1-主管医师 2-病区护士长 3-医务科）
-         */
-        private Integer reportTo;
-        /**
-         * 承诺书打印次数
+         * 备案单打印次数
          */
         private Integer printCount;
         /**
@@ -253,64 +237,9 @@ public class InpatientLeaveVO {
          */
         private String rejectReason;
         /**
-         * 患方确认人姓名
-         */
-        private String confirmName;
-        /**
-         * 确认人与患者关系
-         */
-        private Integer confirmRelation;
-        private String confirmPhoneMasked;
-        /**
-         * 患方手写签名
-         */
-        private String confirmSignature;
-        /**
-         * 患方签署时间
-         */
-        private String confirmTime;
-        /**
-         * 实际离院时间
-         */
-        private String actualLeaveTime;
-        /**
-         * 实际返回时间
-         */
-        private String actualReturnTime;
-        /**
-         * 返回情况备注
-         */
-        private String returnNote;
-        /**
-         * 销假经办人
-         */
-        private String returnBy;
-        /**
-         * 状态（1-待审批 2-已批准 3-已离院 4-已返回 5-已拒绝 6-已取消）
+         * 状态（1-待审批 2-已批准 5-已拒绝 6-已取消）
          */
         private Integer leaveStatus;
-        private Boolean overdue;
-        private Long overdueHours;
-        /**
-         * 超期联系结果（1-联系上并约定返回 2-联系不上 3-家属）
-         */
-        private Integer overdueContactResult;
-        /**
-         * 超期处置备注
-         */
-        private String overdueContactNote;
-        /**
-         * 超期处置时间
-         */
-        private String overdueContactTime;
-        /**
-         * 超期处置人
-         */
-        private String overdueContactBy;
-        /**
-         * 上报对象（1-主管医师 2-病区护士长 3-医务科）
-         */
-        private Integer reportTo;
         /**
          * 最后打印人
          */
@@ -367,10 +296,7 @@ public class InpatientLeaveVO {
          */
         private Boolean canEdit;
         private Boolean canApprove;
-        private Boolean canLeave;
-        private Boolean canBack;
         private Boolean canCancel;
-        private Boolean canContact;
         private Boolean canPrint;
     }
 
@@ -438,7 +364,7 @@ public class InpatientLeaveVO {
          */
         private String admitTime;
         /**
-         * 该住院当前在途请假单张数（status 1/2/3；>0 时不可再申请）
+         * 该住院当前待审批请假单张数（>0 时不可重复申请）
          */
         private Integer activeLeaveCount;
     }
@@ -481,17 +407,13 @@ public class InpatientLeaveVO {
          */
         private String bedNo;
         /**
-         * 在途请假单张数（status 1/2/3）
+         * 待审批请假单张数（status=1）
          */
         private Integer activeLeaveCount;
-        /**
-         * 当前是否已离院在途（status=3）
-         */
-        private Integer leftStatus;
     }
 
     /**
-     * 统计卡：待审批 / 已批准待离院 / 在院外 / 超期未归 / 今日应返回
+     * 统计卡：待审批 / 已批准 / 已拒绝 / 已取消
      */
     @Data
     public static class Stats implements Serializable {
@@ -499,8 +421,7 @@ public class InpatientLeaveVO {
 
         private Long pendingCount;
         private Long approvedCount;
-        private Long leftCount;
-        private Long overdueCount;
-        private Long returnedTodayCount;
+        private Long rejectedCount;
+        private Long cancelledCount;
     }
 }

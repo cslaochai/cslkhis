@@ -174,16 +174,14 @@
 
       <div v-loading="detailLoading">
         <div v-if="detail" class="space-y-4">
-          <!-- 一、清单信息 -->
+          <el-tabs v-model="detailTab">
+            <el-tab-pane label="医保结算清单" name="settlement">
+              <div class="space-y-4">
           <div>
-            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">一、清单信息</h3>
+            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">清单标识</h3>
             <div class="grid grid-cols-3 gap-3 rounded border border-slate-200 p-3 text-sm">
               <div><span class="text-slate-400">结算清单号：</span><span
                   class="font-mono font-medium">{{ text(detail.settlementNo) }}</span></div>
-              <div><span class="text-slate-400">关联账单号：</span><span
-                  class="font-mono font-medium">{{ text(detail.billNo) }}</span></div>
-              <div><span class="text-slate-400">挂号单号：</span><span
-                  class="font-mono font-medium">{{ text(detail.registNo) }}</span></div>
               <div><span class="text-slate-400">结算方式：</span><span
                   class="font-medium">{{ settlementTypeMap[detail.settlementType] || '' }}</span></div>
               <div><span class="text-slate-400">医保类型：</span><span class="font-medium">{{
@@ -202,9 +200,9 @@
             </div>
           </div>
 
-          <!-- 二、患者信息 -->
+          <!-- 患者信息（国标基本信息） -->
           <div>
-            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">二、患者信息</h3>
+            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">患者信息</h3>
             <div class="grid grid-cols-3 gap-3 rounded border border-slate-200 p-3 text-sm">
               <div><span class="text-slate-400">姓名：</span><span class="font-medium">{{
                   text(detail.patientName)
@@ -224,9 +222,9 @@
             </div>
           </div>
 
-          <!-- 三、就诊信息 -->
+          <!-- 就诊信息（国标诊疗信息） -->
           <div>
-            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">三、就诊信息</h3>
+            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">就诊信息</h3>
             <div class="grid grid-cols-3 gap-3 rounded border border-slate-200 p-3 text-sm">
               <div><span class="text-slate-400">就诊日期：</span><span class="font-medium">{{
                   text(detail.visitDate)
@@ -250,9 +248,9 @@
             </div>
           </div>
 
-          <!-- 四、费用明细 -->
+          <!-- 费用明细（国标收费信息） -->
           <div>
-            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">四、费用明细</h3>
+            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">费用明细</h3>
             <div class="rounded border border-slate-200 p-3 text-sm">
               <div class="mb-2 flex items-center justify-between border-b border-slate-100 pb-2">
                 <span class="text-slate-500">医疗总费用</span>
@@ -312,12 +310,45 @@
             </div>
           </div>
 
-          <!-- 五、账单信息 -->
+          <!-- 医保结算（国标收费信息：统筹 / 个账 / 自费） -->
           <div>
-            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">五、账单信息</h3>
+            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">医保结算</h3>
+            <div class="grid grid-cols-2 gap-3 rounded border border-slate-200 p-3 text-sm">
+              <div><span class="text-slate-400">统筹报销比例：</span><span
+                  class="font-medium">{{ detail.coverageRatio != null ? detail.coverageRatio + '%' : '' }}</span></div>
+              <div><span class="text-slate-400">医保统筹支付：</span><span
+                  class="font-medium text-emerald-600">¥{{ money(detail.insurancePay) }}</span></div>
+              <div><span class="text-slate-400">个人账户支付：</span><span
+                  class="font-medium">¥{{ money(detail.personalPay) }}</span></div>
+              <div><span class="text-slate-400">自费金额：</span><span
+                  class="font-medium text-red-600">¥{{ money(detail.selfPay) }}</span></div>
+            </div>
+          </div>
+
+          <!-- DRG 分组（付费单元入组结果，无数据时不展示） -->
+          <div v-if="detail.drgCode || detail.drgWeight != null || detail.estimatedCost != null">
+            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">DRG 分组</h3>
+            <div class="grid grid-cols-3 gap-3 rounded border border-slate-200 p-3 text-sm">
+              <div><span class="text-slate-400">DRG 分组编码：</span><span
+                  class="font-mono font-medium">{{ text(detail.drgCode) }}</span></div>
+              <div><span class="text-slate-400">DRG 权重：</span><span
+                  class="font-medium">{{ detail.drgWeight != null ? detail.drgWeight : '' }}</span></div>
+              <div><span class="text-slate-400">预估费用：</span><span
+                  class="font-medium">¥{{ money(detail.estimatedCost) }}</span></div>
+            </div>
+          </div>
+              </div>
+            </el-tab-pane>
+            <el-tab-pane label="院内台账" name="ledger">
+              <div class="space-y-4">
+          <!-- 账单台账（院内 L2/L3 留痕，非上报字段） -->
+          <div>
+            <h3 class="mb-2 border-l-4 border-slate-400 pl-2 text-sm font-bold text-slate-600">账单台账</h3>
             <div class="grid grid-cols-3 gap-3 rounded border border-slate-200 p-3 text-sm">
               <div><span class="text-slate-400">结算账单号：</span><span
                   class="font-mono font-medium">{{ text(detail.billNo) }}</span></div>
+              <div><span class="text-slate-400">挂号单号：</span><span
+                  class="font-mono font-medium">{{ text(detail.registNo) }}</span></div>
               <div class="flex items-center gap-2">
                 <span class="text-slate-400">账单状态：</span>
                 <el-tag v-if="detail.billStatus != null"
@@ -353,39 +384,9 @@
             </div>
           </div>
 
-          <!-- 六、医保结算 -->
+          <!-- 内部审核（院内人工审批留痕，非上报字段） -->
           <div>
-            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">六、医保结算</h3>
-            <div class="grid grid-cols-2 gap-3 rounded border border-slate-200 p-3 text-sm">
-              <div><span class="text-slate-400">统筹报销比例：</span><span
-                  class="font-medium">{{ detail.coverageRatio != null ? detail.coverageRatio + '%' : '' }}</span></div>
-              <div><span class="text-slate-400">医保统筹支付：</span><span
-                  class="font-medium text-emerald-600">¥{{ money(detail.insurancePay) }}</span></div>
-              <div><span class="text-slate-400">个人账户支付：</span><span
-                  class="font-medium">¥{{ money(detail.personalPay) }}</span></div>
-              <div><span class="text-slate-400">自费金额：</span><span
-                  class="font-medium text-red-600">¥{{ money(detail.selfPay) }}</span></div>
-            </div>
-          </div>
-
-          <!-- 七、DRG（无数据时不展示） -->
-          <div v-if="detail.drgCode || detail.drgWeight != null || detail.estimatedCost != null">
-            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">七、DRG 分组</h3>
-            <div class="grid grid-cols-3 gap-3 rounded border border-slate-200 p-3 text-sm">
-              <div><span class="text-slate-400">DRG 分组编码：</span><span
-                  class="font-mono font-medium">{{ text(detail.drgCode) }}</span></div>
-              <div><span class="text-slate-400">DRG 权重：</span><span
-                  class="font-medium">{{ detail.drgWeight != null ? detail.drgWeight : '' }}</span></div>
-              <div><span class="text-slate-400">预估费用：</span><span
-                  class="font-medium">¥{{ money(detail.estimatedCost) }}</span></div>
-            </div>
-          </div>
-
-          <!-- 八、审核信息 -->
-          <div>
-            <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">
-              {{ detail.drgCode || detail.drgWeight != null || detail.estimatedCost != null ? '八' : '七' }}、审核信息
-            </h3>
+            <h3 class="mb-2 border-l-4 border-slate-400 pl-2 text-sm font-bold text-slate-600">内部审核</h3>
             <div class="rounded border border-slate-200 p-3 text-sm">
               <div class="grid grid-cols-2 gap-3">
                 <div class="flex items-center gap-2">
@@ -404,6 +405,9 @@
                   class="text-slate-700">{{ text(detail.auditRemark) }}</span></div>
             </div>
           </div>
+              </div>
+            </el-tab-pane>
+          </el-tabs>
         </div>
       </div>
     </el-dialog>
@@ -856,8 +860,11 @@ const itemTypeMap = {
 const detailVisible = ref(false);
 const detailLoading = ref(false);
 const detail = ref(null);
+// 详情页页签：settlement-上报医保结算清单 / ledger-院内台账（非上报字段）
+const detailTab = ref('settlement');
 const openDetail = async (row) => {
   detail.value = null;
+  detailTab.value = 'settlement';
   detailVisible.value = true;
   detailLoading.value = true;
   try {

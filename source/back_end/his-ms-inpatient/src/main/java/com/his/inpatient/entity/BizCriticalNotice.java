@@ -185,6 +185,31 @@ public class BizCriticalNotice extends BaseEntity {
     private LocalDateTime signedTime;
 
     /**
+     * 上级审签医师ID
+     */
+    private Long seniorDoctorId;
+    /**
+     * 上级审签医师姓名
+     */
+    private String seniorDoctorName;
+    /**
+     * 上级审签时间
+     */
+    private LocalDateTime seniorReviewTime;
+    /**
+     * 上级审签电子签名状态（0-未签名 1-已签名 2-签名已作废）
+     */
+    private Integer seniorSignStatus;
+    /**
+     * 上级审签有效签名ID
+     */
+    private Long seniorSignId;
+    /**
+     * 上级审签签名时刻
+     */
+    private LocalDateTime seniorSignedTime;
+
+    /**
      * 逻辑删除标志（0 未删除 1 已删除）
      */
     @TableLogic

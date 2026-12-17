@@ -26,8 +26,8 @@ public class PatientTagController {
 
     private final PatientTagService patientTagService;
 
-    /** 标签定义查询可见的业务岗位（纯取数，不写定义） */
-    private static final String TAG_VIEW = "hasAnyAuthority('opd:doctorWorkstation:list', 'patient:list', 'patient:tag:list')";
+    /** 标签定义查询可见的业务岗位（纯取数，不写定义）：含急诊分诊台/急诊医生站选标下拉 */
+    private static final String TAG_VIEW = "hasAnyAuthority('opd:doctorWorkstation:list', 'opd:emergencyDoctor:list', 'opd:emergency:list', 'patient:list', 'patient:tag:list')";
 
     /**
      * 标签定义分页查询：按标签名模糊收口。
@@ -65,8 +65,9 @@ public class PatientTagController {
     /**
      * 新增或修改标签定义：入参带主键走修改，不带走新增，返回结果文案。
      * 用于患者标签管理页新增/修改弹框保存。
+     * 字典维护独立成码（patient:tag:dict:*），与「给患者打标」（patient:tag:mark:*）分开，改全院色卡不随临床打标权下放。
      */
-    @PreAuthorize("hasAuthority('patient:tag:add')")
+    @PreAuthorize("hasAuthority('patient:tag:dict:add')")
     @Operation(summary = "新增或修改患者标签")
     @PostMapping("/patientTagUpsert")
     public Result<Void> patientTagUpsert(@Valid @RequestBody SysPatientTagUpsertDTO upsertDTO) {
@@ -77,7 +78,7 @@ public class PatientTagController {
      * 删除标签定义。
      * 用于患者标签管理页列表行的删除操作。
      */
-    @PreAuthorize("hasAuthority('patient:tag:delete')")
+    @PreAuthorize("hasAuthority('patient:tag:dict:delete')")
     @Operation(summary = "删除患者标签")
     @DeleteMapping("/deleteById")
     public Result<Void> remove(@RequestParam Long tagId) {

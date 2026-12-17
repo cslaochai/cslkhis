@@ -7,19 +7,19 @@ import com.his.inpatient.vo.InpatientLeaveVO;
 import java.util.List;
 
 /**
- * 住院患者请假/离院登记（sql/162，菜单 320）。
+ * 住院患者请假离院备案（申请 → 审批，菜单 320）。系统只做备案，不记录实际离院/返回。
  */
 public interface InpatientLeaveService {
 
     /**
-     * 请假台账分页：按患者、请假类型与状态、科室、申请日期区间筛；只看超期未归时超期由服务端现算，库里不落超期状态。
+     * 请假台账分页：按患者、请假类型与状态、科室、申请日期区间筛。
      * 用于「患者请假离院」页查询卡。
      */
     PageResult<InpatientLeaveVO.Row> listPage(InpatientLeaveDTO.PageQuery query);
 
     /**
-     * 单张请假单详情：含承诺书签署证据摘要与当前可用动作标记，联系电话已脱敏。
-     * 用于「患者请假离院」页详情弹框，以及编辑回显、离院登记与打印前的取数。
+     * 单张请假单详情：含审批签名证据摘要与当前可用动作标记，联系电话已脱敏。
+     * 用于「患者请假离院」页详情弹框、编辑回显与打印前的取数。
      */
     InpatientLeaveVO.Detail getDetailById(Long id);
 
@@ -36,7 +36,7 @@ public interface InpatientLeaveService {
     List<InpatientLeaveVO.Inpatient> inpatients(String keyword, Integer limit);
 
     /**
-     * 请假业务计数：待审批、已批准待离院、在院外、超期未归、今日返回。
+     * 请假业务计数：待审批、已批准、已拒绝、已取消。
      * 用于「患者请假离院」页顶部统计卡。
      */
     InpatientLeaveVO.Stats stats();
@@ -54,27 +54,12 @@ public interface InpatientLeaveService {
     void approve(InpatientLeaveDTO.Approve dto, String pin);
 
     /**
-     * 登记离院 = 患方签署承诺书三要素（姓名/关系/手写签名）+ 实际离院时间
-     */
-    void confirmLeave(InpatientLeaveDTO.Confirm dto);
-
-    /**
-     * 返回销假（登记实际返回时间）
-     */
-    void confirmBack(InpatientLeaveDTO.Back dto);
-
-    /**
-     * 取消（仅待审批/已批准；已离院的单不许取消 —— 人已经出去了，事实不能蒸发）
+     * 取消（仅待审批/已批准；必填原因）
      */
     void cancel(InpatientLeaveDTO.Cancel dto);
 
     /**
-     * 超期处置记录（仅已离院且超期的单可记；联系不上必须升级上报）
-     */
-    void recordContact(InpatientLeaveDTO.Contact dto);
-
-    /**
-     * 承诺书打印计数（已离院/已返回可打印）
+     * 备案单打印计数（已批准可打印）
      */
     void print(InpatientLeaveDTO.Print dto);
 }

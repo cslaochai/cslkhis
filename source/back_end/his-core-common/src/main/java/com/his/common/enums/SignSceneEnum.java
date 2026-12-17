@@ -70,7 +70,12 @@ public enum SignSceneEnum {
     /**
      * 住院请假单医师批准时电子签名（放行决定的责任落款，sql/162）
      */
-    LEAVE_APPROVE(13, "请假审批签名");
+    LEAVE_APPROVE(13, "请假审批签名"),
+
+    /**
+     * 病危重通知上级审签：主治及以上上级医师复核签名（与告知医师分离，sql/547）
+     */
+    NOTICE_SENIOR_REVIEW(14, "上级审签签名");
 
     private final int code;
     private final String label;

@@ -31,7 +31,7 @@ public class PatientTagRelationController {
      * 回读一名患者当前挂着的标签。
      * 用于医生工作站「患者标签管理」弹窗的当前标签区，以及患者档案列表逐行补标签列。
      */
-    @PreAuthorize("hasAnyAuthority('opd:doctorWorkstation:list', 'patient:list')")
+    @PreAuthorize("hasAnyAuthority('opd:doctorWorkstation:list', 'opd:emergencyDoctor:list', 'opd:emergency:list', 'patient:list')")
     @Operation(summary = "查询患者的标签列表")
     @GetMapping("/getByPatientId")
     public Result<List<SysPatientTagVO>> getByPatientId(@Valid PatientTagQueryDTO queryDTO) {
@@ -42,7 +42,7 @@ public class PatientTagRelationController {
      * 给一名患者挂一个标签，已挂过同一标签时按业务错误拒绝。
      * 用于医生工作站「患者标签管理」弹窗的添加标签区。
      */
-    @PreAuthorize("hasAuthority('patient:tag:add')")
+    @PreAuthorize("hasAuthority('patient:tag:mark:add')")
     @Operation(summary = "给患者添加标签")
     @PostMapping("/add")
     public Result<Void> add(@Valid @RequestBody PatientTagUpsertDTO tagDTO) {
@@ -54,7 +54,7 @@ public class PatientTagRelationController {
      * 摘掉患者身上的一个标签，只断关联、不动标签定义。
      * 用于医生工作站「患者标签管理」弹窗移除单个标签。
      */
-    @PreAuthorize("hasAuthority('patient:tag:delete')")
+    @PreAuthorize("hasAuthority('patient:tag:mark:delete')")
     @Operation(summary = "移除患者的标签")
     @PostMapping("/delete")
     public Result<Void> delete(@Valid @RequestBody PatientTagDelDTO delDTO) {
@@ -66,7 +66,7 @@ public class PatientTagRelationController {
      * 一次给一名患者挂上多个标签，整批在一个请求内落库，已挂过的标签直接跳过。
      * 供批量打标环节使用：一组标签整体提交，不逐条往返。
      */
-    @PreAuthorize("hasAuthority('patient:tag:add')")
+    @PreAuthorize("hasAuthority('patient:tag:mark:add')")
     @Operation(summary = "批量给患者添加标签")
     @PostMapping("/batchAdd")
     public Result<Void> batchAdd(@Valid @RequestBody PatientTagBatchUpsertDTO batchDTO) {

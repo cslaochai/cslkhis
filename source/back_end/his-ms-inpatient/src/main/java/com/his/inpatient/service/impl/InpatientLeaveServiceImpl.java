@@ -36,7 +36,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 住院请假/离院服务实现（sql/162）。
+ * 住院患者请假离院备案服务实现（只做申请与审批备案，不追实际离院/返回）。
  */
 @Slf4j
 @Service
@@ -44,14 +44,9 @@ import java.util.Set;
 public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapper, BizInpatientLeave> implements InpatientLeaveService {
     private static final int REASON_MAX = 500;
     private static final int DEST_MAX = 200;
-    private static final int NOTE_MAX = 500;
     private static final int NAME_MAX = 50;
     private static final int PHONE_MAX = 20;
     private static final int ADVICE_MAX = 1000;
-    /**
-     * 手写签名 dataURL 上限 512KB（canvas PNG 正常几十 KB，兜住恶意大串）
-     */
-    private static final int SIGNATURE_MAX = 512 * 1024;
     /**
      * 配置缺失时的兜底上限（小时）。宁可保守，也不回落成「无上限」。
      */
@@ -72,29 +67,25 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
                 DateFormats.DATETIME);
     }
 
-    // 填写 / 审批 / 离院 / 销假 / 取消 / 超期处置 / 打印
+    // 填写 / 审批 / 取消 / 打印
 
     @Override
     public PageResult<InpatientLeaveVO.Row> listPage(InpatientLeaveDTO.PageQuery query) {
         Page<InpatientLeaveVO.Row> page = new Page<>(query.getPageNum(), query.getPageSize());
         List<Long> deptIds = scopedDeptIds(query.getDeptId());
         List<InpatientLeaveVO.Row> records = bizInpatientLeaveMapper.selectLeavePage(page,
-                TextUtil.trimToNull(query.getKeyword()), query.getLeaveType(), query.getLeaveStatus(), query.getOverdueOnly(),
+                TextUtil.trimToNull(query.getKeyword()), query.getLeaveType(), query.getLeaveStatus(),
                 TimeUtil.dayStart(query.getStartDate()), TimeUtil.dayEnd(query.getEndDate()), query.getDeptId(), deptIds);
-        for (InpatientLeaveVO.Row row : records) {
-            applyOverdue(row);
-        }
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
     }
 
     @Override
     public InpatientLeaveVO.Detail getDetailById(Long id) {
-        // 详情同样是数据范围内的东西：手写签名图、患方姓名关系、医师意见都在里面，读侧必须收口
+        // 详情同样是数据范围内的东西：联系电话、医师意见都在里面，读侧必须收口
         InpatientLeaveVO.Detail detail = bizInpatientLeaveMapper.selectLeaveDetail(id, scopedDeptIds(null));
         if (detail == null) {
             throw new BusinessException("请假单不存在、已删除，或不在当前岗位的数据范围内");
         }
-        applyOverdue(detail);
         applyActions(detail);
         return detail;
     }
@@ -148,7 +139,7 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
             throw new BusinessException("单次请假时长 " + hours + " 小时超过上限 " + maxHours
                     + " 小时（系统参数 inpatient.leave.max_hours）；「请假外出」不得变成变相出院，请改期或走出院流程");
         }
-        // 在途唯一：同一住院同时只允许一条进行中（1/2/3）请假单
+        // 同一住院同一时间只允许一条待审批申请（防止重复提交）；已批准的历史备案不占用新申请
         List<BizInpatientLeave> actives = selectActiveLeaves(dto.getAdmissionId());
 
         BizInpatientLeave leave;
@@ -156,8 +147,7 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
         if (isNew) {
             if (!actives.isEmpty()) {
                 BizInpatientLeave active = actives.get(0);
-                throw new BusinessException("该患者已有一张进行中的请假单（" + active.getLeaveNo() + "，"
-                        + LeaveStatusEnum.getLabel(active.getLeaveStatus(), "—") + "），销假/取消后才能再申请");
+                throw new BusinessException("该患者已有一张待审批的请假单（" + active.getLeaveNo() + "），审批或取消后再申请");
             }
             leave = new BizInpatientLeave();
             leave.setLeaveNo(redisSequenceService.generateInpatientLeaveNo());
@@ -316,86 +306,12 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void confirmLeave(InpatientLeaveDTO.Confirm dto) {
-        BizInpatientLeave leave = requireLeave(dto.getId());
-        if (!Objects.equals(LeaveStatusEnum.APPROVED.getCode(), leave.getLeaveStatus())) {
-            throw new BusinessException("只有「已批准」的请假单能登记离院，当前为「"
-                    + LeaveStatusEnum.getLabel(leave.getLeaveStatus(), "—") + "」（未批准不可放人）");
-        }
-        InpatientLeaveVO.Base snapshot = bizInpatientLeaveMapper.selectAdmissionBase(leave.getAdmissionId());
-        if (snapshot == null || !Objects.equals(snapshot.getAdmitStatus(), AdmitStatusEnum.IN_HOSPITAL.getCode())) {
-            throw new BusinessException("患者已不在院，不能登记离院");
-        }
-        assertDeptAccessible(leave.getDeptId());
-        // 患方承诺三要素缺一不可 —— 「回去出事责任界定」靠的就是这张签字
-        // 确认人关系码值白名单已由 DTO @AllowedValues 收口（web 入口 400；非空由 DTO @NotNull 收口）
-        String signature = TextUtil.trimToNull(dto.getConfirmSignature());
-        if (!signature.startsWith("data:image/png;base64,")) {
-            throw new BusinessException("手写签名必须是画板生成的 PNG 图片");
-        }
-        if (signature.length() > SIGNATURE_MAX) {
-            throw new BusinessException("手写签名图片过大，请清空画板后重新签名");
-        }
-        LocalDateTime actualLeave = dto.getActualLeaveTime() == null ? TimeUtil.nowSeconds() : TimeUtil.toSeconds(dto.getActualLeaveTime());
-        if (actualLeave.isAfter(TimeUtil.nowSeconds())) {
-            throw new BusinessException("实际离院时间不能晚于当前时间");
-        }
-        if (leave.getExpectedLeaveTime() != null
-                && actualLeave.isBefore(leave.getExpectedLeaveTime().minusHours(2))) {
-            throw new BusinessException("实际离院时间比预计离院时间早 2 小时以上，请核对（登记错了会造成在途时间虚增）");
-        }
-        leave.setConfirmName(TextUtil.cut(TextUtil.trimToNull(dto.getConfirmName()), NAME_MAX));
-        leave.setConfirmRelation(dto.getConfirmRelation());
-        leave.setConfirmPhone(TextUtil.cut(TextUtil.trimToNull(dto.getConfirmPhone()), PHONE_MAX));
-        leave.setConfirmSignature(signature);
-        leave.setConfirmTime(actualLeave);
-        leave.setActualLeaveTime(actualLeave);
-        leave.setLeaveStatus(LeaveStatusEnum.LEFT.getCode());
-        // 离院守卫下沉到 WHERE 才原子：读单校验与写回之间的窗口里状态可能被并发审批/取消/登记改写，
-        // 整行覆盖会冲掉他人结果（读-判-写竞态），rows==0 说明已不是已批准（未批准不可放人）
-        int rows = bizInpatientLeaveMapper.update(leave, new LambdaUpdateWrapper<BizInpatientLeave>()
-                .eq(BizInpatientLeave::getId, leave.getId())
-                .eq(BizInpatientLeave::getLeaveStatus, LeaveStatusEnum.APPROVED.getCode()));
-        if (rows == 0) {
-            throw new BusinessException("只有「已批准」的请假单能登记离院，当前状态已被并发修改（可能刚被他人审批/取消/登记），请刷新后重试（未批准不可放人）");
-        }
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void confirmBack(InpatientLeaveDTO.Back dto) {
-        CurrentUser operatorUser = UserUtils.getCurrentUser();
-        if (operatorUser == null) {
-            throw new BusinessException("当前用户信息不存在");
-        }
-        BizInpatientLeave leave = requireLeave(dto.getId());
-        if (!Objects.equals(LeaveStatusEnum.LEFT.getCode(), leave.getLeaveStatus())) {
-            throw new BusinessException("只有「已离院」的请假单能销假，当前为「"
-                    + LeaveStatusEnum.getLabel(leave.getLeaveStatus(), "—") + "」");
-        }
-        assertDeptAccessible(leave.getDeptId());
-        LocalDateTime now = TimeUtil.nowSeconds();
-        if (leave.getActualLeaveTime() != null && now.isBefore(leave.getActualLeaveTime())) {
-            throw new BusinessException("返回时间不能早于实际离院时间");
-        }
-        leave.setActualReturnTime(now);
-        leave.setReturnNote(TextUtil.cutToNull(dto.getReturnNote(), NOTE_MAX));
-        leave.setReturnBy(TextUtil.cutToNull(operatorUser.getRealName(), 64));
-        leave.setLeaveStatus(LeaveStatusEnum.RETURNED.getCode());
-        saveLeave(leave, false);
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
     public void cancel(InpatientLeaveDTO.Cancel dto) {
         CurrentUser operatorUser = UserUtils.getCurrentUser();
         if (operatorUser == null) {
             throw new BusinessException("当前用户信息不存在");
         }
         BizInpatientLeave leave = requireLeave(dto.getId());
-        if (Objects.equals(LeaveStatusEnum.LEFT.getCode(), leave.getLeaveStatus())) {
-            throw new BusinessException("已离院的请假单不能取消（人已经出去了，事实不能蒸发）——请等患者返回后销假");
-        }
         if (!Objects.equals(LeaveStatusEnum.PENDING.getCode(), leave.getLeaveStatus())
                 && !Objects.equals(LeaveStatusEnum.APPROVED.getCode(), leave.getLeaveStatus())) {
             throw new BusinessException("只有「待审批/已批准」的请假单能取消，当前为「"
@@ -411,39 +327,14 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void recordContact(InpatientLeaveDTO.Contact dto) {
-        CurrentUser operatorUser = UserUtils.getCurrentUser();
-        if (operatorUser == null) {
-            throw new BusinessException("当前用户信息不存在");
-        }
-        BizInpatientLeave leave = requireLeave(dto.getId());
-        if (!Objects.equals(LeaveStatusEnum.LEFT.getCode(), leave.getLeaveStatus())) {
-            throw new BusinessException("只有「已离院」的请假单记录超期处置，当前为「"
-                    + LeaveStatusEnum.getLabel(leave.getLeaveStatus(), "—") + "」");
-        }
-        if (!isOverdue(leave)) {
-            throw new BusinessException("该单尚未超期（预计返回时间未到），无需超期处置");
-        }
-        // 联系结果/上报对象码值白名单已由 DTO @AllowedValues 收口（web 入口 400；非空由 DTO @NotNull 收口）
-        leave.setOverdueContactResult(dto.getContactResult());
-        leave.setOverdueContactNote(TextUtil.cutToNull(dto.getContactNote(), NOTE_MAX));
-        leave.setOverdueContactTime(TimeUtil.nowSeconds());
-        leave.setOverdueContactBy(TextUtil.cutToNull(operatorUser.getRealName(), 64));
-        leave.setReportTo(dto.getReportTo());
-        saveLeave(leave, false);
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
     public void print(InpatientLeaveDTO.Print dto) {
         CurrentUser operatorUser = UserUtils.getCurrentUser();
         if (operatorUser == null) {
             throw new BusinessException("当前用户信息不存在");
         }
         BizInpatientLeave leave = requireLeave(dto.getId());
-        if (!Objects.equals(LeaveStatusEnum.LEFT.getCode(), leave.getLeaveStatus())
-                && !Objects.equals(LeaveStatusEnum.RETURNED.getCode(), leave.getLeaveStatus())) {
-            throw new BusinessException("只有「已离院/已返回」的请假单打印承诺书（未离院的是没有患方签字的半张纸）");
+        if (!Objects.equals(LeaveStatusEnum.APPROVED.getCode(), leave.getLeaveStatus())) {
+            throw new BusinessException("只有「已批准」的请假单能打印备案单");
         }
         leave.setPrinterName(operatorUser.getRealName());
         leave.setPrintCount(NumUtil.orDefault(leave.getPrintCount(), 0) + 1);
@@ -454,8 +345,7 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
     private List<BizInpatientLeave> selectActiveLeaves(Long admissionId) {
         return bizInpatientLeaveMapper.selectList(new LambdaQueryWrapper<BizInpatientLeave>()
                 .eq(BizInpatientLeave::getAdmissionId, admissionId)
-                .in(BizInpatientLeave::getLeaveStatus,
-                        LeaveStatusEnum.PENDING.getCode(), LeaveStatusEnum.APPROVED.getCode(), LeaveStatusEnum.LEFT.getCode())
+                .eq(BizInpatientLeave::getLeaveStatus, LeaveStatusEnum.PENDING.getCode())
                 .orderByDesc(BizInpatientLeave::getId)
                 .last("LIMIT 5"));
     }
@@ -491,52 +381,16 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
     }
 
     /**
-     * 超期未归：expectedReturnTime 已过且状态=已离院（查询时算，不落状态列）
-     */
-    private boolean isOverdue(BizInpatientLeave leave) {
-        return Objects.equals(LeaveStatusEnum.LEFT.getCode(), leave.getLeaveStatus())
-                && leave.getExpectedReturnTime() != null
-                && leave.getExpectedReturnTime().isBefore(LocalDateTime.now());
-    }
-
-    /**
-     * 台账/详情行的超期展示态（时间字段在 SQL 已格式化为字符串，这里现算）
-     */
-    private void applyOverdue(InpatientLeaveVO.Row row) {
-        boolean overdue = Objects.equals(LeaveStatusEnum.LEFT.getCode(), row.getLeaveStatus())
-                && row.getExpectedReturnTime() != null
-                && parse(row.getExpectedReturnTime()).isBefore(LocalDateTime.now());
-        row.setOverdue(overdue);
-        row.setOverdueHours(overdue
-                ? java.time.Duration.between(parse(row.getExpectedReturnTime()), LocalDateTime.now()).toHours()
-                : 0L);
-    }
-
-    private void applyOverdue(InpatientLeaveVO.Detail detail) {
-        boolean overdue = Objects.equals(LeaveStatusEnum.LEFT.getCode(), detail.getLeaveStatus())
-                && detail.getExpectedReturnTime() != null
-                && parse(detail.getExpectedReturnTime()).isBefore(LocalDateTime.now());
-        detail.setOverdue(overdue);
-        detail.setOverdueHours(overdue
-                ? java.time.Duration.between(parse(detail.getExpectedReturnTime()), LocalDateTime.now()).toHours()
-                : 0L);
-    }
-
-    /**
      * 动作可用性全部由后端给出，前端不自判状态（同转科/输血口径）
      */
     private void applyActions(InpatientLeaveVO.Detail d) {
         Integer st = d.getLeaveStatus();
         boolean pending = Objects.equals(LeaveStatusEnum.PENDING.getCode(), st);
         boolean approved = Objects.equals(LeaveStatusEnum.APPROVED.getCode(), st);
-        boolean left = Objects.equals(LeaveStatusEnum.LEFT.getCode(), st);
-        d.setCanEdit(pending && !Boolean.TRUE.equals(d.getOverdue()));
+        d.setCanEdit(pending);
         d.setCanApprove(pending);
-        d.setCanLeave(approved);
-        d.setCanBack(left);
         d.setCanCancel(pending || approved);
-        d.setCanContact(left && Boolean.TRUE.equals(d.getOverdue()));
-        d.setCanPrint(left || Objects.equals(LeaveStatusEnum.RETURNED.getCode(), st));
+        d.setCanPrint(approved);
     }
 
     private void assertDeptAccessible(Long deptId) {

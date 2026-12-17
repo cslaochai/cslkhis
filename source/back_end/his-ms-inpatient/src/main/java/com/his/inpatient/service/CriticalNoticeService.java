@@ -51,7 +51,14 @@ public interface CriticalNoticeService {
     void issue(CriticalNoticeDTO.Issue dto, String pin);
 
     /**
-     * 签收：家属手写签名+法定关系落板，状态 2→3
+     * 上级审签：主治及以上上级医师复核并电子签名（业务类型=9，场景=上级审签签名）
+     *
+     * @param pin 签名人本次输入的 PIN（软签二次确认，明文不入库）
+     */
+    void seniorReview(CriticalNoticeDTO.SeniorReview dto, String pin);
+
+    /**
+     * 签收：家属手写签名+法定关系落板，状态 2→3（须完成上级审签）
      */
     void acknowledge(CriticalNoticeDTO.Acknowledge dto);
 

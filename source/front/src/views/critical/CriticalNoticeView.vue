@@ -84,6 +84,13 @@
           <template #default="{ row }">{{ fmt(row.notifyTime) }}</template>
         </el-table-column>
         <el-table-column label="告知医师" prop="doctorName" width="100"/>
+        <el-table-column label="上级审签" min-width="130">
+          <template #default="{ row }">
+            <div v-if="row.seniorDoctorName">{{ row.seniorDoctorName }}</div>
+            <div v-if="row.seniorDoctorName" class="text-slate-400">{{ signTagText(row.seniorSignStatus) }}</div>
+            <el-tag v-else-if="Number(row.noticeStatus) === NS.ISSUED" size="small" type="warning">待上级审签</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="签收人" min-width="120">
           <template #default="{ row }">{{
               row.signerName || ''
@@ -96,14 +103,20 @@
             <div class="text-slate-400">{{ signTagText(row.signStatus) }}</div>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="280">
+        <el-table-column fixed="right" label="操作" width="340">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click.stop="showDetail(row)">详情</el-button>
             <el-button :icon="Edit" link type="primary" v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:add'" data-testid="cn-btn-edit" @click.stop="openForm(row)">编辑
             </el-button>
             <el-button :icon="EditPen" link v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-issue-' + row.noticeNo" type="primary" @click.stop="onIssue(row)">签发
             </el-button>
-            <el-button :icon="CircleCheck" link v-if="Number(row.noticeStatus) === NS.ISSUED" v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-ack-' + row.noticeNo" type="success" @click.stop="openAck(row)">签收
+            <el-button :icon="Stamp" link v-if="Number(row.noticeStatus) === NS.ISSUED && Number(row.signStatus) === 1 && Number(row.seniorSignStatus) !== 1"
+                       v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-senior-' + row.noticeNo" type="warning" @click.stop="onSeniorReview(row)">上级审签
+            </el-button>
+            <el-button :icon="CircleCheck" link v-if="Number(row.noticeStatus) === NS.ISSUED" v-perm="'ipd:criticalNotice:edit'"
+                       :disabled="Number(row.signStatus) !== 1 || Number(row.seniorSignStatus) !== 1"
+                       :title="Number(row.seniorSignStatus) === 1 ? '' : '须先由主治及以上上级医师完成电子审签，才能由家属签收'"
+                       :data-testid="'cn-ack-' + row.noticeNo" type="success" @click.stop="openAck(row)">签收
             </el-button>
             <el-button link type="primary" v-if="Number(row.noticeStatus) === NS.ACKED" v-perm="'ipd:criticalNotice:print'" :data-testid="'cn-print-' + row.noticeNo"
                        :icon="Printer" @click.stop="onPrint(row)">回执
@@ -159,13 +172,13 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {Plus, Printer, Refresh, Search, CircleClose, CircleCheck, EditPen, Edit, View} from '@element-plus/icons-vue'
+import {Plus, Printer, Refresh, Search, CircleClose, CircleCheck, EditPen, Edit, View, Stamp} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
-import {patientGenderText} from '@/lib/patientGender'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import {NS, fmt, statusTag, signTagText, gate} from '@/lib/criticalNotice'
+import {printNoticeReceipt} from '@/lib/criticalNoticePrint'
 import SignPinDialog from '@/components/his/SignPinDialog.vue'
 import CriticalNoticeEdit from './CriticalNoticeEdit.vue'
 import CriticalNoticeAck from './CriticalNoticeAck.vue'
@@ -178,17 +191,9 @@ import {
   getNoticeStats,
   noticeIssue,
   noticePrint,
+  noticeSeniorReview,
   noticeVoid,
 } from '@/api/criticalNotice'
-
-const COPIES = ['病历联（随病历存档）', '患方联（交家属留存）']
-
-const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;'
-}[c]))
 
 // ---------------- 字典 ----------------
 const dict = reactive({type: [], status: [], consciousness: [], relation: []})
@@ -294,6 +299,19 @@ const onIssue = async (row) => {
   reloadAll()
 }
 
+// ---------------- 上级审签 ----------------
+const onSeniorReview = async (row) => {
+  const pin = await pinDialogRef.value.askPin()
+  if (pin == null) {
+    ElMessage.info('已取消签名，通知单未提交上级审签')
+    return
+  }
+  const res = await gate(noticeSeniorReview({id: row.id, pin}), '上级审签失败')
+  if (!res) return
+  ElMessage.success(res.message || '上级审签完成')
+  reloadAll()
+}
+
 // ---------------- 签收（家属手写签名板） ----------------
 const ackVisible = ref(false)
 const ackSaving = ref(false)
@@ -357,66 +375,14 @@ const showDetail = (row) => {
   dvVisible.value = true
 }
 
-// ---------------- 两联回执打印 ----------------
-const receiptHtml = (d) => {
-  const sigImg = d.signerSignature && String(d.signerSignature).startsWith('data:image/png;base64,')
-      ? `<img src="${esc(d.signerSignature)}" style="height:44px" alt="家属签名" />`
-      : '<span style="color:#999">（无）</span>'
-  const verify = Number(d.verifyStatus) === 1 ? '通过' : Number(d.verifyStatus) === 2 ? '失败' : '未校验'
-  return `
-    <div class="row"><span>姓名：${esc(d.patientName)}</span><span>性别：${esc(patientGenderText(d.gender))}</span>
-      <span>年龄：${esc(d.age)}岁</span><span>住院号：${esc(d.admissionNo)}</span></div>
-    <div class="row"><span>科室：${esc(d.deptName || '')}</span><span>病区/床号：${esc(d.wardName || '')} / ${esc(d.bedNo || '')}</span>
-      <span>通知类别：<b>${esc(typeText(d.noticeType))}</b></span><span>患者神志：${esc(consText(d.consciousnessStatus))}</span></div>
-    <h3>一、目前诊断</h3><div class="para">${esc(d.clinicalDiagnosis)}</div>
-    <h3>二、患者目前情况（病情及危险因素）</h3><div class="para">${esc(d.conditionDesc)}</div>
-    <h3>三、病情可能出现的危险情况（预警事项）</h3><div class="para">${esc(d.warningMatters)}</div>
-    <h3>四、医方措施与配合要求</h3><div class="para">${esc(d.doctorMeasures || '')}</div>
-    <div class="row"><span>告知时间：${esc(fmt(d.notifyTime))}</span></div>
-    <div class="sign">
-      <span>告知医师（电子签名已锚定）：${esc(d.doctorName)}</span>
-      <span>见证医师：${esc(d.witnessDoctorName || '')}</span>
-      <span>签发时间：${esc(fmt(d.issueTime))}</span>
-    </div>
-    <div class="sign">
-      <span>签收人（患方亲笔）：${sigImg}</span>
-      <span>姓名：${esc(d.signerName || '')}　与患者关系：${esc(relationText(d.signerRelation))}</span>
-    </div>
-    <div class="row"><span>签收人证件号：${esc(d.signerIdCardMasked || '')}</span>
-      <span>联系电话：${esc(d.signerPhoneMasked || '')}</span>
-      <span>签收时间：${esc(fmt(d.acknowledgeTime))}</span></div>
-    <div class="foot">医师电子签名流水：${esc(d.signNo || '')}　内容摘要(SHA-256)：${esc(d.contentDigest ? String(d.contentDigest).slice(0, 16) + '…' : '')}
-      ；验签：${esc(verify)}　第 ${esc(d.printCount || 1)} 次打印 · ${esc(d.printerName || '')}</div>`
-}
+// ---------------- 两联回执打印（模板见 @/lib/criticalNoticePrint，与医生站弹框共用） ----------------
 const onPrint = async (row) => {
   const got = await gate(getNoticeById(row.id), '加载详情失败')
   if (!got) return
   const d = got.data || {}
   const ackRes = await gate(noticePrint({id: row.id}), '打印计数失败')
   if (!ackRes) return
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.noticeNo)}</title><style>
-      @page { size: A4; margin: 12mm; }
-      body { font-family: "Microsoft YaHei", sans-serif; color: #111; margin: 0; }
-      .copy { page-break-after: always; padding: 8px 4px; }
-      .copy:last-child { page-break-after: auto; }
-      h1 { font-size: 17px; text-align: center; margin: 0 0 2px; }
-      .sub { text-align: center; font-size: 12px; color: #444; margin-bottom: 6px; }
-      .lian { text-align: center; font-size: 12px; margin-bottom: 8px; }
-      h3 { font-size: 12px; margin: 10px 0 4px; }
-      .para { font-size: 12px; border: 1px solid #000; padding: 6px 8px; min-height: 34px; }
-      .row { font-size: 12px; margin: 4px 0; display: flex; gap: 18px; flex-wrap: wrap; }
-      .sign { margin-top: 16px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
-      .foot { margin-top: 10px; font-size: 10px; color: #555; border-top: 1px dashed #999; padding-top: 4px; }
-    </style></head><body>
-    ${COPIES.map((c, i) => `<div class="copy"><h1>病危（重）通知暨告知书签收回执</h1>
-      <div class="sub">单号：${esc(d.noticeNo)}</div>
-      <div class="lian">${esc(c)} · 第 ${i + 1} 联</div>${receiptHtml(d)}</div>`).join('')}
-    </body></html>`
-  const win = window.open('', '_blank')
-  if (!win) return ElMessage.error('浏览器拦截了新窗口，请允许弹出后重试')
-  win.document.write(html)
-  win.document.close()
-  win.onload = () => win.print()
+  printNoticeReceipt({...d, printCount: ackRes.data?.printCount ?? (Number(d.printCount || 0) + 1)}, dict)
   await reloadAll()
 }
 

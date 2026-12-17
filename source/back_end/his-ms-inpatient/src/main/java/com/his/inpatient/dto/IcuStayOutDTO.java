@@ -36,6 +36,11 @@ public class IcuStayOutDTO {
     private String outReason;
 
     /**
+     * 转入床位ID（去向为普通病房/专科病房时必填：同步发起 ICU 转出并占目标床）
+     */
+    private Long toBedId;
+
+    /**
      * 出科 GCS（3~15）
      */
     private Integer outGcs;

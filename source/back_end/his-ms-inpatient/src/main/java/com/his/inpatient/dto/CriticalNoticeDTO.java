@@ -42,6 +42,10 @@ public class CriticalNoticeDTO {
          */
         private Long deptId;
         /**
+         * 住院记录ID（医生站/住院病历按当前患者收口）
+         */
+        private Long admissionId;
+        /**
          * 开始日期
          */
         private LocalDate startDate;
@@ -129,6 +133,26 @@ public class CriticalNoticeDTO {
      */
     @Data
     public static class Issue {
+        /**
+         * 主键（雪花ID）
+         */
+        @NotNull(message = "缺少通知单ID")
+        private Long id;
+        /**
+         * 签名留证 IP，由 Controller 从请求侧写入，不接受前端自报
+         */
+        private String clientIp;
+        /**
+         * 签名 PIN（软签二次确认）：签名人本人输入，明文不入库
+         */
+        private String pin;
+    }
+
+    /**
+     * 上级审签（主治及以上上级医师电子签名）
+     */
+    @Data
+    public static class SeniorReview {
         /**
          * 主键（雪花ID）
          */

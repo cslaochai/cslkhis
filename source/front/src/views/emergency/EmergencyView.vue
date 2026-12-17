@@ -232,6 +232,14 @@
                   row.chiefComplaint || ''
                 }}
               </div>
+              <!-- 患者标签：三无/绿通/传染病等分诊判别信息，直接摆卡片上，不用另开患者档案页 -->
+              <div v-if="(tagMap[row.patientId] || []).length" class="mt-1.5 flex flex-wrap gap-1">
+                <span v-for="tag in tagMap[row.patientId]" :key="tag.tagId"
+                      :style="{ backgroundColor: tag.tagColor || '#409EFF' }"
+                      class="inline-block rounded px-1.5 py-0.5 text-[11px] font-medium text-white">
+                  {{ tag.tagName }}
+                </span>
+              </div>
               <!-- 底部：等候 + 医生（这一行是分诊台的核心：谁在看、还是没人接） + 操作 -->
               <div class="mt-2 flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
                 <div class="min-w-0 text-xs">
@@ -269,6 +277,9 @@
                   </el-button>
                   <el-button v-perm="'opd:emergency:edit'" link size="small" type="primary" data-testid="emg-btn-transfer"
                              @click="openTransfer(row)">转归
+                  </el-button>
+                  <el-button v-perm="'patient:tag:mark:add'" link size="small" type="primary" data-testid="emg-btn-tag"
+                             @click="openTagDialog(row)">标签
                   </el-button>
                 </div>
               </div>
@@ -308,6 +319,13 @@
                     <div class="truncate text-sm text-slate-900">{{ row.patientName }}
                       <span class="text-xs text-slate-400">{{ row.age }}岁</span></div>
                     <div class="truncate font-mono text-xs text-slate-400">{{ row.emergencyNo }}</div>
+                    <div v-if="(tagMap[row.patientId] || []).length" class="mt-1 flex flex-wrap gap-1">
+                      <span v-for="tag in tagMap[row.patientId]" :key="tag.tagId"
+                            :style="{ backgroundColor: tag.tagColor || '#409EFF' }"
+                            class="inline-block rounded px-1.5 py-0.5 text-[11px] font-medium text-white">
+                        {{ tag.tagName }}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </template>
@@ -341,7 +359,7 @@
                 <span v-else class="text-xs font-medium text-amber-600">待派单</span>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="212">
+            <el-table-column fixed="right" label="操作" width="270">
               <template #default="{ row }">
                 <!-- 详情不挂权限码：这行其余动作都要求急诊写权限，只读角色（如系统管理员）否则整列空白，
                      连"看一眼这个人怎么回事"都做不到 -->
@@ -357,6 +375,9 @@
                 </el-button>
                 <el-button :icon="Switch" v-perm="'opd:emergency:edit'" link type="primary"
                            @click="openTransfer(row)">转归
+                </el-button>
+                <el-button v-perm="'patient:tag:mark:add'" link type="primary"
+                           data-testid="emg-btn-obs-tag" @click.stop="openTagDialog(row)">标签
                 </el-button>
               </template>
             </el-table-column>
@@ -490,6 +511,9 @@
     <!-- 一键转归面板 -->
     <EmergencyTransferEdit v-model="transferVisible" :row="transferRow" :wards="wards" @saved="reloadAfterSave"/>
 
+    <!-- 患者标签：分诊台内联打标（复用患者管理的标签弹框，口径一致） -->
+    <PatientTagsEdit v-model="tagDialogVisible" :patient="tagPatient" @changed="onTagChanged"/>
+
     <!-- 急诊详情（只读弹框：时间轴 + MEWS 趋势） -->
     <EmergencyDetail v-model="detailVisible" :row="detailRow" :status-map="statusMap"
                      :triage-level-map="triageLevelMap" :wards="wards"/>
@@ -519,6 +543,8 @@ import {
 } from '@/api/emergency';
 // 今日急诊值班（急诊内科/外科/儿科当天已发布）：分诊台左侧「找谁看」的数据源
 import {getErDutyPublic} from '@/api/staffSchedule';
+import {getPatientTags} from '@/api/patient';
+import PatientTagsEdit from '@/views/patients/PatientTagsEdit.vue';
 // 今日总值班：本科室阶梯走完后，超时催办落到他身上
 import DutyOfficerBar from '@/components/his/DutyOfficerBar.vue';
 import {patientAvatarTone, patientGenderSymbol} from '@/lib/patientGender';
@@ -715,11 +741,51 @@ const loadPending = async () => {
 
 /** 看板：全量在科患者（后端不分页） */
 const BOARD_FALLBACK_SIZE = 200;
+// 分诊台患者标签：按 patientId 索引，卡片与留观表共用一份
+const tagMap = ref({});
+const tagDialogVisible = ref(false);
+const tagPatient = ref(null);
+const loadBoardTags = async (rows) => {
+  const ids = [...new Set((rows || []).map(r => r.patientId).filter(Boolean))];
+  if (!ids.length) {
+    tagMap.value = {};
+    return;
+  }
+  const results = await Promise.allSettled(ids.map(id => getPatientTags({patientId: id})));
+  const next = {};
+  results.forEach((res, i) => {
+    if (res.status === 'fulfilled') next[ids[i]] = res.value?.data || [];
+    else console.error('加载患者标签失败:', ids[i], res.reason);
+  });
+  tagMap.value = next;
+};
+const openTagDialog = (row) => {
+  if (!row?.patientId) {
+    ElMessage.warning('该记录缺少患者主键，无法打标');
+    return;
+  }
+  tagPatient.value = {
+    id: row.patientId, patientName: row.patientName, patientNo: row.patientNo,
+    gender: row.gender, age: row.age,
+  };
+  tagDialogVisible.value = true;
+};
+const onTagChanged = async () => {
+  const id = tagPatient.value?.id;
+  if (!id) return;
+  try {
+    const res = await getPatientTags({patientId: id});
+    tagMap.value = {...tagMap.value, [id]: res.data || []};
+  } catch (e) {
+    console.error('刷新患者标签失败:', e);
+  }
+};
 const loadBoard = async () => {
   loading.value = true;
   try {
     const res = await getEmergencyBoard();
     boardList.value = res.data || [];
+    await loadBoardTags(boardList.value);
   } catch (error) {
     // 后端尚未加载新接口时（/emergency/board 404）退回台账接口取一页全量，
     // 别让整面看板空白；后端重启后自动走新接口。这里必须留日志，否则「看板变慢/变少」查不到原因
@@ -728,6 +794,7 @@ const loadBoard = async () => {
       const res = await getEmergencyList({pageNum: 1, pageSize: BOARD_FALLBACK_SIZE});
       boardList.value = (res.data?.records || [])
           .filter(r => r.emergencyStatus >= 1 && r.emergencyStatus <= 3);
+      await loadBoardTags(boardList.value);
     } catch (fallbackError) {
       console.error('加载急诊看板失败:', fallbackError);
       boardList.value = [];

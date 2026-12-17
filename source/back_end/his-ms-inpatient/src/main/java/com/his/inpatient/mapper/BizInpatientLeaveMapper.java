@@ -27,7 +27,7 @@ public interface BizInpatientLeaveMapper extends BaseMapper<BizInpatientLeave> {
             DATE_FORMAT(l.expected_leave_time, '%Y-%m-%d %H:%i:%s') AS expectedLeaveTime,
             DATE_FORMAT(l.expected_return_time, '%Y-%m-%d %H:%i:%s') AS expectedReturnTime,
             DATE_FORMAT(l.apply_time, '%Y-%m-%d %H:%i:%s') AS applyTime,
-            l.apply_by, l.doctor_name, l.leave_status, l.overdue_contact_result, l.report_to,
+            l.apply_by, l.doctor_name, l.leave_status,
             l.print_count, l.sign_status, l.remark
             """;
 
@@ -52,9 +52,6 @@ public interface BizInpatientLeaveMapper extends BaseMapper<BizInpatientLeave> {
               FROM biz_inpatient_leave l
              WHERE l.del_flag = 0
             """ + FILTERS + """
-            <if test="overdueOnly != null and overdueOnly">
-              AND l.leave_status = 3 AND l.expected_return_time &lt; NOW()
-            </if>
             <if test="deptIds != null">
               AND l.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>
             </if>
@@ -65,7 +62,6 @@ public interface BizInpatientLeaveMapper extends BaseMapper<BizInpatientLeave> {
                                                @Param("keyword") String keyword,
                                                @Param("leaveType") Integer leaveType,
                                                @Param("leaveStatus") Integer leaveStatus,
-                                               @Param("overdueOnly") Boolean overdueOnly,
                                                @Param("startDateTime") LocalDateTime startDateTime,
                                                @Param("endDateTime") LocalDateTime endDateTime,
                                                @Param("deptId") Long deptId,
@@ -90,17 +86,7 @@ public interface BizInpatientLeaveMapper extends BaseMapper<BizInpatientLeave> {
                    l.apply_by, l.doctor_advice,
                    DATE_FORMAT(l.approve_time, '%Y-%m-%d %H:%i:%s') AS approveTime,
                    l.doctor_id, l.doctor_name, l.reject_reason,
-                   l.confirm_name, l.confirm_relation,
-                   CASE WHEN l.confirm_phone IS NULL OR CHAR_LENGTH(l.confirm_phone) &lt; 8 THEN l.confirm_phone
-                        ELSE CONCAT(LEFT(l.confirm_phone, 3), '****', RIGHT(l.confirm_phone, 4)) END AS confirmPhoneMasked,
-                   l.confirm_signature,
-                   DATE_FORMAT(l.confirm_time, '%Y-%m-%d %H:%i:%s') AS confirmTime,
-                   DATE_FORMAT(l.actual_leave_time, '%Y-%m-%d %H:%i:%s') AS actualLeaveTime,
-                   DATE_FORMAT(l.actual_return_time, '%Y-%m-%d %H:%i:%s') AS actualReturnTime,
-                   l.return_note, l.return_by, l.leave_status,
-                   l.overdue_contact_result, l.overdue_contact_note,
-                   DATE_FORMAT(l.overdue_contact_time, '%Y-%m-%d %H:%i:%s') AS overdueContactTime,
-                   l.overdue_contact_by, l.report_to,
+                   l.leave_status,
                    l.printer_name, l.print_count,
                    DATE_FORMAT(l.last_print_time, '%Y-%m-%d %H:%i:%s') AS lastPrintTime,
                    l.cancel_reason, l.cancel_by,
@@ -144,7 +130,7 @@ public interface BizInpatientLeaveMapper extends BaseMapper<BizInpatientLeave> {
                    DATE_FORMAT(a.admit_time, '%Y-%m-%d %H:%i:%s') AS admitTime,
                    (SELECT COUNT(*) FROM biz_inpatient_leave lv
                      WHERE lv.del_flag = 0 AND lv.admission_id = a.admission_id
-                       AND lv.leave_status IN (1, 2, 3)) AS activeLeaveCount
+                       AND lv.leave_status = 1) AS activeLeaveCount
               FROM biz_admission a
               JOIN biz_patient p ON p.id = a.patient_id AND p.del_flag = 0
              WHERE a.del_flag = 0 AND a.admission_id = #{admissionId}
@@ -165,10 +151,7 @@ public interface BizInpatientLeaveMapper extends BaseMapper<BizInpatientLeave> {
                    (SELECT b.bed_no FROM sys_bed b WHERE b.bed_id = a.bed_id)         AS bedNo,
                    (SELECT COUNT(*) FROM biz_inpatient_leave lv
                      WHERE lv.del_flag = 0 AND lv.admission_id = a.admission_id
-                       AND lv.leave_status IN (1, 2, 3)) AS activeLeaveCount,
-                   (SELECT MAX(lv.leave_status) FROM biz_inpatient_leave lv
-                     WHERE lv.del_flag = 0 AND lv.admission_id = a.admission_id
-                       AND lv.leave_status = 3) AS leftStatus
+                       AND lv.leave_status = 1) AS activeLeaveCount
               FROM biz_admission a
               JOIN biz_patient p ON p.id = a.patient_id AND p.del_flag = 0
              WHERE a.del_flag = 0 AND a.admit_status = 1
@@ -187,17 +170,15 @@ public interface BizInpatientLeaveMapper extends BaseMapper<BizInpatientLeave> {
                                                                @Param("limit") int limit);
 
     /**
-     * 五项统计（超期未归 = status=3 且 expected_return_time 已过，查询时算）
+     * 四项统计：待审批 / 已批准 / 已拒绝 / 已取消
      */
     @Select("""
             <script>
               SELECT
               COALESCE(SUM(CASE WHEN l.leave_status = 1 THEN 1 ELSE 0 END), 0) AS pendingCount,
               COALESCE(SUM(CASE WHEN l.leave_status = 2 THEN 1 ELSE 0 END), 0) AS approvedCount,
-              COALESCE(SUM(CASE WHEN l.leave_status = 3 THEN 1 ELSE 0 END), 0) AS leftCount,
-              COALESCE(SUM(CASE WHEN l.leave_status = 3 AND l.expected_return_time &lt; NOW() THEN 1 ELSE 0 END), 0) AS overdueCount,
-              COALESCE(SUM(CASE WHEN l.leave_status = 4 AND l.actual_return_time &gt;= CURDATE()
-                                 AND l.actual_return_time &lt; DATE_ADD(CURDATE(), INTERVAL 1 DAY) THEN 1 ELSE 0 END), 0) AS returnedTodayCount
+              COALESCE(SUM(CASE WHEN l.leave_status = 5 THEN 1 ELSE 0 END), 0) AS rejectedCount,
+              COALESCE(SUM(CASE WHEN l.leave_status = 6 THEN 1 ELSE 0 END), 0) AS cancelledCount
               FROM biz_inpatient_leave l
              WHERE l.del_flag = 0
             <if test="deptIds != null">

@@ -349,6 +349,9 @@ public class EcgServiceImpl extends ServiceImpl<BizInspectionRecordMapper, BizIn
         report.setReportStatus(ReportStatusEnum.PENDING_REVIEW.getCode());
         report.setRejectReason(null);
         saveOrUpdateReport(report);
+        // 报告结论/所见同步回写检查记录单：体检回填与医技总览读检查记录单结论字段，只落 biz_report 会留空。
+        record.setResultConclusion(report.getConclusion());
+        record.setResultDescription(report.getReportContent());
         // 签名指针由签名层锚定回调 applySignAnchor 写回（与影像报告一致），此处 updateById 补写本实体即可；
         // 重复签名由签名层 blockReason（reportSignId 非空拒签）与上面 337 前置判断兜底，不再用 isNull 条件守卫，
         // 否则锚定已把指针写成非空，守卫 WHERE 不再命中会误判「重复提交」并回滚整笔事务。

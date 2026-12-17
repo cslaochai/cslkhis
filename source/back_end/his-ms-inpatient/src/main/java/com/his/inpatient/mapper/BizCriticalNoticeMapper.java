@@ -25,6 +25,7 @@ public interface BizCriticalNoticeMapper extends BaseMapper<BizCriticalNotice> {
             c.notice_type, c.consciousness_status, c.clinical_diagnosis, c.notify_time,
             c.doctor_name, c.witness_doctor_name, c.signer_name, c.signer_relation,
             c.acknowledge_time, c.notice_status, c.sign_status, c.issue_time,
+            c.senior_doctor_name, c.senior_sign_status, c.senior_review_time,
             c.print_count, c.last_print_time, c.dept_name, c.ward_name, c.bed_no,
             c.void_reason, c.remark, c.create_time
             """;
@@ -38,6 +39,7 @@ public interface BizCriticalNoticeMapper extends BaseMapper<BizCriticalNotice> {
             </if>
             <if test="noticeType != null"> AND c.notice_type = #{noticeType}</if>
             <if test="noticeStatus != null"> AND c.notice_status = #{noticeStatus}</if>
+            <if test="admissionId != null"> AND c.admission_id = #{admissionId}</if>
             <if test="deptId != null"> AND c.dept_id = #{deptId}</if>
             <if test="startDateTime != null"> AND c.notify_time &gt;= #{startDateTime}</if>
             <if test="endDateTime != null"> AND c.notify_time &lt;= #{endDateTime}</if>
@@ -62,6 +64,7 @@ public interface BizCriticalNoticeMapper extends BaseMapper<BizCriticalNotice> {
                                                 @Param("noticeStatus") Integer noticeStatus,
                                                 @Param("startDateTime") LocalDateTime startDateTime,
                                                 @Param("endDateTime") LocalDateTime endDateTime,
+                                                @Param("admissionId") Long admissionId,
                                                 @Param("deptId") Long deptId,
                                                 @Param("deptIds") List<Long> deptIds);
 
@@ -83,7 +86,10 @@ public interface BizCriticalNoticeMapper extends BaseMapper<BizCriticalNotice> {
                    c.signer_signature, c.acknowledge_time, c.notice_status, c.issue_time,
                    c.printer_name, c.print_count, c.last_print_time,
                    c.void_reason, c.void_by, c.void_time,
-                   c.sign_status, c.sign_id, c.signed_time, c.remark,
+                   c.sign_status, c.sign_id, c.signed_time,
+                   c.senior_doctor_id, c.senior_doctor_name, c.senior_review_time,
+                   c.senior_sign_status, c.senior_sign_id, c.senior_signed_time, c.remark,
+                   ss.sign_no AS seniorSignNo,
                    s.id            AS signRefId,
                    s.sign_no       AS signNo,
                    s.content_digest AS contentDigest,
@@ -92,6 +98,7 @@ public interface BizCriticalNoticeMapper extends BaseMapper<BizCriticalNotice> {
                    s.verify_status AS verifyStatus
               FROM biz_critical_notice c
               LEFT JOIN biz_emr_signature s ON s.id = c.sign_id
+              LEFT JOIN biz_emr_signature ss ON ss.id = c.senior_sign_id
              WHERE c.del_flag = 0 AND c.id = #{id}
             """)
     CriticalNoticeVO.Detail selectNoticeDetail(@Param("id") Long id);

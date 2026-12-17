@@ -128,6 +128,11 @@ public class InpatientVO {
     private String diagnosis;
 
     /**
+     * 入院诊断 ICD-10 编码（临床路径准入匹配用）
+     */
+    private String diagnosisCode;
+
+    /**
      * 来源挂号号（门诊转住院才有值；直接入院为 NULL，前端显示"—"）
      */
     private String registNo;

@@ -8,7 +8,7 @@
                    filterable
                    placeholder="输入姓名/住院号搜索在院患者" remote>
           <el-option v-for="a in admissionOptions" :key="a.admissionId"
-                     :label="`${a.patientName}（${a.patientNo}）${a.deptName || ''} ${a.bedNo || ''}`"
+                     :label="admissionLabel(a)"
                      :value="a.admissionId"/>
         </el-select>
       </el-form-item>
@@ -62,6 +62,8 @@ const props = defineProps({
   row: {type: Object, default: null},
   // 从空床卡片预选的床位（仅新增时生效）
   bed: {type: Object, default: null},
+  // 从「待入科患者」卡片点分床入科时预选的在院记录（仅新增时生效）
+  admission: {type: Object, default: null},
   // 列表也在用的字典由页面加载一次传下来
   dicts: {type: Object, required: true},
   freeBeds: {type: Array, default: () => []},
@@ -86,6 +88,13 @@ const admitForm = reactive({
   remark: '',
 });
 const admitTitle = computed(() => (admitForm.id ? '修改入科信息' : 'ICU 入科登记'));
+const admissionLabel = (a) => {
+  const tags = [];
+  if (a.admitWay === 2 && !a.id) tags.push('急诊转入');
+  if (!a.bedNo) tags.push('待分床');
+  const tail = tags.length ? `【${tags.join('·')}】` : '';
+  return `${a.patientName}（${a.patientNo}）${tail}${a.deptName || ''} ${a.bedNo || ''}`;
+};
 const admissionOptions = ref([]);
 const admissionLoading = ref(false);
 const searchAdmission = async (keyword) => {
@@ -111,7 +120,7 @@ watch(() => props.modelValue, async (v) => {
   admitForm.remark = row?.remark ?? '';
   admitForm.bedId = row?.bedId ?? bed?.bedId ?? null;
   admitForm.bedNo = row?.bedNo ?? bed?.bedNo ?? '';
-  admitForm.admissionId = row?.admissionId ?? null;
+  admitForm.admissionId = row?.admissionId ?? props.admission?.admissionId ?? null;
   // 修改时患者不可换：候选下拉里放上这条记录的患者，否则 el-select 只显示 ID
   admissionOptions.value = row
       ? [{
@@ -122,9 +131,12 @@ watch(() => props.modelValue, async (v) => {
         bedNo: row.bedNo,
         diagnosis: row.inDiag
       }]
-      : [];
+      : (props.admission ? [props.admission] : []);
   if (!row)
     await searchAdmission('');
+  // 预选的待入科患者不在默认前 50 条里时补回选项，避免下拉只显示 ID
+  if (!row && props.admission && !admissionOptions.value.some((a) => a.admissionId === props.admission.admissionId))
+    admissionOptions.value = [props.admission, ...admissionOptions.value];
 });
 const saveAdmit = async () => {
   if (!admitForm.admissionId)

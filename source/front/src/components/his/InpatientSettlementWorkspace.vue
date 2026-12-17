@@ -62,7 +62,9 @@
       <el-tab-pane label="预交金" name="prepay">
         <div class="mb-3 flex items-center justify-between">
           <span class="text-sm font-medium text-slate-700">流水（充值正、退款负）</span>
-          <el-button :icon="Wallet" data-testid="p3-open-prepay" type="primary" @click="openPrepay">收/退预交金
+          <el-button
+              v-if="canPrepay"
+              :icon="Wallet" data-testid="p3-open-prepay" type="primary" @click="openPrepay">收/退预交金
           </el-button>
         </div>
         <el-table v-loading="loading" :data="prepayRows" data-testid="p3-prepay-table" style="width: 100%">
@@ -294,6 +296,12 @@ import {
   settleInpatient,
 } from '@/api/inpatientSettlement';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
+import {hasPerm} from '@/lib/perm';
+import {PREPAY_ROLES, hasAnyRole} from '@/lib/inpatientOps';
+
+// 预交金收退：仅收费窗口（收费员）+ ipd:settlement:add，与后端 SAVE_PREPAY 同口径
+const currentRole = localStorage.getItem('currentRole') || '';
+const canPrepay = computed(() => hasAnyRole(currentRole, PREPAY_ROLES) && hasPerm('ipd:settlement:add'));
 
 const money = (v) => (v === null || v === undefined ? '' : Number(v).toFixed(2));
 // ---------------- 基础数据 ----------------

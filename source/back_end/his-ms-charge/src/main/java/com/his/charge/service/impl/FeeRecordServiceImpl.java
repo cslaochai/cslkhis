@@ -86,7 +86,11 @@ public class FeeRecordServiceImpl extends ServiceImpl<BizFeeRecordMapper, BizFee
         applySnapshot(row, dto);
         row.setAmount(price.multiply(quantity).setScale(AMOUNT_SCALE, RoundingMode.HALF_UP));
         row.setFeeStatus(FeeStatusEnum.PENDING.getCode());
-        row.setBookTime(LocalDateTime.now());
+        LocalDateTime bookTime = dto.getBookTime() == null ? LocalDateTime.now() : dto.getBookTime();
+        if (bookTime.isAfter(LocalDateTime.now())) {
+            throw new BusinessException("记账时间不能晚于当前时间");
+        }
+        row.setBookTime(bookTime);
         row.setBookById(UserUtils.getCurrentUser().getEmployeeId());
         row.setBookByName(UserUtils.getCurrentUser().getRealName());
         row.setRemark(dto.getRemark());

@@ -180,7 +180,7 @@ const routes = [
                 path: 'iot-events',
                 name: 'IotEvents',
                 component: () => import('@/views/iot/IotEventView.vue'),
-                meta: {title: '告警中心'}
+                meta: {title: '设备报警中心'}
             },
             // 监控大屏 · 工作区内的屏入口：从侧栏点进来是普通页面（带侧栏，能一路点下去看明细）。
             // 顶层的 /board/* 保留给走廊电视直接访问（独立全屏页，不套 DashboardLayout）。

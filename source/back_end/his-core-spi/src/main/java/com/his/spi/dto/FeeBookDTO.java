@@ -1,5 +1,6 @@
 package com.his.spi.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.his.common.validation.AllowedValues;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
@@ -8,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 /**
  * 记账入参。
@@ -152,6 +154,12 @@ public class FeeBookDTO {
     @NotNull(message = "请选择医保目录类别")
     @AllowedValues(values = {"0", "1", "2", "3"}, message = "医保目录类别不合法")
     private Integer catalogType;
+
+    /**
+     * 记账发生时间：仅补记历史日费用等内部场景传入，不传取当前时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime bookTime;
 
     /**
      * 备注

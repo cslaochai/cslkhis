@@ -1,7 +1,7 @@
 <template>
-  <div class="p-3">
+  <div class="pt-1 px-3 pb-1">
     <!-- 顶部：全院气体终端概况 -->
-    <div class="bg-white rounded-lg shadow-sm px-4 py-2 mb-3 flex flex-wrap items-center gap-x-6 gap-y-3">
+    <div class="bg-white rounded-lg shadow-sm px-4 py-1 mb-1 flex flex-wrap items-center gap-x-6 gap-y-3">
       <div class="text-[20px] font-semibold text-[#1269B5]">医用气体监测</div>
 
       <div class="flex items-center gap-6 ml-auto">
@@ -38,13 +38,13 @@
       </div>
     </div>
 
-    <!-- 大屏磁贴墙：一个区域一块面板（楼栋标签 + 区域名），块内一条二级减压箱支路一块磁贴，
-         终端抽样磁贴跟在本区域最后。面板边框/底色把相邻区域隔开，避免几块并在一行时糊成一片。 -->
+    <!-- 大屏磁贴墙：一行一个区域（楼栋 + 区域名），行首报本区点位数与覆盖间数；
+         行内一条二级减压箱支路一块磁贴，固定 6 列等宽，几间手术室或几个病区不会挤在一起互相盖字。 -->
     <div v-loading="loading">
-      <div class="grid grid-cols-1 2xl:grid-cols-6 gap-x-2 gap-y-1 2xl:gap-y-2">
-        <section v-for="sec in sections" :key="sec.key" :class="sec.spanClass"
-                 class="rounded-md border border-gray-200 bg-slate-50/70 pb-0.5 2xl:pb-1.5">
-          <div class="flex items-baseline gap-1.5 px-1.5 pt-0.5 pb-0.5 2xl:pt-1 2xl:pb-1 border-b border-gray-200">
+      <div class="flex flex-col gap-2.5">
+        <section v-for="sec in sections" :key="sec.key"
+                 class="rounded-md border border-gray-200 bg-slate-50/70 pb-0.5 2xl:pb-1">
+          <div class="flex items-baseline gap-1.5 px-1.5 py-0 border-b border-gray-200">
             <span class="shrink-0 rounded-[2px] px-1 text-[10px] leading-4 text-white" :class="sec.buildingClass">{{ sec.building }}</span>
             <span class="text-[13px] font-semibold text-gray-800">{{ sec.name }}</span>
             <span class="text-[11px] text-gray-500">{{ sec.boxes.length }} 点</span>
@@ -53,12 +53,12 @@
             </span>
             <span v-if="sec.terminals" class="text-[11px] text-[#1269B5]">· 终端抽样 {{ sec.terminals }}</span>
           </div>
-          <!-- 大屏(≥1536)按 sec.cols 并排；窄屏每个区域整行、块内最多两列，避免卡片挤成半截文字 -->
-          <div class="sec-body gap-1.5 2xl:gap-2 px-1.5 pt-0.5 2xl:pt-1.5"
-               :style="{'--wc': String(Math.min(2, sec.cols)), '--wc2': String(sec.cols)}">
+          <!-- 固定 6 列等宽：点位少的区域右边留白，不再把单张卡拉成一条横幅 -->
+          <div class="grid grid-cols-1 md:grid-cols-3 2xl:grid-cols-6 gap-1.5 2xl:gap-2 px-1.5 pt-0.5 2xl:pt-1">
             <div v-for="box in sec.boxes" :key="box.deviceNo"
                  class="rounded-lg border bg-white overflow-hidden"
-                 :class="box.borderClass">
+                 :class="box.borderClass"
+                 :title="`${box.deviceNo} · ${levelText(box)} · 更新 ${box.lastSeen || '—'}`">
               <div class="flex items-center gap-1 px-2 py-0 2xl:py-1 border-b" :class="box.headerClass">
                 <span class="text-[13px] font-semibold text-gray-800 truncate">{{ box.deviceName || box.deviceNo }}</span>
                 <span v-if="box.telemetry" class="ml-auto shrink-0 text-[11px] text-[#1269B5] cursor-pointer"
@@ -69,24 +69,16 @@
                 </el-tag>
               </div>
 
-              <div class="px-2 py-0.5 2xl:py-1">
-                <div class="text-[11px] 2xl:text-[12px] text-gray-400 truncate">
-                  {{ box.deviceNo }}
-                  <span class="text-gray-400">· {{ levelText(box) }}</span>
-                  <span class="text-gray-400">· 更新 {{ box.lastSeen || '—' }}</span>
-                </div>
-
-                <div class="grid grid-cols-3 gap-1 mt-1">
-                  <div v-for="gas in box.gases" :key="gas.key">
-                    <div class="text-[10px] 2xl:text-[11px] leading-4 text-gray-500 truncate">{{ gas.label }}</div>
+              <!-- 卡内不再单列「设备编号 · 更新时刻」（悬停 title 里已有），一行一个区域要靠这省出的高度 -->
+              <div class="px-2 py-1.5">
+                <div class="grid grid-cols-3 gap-1">
+                  <div v-for="gas in box.gases" :key="gas.key" :title="`${gas.label} 正常 ${gas.rangeText}`">
+                    <div class="text-[10px] leading-3 text-gray-500 truncate">{{ gas.label }}</div>
                     <div class="leading-4">
-                      <span class="text-[16px] 2xl:text-[18px] font-bold" :class="gas.abnormal ? 'text-red-600' : 'text-[#1269B5]'">
+                      <span class="text-[16px] 2xl:text-[17px] font-bold" :class="gas.abnormal ? 'text-red-600' : 'text-[#1269B5]'">
                         {{ gas.value == null ? '—' : gas.value }}
                       </span>
-                      <span class="text-[10px] text-gray-400 ml-0.5">kPa</span>
-                    </div>
-                    <div class="text-[10px] 2xl:text-[11px] leading-3" :class="gas.abnormal ? 'text-red-500' : 'text-gray-400'">
-                      {{ gas.rangeText }}
+                      <span class="text-[9px] text-gray-400 ml-0.5">kPa</span>
                     </div>
                   </div>
                 </div>
@@ -108,7 +100,7 @@
       </div>
 
       <!-- 护理单元 85 点：一行点位矩阵（8px 方块），异常红、离线灰、正常绿；详细读数走悬停 -->
-      <section v-if="wardBoxes.length" class="mt-1">
+      <section v-if="wardBoxes.length" class="mt-0.5">
         <div class="flex items-center gap-2 px-0.5">
           <span class="text-[13px] font-semibold text-gray-700 shrink-0">护理单元</span>
           <span class="text-[11px] text-gray-400 shrink-0">{{ wardBoxes.length }} 点</span>
@@ -310,7 +302,9 @@ const wardCellClass = (b) => (b.alarm ? 'bg-red-500' : b.online ? 'bg-emerald-50
 
 /** 区域名（与 GasAreaTypeEnum 同码值；气源站是 12） */
 const AREA_NAME = {1: '手术部', 2: '重症医学科', 3: '抢救室', 4: '麻醉恢复室', 5: '内镜中心', 6: '产房', 7: '新生儿科', 12: '气源站'};
-const AREA_ORDER = [1, 2, 3, 4, 5, 6, 7, 12];
+/** 一行一个区域：PACU(4) 是手术部 6F 里的恢复室、支路名就叫「手术部 6F PACU 支路」，并进手术部那行不单列 */
+const AREA_ORDER = [1, 2, 3, 5, 6, 7, 12];
+const AREA_FOLD = {4: 1};
 /**
  * 楼栋标签：真实医院按「楼栋 → 楼层 → 区域」定位报警器（住院楼6F ICU、急诊楼1F 抢救室…），
  * 屏上把楼栋挂在区域名前，几块并一行时才知道"这是哪栋楼的哪一片"。PACU 与手术部同层同楼，归外科手术楼。
@@ -327,28 +321,23 @@ const AREA_BUILDING = {
 };
 
 /**
- * 分块排布：一个区域一块，块头报本区点位数与手术间覆盖，块内先区域报警后终端抽样。
- * 块宽按磁贴数取 6 栅格的 span（1~2 张也占 2 格，否则三路气压挤成一列），块之间自动换行补位。
+ * 分块排布：一行一个区域，行首报本区点位数与手术间覆盖，行内先区域报警后终端抽样。
+ * 行内固定 6 列等宽（见模板），不再按点数算跨度——跨度会让 1~2 个点的区域被拉成一条横幅。
  */
-/** 栅格跨度只在 2xl 大屏生效（类名须写成字面量，Tailwind 才能扫到） */
-const SPAN_CLASS = {2: '2xl:col-span-2', 3: '2xl:col-span-3', 4: '2xl:col-span-4', 6: '2xl:col-span-6'};
-
 const sections = computed(() => AREA_ORDER.map(area => {
-  const list = wallBoxes.value.filter(b => (b.areaType == null ? 11 : b.areaType) === area);
+  const list = wallBoxes.value.filter(b => (AREA_FOLD[b.areaType] ?? (b.areaType == null ? 11 : b.areaType)) === area);
   if (!list.length) return null;
+  // 区域报警在前（覆盖房间的支路优先，PACU 这类不覆盖房间的支路排末尾），终端抽样最后
   const cards = [...list].sort((a, b) => ((a.pointLevel || 1) - (b.pointLevel || 1))
+      || ((b.coveredRooms || []).length ? 1 : 0) - ((a.coveredRooms || []).length ? 1 : 0)
       || String(a.deviceNo).localeCompare(String(b.deviceNo)));
   const cov = roomCoverage(cards.filter(b => b.pointLevel !== 2));
-  const span = cards.length >= 6 ? 6 : cards.length >= 4 ? 4 : cards.length >= 3 ? 3 : 2;
   return {
     key: area,
     name: AREA_NAME[area] || '其他',
     building: (AREA_BUILDING[area] || {name: '其他'}).name,
     buildingClass: (AREA_BUILDING[area] || {cls: 'bg-gray-500'}).cls,
     boxes: cards,
-    span,
-    spanClass: SPAN_CLASS[span] || '2xl:col-span-2',
-    cols: Math.min(cards.length, span),
     terminals: cards.filter(b => b.pointLevel === 2).length,
     roomTotal: cov.roomTotal,
     roomDisabled: cov.roomDisabled,
@@ -448,10 +437,9 @@ onUnmounted(() => {
 
 
 
-<style scoped>
-.sec-body { display: grid; grid-template-columns: repeat(var(--wc), minmax(0, 1fr)); }
-@media (min-width: 1536px) {
-  .sec-body { grid-template-columns: repeat(var(--wc2), minmax(0, 1fr)); }
-}
-</style>
+
+
+
+
+
 

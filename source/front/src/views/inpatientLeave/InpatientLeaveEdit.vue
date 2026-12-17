@@ -1,6 +1,6 @@
 <template>
   <el-dialog v-model="visible" :title="form.id ? '修改请假单（待审批）' : '填写请假单（申请）'" data-testid="lv-form-dialog"
-             width="720px">
+             width="780px">
     <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
       <el-form-item label="在院患者" prop="admissionId">
         <el-select v-model="form.admissionId" :disabled="!!form.id" :fit-input-width="false" class="!w-full"
@@ -43,9 +43,9 @@
             <el-option v-for="d in dictRelation" :key="d.dictValue" :label="d.dictLabel"
                        :value="Number(d.dictValue)"/>
           </el-select>
-          <el-input v-model="form.companionPhone" :placeholder="form.id && form.companionPhoneMasked ? `已留存 ${form.companionPhoneMasked}，留空表示不修改` : '联系电话'"
+          <el-input v-model="form.companionPhone" :placeholder="form.id && form.companionPhoneMasked ? `已留存 ${form.companionPhoneMasked}，留空不改` : '联系电话'"
                     data-testid="lv-form-phone"
-                    maxlength="20" style="width:160px"/>
+                    maxlength="20" style="width:210px"/>
         </div>
       </el-form-item>
       <el-form-item label="预计离院时间" prop="expectedLeaveTime">
@@ -53,7 +53,7 @@
                         style="width:220px" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"/>
       </el-form-item>
       <el-form-item label="预计返回时间" prop="expectedReturnTime">
-        <el-date-picker v-model="form.expectedReturnTime" data-testid="lv-form-return-time" placeholder="超过即超期未归"
+        <el-date-picker v-model="form.expectedReturnTime" data-testid="lv-form-return-time" placeholder="预计返回时间"
                         style="width:220px" type="datetime" value-format="YYYY-MM-DD HH:mm:ss"/>
         <span class="ml-2 text-xs text-slate-400">单次请假上限见系统参数（默认 72 小时），超上限后端直接拒绝</span>
       </el-form-item>
@@ -189,7 +189,7 @@ const saveForm = async () => {
   }
   // 电话：编辑态留空＝沿用原值（列表不出明文、详情只给脱敏值，前端无法回显）；新建必须填
   if (!form.companionPhone && !form.companionPhoneMasked) {
-    return ElMessage.warning('随行人联系电话不能为空（超期要打电话找人）')
+    return ElMessage.warning('随行人联系电话不能为空')
   }
   fSaving.value = true
   const res = await gate(leaveUpsert({

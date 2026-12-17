@@ -19,6 +19,9 @@
               </span>
             </el-option>
           </el-select>
+          <div v-if="isIcuWard" class="mt-1 text-xs text-amber-600 leading-5" data-testid="emg-admit-icu-hint">
+            重症病区：此处只办入院登记（入院途径=急诊），床位先不占；提交后患者出现在「ICU 专科监护 → 待入科患者」，由 ICU 护士/医生分床入科。
+          </div>
         </el-form-item>
         <el-form-item label="入院医生" required>
           <el-select v-model="admitForm.admitDoctorId" class="!w-full" filterable placeholder="搜索姓名或科室"
@@ -69,6 +72,10 @@ const admitForm = ref({
   wardId: null,
   admitDoctorId: null,
   diagnosis: '',
+});
+const isIcuWard = computed(() => {
+  const w = (props.wards || []).find((x) => String(x.wardId) === String(admitForm.value.wardId));
+  return !!w && /ICU|重症/i.test(`${w.wardName || ''}${w.deptName || ''}`);
 });
 
 const loadEmployeesForAdmit = async () => {

@@ -805,8 +805,12 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
         String groupName = StringUtils.trimToEmpty(record.getLaboratoryItemName());
         if (submitted != null) {
             for (BizLabResult row : submitted) {
-                boolean isGroupRow = Objects.equals(normalizeCode(row.getLaboratoryItemCode()), groupCode)
-                        || Objects.equals(StringUtils.trimToEmpty(row.getLaboratoryItemName()), groupName);
+                // 组套行以编码为强标识：编码等于组套编码才跳过；单项组套的组套名与子项名相同，
+                // 仅凭名称判等会把子项行误判成组套行跳过，导致子项结果落库为空。编码为空时才退用名称判等。
+                String rowCode = normalizeCode(row.getLaboratoryItemCode());
+                boolean isGroupRow = Objects.equals(rowCode, groupCode)
+                        || (StringUtils.isBlank(row.getLaboratoryItemCode())
+                                && Objects.equals(StringUtils.trimToEmpty(row.getLaboratoryItemName()), groupName));
                 if (isGroupRow) {
                     continue;
                 }
@@ -1525,9 +1529,6 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
             detail.setAbnormalDesc(d.getAbnormalDesc());
             return detail;
         }).collect(Collectors.toList()));
-        log.info("[诊断体检回填] 检验快照 recordId={} status={} details={} 样例={}", recordId, record.getRecordStatus(),
-                snapshot.getDetails().size(), snapshot.getDetails().stream().limit(3)
-                        .map(x -> x.getItemCode() + "=" + x.getValue()).collect(Collectors.joining("|")));
         return snapshot;
     }
 

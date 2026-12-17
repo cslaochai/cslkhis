@@ -360,6 +360,11 @@ public class IcuVO {
         private Integer admitStatus;
 
         /**
+         * 入院途径（1-门诊 2-急诊，病案首页口径；ICU 待入科卡片据此标「急诊转入」）
+         */
+        private Integer admitWay;
+
+        /**
          * 入院时间
          */
         @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")

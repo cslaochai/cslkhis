@@ -941,7 +941,9 @@ const roleDict = ref([])
 const roleNameMap = {
   '10012': '系统管理员',
   '10013': '医生',
-  '10014': '护士',
+  '10014': '住院护士',
+  '10056': '门诊输液护士',
+  '10057': '门诊治疗室护士',
   '10016': '药剂师',
   '10011': '其他',
 }
@@ -1035,7 +1037,8 @@ const connectIotAlarmStream = () => {
       if (level < 2) return
       const tone = level >= 3 ? 'critical' : 'warning'
       if (route.path !== '/iot-ward') playAlert(tone)
-      if (!alertAudioReady.value && !audioHintShown) {
+      // 大屏页不出这条提示：无值守墙屏没人会去点屏幕，弹一次只是遮挡读数
+      if (route.path !== '/iot-gas' && !alertAudioReady.value && !audioHintShown) {
         audioHintShown = true
         ElMessage.warning('浏览器要求先点击页面才能播放提示音，点击页面任意位置即可开启')
       }

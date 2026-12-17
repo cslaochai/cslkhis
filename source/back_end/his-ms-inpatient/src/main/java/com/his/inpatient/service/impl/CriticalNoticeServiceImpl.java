@@ -3,6 +3,7 @@ package com.his.inpatient.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.base.PageResult;
+import com.his.common.constant.DoctorRoleConst;
 import com.his.common.entity.CurrentUser;
 import com.his.common.enums.*;
 import com.his.common.exception.BusinessException;
@@ -46,6 +47,11 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
      * 手写签名 dataURL 上限 512KB（canvas PNG 正常几十 KB，兜住恶意大串）
      */
     private static final int SIGNATURE_MAX = 512 * 1024;
+    /**
+     * 可做上级审签的医师职称：主治（主管）医师 201 / 副主任医师 301 / 主任医师 401。
+     * 药师/护师系列（302~304、402~404）不参与医疗告知审签。
+     */
+    private static final Set<String> SENIOR_PHYSICIAN_TITLES = Set.of("201", "301", "401");
     private final RedisSequenceService redisSequenceService;
 
     private final DeptScopeService deptScopeService;
@@ -60,7 +66,8 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
         List<Long> deptIds = scopedDeptIds(query.getDeptId());
         List<CriticalNoticeVO.Row> records = bizCriticalNoticeMapper.selectNoticePage(page,
                 TextUtil.trimToNull(query.getKeyword()), query.getNoticeType(), query.getNoticeStatus(),
-                TimeUtil.dayStart(query.getStartDate()), TimeUtil.dayEnd(query.getEndDate()), query.getDeptId(), deptIds);
+                TimeUtil.dayStart(query.getStartDate()), TimeUtil.dayEnd(query.getEndDate()),
+                query.getAdmissionId(), query.getDeptId(), deptIds);
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
     }
 
@@ -101,6 +108,7 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
         if (operatorUser == null) {
             throw new BusinessException("当前用户信息不存在");
         }
+        assertDoctorRole(operatorUser, "填写病危重通知");
         CriticalNoticeVO.Base snapshot = bizCriticalNoticeMapper.selectAdmissionBase(dto.getAdmissionId());
         if (snapshot == null) {
             throw new BusinessException("住院记录不存在");
@@ -129,6 +137,7 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
             notice.setAdmissionId(dto.getAdmissionId());
             notice.setNoticeStatus(NoticeStatusEnum.DRAFT.getCode());
             notice.setSignStatus(ObjectSignStatusEnum.UNSIGNED.getCode());
+            notice.setSeniorSignStatus(ObjectSignStatusEnum.UNSIGNED.getCode());
             notice.setPrintCount(0);
         } else {
             notice = requireNotice(dto.getId());
@@ -140,6 +149,11 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
                         + "的通知单不能修改；已签发要改先在「签名验签」作废签名并走作废重开");
             }
             requireUnsigned(notice);
+            // 草稿只允许填写医师本人修改：告知责任落到具体医师，不能让旁人改完让本人签
+            Long me = operatorUser.getEmployeeId();
+            if (notice.getDoctorId() != null && !Objects.equals(notice.getDoctorId(), me)) {
+                throw new BusinessException("该通知单由「" + notice.getDoctorName() + "」填写，只能由填写医师本人修改");
+            }
         }
 
         // 一般项目一律取服务端快照，不采信前端
@@ -182,6 +196,7 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
         if (operatorUser == null) {
             throw new BusinessException("当前用户信息不存在");
         }
+        assertDoctorRole(operatorUser, "签发病危重通知");
         BizCriticalNotice notice = requireNotice(dto.getId());
         if (!Objects.equals(NoticeStatusEnum.DRAFT.getCode(), notice.getNoticeStatus())) {
             throw new BusinessException("只有「" + NoticeStatusEnum.getLabel(NoticeStatusEnum.DRAFT.getCode(), "—")
@@ -232,6 +247,74 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
         }
         notice.setNoticeStatus(NoticeStatusEnum.ISSUED.getCode());
         notice.setIssueTime(TimeUtil.nowSeconds());
+        // 重新签发后原上级审签自动失效，须由上级医师重新复签
+        notice.setSeniorDoctorId(null);
+        notice.setSeniorDoctorName(null);
+        notice.setSeniorReviewTime(null);
+        notice.setSeniorSignStatus(ObjectSignStatusEnum.UNSIGNED.getCode());
+        notice.setSeniorSignId(null);
+        notice.setSeniorSignedTime(null);
+        saveNotice(notice, false);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void seniorReview(CriticalNoticeDTO.SeniorReview dto, String pin) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        assertDoctorRole(operatorUser, "病危重通知上级审签");
+        BizCriticalNotice notice = requireNotice(dto.getId());
+        if (!Objects.equals(NoticeStatusEnum.ISSUED.getCode(), notice.getNoticeStatus())) {
+            throw new BusinessException("只有「已签发」等待家属签收的通知单能提交上级审签，当前为「"
+                    + NoticeStatusEnum.getLabel(notice.getNoticeStatus(), "—") + "」");
+        }
+        if (!Objects.equals(ObjectSignStatusEnum.SIGNED.getCode(), notice.getSignStatus())) {
+            throw new BusinessException("须先由告知医师完成签发电子签名（当前签名未生效或已作废），才能提交上级审签");
+        }
+        if (Objects.equals(ObjectSignStatusEnum.SIGNED.getCode(), notice.getSeniorSignStatus())) {
+            throw new BusinessException("该通知单已完成上级审签（" + notice.getSeniorDoctorName() + "），不能重复签名");
+        }
+        Long me = operatorUser.getEmployeeId();
+        String myName = operatorUser.getRealName();
+        if (me == null || !TextUtil.hasText(myName)) {
+            throw new BusinessException("当前登录账号未绑定员工档案，无法以上级医师身份审签");
+        }
+        if (Objects.equals(notice.getDoctorId(), me)) {
+            throw new BusinessException("上级审签医师不能是告知医师本人（须由主治及以上职称的上级医师复签）");
+        }
+        assertDeptAccessible(notice.getDeptId());
+        String title = bizCriticalNoticeMapper.selectEmployeeTitle(me);
+        if (title == null || !SENIOR_PHYSICIAN_TITLES.contains(title.trim())) {
+            throw new BusinessException("上级审签须由主治医师及以上职称的医师完成，当前登录医师职称不符合");
+        }
+
+        SignCommandDTO cmd = new SignCommandDTO();
+        cmd.setBizType(SignBizTypeEnum.CRITICAL_NOTICE.getCode());
+        cmd.setBizId(notice.getId());
+        cmd.setSignScene(SignSceneEnum.NOTICE_SENIOR_REVIEW.getCode());
+        cmd.setSignerId(me);
+        cmd.setSignerName(TextUtil.cut(myName, NAME_MAX));
+        cmd.setSignerDeptId(operatorUser.getDeptId());
+        cmd.setSignerDeptName(operatorUser.getDeptName());
+        cmd.setSignerTitle(TextUtil.cutToNull(title, 50));
+        cmd.setClientIp(dto.getClientIp());
+        cmd.setRemark("病危重通知上级审签（" + notice.getNoticeNo() + "）");
+        // PIN 走签名域校验：明文只在这一层流过，不落库、不进日志
+        cmd.setPin(pin);
+        SignatureVO sig;
+        try {
+            sig = emrSignatureService.sign(cmd);
+        } catch (BusinessException e) {
+            throw new BusinessException("上级审签失败（" + notice.getNoticeNo() + "）：" + e.getMessage());
+        }
+        notice.setSeniorDoctorId(me);
+        notice.setSeniorDoctorName(TextUtil.cut(myName, NAME_MAX));
+        notice.setSeniorReviewTime(TimeUtil.nowSeconds());
+        notice.setSeniorSignStatus(ObjectSignStatusEnum.SIGNED.getCode());
+        notice.setSeniorSignId(sig.getId());
+        notice.setSeniorSignedTime(sig.getSignedTime());
         saveNotice(notice, false);
     }
 
@@ -242,6 +325,12 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
         if (!Objects.equals(NoticeStatusEnum.ISSUED.getCode(), notice.getNoticeStatus())) {
             throw new BusinessException("只有「已签发」等待签收的通知单能签收，当前为「"
                     + NoticeStatusEnum.getLabel(notice.getNoticeStatus(), "—") + "」");
+        }
+        if (!Objects.equals(ObjectSignStatusEnum.SIGNED.getCode(), notice.getSignStatus())) {
+            throw new BusinessException("告知医师签发电子签名未生效或已作废，不能由家属签收（请先重新签发）");
+        }
+        if (!Objects.equals(ObjectSignStatusEnum.SIGNED.getCode(), notice.getSeniorSignStatus())) {
+            throw new BusinessException("通知单尚未完成上级医师审签（须由主治及以上上级医师复签），暂不能记录家属签收");
         }
         assertDeptAccessible(notice.getDeptId());
         // 关系码值白名单已由 DTO @AllowedValues 收口（web 入口 400；null 也由 DTO @NotNull 挡住）
@@ -341,6 +430,19 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
     private void assertDeptAccessible(Long deptId) {
         if (!deptScopeService.canAccessDept(deptId)) {
             throw new BusinessException("该通知单所属科室不在当前岗位的数据范围内");
+        }
+    }
+
+    /**
+     * 医疗告知文书的开立/签发/上级审签属医师岗职责，护士岗不得代写代签（签收、打印、作废不在此列）
+     */
+    private void assertDoctorRole(CurrentUser user, String action) {
+        String role = user.getCurrentRole();
+        boolean doctor = TextUtil.hasText(role)
+                ? DoctorRoleConst.SIGN_ROLES.contains(role)
+                : user.getRoles() != null && user.getRoles().stream().anyMatch(DoctorRoleConst.SIGN_ROLES::contains);
+        if (!doctor) {
+            throw new BusinessException(action + "须由医师岗（医生/急诊医生/科主任）完成，当前岗位无权操作");
         }
     }
 

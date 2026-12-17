@@ -15,7 +15,7 @@
         </el-form>
         <!-- 主操作区：新增/批量等动作统一靠右，与查询条件视觉分离 -->
         <div class="flex shrink-0 items-start gap-3">
-          <el-button v-perm="'patient:tag:add'" :icon="Plus" type="primary" @click="handleAdd">新增标签</el-button>
+          <el-button v-perm="'patient:tag:dict:add'" :icon="Plus" type="primary" @click="handleAdd">新增标签</el-button>
         </div>
       </div>
     </el-card>
@@ -60,9 +60,9 @@
         <el-table-column fixed="right" label="操作" width="170">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="handleDetail(row)">详情</el-button>
-            <el-button v-perm="'patient:tag:add'" :icon="Edit" link type="primary" @click="handleEdit(row)">编辑
+            <el-button v-perm="'patient:tag:dict:add'" :icon="Edit" link type="primary" @click="handleEdit(row)">编辑
             </el-button>
-            <el-button v-perm="'patient:tag:delete'" :icon="Delete" link type="danger" @click="handleDelete(row)">删除
+            <el-button v-perm="'patient:tag:dict:delete'" :icon="Delete" link type="danger" @click="handleDelete(row)">删除
             </el-button>
           </template>
         </el-table-column>

@@ -4,18 +4,26 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.base.PageResult;
 import com.his.common.enums.AdmitStatusEnum;
+import com.his.common.enums.BedStatusEnum;
+import com.his.common.enums.BedTypeEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.inpatient.dto.*;
+import com.his.inpatient.entity.BizAdmission;
 import com.his.inpatient.entity.BizIcuMonitor;
 import com.his.inpatient.entity.BizIcuStay;
 import com.his.common.enums.IcuOutDestEnum;
 import com.his.common.enums.IcuStayStatusEnum;
+import com.his.inpatient.entity.SysBed;
+import com.his.inpatient.mapper.BizAdmissionMapper;
 import com.his.inpatient.mapper.BizIcuMonitorMapper;
 import com.his.inpatient.mapper.BizIcuStayMapper;
+import com.his.inpatient.mapper.SysBedMapper;
 import com.his.inpatient.service.IcuService;
+import com.his.inpatient.service.InpatientTransferService;
+import com.his.inpatient.support.IcuStaySyncSupport;
 import com.his.inpatient.vo.IcuVO;
 import com.his.common.entity.CurrentUser;
 import com.his.spi.service.DeptScopeService;
@@ -50,6 +58,10 @@ public class IcuServiceImpl extends ServiceImpl<BizIcuStayMapper, BizIcuStay> im
     private final BizIcuMonitorMapper bizIcuMonitorMapper;
     private final RedisSequenceService redisSequenceService;
     private final DeptScopeService deptScopeService;
+    private final BizAdmissionMapper bizAdmissionMapper;
+    private final SysBedMapper sysBedMapper;
+    private final InpatientTransferService inpatientTransferService;
+    private final IcuStaySyncSupport icuStaySyncSupport;
 
     private static void assertGcs(Integer gcs) {
         if (gcs != null && (gcs < 3 || gcs > 15)) {
@@ -94,7 +106,10 @@ public class IcuServiceImpl extends ServiceImpl<BizIcuStayMapper, BizIcuStay> im
     @Override
     public List<IcuVO.AdmissionVO> admissionsForIcu(String keyword, Integer limit) {
         int size = limit == null || limit <= 0 || limit > 200 ? 50 : limit;
-        return bizIcuStayMapper.selectAdmissionCandidates(TextUtil.trimToNull(keyword), deptScopeService.scopedDeptIds(null), size);
+        // 候选患者必须全院可见：ICU 收治来自急诊、手术室、各普通/专科病区，若按岗位科室收口，
+        // 护士长/ICU 医生的数据范围只有本科室，下拉会一条候选都看不到（入不了科）。
+        // 写入侧仍由 stayUpsert 对目标 ICU 床位做科室数据权限校验，不会越权写到别科。
+        return bizIcuStayMapper.selectAdmissionCandidates(TextUtil.trimToNull(keyword), null, size);
     }
 
     @Override
@@ -119,6 +134,15 @@ public class IcuServiceImpl extends ServiceImpl<BizIcuStayMapper, BizIcuStay> im
         IcuVO.BedVO bed = requireIcuBed(dto.getBedId());
         // 数据权限：入科目标病区折算科室判（B 类，越权病区直接拒绝）
         assertWardAccessible(bed.getWardId());
+        SysBed bedRow = sysBedMapper.selectById(bed.getBedId());
+        if (bedRow == null) {
+            throw new BusinessException("床位不存在");
+        }
+        // 床位占用以 sys_bed 为准（入科/转科都会占床）：除本人当前所在床外，占用中的床不能再入科
+        if (Objects.equals(bedRow.getBedStatus(), BedStatusEnum.OCCUPIED.getCode())
+                && !Objects.equals(bedRow.getPatientId(), admission.getPatientId())) {
+            throw new BusinessException("床位 " + bed.getBedNo() + " 已被其他患者占用，请选择空闲 ICU 床");
+        }
 
         BizIcuStay stay;
         if (dto.getId() == null) {
@@ -128,31 +152,45 @@ public class IcuServiceImpl extends ServiceImpl<BizIcuStayMapper, BizIcuStay> im
             if (bizIcuStayMapper.countActiveByBed(bed.getBedId(), null) > 0) {
                 throw new BusinessException("床位 " + bed.getBedNo() + " 已有在科患者，请先安排出科或换床");
             }
+            CurrentUser operatorUser = UserUtils.getCurrentUser();
+            if (operatorUser == null) {
+                throw new BusinessException("当前用户信息不存在");
+            }
+            // 串联：先把患者从原病区转入 ICU（转科单 + 停长期医嘱 + 换床 + 入院归属 + 回写转科病历），再落 ICU 在科记录
+            inpatientTransferService.enterIcu(admission.getAdmissionId(), bed.getBedId(), TimeUtil.toSeconds(dto.getInTime()),
+                    TextUtil.hasText(dto.getInDiag()) ? "ICU 入科：" + dto.getInDiag() : "ICU 入科",
+                    dto.getRemark());
             stay = new BizIcuStay();
             stay.setStayNo(redisSequenceService.generateIcuStayNo());
             stay.setAdmissionId(admission.getAdmissionId());
             stay.setPatientId(admission.getPatientId());
             stay.setStatus(IcuStayStatusEnum.IN.getCode());
             stay.setMonitorCount(0);
-            CurrentUser operatorUser = UserUtils.getCurrentUser();
-            if (operatorUser == null) {
-                throw new BusinessException("当前用户信息不存在");
-            }
             stay.setInBy(operatorUser.getRealName());
+            stay.setFromDeptId(admission.getDeptId());
+            stay.setFromDeptName(admission.getDeptName());
         } else {
             stay = requireActiveStay(dto.getId());
             if (!Objects.equals(stay.getAdmissionId(), dto.getAdmissionId())) {
                 throw new BusinessException("入科记录不允许改挂到另一次住院");
             }
-            if (!Objects.equals(stay.getBedId(), bed.getBedId())
-                    && bizIcuStayMapper.countActiveByBed(bed.getBedId(), stay.getId()) > 0) {
-                throw new BusinessException("床位 " + bed.getBedNo() + " 已有在科患者，请换床");
+            if (!Objects.equals(stay.getBedId(), bed.getBedId())) {
+                if (bizIcuStayMapper.countActiveByBed(bed.getBedId(), stay.getId()) > 0) {
+                    throw new BusinessException("床位 " + bed.getBedNo() + " 已有在科患者，请换床");
+                }
+                // 在 ICU 内换床：占新床、放旧床、同步入院归属床位（来源科室保持入科时的历史快照）
+                icuStaySyncSupport.occupyBed(bedRow, admission.getPatientId());
+                icuStaySyncSupport.releaseBed(stay.getBedId());
+                BizAdmission admissionRow = bizAdmissionMapper.selectById(admission.getAdmissionId());
+                if (admissionRow != null) {
+                    admissionRow.setWardId(bed.getWardId());
+                    admissionRow.setBedId(bed.getBedId());
+                    bizAdmissionMapper.updateById(admissionRow);
+                }
             }
         }
         stay.setPatientNo(admission.getPatientNo());
         stay.setPatientName(admission.getPatientName());
-        stay.setFromDeptId(admission.getDeptId());
-        stay.setFromDeptName(admission.getDeptName());
         stay.setWardId(bed.getWardId());
         stay.setWardName(bed.getWardName());
         stay.setBedId(bed.getBedId());
@@ -192,15 +230,45 @@ public class IcuServiceImpl extends ServiceImpl<BizIcuStayMapper, BizIcuStay> im
             throw new BusinessException("转院/死亡/自动离院必须填写转归说明");
         }
         assertGcs(dto.getOutGcs());
-        stay.setStatus(IcuStayStatusEnum.OUT.getCode());
-        stay.setOutTime(outTime);
-        stay.setOutDest(dest);
-        stay.setOutReason(TextUtil.cutToNull(dto.getOutReason(), REASON_MAX));
-        stay.setOutGcs(dto.getOutGcs());
-        stay.setOutBy(operatorUser.getRealName());
-        if (bizIcuStayMapper.updateById(stay) <= 0) {
-            throw new BusinessException("出科登记失败");
+        boolean backToWard = dest == IcuOutDestEnum.NORMAL_WARD.getCode()
+                || dest == IcuOutDestEnum.SPECIAL_WARD.getCode();
+        if (backToWard) {
+            // ①条件必填：转普通/专科病房须指定接收床位，才能把患者接回病区
+            if (dto.getToBedId() == null) {
+                throw new BusinessException("去向为普通病房/专科病房时必须选择转入病区床位");
+            }
+            SysBed toBed = sysBedMapper.selectById(dto.getToBedId());
+            if (toBed == null) {
+                throw new BusinessException("转入床位不存在");
+            }
+            if (BedTypeEnum.ICU.getCode().equals(toBed.getBedType())) {
+                throw new BusinessException("ICU 转出去向不能选择 ICU 床位（ICU 内换床不走出科）");
+            }
+            if (!Objects.equals(BedStatusEnum.FREE.getCode(), toBed.getBedStatus())) {
+                throw new BusinessException("转入床位「" + toBed.getBedNo() + "」当前不可用（"
+                        + BedStatusEnum.getLabelOrUnknown(toBed.getBedStatus()) + "）");
+            }
+            // 串联：写「ICU转出」转科单 + 停 ICU 长期医嘱 + 放 ICU 床/占目标床 + 改入院归属 + 病案首页 + 回写转科记录
+            inpatientTransferService.exitIcu(stay.getAdmissionId(), toBed.getBedId(), outTime,
+                    TextUtil.hasText(dto.getOutReason()) ? dto.getOutReason()
+                            : "ICU 出科转" + IcuOutDestEnum.getLabel(dest), null);
+        } else {
+            // 转院/死亡/自动离院＝患者离院，住院必须已办理出院登记（离院方式按转归选择），否则会留下
+            // 「在院却无 ICU 在科记录」的幽灵患者，床位也会被下一次占用的人撞车
+            if (dest == IcuOutDestEnum.TRANSFER_HOSPITAL.getCode()
+                    || dest == IcuOutDestEnum.DEATH.getCode()
+                    || dest == IcuOutDestEnum.SELF_DISCHARGE.getCode()) {
+                BizAdmission admission = bizAdmissionMapper.selectById(stay.getAdmissionId());
+                if (admission != null && Objects.equals(AdmitStatusEnum.IN_HOSPITAL.getCode(), admission.getAdmitStatus())) {
+                    throw new BusinessException("去向为「" + IcuOutDestEnum.getLabel(dest)
+                            + "」时，请先在住院管理办理出院登记（离院方式按转归选择），再登记 ICU 出科");
+                }
+            }
+            // 转手术室（仍在院，手术结束后另走下转/回科）：只放 ICU 床，入院归属仍留 ICU 科室
+            icuStaySyncSupport.releaseBed(stay.getBedId());
         }
+        // 出科登记（终态；出科后监护记录封账）
+        icuStaySyncSupport.closeStay(stay, dest, outTime, dto.getOutReason(), dto.getOutGcs(), operatorUser.getRealName());
         return stayGetById(stay.getId());
     }
 

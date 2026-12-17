@@ -13,6 +13,7 @@ import com.his.patient.entity.BizCheckupResult;
 import com.his.patient.service.CheckupReportPdfService;
 import com.his.spi.service.SignCertFacadeService;
 import com.his.spi.service.SystemFacadeService;
+import com.his.spi.vo.EmployeeBriefVO;
 import com.his.spi.vo.ReportPdfFileVO;
 import com.his.spi.vo.SignCertBriefVO;
 import com.lowagie.text.Document;
@@ -66,8 +67,6 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
-    private static final DateTimeFormatter MINUTE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-
     /** 项目类别：检验 / 检查 / 一般（临床科室） */
     private static final int TYPE_LAB = 1;
 
@@ -117,9 +116,11 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
 
         coverPage(document, report);
         document.newPage();
-        conclusionPage(document, report);
-        document.newPage();
-        clinicalPage(document, report, results);
+        conclusionPage(document, writer, report);
+        if (hasClinicalItems(results)) {
+            document.newPage();
+            clinicalPage(document, report, results);
+        }
 
         for (Map.Entry<String, List<BizCheckupResult>> entry : groupOf(results, TYPE_LAB).entrySet()) {
             document.newPage();
@@ -130,8 +131,10 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
             examPage(document, report, entry.getKey(), entry.getValue());
         }
 
+        // getPageNumber 在 close() 之后会多算 1（尾页收口再 +1），总页数必须在关闭前取
+        int pages = writer.getPageNumber();
         document.close();
-        return writer.getPageNumber();
+        return pages;
     }
 
     /**
@@ -173,19 +176,11 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
     }
 
     /**
-     * 总检结论页：基本信息 + 异常汇总 + 结论建议 + 总检/终审落款 + 医院公章。
+     * 总检结论页：异常汇总 + 结论建议 + 总检/终审落款 + 医院公章（压在签发时间上）。
+     * 患者基本信息只在封面展示，本页不再重复。
      */
-    private void conclusionPage(Document document, BizCheckupReport report) throws Exception {
+    private void conclusionPage(Document document, PdfWriter writer, BizCheckupReport report) throws Exception {
         document.add(pageTitle("总检结论"));
-        PdfPTable info = new PdfPTable(new float[]{1.2f, 2.2f, 1.2f, 2.2f});
-        info.setWidthPercentage(100);
-        addInfoCell(info, "姓名", report.getPatientName());
-        addInfoCell(info, "性别", SysGenderEnum.getLabelOrUnknown(report.getGender()));
-        addInfoCell(info, "年龄", report.getAge() == null ? "" : report.getAge() + " 岁");
-        addInfoCell(info, "体检日期", report.getCheckupDate() == null ? "" : report.getCheckupDate().format(DATE_FMT));
-        addInfoCell(info, "体检编号", report.getRecordNo());
-        addInfoCell(info, "体检套餐", report.getPackageName());
-        document.add(info);
 
         document.add(section("异常汇总", report.getAbnormalSummary()));
         if (TextUtil.hasText(report.getInfectiousSummary())) {
@@ -205,13 +200,15 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
         Paragraph time = new Paragraph("签发时间："
                 + (report.getIssueTime() == null ? "" : report.getIssueTime().format(DATE_FMT))
                 + "        报告编号：" + TextUtil.trimToEmpty(report.getReportNo()), normalFont());
-        time.setSpacingBefore(10);
+        // 公章必须盖在签发时间这一行上：签发时间先落版，再按落版位置套章
+        time.setSpacingBefore(56);
         document.add(time);
-        addSeal(document, "checkup");
+        addSealOverIssueTime(document, writer, "checkup");
     }
 
     /**
      * 临床检查记录页：一般检查、内科、外科、眼科、口腔等「科室一句话所见」，不单独分单。
+     * 仅在存在临床科室项目时才生成该页（{@link #hasClinicalItems} 判定）。
      */
     private void clinicalPage(Document document, BizCheckupReport report, List<BizCheckupResult> results) throws Exception {
         document.add(pageTitle("临床检查记录"));
@@ -221,27 +218,38 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
         headerCell(table, "检查项目");
         headerCell(table, "检查所见");
         headerCell(table, "结论与建议");
-        boolean any = false;
         for (BizCheckupResult r : results) {
-            if (!Objects.equals(itemTypeOf(r), 3) && !Objects.equals(itemTypeOf(r), 0)) {
+            if (!isClinicalItem(r)) {
                 continue;
             }
-            any = true;
             bodyCell(table, TextUtil.hasText(r.getGroupName()) ? r.getGroupName() : groupLabel(r.getItemType()));
             bodyCell(table, r.getItemName());
             bodyCell(table, r.getResultValue());
             bodyCell(table, TextUtil.hasText(r.getSummaryText()) ? r.getSummaryText() : "—");
         }
-        if (!any) {
-            document.add(new Paragraph("本次体检未包含临床科室检查项目。", smallFont()));
-            return;
-        }
         document.add(table);
-        Paragraph tip = new Paragraph("检查者：" + TextUtil.trimToEmpty(report.getWriteBy())
-                + "        体检日期：" + (report.getCheckupDate() == null ? "" : report.getCheckupDate().format(DATE_FMT)),
-                smallFont());
+        Paragraph tip = new Paragraph();
         tip.setSpacingBefore(12);
+        tip.add(new Phrase("检查医师：", smallFont()));
+        tip.add(new Phrase(TextUtil.trimToEmpty(report.getWriteBy()), smallFont()));
+        appendSignImage(tip, employeeSignImage(report.getWriteBy(), report.getWriteById()), 40, 11);
+        tip.add(new Phrase("        体检日期：" + (report.getCheckupDate() == null ? "" : report.getCheckupDate().format(DATE_FMT)),
+                smallFont()));
         document.add(tip);
+    }
+
+    /** 是否存在临床科室检查行（项目类别 3-一般 / 0-空值兜底）。 */
+    private boolean hasClinicalItems(List<BizCheckupResult> results) {
+        for (BizCheckupResult r : results) {
+            if (isClinicalItem(r)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isClinicalItem(BizCheckupResult r) {
+        return Objects.equals(itemTypeOf(r), 3) || Objects.equals(itemTypeOf(r), 0);
     }
 
     /**
@@ -272,7 +280,7 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
             table.addCell(flag);
         }
         document.add(table);
-        document.add(sheetFooter(rows, report, "检验者", "审核者"));
+        document.add(sheetFooter(rows, report, "检查医师", "审核医师"));
     }
 
     /**
@@ -339,7 +347,7 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
     }
 
     /**
-     * 单册页脚：检验/报告医师 + 审核医师 + 报告时间（有则取最晚一条）。
+     * 单册页脚：检查/报告医师 + 审核医师（均带手写笔迹）+ 报告时间（仅年月日）。
      */
     private Paragraph sheetFooter(List<BizCheckupResult> rows, BizCheckupReport report,
                                   String reporterLabel, String auditorLabel) throws Exception {
@@ -353,12 +361,63 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
                 reportTime = r.getResultTime();
             }
         }
-        String text = reporterLabel + "：" + (TextUtil.hasText(reporter) ? reporter : "—")
-                + "        " + auditorLabel + "：" + TextUtil.trimToEmpty(report.getWriteBy())
-                + "        报告时间：" + (reportTime == null ? "—" : reportTime.format(MINUTE_FMT));
-        Paragraph p = new Paragraph(text, smallFont());
+        String auditor = TextUtil.trimToEmpty(report.getWriteBy());
+        Paragraph p = new Paragraph();
         p.setSpacingBefore(14);
+        p.add(new Phrase(reporterLabel + "：", smallFont()));
+        p.add(new Phrase(TextUtil.hasText(reporter) ? reporter : "—", smallFont()));
+        appendSignImage(p, signImageByName(reporter), 40, 11);
+        p.add(new Phrase("        " + auditorLabel + "：", smallFont()));
+        p.add(new Phrase(TextUtil.hasText(auditor) ? auditor : "—", smallFont()));
+        appendSignImage(p, employeeSignImage(report.getWriteBy(), report.getWriteById()), 40, 11);
+        p.add(new Phrase("        报告时间：" + (reportTime == null ? "—" : reportTime.format(DATE_FMT)), smallFont()));
         return p;
+    }
+
+    /** 姓名落款后紧跟手写笔迹（笔迹缺失时只留打印姓名）。 */
+    private void appendSignImage(Paragraph p, String image, int width, int height) {
+        if (!TextUtil.hasText(image)) {
+            return;
+        }
+        try {
+            com.lowagie.text.Image signImg = imageOf(image, width, height);
+            p.add(new com.lowagie.text.Chunk(signImg, 4, -1));
+        } catch (Exception e) {
+            log.warn("医师笔迹渲染失败，退回仅打印姓名", e);
+        }
+    }
+
+    /**
+     * 按员工ID取档案笔迹；ID 缺失或未维护时按姓名回捞（医技回传的检查医师只落了姓名快照）。
+     */
+    private String employeeSignImage(String empName, Long employeeId) {
+        if (employeeId != null) {
+            try {
+                String image = systemFacadeService.getEmployeeSignImage(employeeId);
+                if (TextUtil.hasText(image)) {
+                    return image;
+                }
+            } catch (Exception e) {
+                log.warn("按员工ID {} 取档案笔迹失败", employeeId, e);
+            }
+        }
+        return signImageByName(empName);
+    }
+
+    private String signImageByName(String empName) {
+        if (!TextUtil.hasText(empName)) {
+            return null;
+        }
+        try {
+            List<EmployeeBriefVO> employees = systemFacadeService.listEmployeesByName(empName.trim());
+            if (employees == null || employees.isEmpty()) {
+                return null;
+            }
+            return systemFacadeService.getEmployeeSignImage(employees.get(0).getId());
+        } catch (Exception e) {
+            log.warn("按姓名 {} 取档案笔迹失败", empName, e);
+            return null;
+        }
     }
 
     /**
@@ -433,25 +492,27 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
     }
 
     /**
-     * 落款右侧加盖医院公章：负向上偏移压在签发时间行上；公章缺失或渲染失败时静默降级。
+     * 在「签发时间」一行上套盖医院公章：按该行落版后的垂直位置绝对定位，章心对准签发时间文字，
+     * 透明背景让文字透出；公章缺失或渲染失败时静默降级。
      */
-    private void addSeal(Document document, String sealKey) {
+    private void addSealOverIssueTime(Document document, PdfWriter writer, String sealKey) {
         byte[] sealBytes = SealImageLoader.getSealBytes(sealKey);
         if (sealBytes == null) {
             log.warn("印章资源缺失，本次 PDF 未加盖公章 sealKey={}", sealKey);
             return;
         }
         try {
+            float size = 96f;
             com.lowagie.text.Image seal = com.lowagie.text.Image.getInstance(sealBytes);
-            seal.scaleToFit(110, 110);
-            Paragraph p = new Paragraph();
-            p.setAlignment(Element.ALIGN_RIGHT);
-            // 负向上偏移把章压到签发时间行（骑缝盖章观感），章缺失或渲染失败时静默降级
-            p.setSpacingBefore(-16);
-            p.add(new com.lowagie.text.Chunk(seal, 0, -10));
-            document.add(p);
+            seal.scaleAbsolute(size, size);
+            // 签发时间段落刚落下：verticalPosition 是行底，章心抬到行中线
+            float lineBottom = writer.getVerticalPosition(true);
+            float centerX = document.left() + 52f;
+            float centerY = lineBottom + 5f;
+            seal.setAbsolutePosition(centerX - size / 2f, centerY - size / 2f);
+            writer.getDirectContent().addImage(seal);
         } catch (Exception e) {
-            log.warn("公章渲染失败，仅保留医师落款", e);
+            log.warn("公章渲染失败，仅保留文字落款", e);
         }
     }
 
@@ -479,18 +540,9 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
         cell.setPadding(6);
         com.lowagie.text.Paragraph p = new com.lowagie.text.Paragraph();
         p.add(new com.lowagie.text.Phrase(label + "：", normalFont));
-        // 有笔迹图就只落笔迹（笔迹本身已含姓名，再打一遍姓名会出现「薛秀蓉 薛秀蓉」）；没有笔迹才打印姓名
-        if (TextUtil.hasText(image)) {
-            try {
-                com.lowagie.text.Image signImg = imageOf(image, 34, 10);
-                p.add(new com.lowagie.text.Chunk(signImg, 5, -1));
-                cell.addElement(p);
-                return;
-            } catch (Exception e) {
-                log.warn("医师笔迹渲染失败，退回仅打印姓名", e);
-            }
-        }
         p.add(new com.lowagie.text.Phrase(TextUtil.trimToEmpty(name), normalFont));
+        // 打印姓名后紧跟手写笔迹（与医技报告落款同口径）
+        appendSignImage(p, image, 38, 11);
         cell.addElement(p);
     }
 

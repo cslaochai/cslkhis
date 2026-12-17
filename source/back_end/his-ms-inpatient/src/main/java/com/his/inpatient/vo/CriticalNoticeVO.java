@@ -96,6 +96,19 @@ public class CriticalNoticeVO {
          */
         private Integer signStatus;
         /**
+         * 上级审签医师姓名
+         */
+        private String seniorDoctorName;
+        /**
+         * 上级审签电子签名状态（0-未签名 1-已签名 2-签名已作废）
+         */
+        private Integer seniorSignStatus;
+        /**
+         * 上级审签时间
+         */
+        @JsonFormat(pattern = TS)
+        private LocalDateTime seniorReviewTime;
+        /**
          * 签发
          */
         @JsonFormat(pattern = TS)
@@ -312,6 +325,38 @@ public class CriticalNoticeVO {
          */
         @JsonFormat(pattern = TS)
         private LocalDateTime signedTime;
+        /**
+         * 上级审签医师ID
+         */
+        @JsonSerialize(using = ToStringSerializer.class)
+        private Long seniorDoctorId;
+        /**
+         * 上级审签医师姓名
+         */
+        private String seniorDoctorName;
+        /**
+         * 上级审签时间
+         */
+        @JsonFormat(pattern = TS)
+        private LocalDateTime seniorReviewTime;
+        /**
+         * 上级审签电子签名状态（0-未签名 1-已签名 2-签名已作废）
+         */
+        private Integer seniorSignStatus;
+        /**
+         * 上级审签有效签名ID
+         */
+        @JsonSerialize(using = ToStringSerializer.class)
+        private Long seniorSignId;
+        /**
+         * 上级审签签名时刻
+         */
+        @JsonFormat(pattern = TS)
+        private LocalDateTime seniorSignedTime;
+        /**
+         * 上级审签签名流水号（回执注脚）
+         */
+        private String seniorSignNo;
         /**
          * 备注
          */

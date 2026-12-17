@@ -353,6 +353,12 @@ CREATE TABLE `biz_critical_notice` (
   `sign_status` tinyint NOT NULL DEFAULT '0' COMMENT '电子签名状态（0-未签名 1-已签名 2-签名已作废）',
   `sign_id` bigint COMMENT '当前有效签名ID',
   `signed_time` datetime COMMENT '签名时刻',
+  `senior_doctor_id` bigint COMMENT '上级审签医师ID',
+  `senior_doctor_name` varchar(50) COMMENT '上级审签医师姓名',
+  `senior_review_time` datetime COMMENT '上级审签时间',
+  `senior_sign_status` tinyint NOT NULL DEFAULT '0' COMMENT '上级审签电子签名状态（0-未签名 1-已签名 2-签名已作废）',
+  `senior_sign_id` bigint COMMENT '上级审签有效签名ID',
+  `senior_signed_time` datetime COMMENT '上级审签签名时刻',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
   `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
   `update_by` varchar(64) NOT NULL COMMENT '更新人',
@@ -547,7 +553,7 @@ CREATE TABLE `biz_inpatient_leave` (
   `actual_return_time` datetime COMMENT '实际返回时间',
   `return_note` varchar(500) COMMENT '返回情况备注',
   `return_by` varchar(64) COMMENT '销假经办人',
-  `leave_status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-待审批 2-已批准 3-已离院 4-已返回 5-已拒绝 6-已取消）',
+  `leave_status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-待审批 2-已批准 5-已拒绝 6-已取消）',
   `overdue_contact_result` tinyint COMMENT '超期联系结果（1-联系上并约定返回 2-联系不上 3-家属）',
   `overdue_contact_note` varchar(500) COMMENT '超期处置备注',
   `overdue_contact_time` datetime COMMENT '超期处置时间',
@@ -572,8 +578,8 @@ CREATE TABLE `biz_inpatient_leave` (
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_leave_no` (`leave_no`) COMMENT '单号一经生成不复用，软删行不会与新单撞号',
-  KEY `idx_leave_admission` (`admission_id`,`leave_status`) COMMENT '按住院回看该患者的全部请假史与在途单',
-  KEY `idx_leave_status_time` (`leave_status`,`expected_return_time`) COMMENT '在途榜（已离院未归）+ 超期榜一次索引扫',
+  KEY `idx_leave_admission` (`admission_id`,`leave_status`) COMMENT '按住院回看该患者的全部请假史与待审批单',
+  KEY `idx_leave_status_time` (`leave_status`,`expected_return_time`) COMMENT '按状态与预计返回时间筛查',
   KEY `idx_leave_dept` (`dept_id`,`apply_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='住院请假登记';
 

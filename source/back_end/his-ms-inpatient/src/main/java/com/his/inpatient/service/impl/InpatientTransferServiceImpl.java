@@ -21,6 +21,7 @@ import com.his.inpatient.entity.*;
 import com.his.inpatient.mapper.*;
 import com.his.inpatient.service.InpatientOrderService;
 import com.his.inpatient.service.InpatientTransferService;
+import com.his.inpatient.support.IcuStaySyncSupport;
 import com.his.inpatient.vo.InpatientTransferVO;
 import com.his.spi.vo.WardVO;
 import com.his.common.entity.CurrentUser;
@@ -68,6 +69,7 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
     private final BizInpatientOrderMapper bizInpatientOrderMapper;
     private final InpatientOrderService inpatientOrderService;
     private final DeptScopeService deptScopeService;
+    private final IcuStaySyncSupport icuStaySyncSupport;
 
     // 查询
 
@@ -151,6 +153,21 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
             throw new BusinessException("转入床位不存在");
         }
         checkTargetBed(bed, dto.getToDeptId(), dto.getToWardId());
+        // 转科类型必须与「是否进出 ICU」一致：ICU 在科由 biz_icu_stay 记录，类型错位会让转科轨迹与 ICU 在科对不上
+        boolean toIcuBed = BedTypeEnum.ICU.getCode().equals(bed.getBedType());
+        boolean inIcu = icuStaySyncSupport.findActive(dto.getAdmissionId()) != null;
+        if (toIcuBed && type != TransferTypeEnum.TO_ICU.getCode()) {
+            throw new BusinessException("转入床位是 ICU 床，转科类型须为「转入ICU」");
+        }
+        if (!toIcuBed && type == TransferTypeEnum.TO_ICU.getCode()) {
+            throw new BusinessException("转科类型为「转入ICU」时须选择 ICU 床位");
+        }
+        if (inIcu && type != TransferTypeEnum.FROM_ICU.getCode()) {
+            throw new BusinessException("患者当前在 ICU 在科，转科类型须为「ICU转出」");
+        }
+        if (!inIcu && type == TransferTypeEnum.FROM_ICU.getCode()) {
+            throw new BusinessException("患者当前不在 ICU 在科，转科类型不能选「ICU转出」");
+        }
 
         WardVO toWard = sysBedMapper.selectWardById(dto.getToWardId());
         if (toWard == null) {
@@ -245,11 +262,19 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
         }
         checkTargetBed(newBed, entity.getToDeptId(), entity.getToWardId());
 
-        // 患者可能在待接收期间被换了床，转出侧以**当前**实际床位为准（轨迹仍保留发起时的快照值）
+        completeTransfer(entity, admission, newBed, dto.getRemark(), TimeUtil.nowSeconds(), operatorUser, true);
+    }
+
+    /**
+     * 转科生效的公共步骤（accept / enterIcu / exitIcu 共用）：
+     * 停原科室长期医嘱 → 释放原床/占用新床 → 更新入院归属 → 同步病案首页（草稿）→ 回写转科记录病历 → 转科单收尾 → 同步 ICU 在科。
+     *
+     * <p>转出侧以**当前** admission 实际床位为准（待接收期间患者可能被换过床，轨迹仍保留发起时快照）。
+     */
+    private void completeTransfer(BizInpatientTransfer entity, BizAdmission admission, SysBed newBed,
+                                  String acceptRemark, LocalDateTime now, CurrentUser operatorUser, boolean syncIcu) {
         Long oldBedId = admission.getBedId();
         Long oldWardId = admission.getWardId();
-
-        LocalDateTime now = TimeUtil.nowSeconds();
 
         // 1) 医嘱：先处置，后换科。停不掉的一定写进 order_remark，绝不静默。
         String orderRemark = settleLongOrders(entity);
@@ -285,18 +310,179 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
         entity.setRecordId(record.getId());
         entity.setStopOrdersCount(countStoppedFromRemark(orderRemark));
         entity.setOrderRemark(orderRemark);
-        if (TextUtil.hasText(dto.getRemark())) {
-            entity.setRemark(appendNote(entity.getRemark(), dto.getRemark()));
+        if (TextUtil.hasText(acceptRemark)) {
+            entity.setRemark(appendNote(entity.getRemark(), acceptRemark));
         }
         if (summaryNote != null) {
             entity.setRemark(appendNote(entity.getRemark(), summaryNote));
         }
         bizInpatientTransferMapper.updateById(entity);
 
-        log.info("转科已生效 transferNo={} admissionId={} {} → {} 停医嘱={} 回写病历={} 接收人={}",
+        // 7) ICU 在科联动（转科接收自动同步；ICU 页面自己发起的入出科由调用方按登记信息落库）
+        if (syncIcu) {
+            syncIcuStayOnTransfer(entity, admission, newBed, now, operatorUser);
+        }
+
+        log.info("转科已生效 transferNo={} admissionId={} {} → {} 转科类型={} 停医嘱={} 回写病历={} 接收人={}",
                 entity.getTransferNo(), admission.getAdmissionId(), entity.getFromDeptName(),
-                entity.getToDeptName(), entity.getStopOrdersCount(), record.getRecordNo(),
-                entity.getReceiveDoctorName());
+                entity.getToDeptName(), TransferTypeEnum.getLabel(entity.getTransferType()),
+                entity.getStopOrdersCount(), record.getRecordNo(), entity.getReceiveDoctorName());
+    }
+
+    /**
+     * 转科与 ICU 在科的联动（同事务）：
+     * 转入 ICU 床 → 自动登记 ICU 在科；从 ICU 转回普通/专科/其他病区 → 自动关单出科（去向按「普通病房」）。
+     */
+    private void syncIcuStayOnTransfer(BizInpatientTransfer entity, BizAdmission admission, SysBed newBed,
+                                       LocalDateTime now, CurrentUser operatorUser) {
+        boolean toIcuBed = BedTypeEnum.ICU.getCode().equals(newBed.getBedType());
+        BizIcuStay active = icuStaySyncSupport.findActive(admission.getAdmissionId());
+        if (toIcuBed) {
+            if (active == null) {
+                icuStaySyncSupport.openStay(admission, newBed, entity.getFromDeptId(), entity.getFromDeptName(),
+                        now, 1, null, entity.getTransferReason(),
+                        "住院转科接收自动登记 ICU 入科（转科单 " + entity.getTransferNo() + "）",
+                        operatorUser.getRealName());
+            }
+            return;
+        }
+        if (active != null) {
+            icuStaySyncSupport.closeStay(active, IcuOutDestEnum.NORMAL_WARD.getCode(), now,
+                    "转科出科：" + entity.getFromDeptName() + " → " + entity.getToDeptName()
+                            + "（转科单 " + entity.getTransferNo() + "）", null, operatorUser.getRealName());
+        }
+    }
+
+    // ICU 入出科登记直接联动转科（ICU 页面的入科/出科入口；不落「待接收」）
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void enterIcu(Long admissionId, Long bedId, LocalDateTime inTime, String reason, String remark) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        BizAdmission admission = bizAdmissionMapper.selectById(admissionId);
+        if (admission == null) {
+            throw new BusinessException("入院记录不存在");
+        }
+        if (!Objects.equals(AdmitStatusEnum.IN_HOSPITAL.getCode(), admission.getAdmitStatus())) {
+            throw new BusinessException("患者已出院，不能办理 ICU 入科");
+        }
+        SysBed bed = sysBedMapper.selectById(bedId);
+        if (bed == null) {
+            throw new BusinessException("ICU 床位不存在");
+        }
+        if (!BedTypeEnum.ICU.getCode().equals(bed.getBedType())) {
+            throw new BusinessException("床位「" + bed.getBedNo() + "」不是 ICU 床");
+        }
+        WardVO ward = sysBedMapper.selectWardById(bed.getWardId());
+        if (ward == null) {
+            throw new BusinessException("ICU 病区不存在");
+        }
+        // 目标 ICU 床必须空闲（本人当前床位除外，供 ICU 内换床）
+        if (!Objects.equals(BedStatusEnum.FREE.getCode(), bed.getBedStatus())
+                && !Objects.equals(bed.getPatientId(), admission.getPatientId())) {
+            throw new BusinessException("ICU 床位「" + bed.getBedNo() + "」当前不可用（"
+                    + BedStatusEnum.getLabelOrUnknown(bed.getBedStatus()) + "）");
+        }
+        LocalDateTime effective = inTime == null ? TimeUtil.nowSeconds() : inTime;
+        // 已在 ICU 病区（同科室换床）：只挪床，不产生转科轨迹
+        if (Objects.equals(admission.getDeptId(), ward.getDeptId())) {
+            if (!Objects.equals(admission.getBedId(), bed.getBedId())) {
+                occupyBed(bed, admission.getPatientId(), bed.getWardId());
+                releaseBed(admission.getBedId());
+                admission.setWardId(bed.getWardId());
+                admission.setBedId(bed.getBedId());
+                bizAdmissionMapper.updateById(admission);
+            }
+            return;
+        }
+        if (bizInpatientTransferMapper.countPendingByAdmission(admissionId) > 0) {
+            throw new BusinessException("该患者有一条「待接收」的转科申请，请先在转科管理中取消或接收后再办理 ICU 入科");
+        }
+        BizInpatientTransfer entity = buildDirectTransfer(admission, bed, ward, TransferTypeEnum.TO_ICU.getCode(),
+                effective, reason, remark, operatorUser);
+        bizInpatientTransferMapper.insert(entity);
+        completeTransfer(entity, admission, bed, remark, effective, operatorUser, false);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void exitIcu(Long admissionId, Long toBedId, LocalDateTime outTime, String reason, String remark) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        BizAdmission admission = bizAdmissionMapper.selectById(admissionId);
+        if (admission == null) {
+            throw new BusinessException("入院记录不存在");
+        }
+        if (!Objects.equals(AdmitStatusEnum.IN_HOSPITAL.getCode(), admission.getAdmitStatus())) {
+            throw new BusinessException("患者已出院，不能办理 ICU 出科转科");
+        }
+        SysBed toBed = sysBedMapper.selectById(toBedId);
+        if (toBed == null) {
+            throw new BusinessException("转入床位不存在");
+        }
+        if (BedTypeEnum.ICU.getCode().equals(toBed.getBedType())) {
+            throw new BusinessException("ICU 转出去向不能选择 ICU 床位（ICU 内换床不走出科）");
+        }
+        checkTargetBed(toBed, toBed.getDeptId(), toBed.getWardId());
+        WardVO toWard = sysBedMapper.selectWardById(toBed.getWardId());
+        if (toWard == null) {
+            throw new BusinessException("转入病区不存在");
+        }
+        if (bizInpatientTransferMapper.countPendingByAdmission(admissionId) > 0) {
+            throw new BusinessException("该患者有一条「待接收」的转科申请，请先在转科管理中取消或接收");
+        }
+        LocalDateTime effective = outTime == null ? TimeUtil.nowSeconds() : outTime;
+        BizInpatientTransfer entity = buildDirectTransfer(admission, toBed, toWard, TransferTypeEnum.FROM_ICU.getCode(),
+                effective, reason, remark, operatorUser);
+        bizInpatientTransferMapper.insert(entity);
+        completeTransfer(entity, admission, toBed, remark, effective, operatorUser, false);
+    }
+
+    /**
+     * 构造一条「即时生效」的转科单（ICU 入科/出科由操作者一步完成，不落待接收）。
+     */
+    private BizInpatientTransfer buildDirectTransfer(BizAdmission admission, SysBed toBed, WardVO toWard,
+                                                     int type, LocalDateTime effectiveTime, String reason,
+                                                     String remark, CurrentUser operatorUser) {
+        PatientMasterVO patient = patientFacadeService.getPatient(admission.getPatientId());
+        if (patient == null) {
+            throw new BusinessException("患者不存在");
+        }
+        BizInpatientTransfer entity = new BizInpatientTransfer();
+        entity.setTransferNo(nextTransferNo());
+        entity.setAdmissionId(admission.getAdmissionId());
+        entity.setAdmissionNo(admission.getAdmissionNo());
+        entity.setPatientId(admission.getPatientId());
+        entity.setPatientName(patient.getPatientName());
+        entity.setFromDeptId(admission.getDeptId());
+        entity.setFromDeptName(deptNameOf(admission.getDeptId()));
+        entity.setFromWardId(admission.getWardId());
+        entity.setFromWardName(wardNameOf(admission.getWardId()));
+        entity.setFromBedId(admission.getBedId());
+        entity.setFromBedNo(bedNoOf(admission.getBedId()));
+        entity.setToDeptId(toWard.getDeptId());
+        entity.setToDeptName(toWard.getDeptName());
+        entity.setToWardId(toWard.getWardId());
+        entity.setToWardName(toWard.getWardName());
+        entity.setToBedId(toBed.getBedId());
+        entity.setToBedNo(toBed.getBedNo());
+        entity.setTransferType(type);
+        entity.setTransferReason(reason);
+        entity.setHospitalDays(calcHospitalDays(admission.getAdmitTime(), effectiveTime));
+        entity.setStopOrdersCount(0);
+        entity.setApplyDoctorId(operatorUser.getEmployeeId());
+        entity.setApplyDoctorName(operatorUser.getRealName());
+        entity.setApplyTime(effectiveTime);
+        entity.setTransferStatus(TransferStatusEnum.PENDING.getCode());
+        if (TextUtil.hasText(remark)) {
+            entity.setRemark(remark);
+        }
+        return entity;
     }
 
     // 取消

@@ -37,9 +37,9 @@ public final class InpatientOpsRoleConst {
     public static final Set<String> TEAM_SWITCH_ROLES = Set.of("10013", "10021");
 
     /**
-     * 预交金收退：住院收费窗口 + 护士站代收
+     * 预交金收退：仅住院收费窗口（收费员），不向护士站开放
      */
-    public static final Set<String> PREPAY_ROLES = Set.of("10015", "10014", "10021");
+    public static final Set<String> PREPAY_ROLES = Set.of("10015");
 
     /**
      * 注解属性必须是编译期常量，所以 SpEL 片段按字面量再写一遍。
@@ -52,7 +52,7 @@ public final class InpatientOpsRoleConst {
 
     public static final String TEAM_SWITCH_EXPR = "hasAnyAuthority('ROLE_10013','ROLE_10021')";
 
-    public static final String PREPAY_EXPR = "hasAnyAuthority('ROLE_10015','ROLE_10014','ROLE_10021')";
+    public static final String PREPAY_EXPR = "hasAuthority('ROLE_10015')";
 
     private InpatientOpsRoleConst() {
     }

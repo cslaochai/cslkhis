@@ -84,8 +84,9 @@ const selectedTagId = ref(null);
 // 有写入才回传 changed，父页面据此决定要不要重拉列表
 const dirty = ref(false);
 // 按钮级权限：没有对应码就不渲染入口（后端 @PreAuthorize 同码兜底）
-const canAdd = computed(() => hasPermission('patient:tag:add'));
-const canDelete = computed(() => hasPermission('patient:tag:delete'));
+// 打标走独立码 patient:tag:mark:*（改全院标签字典是 patient:tag:dict:*，两件事不共用一个码）
+const canAdd = computed(() => hasPermission('patient:tag:mark:add'));
+const canDelete = computed(() => hasPermission('patient:tag:mark:delete'));
 
 const addableTags = computed(() => {
   const mounted = new Set(currentTags.value.map(t => String(t.tagId)));

@@ -15,6 +15,10 @@
                      :value="String(a.admissionId)"/>
         </el-select>
         <el-button :icon="Refresh" @click="reloadAll">刷新</el-button>
+        <!-- 病危/病重通知随住院病历一并归集：当前患者上下文直接开单/审签/签收/回执 -->
+        <el-button :disabled="!admissionId" data-testid="p2-critical-notice" @click="noticePanelVisible = true">
+          病危通知
+        </el-button>
       </div>
     </div>
 
@@ -524,6 +528,9 @@
 
     <!-- 软签二次确认：病历提交与归档各落一次签名，由签名人本人输入 PIN -->
     <SignPinDialog ref="pinDialogRef" v-model="pinDialogVisible"/>
+
+    <!-- 病危/病重通知：当前患者上下文弹框（与住院医生站共用） -->
+    <CriticalNoticePanel v-model="noticePanelVisible" :admission-id="admissionId"/>
   </div>
 </template>
 
@@ -546,11 +553,14 @@ import {
 import {extractEmrText} from '@/api/ai';
 import {searchIcd10} from '@/api/system';
 import SignPinDialog from '@/components/his/SignPinDialog.vue';
+import CriticalNoticePanel from '@/views/critical/CriticalNoticePanel.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {handleEmrSubmitVeto} from '@/lib/emrSubmit';
 // ---------------- 基础数据 ----------------
 const admissions = ref([]);
 const admissionId = ref('');
+/** 病危/病重通知患者上下文弹框（当前在院患者） */
+const noticePanelVisible = ref(false);
 const typeOptions = ref([]);
 const statusOptions = ref([]);
 const fmtTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');

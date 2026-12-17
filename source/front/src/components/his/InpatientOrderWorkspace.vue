@@ -163,6 +163,13 @@
                 data-testid="p1-inpatient-summary"
                 @click="openSummary"
             >病案首页</el-button>
+            <!-- 病危/病重通知：当前患者上下文直接开单/上级审签/签收/回执，不再跳孤儿台账页重选患者 -->
+            <el-button
+                v-if="currentAdmission"
+                :icon="Warning"
+                data-testid="p1-critical-notice"
+                @click="noticePanelVisible = true"
+            >病危通知</el-button>
             <el-button :icon="Refresh" @click="refreshAll">刷新</el-button>
           </div>
         </div>
@@ -1321,6 +1328,9 @@
     <!-- 病案首页：出院前由主管医生填写（诊断/手术/费用），科主任审核；归档后页面只读 -->
     <InpatientSummaryEdit v-model="summaryVisible" :id="summaryAdmissionId" @saved="refreshAll"/>
 
+    <!-- 病危/病重通知：当前患者上下文弹框（与住院病历工作台共用） -->
+    <CriticalNoticePanel v-model="noticePanelVisible" :admission-id="admissionId" @changed="refreshAll"/>
+
     <!-- 软签二次确认：医嘱开立与校对各落一次签名，由签名人本人输入 PIN -->
     <SignPinDialog ref="pinDialogRef" v-model="pinDialogVisible"/>
 
@@ -1402,6 +1412,7 @@ import {getInspectionRecordListPage, getLaboratoryDetail, getLaboratoryRecordLis
 import PatientDetailDialog from '@/components/his/PatientDetailDialog.vue';
 import InpatientDischargeEdit from '@/views/inpatient/InpatientDischargeEdit.vue';
 import InpatientSummaryEdit from '@/views/inpatient/InpatientSummaryEdit.vue';
+import CriticalNoticePanel from '@/views/critical/CriticalNoticePanel.vue';
 import SignPinDialog from '@/components/his/SignPinDialog.vue';
 import {getDrugSelectList, getInspectionSelectList, getLaboratorySelectList, getUserInfo} from '@/api/system';
 import {patientAgeText, patientGenderText} from '@/lib/patientGender';
@@ -1603,6 +1614,8 @@ const searchAdmissions = async () => {
 };
 // ---------------- 患者上下文横幅（真 HIS：床号/住院号/天数/主治/过敏常驻页头，不开弹框也要看得见） ----------------
 const patientDialogVisible = ref(false);
+/** 病危/病重通知患者上下文弹框（当前在院患者） */
+const noticePanelVisible = ref(false);
 /** 过敏史文本（展示口径走后端已脱敏的 getDetailById，前端不遮码） */
 const allergyText = ref('');
 /** 诊断口径：入院诊断优先，未录时用病案首页主要诊断，两者都没有才说「未录诊断」 */

@@ -1,4 +1,4 @@
--- sys_menu  铺底数据：650 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行；2026-12-12 按 487 新增「供应链管理」目录 1 行；按 499 新增「在院患者」1 行；2026-12-13 按 491 床旁结算由护士工作站页签移入住院管理菜单 29608；按 492 体检中心独立一级目录；按 493 登记与结果二合一（撤「体检结果」29900）并新增「体检价格定价」29901；2026-12-14 按 495 患者中心只留档案类：双向转诊→住院管理 312、满意度评价/工单受理→医疗质量与病案 616/1136、患者常见问题/白话词典→系统管理 1130/1133；2026-12-15 按 505 新增「编码字典」1140 与按钮 1141/1142 共 3 行，按 506 该页迁入医疗质量与病案 29700（sort 7，其下 2159/29626/614/613/616/1136 顺延一位）；2026-12-16 按 510 患者服务类统一收进「门诊服务台」29656：工单受理 1136(2)、患者常见问题 1130(3)、检验项目白话词典 1133(4)、满意度评价 616(5)，与导诊服务台 29657(1) 同组；2026-12-16 按 538 门诊服务台 29656 sort 8→3 上移到门（急）诊管理之前，门（急）诊管理 200 sort 3→4）；2026-12-17 按 544 日间手术按岗位拆细按钮码：新增 evaluate/arrange/finish/discharge/transfer/follow/cancel/itemEdit 共 8 行，2175 更名、2176 停用
+-- sys_menu  铺底数据：669 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-11 按 482 下线取药叫号屏 2 行；2026-12-12 按 487 新增「供应链管理」目录 1 行；按 499 新增「在院患者」1 行；2026-12-13 按 491 床旁结算由护士工作站页签移入住院管理菜单 29608；按 492 体检中心独立一级目录；按 493 登记与结果二合一（撤「体检结果」29900）并新增「体检价格定价」29901；2026-12-14 按 495 患者中心只留档案类：双向转诊→住院管理 312、满意度评价/工单受理→医疗质量与病案 616/1136、患者常见问题/白话词典→系统管理 1130/1133；2026-12-15 按 505 新增「编码字典」1140 与按钮 1141/1142 共 3 行，按 506 该页迁入医疗质量与病案 29700（sort 7，其下 2159/29626/614/613/616/1136 顺延一位）；2026-12-16 按 510 患者服务类统一收进「门诊服务台」29656：工单受理 1136(2)、患者常见问题 1130(3)、检验项目白话词典 1133(4)、满意度评价 616(5)，与导诊服务台 29657(1) 同组；2026-12-16 按 538 门诊服务台 29656 sort 8→3 上移到门（急）诊管理之前，门（急）诊管理 200 sort 3→4）；2026-12-17 按 544 日间手术按岗位拆细按钮码：新增 evaluate/arrange/finish/discharge/transfer/follow/cancel/itemEdit 共 8 行，2175 更名、2176 停用；按 546 患者标签权限拆字典/打标两码：2109/2110 改 patient:tag:dict:*，新增打标按钮 5450000000000000101/102（挂 205 下）
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
@@ -267,8 +267,8 @@ VALUES
 (2106, '患者管理-修改', 701, 2, 3, NULL, NULL, 'patient.list:edit', NULL, 'patient:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2107, '患者主索引-修改', 702, 2, 3, NULL, NULL, 'patient.empi:edit', NULL, 'patient:empi:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2108, '患者主索引-删除', 702, 3, 3, NULL, NULL, 'patient.empi:delete', NULL, 'patient:empi:delete', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
-(2109, '患者标签-新增', 704, 1, 3, NULL, NULL, 'patient.tag:add', NULL, 'patient:tag:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
-(2110, '患者标签-删除', 704, 3, 3, NULL, NULL, 'patient.tag:delete', NULL, 'patient:tag:delete', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
+(2109, '患者标签-新增', 704, 1, 3, NULL, NULL, 'patient.tag:add', NULL, 'patient:tag:dict:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
+(2110, '患者标签-删除', 704, 3, 3, NULL, NULL, 'patient.tag:delete', NULL, 'patient:tag:dict:delete', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2111, '健康档案-新增', 705, 1, 3, NULL, NULL, 'patient.profile:add', NULL, 'patient:profile:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2112, '健康档案-修改', 705, 2, 3, NULL, NULL, 'patient.profile:edit', NULL, 'patient:profile:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2113, '健康档案-删除', 705, 3, 3, NULL, NULL, 'patient.profile:delete', NULL, 'patient:profile:delete', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
@@ -433,7 +433,7 @@ VALUES
 (2621, '病危重通知-签发/签收/作废', 319, 2, 3, NULL, NULL, 'ipd.criticalNotice.edit', NULL, 'ipd:criticalNotice:edit', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2622, '病危重通知-打印回执', 319, 3, 3, NULL, NULL, 'ipd.criticalNotice.print', NULL, 'ipd:criticalNotice:print', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2623, '请假单-填写/修改', 320, 1, 3, NULL, NULL, 'ipd.leave.add', NULL, 'ipd:leave:add', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
-(2624, '请假单-审批/离院/销假/取消', 320, 2, 3, NULL, NULL, 'ipd.leave.edit', NULL, 'ipd:leave:edit', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
+(2624, '请假单-审批/取消', 320, 2, 3, NULL, NULL, 'ipd.leave.edit', NULL, 'ipd:leave:edit', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2625, '请假单-打印承诺书', 320, 3, 3, NULL, NULL, 'ipd.leave.print', NULL, 'ipd:leave:print', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2626, '扣款/飞检-新建/修改', 1010, 1, 3, NULL, NULL, 'finance.insuranceDeduct:add', NULL, 'finance:insuranceDeduct:add', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2627, '扣款-申诉/确认/缴回/作废', 1010, 2, 3, NULL, NULL, 'finance.insuranceDeduct:edit', NULL, 'finance:insuranceDeduct:edit', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
@@ -622,7 +622,7 @@ VALUES
 (3800000000000000105, '共享设备-归还', 3800000000000000101, 4, 3, NULL, NULL, 'asset.deviceRental:return', NULL, 'asset:deviceRental:return', 0, 0, 1, 1, 1, 'admin', '2026-11-26 11:23:05', 'admin', '2026-11-26 11:23:05', 0, '临床科室申请归还设备', 0, 0),
 (3800000000000000106, '共享设备-验收', 3800000000000000101, 5, 3, NULL, NULL, 'asset.deviceRental:accept', NULL, 'asset:deviceRental:accept', 0, 0, 1, 1, 1, 'admin', '2026-11-26 11:23:05', 'admin', '2026-11-26 11:23:05', 0, '设备科验收归还设备、恢复库存', 0, 0),
 (3800000000000000107, '共享设备-目录维护', 3800000000000000101, 6, 3, NULL, NULL, 'asset.deviceRental:manage', NULL, 'asset:deviceRental:manage', 0, 0, 1, 1, 1, 'admin', '2026-11-26 11:23:05', 'admin', '2026-11-26 11:23:05', 0, '设备科维护设备是否进入共享池', 0, 0),
-(3860000000000000101, '告警中心', 3770000000000000101, 11, 2, '/iot-events', 'iot/IotEventView', 'asset.iot.event', 'Bell', 'asset:iot:event:list', 0, 0, 1, 1, 1, 'admin', '2026-11-26 21:30:40', 'system', '2026-12-04 20:37:48', 0, '设备告警事件查询与处理闭环（biz_iot_event）', 0, 1),
+(3860000000000000101, '设备报警中心', 3770000000000000101, 11, 2, '/iot-events', 'iot/IotEventView', 'asset.iot.event', 'Bell', 'asset:iot:event:list', 0, 0, 1, 1, 1, 'admin', '2026-11-26 21:30:40', 'sql550', '2026-12-17 10:00:00', 0, '设备科用：设备告警事件查询与处理闭环（biz_iot_event）', 0, 1),
 (4210000000000000101, '机器人调度', 800, 17, 2, '/iot-robot-dispatch', 'iot/RobotDispatchView', 'iot.robotDispatch', 'Van', 'iot:robotDispatch:list', 0, 0, 1, 0, 1, 'admin', '2026-11-28 10:40:07', 'admin', '2026-12-02 17:22:57', 0, '物流机器人工厂车队与配送任务派单调度', 0, 1),
 (4210000000000000102, '调度-新建派单', 4210000000000000101, 1, 3, NULL, NULL, 'iot.robotDispatch:apply', NULL, 'iot:robotDispatch:apply', 0, 0, 1, 1, 1, 'admin', '2026-11-28 10:40:07', 'admin', '2026-11-28 10:40:07', 0, '科室/站点发起配送任务', 0, 0),
 (4210000000000000103, '调度-派车', 4210000000000000101, 2, 3, NULL, NULL, 'iot.robotDispatch:assign', NULL, 'iot:robotDispatch:assign', 0, 0, 1, 1, 1, 'admin', '2026-11-28 10:40:07', 'admin', '2026-11-28 10:40:07', 0, '设备科选择空闲机器人派单', 0, 0),
@@ -674,3 +674,5 @@ VALUES
 (8930000000000000307, '日间手术-取消登记', 316, 9, 3, NULL, NULL, 'ipd.daySurgery.cancel', NULL, 'ipd:daySurgery:cancel', 0, 1, 1, 0, 1, 'admin', '2026-12-17 10:00:00', 'sql544', '2026-12-17 10:00:00', 0, NULL, 1, 1),
 (8930000000000000308, '日间手术准入目录-维护', 2928, 1, 3, NULL, NULL, 'ipd.daySurgeryItem.edit', NULL, 'ipd:daySurgery:itemEdit', 0, 1, 1, 0, 1, 'admin', '2026-12-17 10:00:00', 'sql544', '2026-12-17 10:00:00', 0, NULL, 1, 1);
 COMMIT;
+(5450000000000000101, '患者标签-打标', 205, 5, 3, NULL, NULL, 'opd.emergency:tagMarkAdd', NULL, 'patient:tag:mark:add', 0, 1, 1, 0, 1, 'admin', '2026-12-17 12:00:00', 'sql546', '2026-12-17 12:00:00', 0, '给患者挂标签（分诊台/急诊医生站内联）', 0, 0),
+(5450000000000000102, '患者标签-移除标记', 205, 6, 3, NULL, NULL, 'opd.emergency:tagMarkDelete', NULL, 'patient:tag:mark:delete', 0, 1, 1, 0, 1, 'admin', '2026-12-17 12:00:00', 'sql546', '2026-12-17 12:00:00', 0, '摘掉患者身上的标签（分诊台/急诊医生站内联）', 0, 0);

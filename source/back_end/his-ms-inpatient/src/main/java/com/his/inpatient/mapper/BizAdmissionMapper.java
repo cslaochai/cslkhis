@@ -47,6 +47,7 @@ public interface BizAdmissionMapper extends BaseMapper<BizAdmission> {
                    a.discharge_time   AS dischargeTime,
                    a.admit_status     AS admitStatus,
                    a.diagnosis        AS diagnosis,
+                   a.admit_diagnosis_code AS diagnosisCode,
                    a.regist_no        AS registNo,
                    o.order_no         AS admissionOrderNo,
                    s.id               AS summaryId,

@@ -108,11 +108,24 @@ public class CriticalNoticeController {
     }
 
     /**
+     * 上级审签：已签发通知单由主治及以上上级医师复核并落电子签名，不能是告知医师本人。
+     * 上级审签通过后才可记录家属签收；与告知医师签发是两条签名链。
+     */
+    @PreAuthorize("hasAuthority('ipd:criticalNotice:edit')")
+    @Operation(summary = "上级审签（已签发→上级医师电子签名；须主治及以上且非告知医师本人）")
+    @PostMapping("/seniorReview")
+    public Result<Void> seniorReview(@Valid @RequestBody CriticalNoticeDTO.SeniorReview dto, HttpServletRequest request) {
+        dto.setClientIp(request.getRemoteAddr());
+        criticalNoticeService.seniorReview(dto, dto.getPin());
+        return Result.success("上级审签完成", null);
+    }
+
+    /**
      * 记录家属签收：签收人姓名、与患者的法定关系、手写签名三者齐备才成立。
      * 用于「家属签收」弹框的提交。
      */
     @PreAuthorize("hasAuthority('ipd:criticalNotice:edit')")
-    @Operation(summary = "签收（已签发→已签收；家属手写签名+法定关系，三者缺一不可）")
+    @Operation(summary = "签收（已签发→已签收；须告知医师签发+上级审签均生效，家属手写签名+法定关系）")
     @PostMapping("/acknowledge")
     public Result<Void> acknowledge(@Valid @RequestBody CriticalNoticeDTO.Acknowledge dto) {
         criticalNoticeService.acknowledge(dto);

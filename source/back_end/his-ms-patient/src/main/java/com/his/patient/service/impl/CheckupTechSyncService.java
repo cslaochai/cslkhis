@@ -76,8 +76,6 @@ public class CheckupTechSyncService {
                 changed = true;
             }
             boolean audited = isAudited(row.getTechRecordType(), snapshot.getStatus());
-            log.info("[诊断体检回填] 循环行 type={} trid={} code={} status={} audited={}", row.getTechRecordType(),
-                    row.getTechRecordId(), row.getItemCode(), snapshot.getStatus(), audited);
             if (!audited) {
                 continue;
             }
@@ -123,12 +121,12 @@ public class CheckupTechSyncService {
      * 审核后的医技结果覆盖体检结果（覆盖手工录入：审核结论才是最终口径）。
      */
     private boolean applySnapshot(BizCheckupResult row, CheckupTechVOs.Snapshot snapshot) {
-        String detSample = snapshot.getDetails() == null ? "null" : snapshot.getDetails().stream()
-                .map(d -> d.getItemCode() + "=" + d.getValue()).collect(java.util.stream.Collectors.joining("|"));
-        log.info("[诊断体检回填] 进入apply type={} code={} status={} details={} detSample={}", row.getTechRecordType(), row.getItemCode(),
-                snapshot.getStatus(), snapshot.getDetails() == null ? "null" : snapshot.getDetails().size(), detSample);
-        if (Objects.equals(snapshot.getStatus(), InsRecordStatusEnum.CANCELLED.getCode())
-                || Objects.equals(snapshot.getStatus(), LabRecordStatusEnum.CANCELLED.getCode())) {
+        // 取消码两套枚举口径不同：检查 CANCELLED=7，检验 CANCELLED=8；必须按类型分别比对，
+        // 否则检验已发布(7)会撞上检查取消码(7)被误判为取消、整组结果回填不上。
+        boolean cancelled = Objects.equals(row.getTechRecordType(), 2)
+                ? Objects.equals(snapshot.getStatus(), InsRecordStatusEnum.CANCELLED.getCode())
+                : Objects.equals(snapshot.getStatus(), LabRecordStatusEnum.CANCELLED.getCode());
+        if (cancelled) {
             return false;
         }
         String value = null;
@@ -140,9 +138,6 @@ public class CheckupTechSyncService {
                     ? snapshot.getConclusion() : null;
             abnormal = looksNormal(value) ? 0 : 1;
         } else if (snapshot.getDetails() != null) {
-            log.info("[诊断体检回填] 进检验匹配块 code={} details={} 首条={}", row.getItemCode(),
-                    snapshot.getDetails().size(),
-                    snapshot.getDetails().isEmpty() ? "-" : snapshot.getDetails().get(0).getItemCode() + "=" + snapshot.getDetails().get(0).getValue());
             CheckupTechVOs.Detail matched = null;
             for (CheckupTechVOs.Detail detail : snapshot.getDetails()) {
                 if (TextUtil.hasText(row.getItemCode()) && row.getItemCode().equalsIgnoreCase(detail.getItemCode())) {
@@ -160,8 +155,6 @@ public class CheckupTechSyncService {
                 ref = matched.getReferenceRange();
                 abnormal = matched.getAbnormalFlag();
             }
-            log.info("[诊断体检回填] 行 {} code={} details={} matched={} value={}", row.getItemName(), row.getItemCode(),
-                    snapshot.getDetails() == null ? 0 : snapshot.getDetails().size(), matched == null ? "否" : "是", value);
         }
         if (!TextUtil.hasText(value)) {
             return false;

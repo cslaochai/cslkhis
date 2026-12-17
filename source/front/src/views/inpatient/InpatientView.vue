@@ -281,15 +281,8 @@
         <el-table-column label="操作" :width="opColumnWidth">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <!-- 费用日清单是只读账目，人人可看；收/退预交金是碰钱的动作，按收费窗口/护士站收口 -->
+            <!-- 费用日清单是只读账目，人人可看；收/退预交金不在在院患者列表出现，只在住院结算页对收费员开放 -->
             <el-button :icon="Document" link type="primary" @click="openDailyBill(row)">日清单</el-button>
-            <el-button
-                v-if="canPrepay"
-                :icon="Wallet" link
-                type="primary"
-                @click="openPrepay(row)"
-            >预交金
-            </el-button>
             <!-- 腕带：查看按读权限放开（核对身份不碰钱也不改数据），出纸在弹框里按护理岗再收一道 -->
             <el-button
                 :disabled="row.admitStatus !== 1" :icon="Printer" link
@@ -337,9 +330,6 @@
     <!-- ================= 详情 ================= -->
     <InpatientDetail v-model="detailVisible" :id="detailId"/>
 
-    <!-- ================= 收/退预交金 ================= -->
-    <InpatientPrepayEdit v-model="prepayVisible" :row="feeRow" @saved="loadList"/>
-
     <!-- ================= 费用日清单 ================= -->
     <InpatientDailyBill v-model="dailyBillVisible" :row="feeRow"/>
 
@@ -377,7 +367,6 @@ import {
   Tickets,
   User,
   View,
-  Wallet,
   Warning
 } from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
@@ -392,15 +381,13 @@ import InpatientAdmitEdit from './InpatientAdmitEdit.vue';
 import InpatientBedTransferEdit from './InpatientBedTransferEdit.vue';
 import InpatientDischargeEdit from './InpatientDischargeEdit.vue';
 import InpatientWristband from '@/components/his/InpatientWristband.vue';
-import InpatientPrepayEdit from './InpatientPrepayEdit.vue';
 import InpatientDailyBill from './InpatientDailyBill.vue';
-import {hasAnyPerm, hasPerm} from '@/lib/perm';
+import {hasPerm} from '@/lib/perm';
 import {isSystemAdminRole} from '@/lib/role-workspace';
 import {
   BED_OPS_ROLES,
   CHIEF_DOCTOR_ROLE,
   DISCHARGE_ROLES,
-  PREPAY_ROLES,
   hasAnyRole
 } from '@/lib/inpatientOps';
 import {STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
@@ -433,7 +420,7 @@ const canWardOperate = computed(() => isWardMode.value);
 // ------------------------------------------------------------------
 // 操作按钮：岗位 + 权限码双闸（与后端 InpatientOpsRoleConst 同口径）
 //
-// 管理员持有全量业务码，但它的工作对象是配置不是患者：在院患者的换床、出院、收退预交金
+// 管理员持有全量业务码，但它的工作对象是配置不是患者：在院患者的换床、出院
 // 一律不给，只留详情 / 费用日清单 / 腕带查看（只读）。
 // ------------------------------------------------------------------
 // 换床：护理单元床位作业
@@ -442,16 +429,11 @@ const canTransfer = computed(() => !isSystemAdmin && canWardOperate.value
 // 出院：医师开单动作（医生 / 急诊医生 / 科主任），护士与管理员都不出现
 const canDischarge = computed(() => !isSystemAdmin
   && hasAnyRole(currentRole, DISCHARGE_ROLES) && hasPerm('ipd:inpatient:edit'));
-// 收/退预交金：住院收费窗口（住院结算码）+ 护士站代收（入出院写码），与后端 SAVE_PREPAY 同一口径
-const canPrepay = computed(() => !isSystemAdmin
-  && hasAnyRole(currentRole, PREPAY_ROLES)
-  && hasAnyPerm(['ipd:settlement:add', 'ipd:inpatient:add']));
 // 腕带出纸：入出院处办入院、护理单元补打都要用，只认写权限码；内容查看不受此限
 const canPrintWristband = computed(() => hasPerm('ipd:inpatient:edit'));
-// 操作列宽度按实际渲染的按钮算：详情 + 日清单 + 腕带为底，预交金/换床/出院各占一格
+// 操作列宽度按实际渲染的按钮算：详情 + 日清单 + 腕带为底，换床/出院各占一格
 const opColumnWidth = computed(() => {
   let width = 236;
-  if (canPrepay.value) width += 70;
   if (canTransfer.value) width += 66;
   if (canDischarge.value) width += 66;
   return width;
@@ -534,15 +516,10 @@ const onStatusChange = () => {
   loadList();
 };
 // ------------------------------------------------------------------
-// 费用（预交金 / 日清单）：两个独立动作，各自一个按钮
+// 费用（日清单只读；预交金收退在住院结算页由收费员办理）
 // ------------------------------------------------------------------
-const prepayVisible = ref(false);
 const dailyBillVisible = ref(false);
 const feeRow = ref(null);
-const openPrepay = (row) => {
-  feeRow.value = row;
-  prepayVisible.value = true;
-};
 const openDailyBill = (row) => {
   feeRow.value = row;
   dailyBillVisible.value = true;
