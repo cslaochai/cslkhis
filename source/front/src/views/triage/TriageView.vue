@@ -253,14 +253,14 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="150">
             <template #default="{ row }">
-              <el-button v-if="row.queueStatus === 2" link type="warning"
+              <el-button :icon="DArrowRight" v-if="row.queueStatus === 2" link type="warning"
                          @click.stop="handleOverdue(row)">过号
               </el-button>
-              <el-button v-if="row.queueStatus === 2" link type="danger"
+              <el-button :icon="Top" v-if="row.queueStatus === 2" link type="danger"
                          @click.stop="handleRejoin(row, 1)">优先
               </el-button>
               <!-- 过号回队：过号患者人又来了的唯一出口（排到队尾，不插队） -->
-              <el-button v-if="row.queueStatus === 6" link type="danger" @click.stop="handleRejoin(row, 2)">重新入队
+              <el-button :icon="RefreshRight" v-if="row.queueStatus === 6" link type="danger" @click.stop="handleRejoin(row, 2)">重新入队
               </el-button>
               <span v-if="row.queueStatus === 3" class="text-xs text-slate-400">医生接诊中</span>
               <span v-else-if="row.queueStatus !== 2 && row.queueStatus !== 6"
@@ -530,7 +530,7 @@
  * - 数据源是 **biz_queue**（/queue/listPage），不是挂号列表。
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
-import {Clock, Plus, Refresh, Search, UserFilled, WarningFilled} from '@element-plus/icons-vue';
+import {Clock, Plus, Refresh, Search, UserFilled, WarningFilled, RefreshRight, Top, DArrowRight} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   checkInByRegist,

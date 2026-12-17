@@ -33,10 +33,10 @@
       </el-table-column>
       <el-table-column label="操作" width="170" fixed="right">
         <template #default="{ row }">
-          <el-button :loading="actingId === String(row.id)" link size="small" type="primary"
+          <el-button :icon="Lock" :loading="actingId === String(row.id)" link type="primary"
                      @click="keep(row)">保留证书
           </el-button>
-          <el-button :loading="actingId === String(row.id)" link size="small" type="danger"
+          <el-button :icon="CircleClose" :loading="actingId === String(row.id)" link type="danger"
                      @click="revoke(row)">吊销证书
           </el-button>
         </template>
@@ -52,6 +52,7 @@
 import {computed, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {getSignQualReviewList, handleSignQualReview} from '@/api/signature';
+import {CircleClose, Lock} from '@element-plus/icons-vue'
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

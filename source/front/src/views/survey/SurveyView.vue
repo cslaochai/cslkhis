@@ -188,14 +188,14 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="250">
               <template #default="{ row }">
-                <el-button link size="small" type="primary" @click.stop="openDispatchDetail(row)">详情</el-button>
-                <el-button v-if="row.canFill" v-perm="'qc:survey:edit'" link size="small" type="primary"
+                <el-button :icon="View" link type="primary" @click.stop="openDispatchDetail(row)">详情</el-button>
+                <el-button :icon="EditPen" v-if="row.canFill" v-perm="'qc:survey:edit'" link type="primary"
                            @click.stop="openFill(row)">录入答卷
                 </el-button>
-                <el-button v-if="row.canPush" v-perm="'qc:survey:add'" link size="small" type="warning"
+                <el-button :icon="Bell" v-if="row.canPush" v-perm="'qc:survey:add'" link type="warning"
                            @click.stop="mark(row, 1)">标记已推送
                 </el-button>
-                <el-button v-if="row.canRefuse" v-perm="'qc:survey:add'" link size="small" type="info"
+                <el-button :icon="CloseBold" v-if="row.canRefuse" v-perm="'qc:survey:add'" link type="info"
                            @click.stop="mark(row, 2)">标记拒答
                 </el-button>
                 <span v-if="!row.canFill && !row.canPush && !row.canRefuse" class="text-gray-400 text-xs">已闭环</span>
@@ -265,8 +265,8 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="130">
               <template #default="{ row }">
-                <el-button link size="small" type="primary" @click.stop="openAnswer(row)">详情</el-button>
-                <el-button v-if="row.canVoid" v-perm="'qc:survey:edit'" link size="small" type="danger"
+                <el-button :icon="View" link type="primary" @click.stop="openAnswer(row)">详情</el-button>
+                <el-button :icon="CircleClose" v-if="row.canVoid" v-perm="'qc:survey:edit'" link type="danger"
                            @click.stop="openVoid(row)">作废
                 </el-button>
               </template>
@@ -321,14 +321,13 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="200">
               <template #default="{ row }">
-                <el-button v-perm="'qc:survey:add'" link size="small" type="primary" @click="openTemplateEdit(row)">
+                <el-button :icon="Edit" v-perm="'qc:survey:add'" link type="primary" @click="openTemplateEdit(row)">
                   编辑
                 </el-button>
-                <el-button v-perm="'qc:survey:add'" :type="Number(row.status) === 1 ? 'info' : 'success'" link
-                           size="small"
+                <el-button :icon="Number(row.status) === 1 ? CircleClose : CircleCheck" v-perm="'qc:survey:add'" :type="Number(row.status) === 1 ? 'info' : 'success'" link
                            @click="toggleTemplateStatus(row)">{{ Number(row.status) === 1 ? '停用' : '启用' }}
                 </el-button>
-                <el-button v-perm="'qc:survey:add'" link size="small" type="danger" @click="removeTemplate(row)">删除
+                <el-button :icon="Delete" v-perm="'qc:survey:add'" link type="danger" @click="removeTemplate(row)">删除
                 </el-button>
               </template>
             </el-table-column>
@@ -399,7 +398,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, View, CloseBold, Bell, EditPen} from '@element-plus/icons-vue';
 import {
   deleteTemplate,
   getSurveyStat,

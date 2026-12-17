@@ -205,21 +205,19 @@
             <el-table-column label="小结" min-width="200" prop="summary" show-overflow-tooltip/>
             <el-table-column align="center" fixed="right" label="操作" width="230">
               <template #default="{ row }">
-                <el-button data-testid="qc-ck-detail" link size="small" type="primary"
+                <el-button :icon="View" data-testid="qc-ck-detail" link type="primary"
                            @click.stop="openDetail(row)">详情
                 </el-button>
-                <el-button v-perm="PERM_EDIT" :disabled="Number(row.status) === 2" data-testid="qc-ck-edit" link
-                           size="small"
+                <el-button :icon="Edit" v-perm="PERM_EDIT" :disabled="Number(row.status) === 2" data-testid="qc-ck-edit" link
                            type="primary" @click.stop="openEdit(row)">编辑
                 </el-button>
-                <el-button v-if="Number(row.status) !== 2" v-perm="PERM_EDIT" data-testid="qc-ck-confirm" link
-                           size="small"
+                <el-button :icon="CircleCheck" v-if="Number(row.status) !== 2" v-perm="PERM_EDIT" data-testid="qc-ck-confirm" link
                            type="success" @click.stop="changeStatus(row, 2)">确认
                 </el-button>
-                <el-button v-else v-perm="PERM_EDIT" data-testid="qc-ck-back" link size="small" type="warning"
+                <el-button :icon="CircleClose" v-else v-perm="PERM_EDIT" data-testid="qc-ck-back" link type="warning"
                            @click.stop="changeStatus(row, 1)">退回
                 </el-button>
-                <el-button v-perm="PERM_DELETE" data-testid="qc-ck-del" link size="small" type="danger"
+                <el-button :icon="Delete" v-perm="PERM_DELETE" data-testid="qc-ck-del" link type="danger"
                            @click.stop="removeCheck(row)">删除
                 </el-button>
               </template>
@@ -315,7 +313,7 @@
             <el-table-column label="口径备注" min-width="240" prop="remark" show-overflow-tooltip/>
             <el-table-column align="center" fixed="right" label="操作" width="80">
               <template #default="{ row }">
-                <el-button v-perm="PERM_DELETE" data-testid="qc-lg-del" link size="small" type="danger"
+                <el-button :icon="Delete" v-perm="PERM_DELETE" data-testid="qc-lg-del" link type="danger"
                            @click.stop="removeLedger(row)">删除
                 </el-button>
               </template>
@@ -446,7 +444,7 @@
  */
 import {computed, onMounted, onUnmounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, View} from '@element-plus/icons-vue';
 import {
   deleteQcCheckById,
   deleteQcLedgerById,

@@ -54,6 +54,16 @@ public class PathwayAdmissionVO implements Serializable {
     private String diagnosis;
 
     /**
+     * 入院诊断 ICD-10 编码（准入校验用）
+     */
+    private String admitDiagnosisCode;
+
+    /**
+     * 入院诊断名称
+     */
+    private String admitDiagnosisName;
+
+    /**
      * 入院时间（DATE_FORMAT 出串，避免跨层日期漂移）
      */
     private String admitTime;

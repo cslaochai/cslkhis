@@ -78,10 +78,10 @@
             <el-table-column label="状态" prop="statusText" width="90"/>
             <el-table-column fixed="right" label="操作" width="200">
               <template #default="{ row }">
-                <el-button v-perm="'medtech:lisEqa:add'" link size="small" type="primary" @click="openPlan(row)">编辑
+                <el-button :icon="Edit" v-perm="'medtech:lisEqa:add'" link type="primary" @click="openPlan(row)">编辑
                 </el-button>
-                <el-button link size="small" type="primary" @click="gotoSample(row.id)">盲样</el-button>
-                <el-button v-if="Number(row.status) === 4" v-perm="'medtech:lisEqa:edit'" link size="small"
+                <el-button :icon="Aim" link type="primary" @click="gotoSample(row.id)">盲样</el-button>
+                <el-button :icon="CircleCheck" v-if="Number(row.status) === 4" v-perm="'medtech:lisEqa:edit'" link
                            type="success" @click="doArchive(row)">归档
                 </el-button>
               </template>
@@ -134,12 +134,12 @@
             <el-table-column label="流转状态" prop="statusText" width="90"/>
             <el-table-column fixed="right" label="操作" width="150">
               <template #default="{ row }">
-                <el-button v-perm="'medtech:lisEqa:edit'" link size="small" type="primary" @click="openTest(row)">
+                <el-button :icon="Edit" v-perm="'medtech:lisEqa:edit'" link type="primary" @click="openTest(row)">
                   录结果
                 </el-button>
-                <el-button v-perm="'medtech:lisEqa:add'" link size="small" type="primary" @click="openOne(row)">编辑
+                <el-button :icon="Edit" v-perm="'medtech:lisEqa:add'" link type="primary" @click="openOne(row)">编辑
                 </el-button>
-                <el-button v-if="Number(row.status) < 2" v-perm="'medtech:lisEqa:delete'" link size="small"
+                <el-button :icon="Delete" v-if="Number(row.status) < 2" v-perm="'medtech:lisEqa:delete'" link
                            type="danger" @click="doDeleteSample(row)">删除
                 </el-button>
               </template>
@@ -237,11 +237,11 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="130">
               <template #default="{ row }">
-                <el-button v-if="Number(row.resultStatus) === 3 && Number(row.handleStatus) === 1"
-                           v-perm="'medtech:lisEqa:edit'" link size="small" type="warning" @click="openFix(row)">整改
+                <el-button :icon="EditPen" v-if="Number(row.resultStatus) === 3 && Number(row.handleStatus) === 1"
+                           v-perm="'medtech:lisEqa:edit'" link type="warning" @click="openFix(row)">整改
                 </el-button>
-                <el-button v-if="Number(row.resultStatus) === 3 && Number(row.handleStatus) === 2 && !row.reviewBy"
-                           v-perm="'medtech:lisEqa:edit'" link size="small" type="success" @click="doFixReview(row)">复核
+                <el-button :icon="CircleCheck" v-if="Number(row.resultStatus) === 3 && Number(row.handleStatus) === 2 && !row.reviewBy"
+                           v-perm="'medtech:lisEqa:edit'" link type="success" @click="doFixReview(row)">复核
                 </el-button>
                 <span v-if="row.reviewBy" class="text-xs text-gray-400">{{ row.reviewBy }} 已复核</span>
               </template>
@@ -346,7 +346,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleCheck, EditPen, Delete, Edit, Aim} from '@element-plus/icons-vue';
 import {
   eqaPlanArchive,
   eqaRectifyReview,

@@ -2,6 +2,7 @@ package com.his.platform.dto;
 
 import com.his.common.validation.AllowedValues;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -20,7 +21,9 @@ public class SysUserUpsertDTO {
     private Long id;
 
     /**
-     * 用户名（登录账号）
+     * 用户名（登录账号）：无需前端传值，服务层按「姓名全拼、重名加数字后缀」生成。
+     *
+     * <p>空串/空值一律视为「按真实姓名生成」；传了值则作为基串（历史账号、内部脚本用），重复时自动顺延编号。
      */
     private String userName;
 
@@ -68,6 +71,15 @@ public class SysUserUpsertDTO {
     private List<EmployeePostDTO> posts;
 
     /**
+     * 员工类型（1-医生 2-护士 3-收费员 4-药剂师 5-管理员 6-其他）。
+     *
+     * <p>院内用户建号会同时建员工档案，类型由调用方给：仿真/批量建号按人传（护士传 2），
+     * 界面不传按 1。缺这一维时档案一律落默认 1，护士会被记成医生。
+     */
+    @AllowedValues(values = {"1", "2", "3", "4", "5", "6"}, message = "员工类型取值不合法")
+    private Integer empType;
+
+    /**
      * 职称
      */
     private String title;
@@ -94,8 +106,12 @@ public class SysUserUpsertDTO {
     private LocalDate birthDate;
 
     /**
-     * 身份证号
+     * 身份证号（院内用户必填，18 位）。
+     *
+     * <p>必填由服务层判（{@code SysUserServiceImpl#addUser}）：新建院内用户会同时建员工档案，
+     * 没有身份证的档案对不上人。编辑时传空表示「本次不改」，不会把已登记的证件号洗掉。
      */
+    @Pattern(regexp = "^$|^[0-9]{17}[0-9Xx]$", message = "身份证号须为 18 位（末位可为 X）")
     private String idCard;
 
     /**

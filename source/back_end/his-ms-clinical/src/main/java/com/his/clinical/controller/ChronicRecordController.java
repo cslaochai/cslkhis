@@ -88,9 +88,12 @@ public class ChronicRecordController {
     /**
      * 患者的全部有效慢病档案：已作废的不返回。
      * 供门诊开长处方环节的资格判定回查，同时供随访与慢病管理按人取档。
+     * 资格核对不挂 :list 码——开方的医生不一定被授「慢病建档」菜单，
+     * 挂了码会让长处方开关对无菜单权限的医生永远置灰（与医保侧 regActiveOfPatient 同口径）。
      */
     @Operation(summary = "患者的有效慢病档案（长处方资格判定用）")
     @GetMapping("/activeByPatient")
+    @PreAuthorize("isAuthenticated()")
     public Result<List<ChronicRecordListVO>> activeByPatient(@RequestParam Long patientId) {
         return Result.success(chronicRecordService.activeList(patientId));
     }

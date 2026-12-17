@@ -92,6 +92,12 @@ public class PathwayEnrollVO implements Serializable {
     private String diagnosis;
 
     /**
+     * 入院时间（快照）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime admitTime;
+
+    /**
      * 入径日期
      */
     @JsonFormat(pattern = "yyyy-MM-dd")
@@ -107,6 +113,21 @@ public class PathwayEnrollVO implements Serializable {
      */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime enrollTime;
+
+    /**
+     * 知情同意签署（0-未签 1-已签）
+     */
+    private Integer consentSigned;
+
+    /**
+     * 入径来源（1-医生站 2-质控代录）
+     */
+    private Integer enrollSource;
+
+    /**
+     * 是否 24h 内及时入径（入径时间 - 入院时间 ≤ 24h；缺快照为 null）
+     */
+    private Boolean timely;
 
     /**
      * 状态（1-在径 2-已完成 3-已退径）

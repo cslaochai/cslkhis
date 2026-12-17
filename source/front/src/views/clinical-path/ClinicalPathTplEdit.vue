@@ -21,6 +21,18 @@
         <el-form-item class="col-span-2" label="适用病种">
           <el-input v-model="tplForm.diagnosis" placeholder="诊断口径描述，入径时医生判断"/>
         </el-form-item>
+        <el-form-item class="col-span-2" label="准入ICD-10">
+          <el-input v-model="tplForm.icd10Prefix" data-testid="cp-tpl-icd" maxlength="128"
+                    placeholder="准入编码前缀，逗号分隔，如 I21,I63；入径时与患者入院诊断编码比对"/>
+        </el-form-item>
+        <el-form-item class="col-span-2" label="准入标准">
+          <el-input v-model="tplForm.enrollCriteria" :rows="2" maxlength="500" placeholder="符合哪些条件的患者可入径"
+                    type="textarea"/>
+        </el-form-item>
+        <el-form-item class="col-span-2" label="排除标准">
+          <el-input v-model="tplForm.excludeCriteria" :rows="2" maxlength="500" placeholder="存在哪些情况不得入径"
+                    type="textarea"/>
+        </el-form-item>
       </el-form>
 
       <div class="flex items-center justify-between">
@@ -60,7 +72,7 @@
         </el-table-column>
         <el-table-column align="center" label="操作" width="70">
           <template #default="{ $index }">
-            <el-button :icon="Delete" link size="small" type="danger" @click="delStep($index)"/>
+            <el-button :icon="Delete" link type="danger" @click="delStep($index)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -108,6 +120,9 @@ const tplForm = reactive({
   pathwayName: '',
   deptId: null,
   diagnosis: '',
+  icd10Prefix: '',
+  enrollCriteria: '',
+  excludeCriteria: '',
   version: 'V1',
   remark: '',
   steps: [],
@@ -119,6 +134,9 @@ const resetForm = () => {
   tplForm.pathwayName = '';
   tplForm.deptId = null;
   tplForm.diagnosis = '';
+  tplForm.icd10Prefix = '';
+  tplForm.enrollCriteria = '';
+  tplForm.excludeCriteria = '';
   tplForm.version = 'V1';
   tplForm.remark = '';
   tplForm.steps = [{dayNo: 1, itemType: 1, itemName: '', content: '', sortNo: 1}];
@@ -133,6 +151,9 @@ const loadDetail = async () => {
     tplForm.pathwayName = d.pathwayName;
     tplForm.deptId = d.deptId ? Number(d.deptId) : null;
     tplForm.diagnosis = d.diagnosis || '';
+    tplForm.icd10Prefix = d.icd10Prefix || '';
+    tplForm.enrollCriteria = d.enrollCriteria || '';
+    tplForm.excludeCriteria = d.excludeCriteria || '';
     tplForm.version = d.version || 'V1';
     tplForm.remark = d.remark || '';
     tplForm.steps = (d.steps || []).map((s) => ({...s}));
@@ -205,6 +226,9 @@ const saveTpl = async () => {
       pathwayName: tplForm.pathwayName.trim(),
       deptId: tplForm.deptId ?? undefined,
       diagnosis: tplForm.diagnosis.trim() || undefined,
+      icd10Prefix: tplForm.icd10Prefix.trim() || undefined,
+      enrollCriteria: tplForm.enrollCriteria.trim() || undefined,
+      excludeCriteria: tplForm.excludeCriteria.trim() || undefined,
       version: tplForm.version.trim() || undefined,
       remark: tplForm.remark.trim() || undefined,
       steps: tplForm.steps.map((s, i) => ({

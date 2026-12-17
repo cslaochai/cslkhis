@@ -161,6 +161,16 @@ public class BizTreatmentApply implements Serializable {
     private Integer itemType;
 
     /**
+     * 处置部位（护士按部位执行，如「左小腿」「腹壁切口」）
+     */
+    private String bodyPart;
+
+    /**
+     * 临床诊断（开单时的诊断快照，换药分档与合理用药核查都要看）
+     */
+    private String diagnosis;
+
+    /**
      * 单价快照（元/次），NULL = 开单时没取到价，计费按「未计费」留痕而不是猜价
      */
     private BigDecimal price;
@@ -181,6 +191,18 @@ public class BizTreatmentApply implements Serializable {
      * 申请状态（0-待执行 1-已执行 2-已取消）
      */
     private Integer applyStatus;
+
+    /**
+     * 缴费状态（0-待缴费 1-已缴费）
+     *
+     * <p>门诊处置收费前置：只有已缴费的单才允许治疗室打卡执行，见 TreatmentServiceImpl#blockReason。
+     */
+    private Integer payStatus;
+
+    /**
+     * 开单来源（1-医生申请 2-治疗室代录）
+     */
+    private Integer source;
 
     /**
      * 疗程总次数

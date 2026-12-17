@@ -82,24 +82,24 @@
         <el-table-column label="审核" prop="auditBy" width="90"/>
         <el-table-column fixed="right" label="操作" width="290">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button v-if="Number(row.status) === 1" v-perm="'medtech:pathology:edit'" link type="warning"
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="CircleCheck" v-if="Number(row.status) === 1" v-perm="'medtech:pathology:edit'" link type="warning"
                        @click="receive(row)">接收标本
             </el-button>
-            <el-button v-if="[2, 3].includes(Number(row.status))" v-perm="'medtech:pathology:add'" link type="primary"
+            <el-button :icon="Plus" v-if="[2, 3].includes(Number(row.status))" v-perm="'medtech:pathology:add'" link type="primary"
                        @click="addBlock(row)">加蜡块
             </el-button>
-            <el-button
+            <el-button :icon="Document"
                 v-if="[4, 3].includes(Number(row.status)) || (Number(row.isFrozen) === 1 && [2, 3].includes(Number(row.status)))"
                 v-perm="'medtech:pathology:edit'" link type="primary" @click="openReport(row)">初诊
             </el-button>
-            <el-button v-if="Number(row.status) === 5" v-perm="'medtech:pathology:edit'" link type="warning"
+            <el-button :icon="CircleCheck" v-if="Number(row.status) === 5" v-perm="'medtech:pathology:edit'" link type="warning"
                        @click="doAudit(row)">审核
             </el-button>
-            <el-button v-if="Number(row.status) === 6" v-perm="'medtech:pathology:edit'" link type="success"
+            <el-button :icon="Promotion" v-if="Number(row.status) === 6" v-perm="'medtech:pathology:edit'" link type="success"
                        @click="doPublish(row)">发布
             </el-button>
-            <el-button v-if="Number(row.status) !== 7 && Number(row.status) !== 8" v-perm="'medtech:pathology:delete'"
+            <el-button :icon="CircleClose" v-if="Number(row.status) !== 7 && Number(row.status) !== 8" v-perm="'medtech:pathology:delete'"
                        link type="danger" @click="cancel(row)">取消
             </el-button>
           </template>
@@ -135,7 +135,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleClose, Promotion, CircleCheck, Document, Plus, View} from '@element-plus/icons-vue';
 import {
   getPathologyListPage,
   getPathologyStats,

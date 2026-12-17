@@ -51,6 +51,12 @@ public class SysBed implements Serializable {
     private Long wardId;
 
     /**
+     * 病室ID（sys_ward_room.id；房间是床位的空间父级，门牌责任人由患者级管床关系汇总）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long roomId;
+
+    /**
      * 科室ID
      */
     @JsonSerialize(using = ToStringSerializer.class)

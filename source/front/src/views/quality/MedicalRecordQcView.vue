@@ -182,10 +182,10 @@
               </el-table-column>
               <el-table-column fixed="right" label="操作" width="130">
                 <template #default="{ row }">
-                  <el-button :data-testid="`p5-qc-open-${row.qcNo}`" link size="small" type="primary"
+                  <el-button :icon="View" :data-testid="`p5-qc-open-${row.qcNo}`" link type="primary"
                              @click.stop="openDetail(row)">明细
                   </el-button>
-                  <el-button v-if="hasPermission('qc:recordQc:edit')" :loading="aiLoading" link size="small"
+                  <el-button :icon="CircleCheck" v-if="hasPermission('qc:recordQc:edit')" :loading="aiLoading" link
                              type="warning" @click.stop="runAiQc(row)">AI复核
                   </el-button>
                 </template>
@@ -269,7 +269,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="90">
               <template #default="{ row }">
-                <el-button :data-testid="`g18-detail-${row.id}`" link size="small" type="primary"
+                <el-button :icon="View" :data-testid="`g18-detail-${row.id}`" link type="primary"
                            @click="openFlowDrawer(row)">详情
                 </el-button>
               </template>
@@ -366,9 +366,8 @@
               </el-table-column>
               <el-table-column fixed="right" label="操作" width="100">
                 <template #default="{ row }">
-                  <el-button v-perm="'qc:recordQc:add'" :data-testid="`p5-qc-run-${row.recordNo}`" :loading="qcRunning"
-                             link
-                             size="small" type="primary"
+                  <el-button :icon="CircleCheck" v-perm="'qc:recordQc:add'" :data-testid="`p5-qc-run-${row.recordNo}`" :loading="qcRunning"
+                             link type="primary"
                              @click.stop="runQc(row)">执行质控
                   </el-button>
                 </template>
@@ -701,7 +700,7 @@
 
 <script setup>
 import {computed, onMounted, reactive, ref, watch} from 'vue';
-import {Refresh, Search, WarningFilled} from '@element-plus/icons-vue';
+import {Refresh, Search, WarningFilled, CircleCheck, View} from '@element-plus/icons-vue';
 import {ElMessage} from 'element-plus';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import MedicalRecordQcDetail from './MedicalRecordQcDetail.vue';
@@ -1069,7 +1068,8 @@ const submitStart = async () => {
     return;
   }
   try {
-    await startQcFlow({recordId: startRow.value.recordId});
+    // recordSource 必带：住院文书与门诊病历是两张表两套 id，后端按来源分表取病案
+  await startQcFlow({recordId: startRow.value.recordId, recordSource: startRow.value.recordSource});
     ElMessage.success('已发起，进入科级待审');
     startDialog.value = false;
     await loadFlowList();

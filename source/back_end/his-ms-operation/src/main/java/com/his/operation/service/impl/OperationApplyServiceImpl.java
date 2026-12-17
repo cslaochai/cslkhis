@@ -30,6 +30,7 @@ import com.his.operation.support.AnesthesiaCalcs;
 import com.his.operation.support.OperationChargeBiller;
 import com.his.operation.support.OperationCheckItems;
 import com.his.operation.support.OperationGenderRule;
+import com.his.operation.support.OperationIndicationRule;
 import com.his.operation.support.SafetyCheckItems;
 import com.his.operation.vo.OperationApplyVO;
 import com.his.operation.vo.OperationChargeSummaryVO;
@@ -44,6 +45,7 @@ import com.his.spi.dto.SurgeryOperationDTO;
 import com.his.spi.service.PatientFacadeService;
 import com.his.spi.service.InpatientFacadeService;
 import com.his.spi.vo.AdmissionVO;
+import com.his.spi.vo.AdmissionBriefVO;
 import com.his.spi.vo.ClosedLoopRecordVO;
 import com.his.spi.vo.PatientMasterVO;
 import com.his.spi.vo.SurgeryOperationVO;
@@ -119,6 +121,8 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     private final DictCacheService dictCacheService;
 
     private final OperationGenderRule operationGenderRule;
+
+    private final OperationIndicationRule operationIndicationRule;
 
     private final DeptScopeService deptScopeService;
 
@@ -675,6 +679,15 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         if (genderConflict != null) {
             throw new BusinessException(operationGenderRule.conflictMessage(
                     patient.getGender(), dto.getPlannedOperationName(), genderConflict));
+        }
+        // 术式适应证与年龄适配：术式对不上诊断、年龄不在术式适用范围，同样是"这台手术不该开在
+        // 这个病人身上"，与性别矛盾同级。两条规则都走后台配置（QC-OP-INDICATION-001 / QC-OP-AGE-001）。
+        AdmissionBriefVO admissionBrief = inpatientFacadeService.findAdmission(dto.getAdmissionId());
+        String admissionDiagnosis = admissionBrief == null ? null : admissionBrief.getDiagnosis();
+        List<String> clinicalConflicts = operationIndicationRule.conflicts(
+                dto.getPlannedOperationName(), admissionDiagnosis, patient.getAge());
+        if (!clinicalConflicts.isEmpty()) {
+            throw new BusinessException(String.join("；", clinicalConflicts));
         }
 
         int isMain = dto.getIsMain();

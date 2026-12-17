@@ -2,7 +2,8 @@
   <!-- 急诊详情：只读。原来点「详情」在卡片下方挤出一块，撑高整张卡片把同区其他人顶走，
        改成弹框后看板布局不动，时间轴/趋势也有了横向空间 -->
   <el-dialog v-model="visible" destroy-on-close data-testid="emg-detail-dialog" title="急诊详情" width="760px">
-    <div v-if="row" class="space-y-3">
+    <!-- max-h + 内部滚动：内容（字段表 + 时间轴 + 趋势）比一屏高，撑出视口会让关闭键跑出屏幕 -->
+    <div v-if="row" class="max-h-[64vh] space-y-3 overflow-y-auto pr-1">
       <!-- 抬头：患者 + 分级 + 状态 + MEWS + 绿通 -->
       <div class="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
         <span :class="['inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white', GENDER_DOT[patientAvatarTone(row.gender)]]">
@@ -31,26 +32,30 @@
         </span>
       </div>
 
-      <el-descriptions :column="2" border size="small">
+      <!-- label-width 固定：不给宽度时「就诊科室」会被挤成两行，时间列跟着折成三行 -->
+      <el-descriptions :column="2" border label-width="88" size="small">
         <el-descriptions-item label="就诊科室">{{ row.deptName || '—' }}</el-descriptions-item>
         <el-descriptions-item label="急诊医生">{{ row.doctorName || '待派单' }}</el-descriptions-item>
-        <el-descriptions-item label="候诊时长">{{ waitText }}</el-descriptions-item>
         <el-descriptions-item label="分诊判级">{{ triageMeta.label }}</el-descriptions-item>
+        <el-descriptions-item label="候诊时长">{{ waitText }}</el-descriptions-item>
         <el-descriptions-item label="意识">{{ row.consciousnessText || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="生命体征">{{ row.vitalSigns || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="复评次数">{{ row.reevalCount == null ? '0' : row.reevalCount }}</el-descriptions-item>
+        <!-- 生命体征存的是 JSON（temperature/pulse/respiratory/systolic/diastolic/spo2），
+             原样打印就是一段 {"temperature":39.0,...}，这里翻成人话 -->
+        <el-descriptions-item label="生命体征" :span="2">{{ vitalsText }}</el-descriptions-item>
         <el-descriptions-item label="主诉" :span="2">{{ row.chiefComplaint || '—' }}</el-descriptions-item>
         <el-descriptions-item label="初步诊断" :span="2">{{ row.diagnosis || '—' }}</el-descriptions-item>
         <el-descriptions-item label="处置" :span="2">{{ row.treatment || '—' }}</el-descriptions-item>
-        <el-descriptions-item v-if="row.observationStartTime" label="留观">
+        <el-descriptions-item v-if="row.observationStartTime" label="留观" :span="2">
           {{ obsText }}
-        </el-descriptions-item>
-        <el-descriptions-item v-if="row.admissionId" label="入院ID">
-          <span class="font-mono text-xs">{{ row.admissionId }}</span>
         </el-descriptions-item>
         <el-descriptions-item label="登记时间">{{ fmt(row.createTime) || '—' }}</el-descriptions-item>
         <el-descriptions-item label="接诊时间">{{ fmt(row.diagnosisTime) || '—' }}</el-descriptions-item>
         <el-descriptions-item label="转归时间">{{ fmt(row.finishTime) || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="复评次数">{{ row.reevalCount == null ? '0' : row.reevalCount }}</el-descriptions-item>
+        <el-descriptions-item label="入院ID">
+          <span v-if="row.admissionId" class="font-mono text-xs">{{ row.admissionId }}</span>
+          <span v-else>—</span>
+        </el-descriptions-item>
       </el-descriptions>
 
       <EmergencyTimeline :row="row"/>
@@ -108,6 +113,33 @@ const obsText = computed(() => {
     ? `${fmt(r.observationStartTime)} ~ ${fmt(r.observationEndTime)}`
     : `${fmt(r.observationStartTime)} 起`;
   return `${wardName ? wardName + ' · ' : ''}${r.observationBed || '未占床'} · ${span}`;
+});
+
+/** 生命体征：库里是 JSON 串，按 体温/脉搏/呼吸/血压/血氧 翻成人话；解析失败原样兜底 */
+const vitalsText = computed(() => {
+  const raw = props.row?.vitalSigns;
+  if (!raw)
+    return '—';
+  let v = null;
+  try {
+    v = typeof raw === 'string' ? JSON.parse(raw) : raw;
+  } catch {
+    return raw;
+  }
+  if (!v || typeof v !== 'object')
+    return String(raw);
+  const parts = [];
+  if (v.temperature != null)
+    parts.push(`体温 ${v.temperature}℃`);
+  if (v.pulse != null)
+    parts.push(`脉搏 ${v.pulse} 次/分`);
+  if (v.respiratory != null)
+    parts.push(`呼吸 ${v.respiratory} 次/分`);
+  if (v.systolic != null || v.diastolic != null)
+    parts.push(`血压 ${v.systolic ?? '—'}/${v.diastolic ?? '—'} mmHg`);
+  if (v.spo2 != null)
+    parts.push(`SpO₂ ${v.spo2}%`);
+  return parts.length ? parts.join(' · ') : '—';
 });
 
 // 复评流水按急诊记录取（详情自己取数，父页面不再为「展开」拉一次）

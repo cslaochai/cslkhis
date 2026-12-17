@@ -100,33 +100,33 @@
         <el-table-column label="主刀" prop="surgeon" width="100"/>
         <el-table-column fixed="right" label="操作" width="420">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click.stop="openDetail(row)">详情
+            <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情
             </el-button>
-            <el-button v-if="row.canEvaluate" v-perm="'ipd:daySurgery:edit'" link size="small" type="primary"
+            <el-button :icon="DocumentChecked" v-if="row.canEvaluate" v-perm="'ipd:daySurgery:evaluate'" link type="primary"
                        @click.stop="openEval(row)">术前评估
             </el-button>
-            <el-button v-if="row.canArrange" v-perm="'ipd:daySurgery:edit'" link size="small" type="primary"
+            <el-button :icon="Calendar" v-if="row.canArrange" v-perm="'ipd:daySurgery:arrange'" link type="primary"
                        @click.stop="openArrange(row)">安排
             </el-button>
-            <el-button v-if="row.canFinish" v-perm="'ipd:daySurgery:edit'" link size="small" type="primary"
+            <el-button :icon="CircleCheck" v-if="row.canFinish" v-perm="'ipd:daySurgery:finish'" link type="primary"
                        @click.stop="doFinish(row)">完成手术
             </el-button>
-            <el-button v-if="row.canDischarge" v-perm="'ipd:daySurgery:edit'" link size="small" type="success"
+            <el-button :icon="Right" v-if="row.canDischarge" v-perm="'ipd:daySurgery:discharge'" link type="success"
                        @click.stop="openDischarge(row)">离院
             </el-button>
-            <el-button v-if="row.canTransfer" v-perm="'ipd:daySurgery:edit'" link size="small" type="warning"
+            <el-button :icon="Switch" v-if="row.canTransfer" v-perm="'ipd:daySurgery:transfer'" link type="warning"
                        @click.stop="openTransfer(row)">转住院
             </el-button>
-            <el-button v-if="row.canFollow" v-perm="'ipd:daySurgery:edit'" link size="small" type="primary"
+            <el-button :icon="Phone" v-if="row.canFollow" v-perm="'ipd:daySurgery:follow'" link type="primary"
                        @click.stop="openFollow(row)">随访
             </el-button>
-            <el-button v-if="row.canCancel" v-perm="'ipd:daySurgery:edit'" link size="small" type="info"
+            <el-button :icon="CircleClose" v-if="row.canCancel" v-perm="'ipd:daySurgery:cancel'" link type="info"
                        @click.stop="openCancel(row)">取消
             </el-button>
-            <el-button v-if="row.canEdit" v-perm="'ipd:daySurgery:add'" link size="small" type="primary"
+            <el-button :icon="Edit" v-if="row.canEdit" v-perm="'ipd:daySurgery:add'" link type="primary"
                        @click.stop="openApplyEdit(row)">编辑
             </el-button>
-            <el-button v-if="row.canDelete" v-perm="'ipd:daySurgery:add'" link size="small" type="danger"
+            <el-button :icon="Delete" v-if="row.canDelete" v-perm="'ipd:daySurgery:add'" link type="danger"
                        @click.stop="remove(row)">删除
             </el-button>
           </template>
@@ -194,7 +194,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, Edit, CircleClose, Phone, Switch, Right, CircleCheck, Calendar, DocumentChecked, View} from '@element-plus/icons-vue';
 import {
   deleteDaySurgery,
   finishDaySurgery,

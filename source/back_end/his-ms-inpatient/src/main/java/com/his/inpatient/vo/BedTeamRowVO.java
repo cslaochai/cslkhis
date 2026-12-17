@@ -24,6 +24,11 @@ public class BedTeamRowVO implements Serializable {
     private String bedNo;
 
     /**
+     * 房间号（病室；空=床位还没挂到房间）
+     */
+    private String roomNo;
+
+    /**
      * 病区ID
      */
     @JsonSerialize(using = ToStringSerializer.class)

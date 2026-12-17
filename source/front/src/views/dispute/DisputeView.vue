@@ -118,27 +118,27 @@
         <el-table-column label="登记时间" prop="createTime" width="160"/>
         <el-table-column fixed="right" label="操作" width="370">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click.stop="openDetail(row)">详情
+            <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情
             </el-button>
-            <el-button v-if="row.canAccept" v-perm="'qc:dispute:edit'" link size="small" type="primary"
+            <el-button :icon="CircleCheck" v-if="row.canAccept" v-perm="'qc:dispute:edit'" link type="primary"
                        @click.stop="openAct(row, 'accept')">受理
             </el-button>
-            <el-button v-if="row.canFollow" v-perm="'qc:dispute:edit'" link size="small" type="primary"
+            <el-button :icon="View" v-if="row.canFollow" v-perm="'qc:dispute:edit'" link type="primary"
                        @click.stop="openAct(row, 'follow')">处理跟踪
             </el-button>
-            <el-button v-if="row.canClose" v-perm="'qc:dispute:edit'" link size="small" type="success"
+            <el-button :icon="CircleCheck" v-if="row.canClose" v-perm="'qc:dispute:edit'" link type="success"
                        @click.stop="openClose(row)">结案
             </el-button>
-            <el-button v-if="row.canSeal" v-perm="'qc:dispute:edit'" link size="small" type="warning"
+            <el-button :icon="Lock" v-if="row.canSeal" v-perm="'qc:dispute:edit'" link type="warning"
                        @click.stop="doSeal(row)">补封存
             </el-button>
-            <el-button v-if="row.canRevoke" v-perm="'qc:dispute:edit'" link size="small" type="info"
+            <el-button :icon="CircleClose" v-if="row.canRevoke" v-perm="'qc:dispute:edit'" link type="info"
                        @click.stop="openAct(row, 'revoke')">撤销
             </el-button>
-            <el-button v-if="row.canEdit" v-perm="'qc:dispute:add'" link size="small" type="primary"
+            <el-button :icon="Edit" v-if="row.canEdit" v-perm="'qc:dispute:add'" link type="primary"
                        @click.stop="openEdit(row)">编辑
             </el-button>
-            <el-button v-if="row.canDelete" v-perm="'qc:dispute:add'" link size="small" type="danger"
+            <el-button :icon="Delete" v-if="row.canDelete" v-perm="'qc:dispute:add'" link type="danger"
                        @click.stop="remove(row)">删除
             </el-button>
           </template>
@@ -184,7 +184,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, Edit, CircleClose, Lock, CircleCheck, View} from '@element-plus/icons-vue';
 import {deleteDispute, getDisputeStat, listDisputePage, sealDisputeNow} from '@/api/dispute';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import {dictLabelText} from '@/lib/utils';

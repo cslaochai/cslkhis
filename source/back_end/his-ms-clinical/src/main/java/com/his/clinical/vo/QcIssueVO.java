@@ -2,6 +2,7 @@ package com.his.clinical.vo;
 
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
+import com.his.common.enums.QcIssueSourceEnum;
 import com.his.common.enums.QcRuleEnum;
 import lombok.Data;
 
@@ -95,8 +96,25 @@ public class QcIssueVO {
      */
     private String basis;
 
+    /**
+     * 缺陷来源（1-机器规则 2-人工录入）
+     */
+    private Integer source;
+
+    /**
+     * 缺陷来源文案
+     */
+    private String sourceText;
+
+    /**
+     * 录入时所在三级质控级别（1-科级 2-病案室 3-医务处；机器条目为空）
+     */
+    private Integer flowLevel;
+
     public static QcIssueVO of(QcRuleEnum rule, String errorDetail, String evidence) {
         QcIssueVO issue = new QcIssueVO();
+        issue.source = QcIssueSourceEnum.MACHINE.getCode();
+        issue.sourceText = QcIssueSourceEnum.MACHINE.getLabel();
         issue.ruleCode = rule.getCode();
         issue.ruleName = rule.getName();
         issue.dimension = rule.getDimension().getCode();

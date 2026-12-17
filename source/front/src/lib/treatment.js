@@ -4,7 +4,7 @@
  */
 
 export const EXEC = {PENDING: 0, DONE: 1, CANCELLED: 2};
-export const CHARGE = {NONE: 0, DONE: 1, FAIL: 2, NA: 3};
+export const CHARGE = {NONE: 0, DONE: 1, FAIL: 2, NA: 3, REVERSED: 4};
 /**
  * 门诊治疗室工位类别（OpdStationKindEnum.TREATMENT）。
  * 本页只做治疗室项目：项目下拉与后端开单校验都按这个码值收口，

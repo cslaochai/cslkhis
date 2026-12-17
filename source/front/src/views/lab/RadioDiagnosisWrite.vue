@@ -235,7 +235,7 @@ const doSubmit = async () => {
   }
   // 提交报告要落报告医师签名：先取 PIN，取消则不提交
   const pin = await pinDialogRef.value.askPin();
-  if (!pin) {
+  if (pin == null) {
     ElMessage.info('已取消签名，报告未提交');
     return;
   }

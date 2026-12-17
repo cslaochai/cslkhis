@@ -94,14 +94,14 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button v-if="hasAction(row, 'assign')" v-perm="'emr:codeTask:edit'" link type="warning"
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="Promotion" v-if="hasAction(row, 'assign')" v-perm="'emr:codeTask:edit'" link type="warning"
                        @click="openAssign(row)">分配
             </el-button>
-            <el-button v-if="hasAction(row, 'submit')" v-perm="'emr:codeTask:edit'" link type="success"
+            <el-button :icon="CircleCheck" v-if="hasAction(row, 'submit')" v-perm="'emr:codeTask:edit'" link type="success"
                        @click="openSubmit(row)">提交编码
             </el-button>
-            <el-button v-if="hasAction(row, 'audit')" v-perm="'emr:codeTask:edit'" link type="warning"
+            <el-button :icon="CircleCheck" v-if="hasAction(row, 'audit')" v-perm="'emr:codeTask:edit'" link type="warning"
                        @click="openAudit(row)">审核
             </el-button>
           </template>
@@ -193,7 +193,7 @@ import {onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {msgDeeplinkOf, pickRowByDeeplink} from '@/lib/msgDeeplink';
 import {ElMessage} from 'element-plus';
-import {MagicStick, Refresh, Search} from '@element-plus/icons-vue';
+import {MagicStick, Refresh, Search, CircleCheck, Promotion, View} from '@element-plus/icons-vue';
 import {
   assignCodeTask,
   auditCodeTask,

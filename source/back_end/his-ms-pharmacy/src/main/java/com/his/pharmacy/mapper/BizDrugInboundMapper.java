@@ -7,6 +7,7 @@ import com.his.pharmacy.vo.DrugInboundVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /**
  * 药品入库单 Mapper
@@ -77,4 +78,21 @@ public interface BizDrugInboundMapper extends BaseMapper<BizDrugInbound> {
     @Select("SELECT COUNT(*) FROM biz_drug_inbound " +
             "WHERE del_flag = 0 AND purchase_order_id = #{purchaseOrderId} AND inbound_status = 3")
     long countStockedByPurchaseOrder(@Param("purchaseOrderId") Long purchaseOrderId);
+
+    /**
+     * 审批通过回写（仅 1-待审核 可推进到 2-已审核）
+     * <p>条件更新：重复回调 / 并发回调不会把已入库的单子改回已审核。
+     */
+    @Update("UPDATE biz_drug_inbound SET inbound_status = 2, audit_by = #{operatorName}, audit_time = NOW(), " +
+            "       update_by = #{operatorName}, update_time = NOW() " +
+            " WHERE id = #{id} AND inbound_status = 1 AND del_flag = 0")
+    int markAudited(@Param("id") Long id, @Param("operatorName") String operatorName);
+
+    /**
+     * 审批驳回回写：1-待审核 → 4-已取消，原因写「审批驳回：<意见>」
+     */
+    @Update("UPDATE biz_drug_inbound SET inbound_status = 4, cancel_by = #{operatorName}, cancel_time = NOW(), " +
+            "       cancel_reason = #{reason}, update_by = #{operatorName}, update_time = NOW() " +
+            " WHERE id = #{id} AND inbound_status = 1 AND del_flag = 0")
+    int markRejected(@Param("id") Long id, @Param("operatorName") String operatorName, @Param("reason") String reason);
 }

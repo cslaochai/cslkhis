@@ -17,7 +17,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 退费申请控制器：退费单据的发起、审核、作废与执行入口。本层只是红冲前置审批单，不承载资金事实。
+ * 退费申请控制器：退费单据的发起、作废与执行入口。本层只是红冲前置审批单，不承载资金事实；
+ * 审核在统一待办里走工作流（REFUND_APPLY），本类不提供通过/驳回接口。
  */
 @Tag(name = "退费申请")
 @RestController
@@ -78,19 +79,14 @@ public class RefundApplyController {
     }
 
     /**
-     * 审核走 {@code :edit} 而不是 {@code :add}：{@code :add} 现在是「发起退费申请」的码，
-     * 挂号窗口（前台导诊，sql/122）只拿 {@code :add} —— 若审核也挂 {@code :add}，
-     * 窗口就能自己发起、自己审核，「一人申请、另一人审核」的口径当场失效。
-     * 原先持有 2142 的角色（管理员/收费员/医保结算员）同时持有 2143，所以这次调整对它们行为中性。
+     * 重新发起审批：只救「待审核但待办里没有流程」的历史单（发起早于接引擎、或流程被异常终止）。
+     * 审核动作本身只在统一待办里做，本模块不再提供通过/驳回入口。
      */
     @PreAuthorize("hasAuthority('finance:refund:edit')")
-    @Operation(summary = "审核退费申请")
-    @PostMapping("/auditApply")
-    public Result<Void> auditApply(@Valid @RequestBody RefundApplyAuditDTO auditDTO) {
-        boolean success = refundApplyService.auditRefundApply(
-                auditDTO.getId(), auditDTO.getApproved(),
-                auditDTO.getAuditorId(), auditDTO.getAuditorName(), auditDTO.getRemark());
-        return success ? Result.success("审核成功", null) : Result.error("审核失败");
+    @Operation(summary = "重新提交退费审批")
+    @PostMapping("/resubmitApproval")
+    public Result<Void> resubmitApproval(@RequestParam Long applyId) {
+        return refundApplyService.resubmitApproval(applyId) ? Result.success("已提交审批", null) : Result.error("提交失败");
     }
 
     /**

@@ -56,6 +56,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -715,11 +717,33 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         Page<FlowTask> page = taskMapper.selectPage(
                 new Page<>(query.getPageNum(), query.getPageSize()), wrapper);
         // 候选人表达式要先按人过滤再分页，否则页内条数不稳；待办量按人收口后可控
+        // 同角色互审（收费员→收费处复核）时发起人自己也命中审批人表达式，但引擎禁止自审（approve/reject 会拦），
+        // 这种「点不动的待办」不能出现在发起人的待办列表里
+        Set<Long> selfStartedInstanceIds = selfStartedInstanceIds(page.getRecords(), operatorId(user));
         List<FlowTaskVO> mine = page.getRecords().stream()
                 .filter(task -> canHandle(task.getAssigneeExpr(), user))
+                .filter(task -> !selfStartedInstanceIds.contains(task.getInstanceId()))
                 .map(this::toTaskVO)
                 .toList();
         return PageResult.of(mine.size(), page.getCurrent(), page.getSize(), page.getPages(), mine);
+    }
+
+    /** 本页待办里由当前用户自己发起的实例 ID（这些待办不可由本人审批） */
+    private Set<Long> selfStartedInstanceIds(List<FlowTask> tasks, Long currentUserId) {
+        List<Long> instanceIds = tasks.stream()
+                .map(FlowTask::getInstanceId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (instanceIds.isEmpty() || currentUserId == null) {
+            return Set.of();
+        }
+        return instanceMapper.selectList(new LambdaQueryWrapper<FlowInstance>()
+                        .in(FlowInstance::getId, instanceIds)
+                        .eq(FlowInstance::getStartedByUserId, currentUserId))
+                .stream()
+                .map(FlowInstance::getId)
+                .collect(Collectors.toSet());
     }
 
     @Override

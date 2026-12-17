@@ -12,7 +12,8 @@ public enum BillingStatusEnum {
     UNBILLED(0, "未计费"),
     BILLED(1, "已计费"),
     FAILED(2, "计费失败"),
-    NO_NEED(3, "无需计费");
+    NO_NEED(3, "无需计费"),
+    REVERSED(4, "已红冲");
 
     private final int code;
     private final String label;

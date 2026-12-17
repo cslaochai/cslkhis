@@ -41,7 +41,7 @@
         </el-table-column>
         <el-table-column label="操作" width="120">
           <template #default="{ row }">
-            <el-button v-perm="'opd:appointments:add'" :disabled="row.availableSource <= 0" link size="small"
+            <el-button :icon="Calendar" v-perm="'opd:appointments:add'" :disabled="row.availableSource <= 0" link
                        type="primary"
                        @click="goRegister(row)">
               去挂号
@@ -65,6 +65,7 @@
 <script setup>
 import {computed} from 'vue';
 import {deskShiftLabel} from '@/lib/appointments';
+import {Calendar} from '@element-plus/icons-vue'
 
 // 周视图格子的「医生号源明细」弹框（从 AppointmentsView 拆出）。
 // 格子数据（某医生×某天的排班、被开关藏掉的班次）是看板事实，由主页面算好传进来；

@@ -25,9 +25,9 @@ export function applyBorrow(data) {
   return request.post('/charge/archiveBorrow/apply', data)
 }
 
-/** 审核（approve: true 通过 / false 拒绝） */
-export function auditBorrow(id, approve, remark) {
-  return request.post('/charge/archiveBorrow/audit', { id, approve, remark })
+/** 补发审批：给仍停在待审核、待办里没有流程的单据重新发起审批流程 */
+export function resubmitBorrowApproval(id) {
+  return request.post('/charge/archiveBorrow/resubmitApproval', null, { params: { id } })
 }
 
 /** 归还（借阅单 2→3） */

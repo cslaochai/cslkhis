@@ -65,6 +65,8 @@ public class EquipmentServiceImpl extends ServiceImpl<SysEquipmentMapper, SysEqu
                         .like(SysEquipment::getEquipmentCode, kw)
                         .or().like(SysEquipment::getEquipmentName, kw)
                         .or().like(SysEquipment::getModel, kw)
+                        // 采购验收后设备科手上只有出厂序列号，按序列号必须能直接查到这台机器
+                        .or().like(SysEquipment::getSerialNo, kw)
                         .or().like(SysEquipment::getDeptName, kw))
                 .orderByDesc(SysEquipment::getId);
         IPage<SysEquipment> page = sysEquipmentMapper.selectPage(new Page<>(q.getPageNum(), q.getPageSize()), w);
@@ -124,6 +126,7 @@ public class EquipmentServiceImpl extends ServiceImpl<SysEquipmentMapper, SysEqu
         e.setDeptName(TextUtil.trim(dto.getDeptName()));
         e.setBrand(TextUtil.trim(dto.getBrand()));
         e.setModel(TextUtil.trim(dto.getModel()));
+        e.setSerialNo(TextUtil.trim(dto.getSerialNo()));
         e.setSupplierId(dto.getSupplierId());
         e.setSupplierName(TextUtil.trim(dto.getSupplierName()));
         e.setPurchaseDate(dto.getPurchaseDate());
@@ -324,6 +327,7 @@ public class EquipmentServiceImpl extends ServiceImpl<SysEquipmentMapper, SysEqu
         vo.setDeptName(e.getDeptName());
         vo.setBrand(e.getBrand());
         vo.setModel(e.getModel());
+        vo.setSerialNo(e.getSerialNo());
         vo.setSupplierId(e.getSupplierId());
         vo.setSupplierName(e.getSupplierName());
         vo.setPurchaseDate(e.getPurchaseDate());

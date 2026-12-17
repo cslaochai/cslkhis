@@ -56,8 +56,8 @@
             </el-table-column>
             <el-table-column label="操作" width="140" align="center">
               <template #default="{ row }">
-                <el-button link type="primary" @click.stop="openPromptDetail(row)">详细</el-button>
-                <el-button link type="primary" @click.stop="openPromptEdit(row)">编辑</el-button>
+                <el-button :icon="View" link type="primary" @click.stop="openPromptDetail(row)">详细</el-button>
+                <el-button :icon="Edit" link type="primary" @click.stop="openPromptEdit(row)">编辑</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -162,13 +162,13 @@
             <el-table-column label="创建时间" prop="createTime" min-width="160"/>
             <el-table-column fixed="right" label="操作" width="250" align="center">
               <template #default="{ row }">
-                <el-button link type="primary" @click.stop="openDocEdit(row)">编辑</el-button>
-                <el-button v-if="rebuildMap[row.id]?.running" disabled link type="primary">重建中 {{ rebuildMap[row.id].progress }}%</el-button>
-                <el-button v-else link type="primary" @click.stop="startRebuild(row)">重建索引</el-button>
-                <el-button link :type="row.status === 0 ? 'warning' : 'success'" @click.stop="toggleStatus(row)">
+                <el-button :icon="Edit" link type="primary" @click.stop="openDocEdit(row)">编辑</el-button>
+                <el-button :icon="VideoPlay" v-if="rebuildMap[row.id]?.running" disabled link type="primary">重建中 {{ rebuildMap[row.id].progress }}%</el-button>
+                <el-button :icon="Refresh" v-else link type="primary" @click.stop="startRebuild(row)">重建索引</el-button>
+                <el-button :icon="row.status === 0 ? CircleClose : CircleCheck" link :type="row.status === 0 ? 'warning' : 'success'" @click.stop="toggleStatus(row)">
                   {{ row.status === 0 ? '停用' : '启用' }}
                 </el-button>
-                <el-button link type="danger" @click="removeDoc(row)">删除</el-button>
+                <el-button :icon="Delete" link type="danger" @click="removeDoc(row)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -319,8 +319,8 @@
             <el-table-column label="创建时间" prop="createTime" min-width="150"/>
             <el-table-column label="操作" width="110" align="center">
               <template #default="{ row }">
-                <el-button link type="primary" @click="openEvalCaseEdit(row)">编辑</el-button>
-                <el-button link type="danger" @click="removeEvalCase(row)">删除</el-button>
+                <el-button :icon="Edit" link type="primary" @click="openEvalCaseEdit(row)">编辑</el-button>
+                <el-button :icon="Delete" link type="danger" @click="removeEvalCase(row)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -365,7 +365,7 @@
             </el-table-column>
             <el-table-column label="操作" width="90" align="center">
               <template #default="{ row }">
-                <el-button link type="primary" @click="openEvalRunDetail(row)">结果</el-button>
+                <el-button :icon="Document" link type="primary" @click="openEvalRunDetail(row)">结果</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -450,6 +450,7 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import AiAdminIngestAdd from './AiAdminIngestAdd.vue';
 import AiAdminDocEdit from './AiAdminDocEdit.vue';
 import AiAdminEvalCaseEdit from './AiAdminEvalCaseEdit.vue';
+import {CircleCheck, CircleClose, Delete, Document, Edit, Refresh, VideoPlay, View} from '@element-plus/icons-vue'
 
 const activeTab = ref('qa');
 

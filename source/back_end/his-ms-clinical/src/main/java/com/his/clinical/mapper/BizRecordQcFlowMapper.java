@@ -56,6 +56,13 @@ public interface BizRecordQcFlowMapper extends BaseMapper<BizRecordQcFlow> {
     int countActiveByRecordId(@Param("recordId") Long recordId);
 
     /**
+     * 同一病历是否有过任何流转单（含已终审）——自动发起用的口径：
+     * 一份病案只走一次终末质控流转，否则同一病案的多张质控单会反复开新单
+     */
+    @Select("SELECT COUNT(*) FROM biz_record_qc_flow WHERE del_flag = 0 AND record_id = #{recordId}")
+    int countByRecordId(@Param("recordId") Long recordId);
+
+    /**
      * 按主键取流转单并加行锁（流转动作的并发闸门）
      */
     @Select("SELECT * FROM biz_record_qc_flow WHERE id = #{id} AND del_flag = 0 FOR UPDATE")

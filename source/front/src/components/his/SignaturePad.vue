@@ -72,6 +72,8 @@ const exportPng = () => (empty.value ? '' : canvas.value.toDataURL('image/png'))
 
 const clear = () => {
   ctx.clearRect(0, 0, props.width, props.height)
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, props.width, props.height)
   guide()
   empty.value = true
   emit('change', '')
@@ -131,6 +133,9 @@ onMounted(() => {
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   ctx.strokeStyle = '#1f2937'
+  // 恒定白底：导出 PNG 不透明，叠到纸面/印章上不会发虚穿透
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, props.width, props.height)
   guide()
 })
 

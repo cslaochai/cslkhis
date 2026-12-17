@@ -75,47 +75,47 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click="handleViewDetail(row)">
+            <el-button :icon="View" link type="primary" @click="handleViewDetail(row)">
               <el-icon class="mr-0.5">
                 <View/>
               </el-icon>
               详情
             </el-button>
-            <el-button
+            <el-button :icon="VideoPlay"
                 v-if="row.statusCode === 1"
-                link size="small" type="info"
+                link type="info"
                 @click="handleCheckIn(row)">
               签到
             </el-button>
-            <el-button
+            <el-button :icon="VideoPlay"
                 v-if="row.statusCode === 2"
-                link size="small" type="warning"
+                link type="warning"
                 @click="handleStartExam(row)">
               开始检查
             </el-button>
             <!-- sql/138 分岗：放射项目（item_type=1）技师只做「拍片完成」，诊断结论归放射诊断工作站 -->
-            <el-button
+            <el-button :icon="CircleCheck"
                 v-if="row.statusCode === 3 && row.itemType === 1"
-                link size="small" type="success"
+                link type="success"
                 @click="handleFinishShoot(row)">
               <el-icon class="mr-0.5">
                 <Aim/>
               </el-icon>
               拍片完成
             </el-button>
-            <el-button
+            <el-button :icon="EditPen"
                 v-if="row.statusCode === 3 && row.itemType !== 1"
-                link size="small" type="warning"
+                link type="warning"
                 @click="handleResultEntry(row)">
               <el-icon class="mr-0.5">
                 <Edit/>
               </el-icon>
               录入
             </el-button>
-            <el-button
+            <el-button :icon="CircleCheck"
                 v-if="row.statusCode === 4"
                 v-perm="'medtech:inspectionWorkstation:audit'"
-                link size="small" type="success"
+                link type="success"
                 @click="handleAudit(row)">
               审核
             </el-button>
@@ -277,7 +277,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {Aim, Check, Edit, Search, View} from '@element-plus/icons-vue';
+import {Aim, Check, Edit, Search, View, CircleCheck, EditPen, VideoPlay} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   auditInspection,
@@ -510,7 +510,7 @@ const handleSubmitResult = async () => {
     return;
   // 出结果即落报告医师签名：先取 PIN，取消则不提交
   const pin = await pinDialogRef.value.askPin();
-  if (!pin) {
+  if (pin == null) {
     ElMessage.info('已取消签名，检查结果未提交');
     return;
   }
@@ -563,7 +563,7 @@ const handleSubmitAudit = async () => {
   }
   // 审核即落审核医师签名：先取 PIN，取消则不提交
   const pin = await pinDialogRef.value.askPin();
-  if (!pin) {
+  if (pin == null) {
     ElMessage.info('已取消签名，审核未提交');
     return;
   }

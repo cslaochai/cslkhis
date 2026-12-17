@@ -46,4 +46,17 @@ public class TreatmentChargeInvoker {
         }
         return chargeFacadeService.bookFee(dto);
     }
+
+    /**
+     * 红冲（独立事务）：取消处置单/重排排期时把未结算的 L1 行冲成负数行。
+     *
+     * <p>已结算收款的账会被收费域拒绝（要求走退费），这里原样抛出，由调用方决定是留痕还是拦下。
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    public FeeRecordVO reverse(Long feeRecordId, String reason) {
+        if (feeRecordId == null) {
+            return null;
+        }
+        return chargeFacadeService.reverse(feeRecordId, reason);
+    }
 }

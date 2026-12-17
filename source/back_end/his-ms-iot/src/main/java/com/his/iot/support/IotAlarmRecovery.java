@@ -39,26 +39,12 @@ public final class IotAlarmRecovery {
                     List.of(code(IotEventCodeEnum.CARDIAC_ARREST), code(IotEventCodeEnum.VFIB)))
     );
 
-    /**
-     * 心跳判活类告警：没有对应的恢复报文，靠巡检查到「设备重新上报」来销警，
-     * 由 {@code IotEventService#resolveRecoveredAlarms} 消费。
-     */
-    private static final List<String> HEARTBEAT_ALARMS = List.of(
-            code(IotEventCodeEnum.DEVICE_OFFLINE),
-            code(IotEventCodeEnum.SIGNAL_WEAK),
-            code(IotEventCodeEnum.POSITION_UNKNOWN));
-
     private IotAlarmRecovery() {
     }
 
     /** 该恢复事件需要销掉的告警码清单；不是恢复事件则返回 null */
     public static List<String> alarmCodesOf(String recoveryCode) {
         return recoveryCode == null ? null : RECOVERY_TO_ALARMS.get(recoveryCode);
-    }
-
-    /** 心跳类告警码（设备重新上报即视为恢复） */
-    public static List<String> heartbeatAlarms() {
-        return HEARTBEAT_ALARMS;
     }
 
     private static String code(IotEventCodeEnum item) {

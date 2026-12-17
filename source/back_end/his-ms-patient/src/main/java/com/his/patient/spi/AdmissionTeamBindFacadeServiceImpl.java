@@ -19,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -60,9 +61,59 @@ public class AdmissionTeamBindFacadeServiceImpl implements AdmissionTeamBindFaca
         return created;
     }
 
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int switchTeam(AdmissionTeamBindDTO dto) {
+        if (dto == null || dto.getAdmissionId() == null) {
+            return 0;
+        }
+        LocalDateTime effective = dto.getEffectiveTime() == null ? LocalDateTime.now() : dto.getEffectiveTime();
+        String note = dto.getRemark() == null ? "换床转组" : dto.getRemark();
+
+        // 主管医师 + 主诊组长：旧组整体让位。置失效而不是删行 —— 谁在什么时候把病人交出去要查得出来
+        List<BizAttendingRelation> doctors = bizAttendingRelationMapper.selectList(
+                new LambdaQueryWrapper<BizAttendingRelation>()
+                        .eq(BizAttendingRelation::getAdmissionId, dto.getAdmissionId())
+                        .eq(BizAttendingRelation::getStatus, AttendingRelationStatusEnum.ACTIVE.getCode())
+                        .in(BizAttendingRelation::getRelationType,
+                                AttendingRelationTypeEnum.ATTENDING.getCode(),
+                                AttendingRelationTypeEnum.GROUP_LEADER.getCode()));
+        for (BizAttendingRelation row : doctors) {
+            row.setStatus(AttendingRelationStatusEnum.ENDED.getCode());
+            row.setExpireTime(effective);
+            row.setRemark(mergeRemark(row.getRemark(), note));
+            bizAttendingRelationMapper.updateById(row);
+        }
+
+        // 责任护士：床位换了组就换了护理责任，同样置失效（下一次按新组包床配置重建）
+        List<BizChargeNurseRelation> nurses = bizChargeNurseRelationMapper.selectList(
+                new LambdaQueryWrapper<BizChargeNurseRelation>()
+                        .eq(BizChargeNurseRelation::getAdmissionId, dto.getAdmissionId())
+                        .eq(BizChargeNurseRelation::getStatus, AttendingRelationStatusEnum.ACTIVE.getCode()));
+        for (BizChargeNurseRelation row : nurses) {
+            row.setStatus(AttendingRelationStatusEnum.ENDED.getCode());
+            row.setExpireTime(effective);
+            row.setRemark(mergeRemark(row.getRemark(), note));
+            bizChargeNurseRelationMapper.updateById(row);
+        }
+
+        // 旧关系都失效了，走同一套带出逻辑（此时没有有效关系，不会被「人工优先」跳过）
+        int created = autoBindTeam(dto);
+        log.info("[换床转组] admissionId={} 结束主管 {} 条 / 责任护士 {} 条，按新组重建 {} 条",
+                dto.getAdmissionId(), doctors.size(), nurses.size(), created);
+        return created;
+    }
+
+    /**
+     * 备注追加留痕。remark 是 VARCHAR，拼超长会让整条 update 报 Data too long，这里按列宽截断。
+     */
+    private String mergeRemark(String origin, String note) {
+        String merged = (origin == null || origin.isBlank()) ? note : origin + "；" + note;
+        return merged.length() > 200 ? merged.substring(0, 200) : merged;
+    }
+
     private int bindAttending(AdmissionTeamBindDTO dto, AttendingRelationTypeEnum type, Long doctorId,
-                              String patientName, LocalDateTime effective) {
-        if (doctorId == null || doctorId == 0L) {
+                              String patientName, LocalDateTime effective) {        if (doctorId == null || doctorId == 0L) {
             return 0;
         }
         // 该角色已有有效关系：人工指定的优先，配置层不覆盖

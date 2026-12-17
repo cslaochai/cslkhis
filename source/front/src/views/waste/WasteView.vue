@@ -73,13 +73,13 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="160">
           <template #default="{ row }">
-            <el-button v-if="row.status === 1" v-perm="'asset:waste:edit'" link size="small" type="primary"
+            <el-button :icon="Switch" v-if="row.status === 1" v-perm="'asset:waste:edit'" link type="primary"
                        @click="openHandover(row)">交接
             </el-button>
-            <el-button v-if="row.status === 2" v-perm="'asset:waste:edit'" link size="small" type="success"
+            <el-button :icon="CircleCheck" v-if="row.status === 2" v-perm="'asset:waste:edit'" link type="success"
                        @click="openDispose(row)">处置确认
             </el-button>
-            <el-button v-if="row.status === 1" v-perm="'asset:waste:delete'" link size="small" type="danger"
+            <el-button :icon="Delete" v-if="row.status === 1" v-perm="'asset:waste:delete'" link type="danger"
                        @click="del(row)">删除
             </el-button>
             <span v-if="row.status === 3" class="text-gray-400">已闭环</span>
@@ -112,7 +112,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, Delete, CircleCheck, Switch} from '@element-plus/icons-vue';
 import WasteRegisterAdd from './WasteRegisterAdd.vue';
 import WasteHandoverEdit from './WasteHandoverEdit.vue';
 import WasteDisposeEdit from './WasteDisposeEdit.vue';

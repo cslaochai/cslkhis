@@ -11,6 +11,10 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 
 /**
  * 医保目录对照表（院内项目 ↔ 国家医保编码，一对一）。
+ *
+ * <p>唯一键是 (item_type, item_code)：账单行只留院内编码快照、没有项目主键，
+ * 结算报关按编码反查；虚拟费用行（ZCF／GHF／诊查费加收）没有字典条目，item_id 记 0。
+ * 删除走物理删（唯一键不含 del_flag，软删会占键）。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -31,7 +35,7 @@ public class BizYbMapping extends BaseEntity {
     private Integer itemType;
 
     /**
-     * 院内项目ID（药品字典/治疗项目字典/检验项目字典/耗材字典的ID）
+     * 院内项目ID（药品字典/治疗项目字典/检验项目字典/耗材字典的ID；虚拟费用行为 0）
      */
     private Long itemId;
 

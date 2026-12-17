@@ -103,19 +103,19 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
-            <el-button v-if="Number(row.reportStatus) === 1" :data-testid="'audit-' + row.reportNo" size="small"
+            <el-button :icon="CircleCheck" link v-if="Number(row.reportStatus) === 1" :data-testid="'audit-' + row.reportNo"
                        type="primary" @click="onAudit(row)">审核
             </el-button>
-            <el-button v-if="[1, 2].includes(Number(row.reportStatus))" :data-testid="'return-' + row.reportNo" plain size="small"
+            <el-button :icon="RefreshLeft" link v-if="[1, 2].includes(Number(row.reportStatus))" :data-testid="'return-' + row.reportNo"
                        type="danger" @click="onReturn(row)">退报
             </el-button>
-            <el-button v-if="Number(row.reportStatus) === 2" :data-testid="'direct-' + row.reportNo" size="small"
+            <el-button :icon="Upload" link v-if="Number(row.reportStatus) === 2" :data-testid="'direct-' + row.reportNo"
                        type="success" @click="onDirect(row)">直报
             </el-button>
-            <el-button v-if="[1, 4].includes(Number(row.reportStatus))" v-perm="'emr:infectiousReport:edit'"
-                       :data-testid="'edit-' + row.reportNo" size="small" @click="onEdit(row)">修改
+            <el-button :icon="Edit" link type="primary" v-if="[1, 4].includes(Number(row.reportStatus))" v-perm="'emr:infectiousReport:edit'"
+                       :data-testid="'edit-' + row.reportNo" @click="onEdit(row)">修改
             </el-button>
-            <el-button :data-testid="'detail-' + row.reportNo" size="small" @click="showDetail(row)">详情</el-button>
+            <el-button :icon="View" link type="primary" :data-testid="'detail-' + row.reportNo" @click="showDetail(row)">详情</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -183,7 +183,7 @@
  */
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Refresh, Search, Warning} from '@element-plus/icons-vue'
+import {Refresh, Search, Warning, View, Edit, Upload, RefreshLeft, CircleCheck} from '@element-plus/icons-vue'
 import PatientSelect from '@/components/his/PatientSelect.vue'
 import request from '@/api/request'
 import {getDictDataMapList} from '@/api/system'

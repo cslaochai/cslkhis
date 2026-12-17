@@ -31,14 +31,14 @@
           </el-table-column>
           <el-table-column label="操作" width="190" fixed="right">
             <template #default="{row}">
-              <el-button link type="primary" size="small"
+              <el-button :icon="Document" link type="primary"
                          :disabled="!row.execRecordId"
                          data-testid="emg-order-ins-report" @click="viewInsReport(row)">报告
               </el-button>
-              <el-button link type="success" size="small"
+              <el-button :icon="Picture" link type="success"
                          data-testid="emg-order-ins-pacs" @click="viewPacs(row.id, 1)">影像
               </el-button>
-              <el-button link type="danger" size="small" :disabled="!editable || row.canDelete === false"
+              <el-button :icon="Delete" link type="danger" :disabled="!editable || row.canDelete === false"
                          data-testid="emg-order-ins-del" @click="delIns(row)">删
               </el-button>
             </template>
@@ -76,14 +76,14 @@
           </el-table-column>
           <el-table-column label="操作" width="190" fixed="right">
             <template #default="{row}">
-              <el-button link type="primary" size="small"
+              <el-button :icon="Document" link type="primary"
                          :disabled="!row.execRecordId"
                          data-testid="emg-order-lab-report" @click="viewLabReport(row)">报告
               </el-button>
-              <el-button link type="success" size="small"
+              <el-button :icon="Picture" link type="success"
                          data-testid="emg-order-lab-pacs" @click="viewPacs(row.id, 2)">影像
               </el-button>
-              <el-button link type="danger" size="small" :disabled="!editable || row.canDelete === false"
+              <el-button :icon="Delete" link type="danger" :disabled="!editable || row.canDelete === false"
                          data-testid="emg-order-lab-del" @click="delLab(row)">删
               </el-button>
             </template>
@@ -269,7 +269,7 @@
 <script setup>
 import {computed, onMounted, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Plus} from '@element-plus/icons-vue';
+import {Plus, Delete, Picture, Document} from '@element-plus/icons-vue';
 import {
   getInspectionApplyList, saveInspectionApply, deleteInspectionApply,
   getLaboratoryApplyList, saveLaboratoryApply, deleteLaboratoryApply,
@@ -390,7 +390,7 @@ const saveIns = async () => {
   if (!insForm.inspectionItemId) { ElMessage.warning('请选择检查项目'); return; }
   // 开单即签：先取 PIN，取消则整单不提交
   const pin = await pinDialogRef.value.askPin();
-  if (!pin) { ElMessage.info('已取消签名，检查申请未提交'); return; }
+  if (pin == null) { ElMessage.info('已取消签名，检查申请未提交'); return; }
   insSaving.value = true;
   try {
     const payload = {
@@ -458,7 +458,7 @@ const saveLab = async () => {
   if (!labForm.laboratoryItemId) { ElMessage.warning('请选择检验项目'); return; }
   // 开单即签：先取 PIN，取消则整单不提交
   const pin = await pinDialogRef.value.askPin();
-  if (!pin) { ElMessage.info('已取消签名，检验申请未提交'); return; }
+  if (pin == null) { ElMessage.info('已取消签名，检验申请未提交'); return; }
   labSaving.value = true;
   try {
     const payload = {

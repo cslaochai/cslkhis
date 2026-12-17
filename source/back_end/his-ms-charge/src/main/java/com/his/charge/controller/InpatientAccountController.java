@@ -10,6 +10,7 @@ import com.his.charge.vo.*;
 import com.his.spi.vo.PrepayBalanceVO;
 import com.his.spi.vo.PrepayVO;
 import com.his.common.base.Result;
+import com.his.common.constant.InpatientOpsRoleConst;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -39,8 +40,11 @@ public class InpatientAccountController {
     /**
      * 收预交金：住院结算页用自己的按钮码，入出院管理页沿用 ipd:inpatient:add。
      * 两侧都认是为了让「财务岗办住院收费」不必借医护页面的码 —— 借来的码收不回来（一收就把入出院管理的新增一起关掉）。
+     * <p>再叠一道岗位闸：预交金收退是收费窗口/护士站代收的作业动作，管理员持码但不碰钱
+     * （{@link InpatientOpsRoleConst#PREPAY_ROLES}）。
      */
-    private static final String SAVE_PREPAY = "hasAnyAuthority('ipd:settlement:add', 'ipd:inpatient:add')";
+    private static final String SAVE_PREPAY = "hasAnyAuthority('ipd:settlement:add', 'ipd:inpatient:add') and "
+            + InpatientOpsRoleConst.PREPAY_EXPR;
 
     /**
      * 办理出院结算（自费与医保同一入口，由入参 settleMode 分流）：同上，住院结算页用 ipd:settlement:edit。

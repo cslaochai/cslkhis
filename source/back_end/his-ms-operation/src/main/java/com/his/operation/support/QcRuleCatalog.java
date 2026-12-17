@@ -67,6 +67,24 @@ public class QcRuleCatalog {
     }
 
     /**
+     * 取规则下的全部启用词行（按 sort_order 升序）。
+     *
+     * <p>给"成对关系"类规则用（术式 ↔ 必备诊断、过敏原 ↔ 药品）：这类规则要同时读
+     * term 与 target_term，不能只取词面。规则未铺底返回空列表，由调用方决定是否为"不判"。
+     */
+    public List<BizQcRuleTerm> terms(String ruleCode) {
+        if (ruleCode == null || ruleCode.isBlank()) {
+            return Collections.emptyList();
+        }
+        List<BizQcRuleTerm> terms = termMapper.selectList(new LambdaQueryWrapper<BizQcRuleTerm>()
+                .eq(BizQcRuleTerm::getRuleCode, ruleCode)
+                .eq(BizQcRuleTerm::getStatus, 1)
+                .eq(BizQcRuleTerm::getDelFlag, 0)
+                .orderByAsc(BizQcRuleTerm::getSortOrder));
+        return terms == null ? Collections.emptyList() : terms;
+    }
+
+    /**
      * 规则是否排除该科室（排除科室ID 逗号分隔；空=全院生效）。
      */
     public boolean isExcluded(BizQcRule rule, Long deptId) {

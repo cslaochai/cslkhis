@@ -36,6 +36,13 @@
             <groupId>com.his</groupId>
             <artifactId>his-ca-sdk</artifactId>
         </dependency>
+        <!-- 拼音转换：新开账号的登录名按「姓名全拼」生成（重名加数字后缀）。
+             pinyin4j 是纯 Java 无本地库，名字里的多音字取第一读音即可满足登录名口径。 -->
+        <dependency>
+            <groupId>com.belerweb</groupId>
+            <artifactId>pinyin4j</artifactId>
+            <version>2.5.1</version>
+        </dependency>
     </dependencies>
 
     <build>

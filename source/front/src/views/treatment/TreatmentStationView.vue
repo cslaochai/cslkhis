@@ -76,6 +76,12 @@
             </el-table-column>
             <el-table-column label="疗程单号" prop="applyNo" width="180"/>
             <el-table-column label="治疗项目" min-width="140" prop="itemName" show-overflow-tooltip/>
+            <el-table-column label="部位 / 诊断" min-width="150" show-overflow-tooltip>
+              <template #default="{ row }">
+                <span data-testid="board-body-part">{{ row.bodyPart || '未填部位' }}</span>
+                <span v-if="row.diagnosis" class="text-gray-400 text-xs"> / {{ row.diagnosis }}</span>
+              </template>
+            </el-table-column>
             <el-table-column align="center" label="次数" width="60">
               <template #default="{ row }"><span data-testid="board-seq">第{{ row.execSeq }}次</span></template>
             </el-table-column>
@@ -112,20 +118,18 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="210">
               <template #default="{ row }">
-                <el-tooltip :content="row.canExecute ? '按次打卡并计费' : (row.cannotExecuteReason || '')"
+                <el-tooltip :content="row.canExecute ? '打卡执行（费用在开单时已记账，这里只核销）' : (row.cannotExecuteReason || '')"
                             placement="top">
                   <span>
-                    <el-button v-perm="'opd:treatmentStation:edit'" :disabled="!row.canExecute" data-testid="btn-execute" link
-                               size="small" type="primary"
+                    <el-button :icon="VideoPlay" v-perm="'opd:treatmentStation:edit'" :disabled="!row.canExecute" data-testid="btn-execute" link type="primary"
                                @click="openExecute(row)">打卡</el-button>
                   </span>
                 </el-tooltip>
-                <el-button v-if="Number(row.execStatus) === EXEC.PENDING" v-perm="'opd:treatmentStation:edit'" data-testid="btn-reschedule"
-                           link size="small"
+                <el-button :icon="Calendar" v-if="Number(row.execStatus) === EXEC.PENDING" v-perm="'opd:treatmentStation:edit'" data-testid="btn-reschedule"
+                           link
                            type="warning" @click="openReschedule(row)">改期
                 </el-button>
-                <el-button v-if="row.canRetryCharge" v-perm="'opd:treatmentStation:edit'" data-testid="btn-retry" link
-                           size="small" type="danger"
+                <el-button :icon="EditPen" v-if="row.canRetryCharge" v-perm="'opd:treatmentStation:edit'" data-testid="btn-retry" link type="danger"
                            @click="doRetryCharge(row)">补记
                 </el-button>
                 <span v-if="!row.canExecute && Number(row.execStatus) === EXEC.PENDING"
@@ -143,7 +147,7 @@
         </el-tab-pane>
 
         <!-- ============ B 治疗室登记 ============ -->
-        <el-tab-pane label="治疗室登记" name="open">
+        <el-tab-pane label="处置单登记 · 代录" name="open">
           <div class="rounded border border-gray-100 bg-gray-50 p-4 mb-4">
             <div class="grid grid-cols-4 gap-3">
               <div>
@@ -185,6 +189,16 @@
                 <el-input-number v-model="openForm.intervalDays" :max="30" :min="1" controls-position="right"
                                  style="width: 100%"/>
               </div>
+              <div>
+                <div class="text-xs text-gray-500 mb-1">处置部位（护士按部位执行）</div>
+                <el-input v-model="openForm.bodyPart" data-testid="open-body-part" maxlength="100"
+                          placeholder="如：左小腿外侧、腹壁切口"/>
+              </div>
+              <div>
+                <div class="text-xs text-gray-500 mb-1">临床诊断</div>
+                <el-input v-model="openForm.diagnosis" data-testid="open-diagnosis" maxlength="200"
+                          placeholder="如：术后切口感染"/>
+              </div>
               <div class="col-span-2">
                 <div class="text-xs text-gray-500 mb-1">备注</div>
                 <el-input v-model="openForm.remark" data-testid="open-remark" maxlength="200"
@@ -193,15 +207,15 @@
             </div>
             <div class="flex items-center gap-3 mt-3">
               <el-button v-perm="'opd:treatmentStation:add'" :loading="openForm.saving" data-testid="open-submit"
-                         type="primary" @click="submitApply">登记并排期
+                         type="primary" @click="submitApply">开单（代录）
               </el-button>
               <span class="text-sm text-gray-600" data-testid="open-plan">
-                计划总额 {{ money(openPlanAmount) }}（{{
+                待缴费 {{ money(openPlanAmount) }}（{{
                   openForm.totalTimes
                 }} 次 × {{ money(priceOf(openForm.treatmentItemId)) }}）
               </span>
               <span
-                  class="text-xs text-gray-400">开单即按「开始日 + 间隔 × (次数−1)」一次生成全部排期流水，之后逐次打卡；注射、输液、采血分别到注射室、门诊输液站、采血室办理</span>
+                  class="text-xs text-gray-400">处置类一次一单：总次数填 1，患者下次来做再开一单；只有理疗、康复这类疗程才按次数排期。开单只是生成待缴费账单，患者缴费后这里才能打卡；注射、输液、采血分别到注射室、门诊输液站、采血室办理</span>
             </div>
           </div>
 
@@ -228,6 +242,10 @@
                 <span class="text-gray-400 text-xs"> {{ row.itemTypeText }}</span>
               </template>
             </el-table-column>
+            <el-table-column label="部位 / 诊断" min-width="150" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.bodyPart || '未填部位' }}<span
+                  class="text-gray-400 text-xs" v-if="row.diagnosis"> / {{ row.diagnosis }}</span></template>
+            </el-table-column>
             <el-table-column align="center" label="进度" width="90">
               <template #default="{ row }"><span data-testid="apply-progress">{{ row.progressText }}</span></template>
             </el-table-column>
@@ -249,21 +267,34 @@
                 </el-tag>
               </template>
             </el-table-column>
+            <el-table-column label="缴费" width="90">
+              <template #default="{ row }">
+                <el-tag :type="Number(row.payStatus) === 1 ? 'success' : 'danger'" data-testid="apply-pay-status"
+                        effect="plain" size="small">{{ row.payStatusText }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="来源" width="100">
+              <template #default="{ row }">
+                <el-tag :type="Number(row.source) === 1 ? 'primary' : 'info'" data-testid="apply-source"
+                        size="small">{{ row.sourceText }}
+                </el-tag>
+              </template>
+            </el-table-column>
             <el-table-column fixed="right" label="操作" width="210">
               <template #default="{ row }">
-                <el-button data-testid="btn-apply-detail" link size="small" type="primary" @click="openDetail(row)">
+                <el-button :icon="View" data-testid="btn-apply-detail" link type="primary" @click="openDetail(row)">
                   详情
                 </el-button>
-                <el-button v-if="!Number(row.doneTimes) && Number(row.applyStatus) !== 2"
-                           v-perm="'opd:treatmentStation:edit'" data-testid="btn-apply-reschedule" link size="small"
+                <el-button :icon="RefreshRight" v-if="!Number(row.doneTimes) && Number(row.applyStatus) !== 2 && Number(row.payStatus) !== 1"
+                           v-perm="'opd:treatmentStation:edit'" data-testid="btn-apply-reschedule" link
                            type="warning" @click="openApplyReschedule(row)">重排
                 </el-button>
-                <el-button v-if="Number(row.applyStatus) !== 2" v-perm="'opd:treatmentStation:delete'" data-testid="btn-apply-cancel"
-                           link size="small"
+                <el-button :icon="CircleClose" v-if="Number(row.applyStatus) !== 2 && Number(row.payStatus) !== 1" v-perm="'opd:treatmentStation:delete'" data-testid="btn-apply-cancel"
+                           link
                            type="danger" @click="doApplyCancel(row)">取消
                 </el-button>
-                <el-button v-if="!Number(row.doneTimes)" v-perm="'opd:treatmentStation:delete'" data-testid="btn-apply-delete" link
-                           size="small"
+                <el-button :icon="Delete" v-if="!Number(row.doneTimes) && Number(row.payStatus) !== 1" v-perm="'opd:treatmentStation:delete'" data-testid="btn-apply-delete" link
                            type="danger" @click="doApplyDelete(row)">删除
                 </el-button>
               </template>
@@ -340,10 +371,10 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="110">
               <template #default="{ row }">
-                <el-button v-if="row.canExecute" v-perm="'opd:treatmentStation:edit'" link size="small" type="primary"
+                <el-button :icon="VideoPlay" v-if="row.canExecute" v-perm="'opd:treatmentStation:edit'" link type="primary"
                            @click="openExecute(row)">打卡
                 </el-button>
-                <el-button v-if="row.canRetryCharge" v-perm="'opd:treatmentStation:edit'" link size="small"
+                <el-button :icon="EditPen" v-if="row.canRetryCharge" v-perm="'opd:treatmentStation:edit'" link
                            type="danger" @click="doRetryCharge(row)">补记
                 </el-button>
               </template>
@@ -380,8 +411,8 @@
  * 项目下拉与后端开单校验都按 stationKind=7 收口；注射、输液、采血分别走注射室、门诊输液站、采血室。
  *
  * 三个 tab：
- *  A 今日治疗台 —— 按排期日看"今天该做哪几次"，逐次打卡（打卡即按次计费）；
- *  B 治疗室登记 —— 选患者→选这次就诊（挂号单）→选治疗室项目→定总次数/间隔/开始日，一次把排期落库；
+ *  A 今日治疗台 —— 按排期日看"今天该做哪几次"，逐次打卡核销；未缴费的单打卡会被后端拦住并给出原因；
+ *  B 处置单登记 —— 选患者→选这次就诊（挂号单）→选治疗室项目→定次数/开始日，开单即生成待缴费账单（此处开的是「代录」，医生开的在门诊医生站）；
  *  C 执行台账    —— 全量按次流水 + 计费状态分布，逾期/漏记账在这张表里被捞出来补。
  *
  * ⚠ 页面不判"能不能打卡"、不算进度：canExecute / overdue / progressText / canRetryCharge
@@ -390,7 +421,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, EditPen, VideoPlay, Delete, CircleClose, RefreshRight, View, Calendar} from '@element-plus/icons-vue';
 import PatientSelect from '@/components/his/PatientSelect.vue';
 import TreatmentStationExecEdit from './TreatmentStationExecEdit.vue';
 import TreatmentStationRescheduleEdit from './TreatmentStationRescheduleEdit.vue';
@@ -530,7 +561,8 @@ const doRetryCharge = async (row) => {
 const openForm = reactive({
   patientId: null, patientName: '', registId: null, registOptions: [],
   treatmentItemId: null, itemOptions: [], itemLoading: false,
-  totalTimes: 5, intervalDays: 1, startDate: today, remark: '', saving: false,
+  bodyPart: '', diagnosis: '',
+  totalTimes: 1, intervalDays: 1, startDate: today, remark: '', saving: false,
 });
 const priceOf = (itemId) => {
   const hit = openForm.itemOptions.find((i) => String(i.itemId) === String(itemId));
@@ -587,6 +619,10 @@ const submitApply = async () => {
     ElMessage.warning('请选择疗程开始日期');
     return;
   }
+  if (!openForm.bodyPart.trim()) {
+    ElMessage.warning('请填写处置部位（护士按部位执行）');
+    return;
+  }
   openForm.saving = true;
   try {
     const res = await treatmentApplyUpsert({
@@ -595,11 +631,16 @@ const submitApply = async () => {
       totalTimes: Number(openForm.totalTimes),
       intervalDays: Number(openForm.intervalDays),
       startDate: openForm.startDate,
+      bodyPart: openForm.bodyPart.trim(),
+      diagnosis: openForm.diagnosis.trim() || undefined,
       remark: openForm.remark.trim() || undefined,
+      // 来源不在前端传：后端按"登录人是否就是接诊医生"现算（医生申请 / 治疗室代录）
     });
     if (res.code === 200) {
       ElMessage.success(res.message || '登记成功');
       openForm.remark = '';
+      openForm.bodyPart = '';
+      openForm.diagnosis = '';
       // 治疗台也要一起刷：开单一次生成全部排期流水，不刷的话今天那次在治疗台上看不见
       await refreshAll();
     } 

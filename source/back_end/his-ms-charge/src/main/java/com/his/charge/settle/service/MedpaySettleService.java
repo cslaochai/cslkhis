@@ -18,6 +18,15 @@ public interface MedpaySettleService {
     MedpaySettleVO.SettleRow settleByBill(Long billId);
 
     /**
+     * 落医保端核定结果（source=2）。
+     *
+     * <p>与 {@link #settleByBill} 的院内预判（source=1）并存，互不覆盖。同一账单同一版本重复上传同一结果覆盖。
+     *
+     * @return 落库后的结果行；账单不存在或非出院结算账单时抛业务异常
+     */
+    MedpaySettleVO.SettleRow saveInsurerResult(MedpaySettleDTO.InsurerResult dto);
+
+    /**
      * 批量结算（billIds 为空取最近 50 张出院结算账单；非出院/未关联首页的账单跳过并计数）
      */
     MedpaySettleVO.BatchVO settleBatch(MedpaySettleDTO.SettleBatch dto);

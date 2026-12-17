@@ -72,16 +72,16 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button v-perm="'medtech:examAppoint:edit'" link size="small" type="primary" @click="openItems(row)">
+            <el-button :icon="Tickets" v-perm="'medtech:examAppoint:edit'" link type="primary" @click="openItems(row)">
               项目
             </el-button>
-            <el-button v-perm="'medtech:examAppoint:edit'" link size="small" type="primary"
+            <el-button :icon="Calendar" v-perm="'medtech:examAppoint:edit'" link type="primary"
                        @click="slot.deviceId = row.id; slot.date = today; loadBoardPanel()">号源
             </el-button>
-            <el-button v-perm="'medtech:examAppoint:edit'" link size="small" type="primary" @click="openDevice(row)">
+            <el-button :icon="Edit" v-perm="'medtech:examAppoint:edit'" link type="primary" @click="openDevice(row)">
               编辑
             </el-button>
-            <el-button v-perm="'medtech:examAppoint:delete'" link size="small" type="danger" @click="removeDevice(row)">
+            <el-button :icon="Delete" v-perm="'medtech:examAppoint:delete'" link type="danger" @click="removeDevice(row)">
               删除
             </el-button>
           </template>
@@ -168,7 +168,7 @@
         </el-table-column>
         <el-table-column label="操作" width="70">
           <template #default="{ $index }">
-            <el-button v-perm="'medtech:examAppoint:delete'" link size="small" type="danger"
+            <el-button :icon="Delete" v-perm="'medtech:examAppoint:delete'" link type="danger"
                        @click="removeItem($index)">移除
             </el-button>
           </template>
@@ -206,7 +206,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Calendar, Search} from '@element-plus/icons-vue';
+import {Calendar, Search, Delete, Edit, Tickets} from '@element-plus/icons-vue';
 import {
   deleteExamDevice,
   examDeviceItemSave,

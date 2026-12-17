@@ -120,25 +120,25 @@
             </el-table-column>
             <el-table-column align="center" fixed="right" label="操作" width="290">
               <template #default="{ row }">
-                <el-button v-if="row.canEditVitals" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-vital" link
+                <el-button :icon="DataLine" v-if="row.canEditVitals" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-vital" link
                            type="primary" @click="openVital(row)">体征
                 </el-button>
-                <el-button v-if="row.canEditVitals" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-med" link
+                <el-button :icon="FirstAidKit" v-if="row.canEditVitals" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-med" link
                            type="primary" @click="openMed(row)">用药
                 </el-button>
-                <el-button v-if="row.canEditVitals" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-update" link
+                <el-button :icon="Edit" v-if="row.canEditVitals" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-update" link
                            type="primary" @click="openUpdate(row)">编辑
                 </el-button>
-                <el-button v-if="row.canSubmit" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-submit" link
+                <el-button :icon="CircleCheck" v-if="row.canSubmit" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-submit" link
                            type="success" @click="handleSubmit(row)">提交
                 </el-button>
-                <el-button v-if="row.canAudit" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-audit" link
+                <el-button :icon="CircleCheck" v-if="row.canAudit" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-audit" link
                            type="warning" @click="handleAudit(row)">审核
                 </el-button>
-                <el-button v-if="row.canCharge && row.chargeStatus !== 1" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-charge"
+                <el-button :icon="Money" v-if="row.canCharge && row.chargeStatus !== 1" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-charge"
                            link type="primary" @click="handleCharge(row)">计费
                 </el-button>
-                <el-button
+                <el-button :icon="Phone"
                     v-if="row.recordStatus === 1 || row.recordStatus === 2"
                     v-perm="'ipd:anesthesia:add'"
                     data-testid="p134-record-followup"
@@ -148,7 +148,7 @@
                 >
                   随访
                 </el-button>
-                <el-button data-testid="g15-record-detail" link type="info" @click="openDetail(row)">详情</el-button>
+                <el-button :icon="View" data-testid="g15-record-detail" link type="info" @click="openDetail(row)">详情</el-button>
               </template>
             </el-table-column>
             <template #empty>
@@ -229,7 +229,7 @@
             </el-table-column>
             <el-table-column align="center" fixed="right" label="操作" width="150">
               <template #default="{ row }">
-                <el-button v-perm="'ipd:anesthesia:edit'" data-testid="g15-visit-finish" link type="primary"
+                <el-button :icon="CircleCheck" v-perm="'ipd:anesthesia:edit'" data-testid="g15-visit-finish" link type="primary"
                            @click="handleVisitFinish(row)">完成访视
                 </el-button>
               </template>
@@ -309,10 +309,10 @@
             </el-table-column>
             <el-table-column align="center" fixed="right" label="操作" width="180">
               <template #default="{ row }">
-                <el-button v-if="row.canScore" v-perm="'ipd:anesthesia:edit'" data-testid="g15-pacu-score" link
+                <el-button :icon="Odometer" v-if="row.canScore" v-perm="'ipd:anesthesia:edit'" data-testid="g15-pacu-score" link
                            type="primary" @click="openScore(row)">Aldrete 评分
                 </el-button>
-                <el-button v-if="row.canLeave" v-perm="'ipd:anesthesia:edit'" data-testid="g15-pacu-leave" link
+                <el-button :icon="Right" v-if="row.canLeave" v-perm="'ipd:anesthesia:edit'" data-testid="g15-pacu-leave" link
                            type="success" @click="handleLeave(row)">出室
                 </el-button>
               </template>
@@ -411,13 +411,13 @@
             </el-table-column>
             <el-table-column align="center" fixed="right" label="操作" width="190">
               <template #default="{ row }">
-                <el-button v-if="row.canEdit" v-perm="'ipd:anesthesia:edit'" :data-testid="`p134-fu-edit-${row.id}`" link
+                <el-button :icon="Edit" v-if="row.canEdit" v-perm="'ipd:anesthesia:edit'" :data-testid="`p134-fu-edit-${row.id}`" link
                            type="primary" @click="openFollowup(row)">编辑
                 </el-button>
-                <el-button v-if="row.canFinish" v-perm="'ipd:anesthesia:edit'" :data-testid="`p134-fu-finish-${row.id}`" link
+                <el-button :icon="CircleCheck" v-if="row.canFinish" v-perm="'ipd:anesthesia:edit'" :data-testid="`p134-fu-finish-${row.id}`" link
                            type="success" @click="handleFollowupFinish(row)">完成
                 </el-button>
-                <el-button v-if="row.canDelete" v-perm="'ipd:anesthesia:edit'" :data-testid="`p134-fu-del-${row.id}`" link
+                <el-button :icon="Delete" v-if="row.canDelete" v-perm="'ipd:anesthesia:edit'" :data-testid="`p134-fu-del-${row.id}`" link
                            type="danger" @click="handleFollowupDelete(row)">删除
                 </el-button>
                 <span v-if="row.followupStatus === 1" class="text-[11px] text-slate-400">已锁定</span>
@@ -476,7 +476,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Warning} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Warning, Delete, CircleCheck, Edit, Right, Odometer, View, Phone, Money, FirstAidKit, DataLine} from '@element-plus/icons-vue';
 import {
   auditAnesthesiaRecord,
   chargeAnesthesiaRecord,

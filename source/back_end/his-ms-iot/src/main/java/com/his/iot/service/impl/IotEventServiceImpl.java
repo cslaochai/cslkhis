@@ -432,33 +432,6 @@ public class IotEventServiceImpl extends ServiceImpl<IotEventMapper, IotEvent> i
         }
     }
 
-    /**
-     * 心跳巡检判定设备「又活了」时调用：销掉该设备的离线/弱信号/位置未知告警。
-     * <p>
-     * 没有走 {@code handle()}：那条路要登录态（人工处理），这里是后台线程，操作人写系统标识。
-     * 只动 {@code handled_flag=0} 的行，历史已处理的告警不受影响。
-     */
-    @Override
-    public int resolveRecoveredAlarms(String deviceNo) {
-        if (deviceNo == null || deviceNo.isBlank()) {
-            return 0;
-        }
-        try {
-            return baseMapper.update(null, Wrappers.<IotEvent>lambdaUpdate()
-                    .eq(IotEvent::getDeviceNo, deviceNo)
-                    .in(IotEvent::getEventCode, IotAlarmRecovery.heartbeatAlarms())
-                    .eq(IotEvent::getHandledFlag, IotEventHandleStatusEnum.PENDING.getCode())
-                    .set(IotEvent::getHandledFlag, IotEventHandleStatusEnum.HANDLED.getCode())
-                    .set(IotEvent::getHandleBy, "系统（设备恢复上报）")
-                    .set(IotEvent::getHandleTime, LocalDateTime.now())
-                    .set(IotEvent::getHandleRemark, "设备恢复上报，自动销警"));
-        } catch (Exception e) {
-            // 心跳巡检线程：销警失败不能把整轮巡检打断
-            log.warn("设备恢复自动销警失败 deviceNo={}：{}", deviceNo, e.getMessage());
-            return 0;
-        }
-    }
-
     private IotEventVO toVO(IotEvent e) {
         IotEventVO vo = new IotEventVO();
         vo.setId(e.getId());

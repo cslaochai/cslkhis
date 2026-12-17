@@ -151,7 +151,7 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="90">
             <template #default="{ row }">
-              <el-button :icon="View" link size="small" type="primary" @click="openCashierDetail(row)">
+              <el-button :icon="View" link type="primary" @click="openCashierDetail(row)">
                 详情
               </el-button>
             </template>
@@ -273,12 +273,11 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="130">
             <template #default="{ row }">
-              <el-button :icon="View" link size="small" type="primary" @click="openDayDetail(row)">详情</el-button>
+              <el-button :icon="View" link type="primary" @click="openDayDetail(row)">详情</el-button>
               <el-button
                   v-if="row.settleStatus === 1"
                   :icon="Select"
                   link
-                  size="small"
                   type="success"
                   @click="openDayDetail(row)"
               >

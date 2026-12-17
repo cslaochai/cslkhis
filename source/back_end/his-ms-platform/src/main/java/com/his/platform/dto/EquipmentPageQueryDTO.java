@@ -14,7 +14,7 @@ import java.io.Serializable;
 public class EquipmentPageQueryDTO extends PageParam implements Serializable {
 
     /**
-     * 关键词：设备编码/名称/型号/科室模糊
+     * 关键词：设备编码/名称/型号/序列号/科室模糊
      */
     private String keyword;
 

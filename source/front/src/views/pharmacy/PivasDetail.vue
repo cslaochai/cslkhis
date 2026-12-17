@@ -48,21 +48,17 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="210">
           <template #default="{ row }">
-            <el-button v-if="canAudit(row.status)" v-perm="'pharmacy:pivas:edit'" :icon="CircleCheck" :loading="actLoading"
-                       data-testid="pivas-audit-pass-btn" plain
-                       size="small" type="success" @click="onAuditPass(row)">审方通过
+            <el-button link v-if="canAudit(row.status)" v-perm="'pharmacy:pivas:edit'" :icon="CircleCheck" :loading="actLoading"
+                       data-testid="pivas-audit-pass-btn" type="success" @click="onAuditPass(row)">审方通过
             </el-button>
-            <el-button v-if="canAudit(row.status)" v-perm="'pharmacy:pivas:edit'" :icon="CircleClose" :loading="actLoading"
-                       data-testid="pivas-audit-reject-btn" plain
-                       size="small" type="danger" @click="onAuditReject(row)">退回
+            <el-button link v-if="canAudit(row.status)" v-perm="'pharmacy:pivas:edit'" :icon="CircleClose" :loading="actLoading"
+                       data-testid="pivas-audit-reject-btn" type="danger" @click="onAuditReject(row)">退回
             </el-button>
-            <el-button v-if="canCompound(row.status)" v-perm="'pharmacy:pivas:edit'" :icon="Van" :loading="actLoading"
-                       data-testid="pivas-compound-btn" plain
-                       size="small" type="primary" @click="onCompound(row)">调配
+            <el-button link v-if="canCompound(row.status)" v-perm="'pharmacy:pivas:edit'" :icon="Van" :loading="actLoading"
+                       data-testid="pivas-compound-btn" type="primary" @click="onCompound(row)">调配
             </el-button>
-            <el-button v-if="canVerify(row.status)" v-perm="'pharmacy:pivas:edit'" :icon="Box" :loading="actLoading"
-                       data-testid="pivas-verify-btn" plain
-                       size="small" type="success" @click="onVerify(row)">核对发放
+            <el-button link v-if="canVerify(row.status)" v-perm="'pharmacy:pivas:edit'" :icon="Box" :loading="actLoading"
+                       data-testid="pivas-verify-btn" type="success" @click="onVerify(row)">核对发放
             </el-button>
           </template>
         </el-table-column>

@@ -119,8 +119,8 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="190">
             <template #default="{ row }">
-              <el-button data-testid="btn-measures" link type="primary" @click="openMeasures(row)">措施</el-button>
-              <el-button
+              <el-button :icon="Tickets" data-testid="btn-measures" link type="primary" @click="openMeasures(row)">措施</el-button>
+              <el-button :icon="Plus"
                   v-perm="'nursing:vte:preventEdit'"
                   data-testid="btn-add-measure"
                   link
@@ -201,6 +201,7 @@ import {
   riskLevelTag,
   riskLevelText
 } from '@/lib/vte'
+import {Plus, Tickets} from '@element-plus/icons-vue'
 
 const overview = ref({})
 const wards = ref([])

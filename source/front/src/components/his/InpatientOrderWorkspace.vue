@@ -145,6 +145,16 @@
                 data-testid="p1-discharge-assess"
                 @click="openDischargeAssess"
             >出院评估</el-button>
+            <!-- 出院办理（释放床位、回写首页）是主管医师的开单动作：管理员只读、护士站不出现，
+                 别的医生的病人也点不了（后端 InpatientServiceImpl.assertAttendingDoctor 同口径） -->
+            <el-button
+                v-if="canConfirmDischarge"
+                :icon="CircleCheck"
+                data-testid="p1-discharge-confirm"
+                :title="dischargeConfirmBlockReason"
+                type="danger"
+                @click="openDischargeConfirm"
+            >出院办理</el-button>
             <!-- 病案首页是医生站页内入口：护士与管理员只读（后端 saveSummary 同口径） -->
             <el-button
                 v-if="canEditSummary && currentAdmission"
@@ -191,10 +201,18 @@
            class="shrink-0 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-5 py-2 text-sm"
            data-testid="cp-ws-noenroll">
         <span class="text-slate-600">本患者未入临床路径</span>
-        <span class="text-xs text-slate-400">诊断明确、符合准入标准后由经治医师入径（要求入院 24h 内并告知患者）；不入径也可继续诊疗，入径后偏离登记变异</span>
-        <el-button v-perm="'qc:clinicalPath:edit'" :icon="Plus" class="ml-auto" data-testid="cp-ws-enroll-btn"
-                   size="small" type="primary" plain @click="openEnrollDialog">选择路径入径
-        </el-button>
+        <span v-if="pathNoEnroll" class="text-xs text-amber-700" data-testid="cp-ws-noenroll-record">
+          已登记不入径：{{ noEnrollReasonText(pathNoEnroll.reasonType) }}<template v-if="pathNoEnroll.reason">（{{ pathNoEnroll.reason }}）</template>
+        </span>
+        <span v-else class="text-xs text-slate-400">诊断明确、符合准入标准后由经治医师入径（入院 24h 内并签署知情同意书）；不入径也可继续诊疗，入径后偏离登记变异</span>
+        <span class="ml-auto flex items-center gap-1.5">
+          <el-button v-perm="'qc:clinicalPath:edit'" data-testid="cp-ws-noenroll-btn" size="small" @click="openNoEnrollDialog">
+            {{ pathNoEnroll ? '修改不入径原因' : '登记不入径原因' }}
+          </el-button>
+          <el-button v-perm="'qc:clinicalPath:edit'" :icon="Plus" data-testid="cp-ws-enroll-btn"
+                     size="small" type="primary" plain @click="openEnrollDialog">选择路径入径
+          </el-button>
+        </span>
       </div>
 
       <!-- 工作区主体：页签即动作队列。ws-fill 让卡片撑满剩余高度、表格在自己的面板内滚
@@ -320,18 +338,18 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="150">
               <template #default="{ row }">
-                <el-button v-if="row.canVerify" v-perm="orderPerm('edit')" link size="small" type="primary"
+                <el-button :icon="CircleCheck" v-if="row.canVerify" v-perm="orderPerm('edit')" link type="primary"
                            @click="doVerify([row.id])">校对
                 </el-button>
                 <!-- 修改只对医生开放，且读后端 canEdit（=待校对）：后端 updateOne 早就支持单条改，
                      原先页面上没有入口，医生开错只能作废重开，白留一条作废记录。 -->
-                <el-button v-if="!isNurse && row.canEdit" v-perm="'ipd:order:edit'" data-testid="p1-edit-order" link size="small"
+                <el-button :icon="Edit" v-if="!isNurse && row.canEdit" v-perm="'ipd:order:edit'" data-testid="p1-edit-order" link
                            type="primary" @click="openEdit(row)">修改
                 </el-button>
-                <el-button v-if="row.canStop" v-perm="'ipd:order:edit'" link size="small" type="warning"
+                <el-button :icon="VideoPause" v-if="row.canStop" v-perm="'ipd:order:edit'" link type="warning"
                            @click="doStop(row)">停止
                 </el-button>
-                <el-button v-if="row.canCancel" v-perm="orderPerm('delete')" link size="small" type="danger"
+                <el-button :icon="CircleClose" v-if="row.canCancel" v-perm="orderPerm('delete')" link type="danger"
                            @click="doCancel(row)">作废
                 </el-button>
                 <span v-if="!row.canVerify && !row.canStop && !row.canCancel && !(!isNurse && row.canEdit)"
@@ -428,10 +446,10 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="110">
               <template #default="{ row }">
-                <el-button v-perm="orderPerm('edit')" link size="small" type="primary" @click="doVerify([row.id])">
+                <el-button :icon="CircleCheck" v-perm="orderPerm('edit')" link type="primary" @click="doVerify([row.id])">
                   校对
                 </el-button>
-                <el-button v-perm="orderPerm('delete')" link size="small" type="danger" @click="doCancel(row)">作废
+                <el-button :icon="CircleClose" v-perm="orderPerm('delete')" link type="danger" @click="doCancel(row)">作废
                 </el-button>
               </template>
             </el-table-column>
@@ -528,10 +546,10 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="140">
               <template #default="{ row }">
-                <el-button v-perm="orderPerm('edit')" link size="small" type="primary" @click="doExecuteOne(row, 2)">
+                <el-button :icon="VideoPlay" v-perm="orderPerm('edit')" link type="primary" @click="doExecuteOne(row, 2)">
                   执行
                 </el-button>
-                <el-button v-perm="orderPerm('edit')" link size="small" type="warning" @click="doExecuteOne(row, 3)">
+                <el-button :icon="DArrowRight" v-perm="orderPerm('edit')" link type="warning" @click="doExecuteOne(row, 3)">
                   跳过
                 </el-button>
               </template>
@@ -626,9 +644,9 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="90">
               <template #default="{ row }">
-                <el-button
+                <el-button :icon="FirstAidKit"
                     v-if="row.infusion && row.execStatus === 2"
-                    data-testid="g14-open-infusion" link size="small" type="primary"
+                    data-testid="g14-open-infusion" link type="primary"
                     @click="openInfusion(row)"
                 >
                   输液
@@ -698,7 +716,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="100">
               <template #default="{ row }">
-                <el-button :data-testid="`p1-lab-detail-${row.id}`" link size="small" type="primary"
+                <el-button :icon="View" :data-testid="`p1-lab-detail-${row.id}`" link type="primary"
                            @click="openLabDetail(row)">
                   查看报告
                 </el-button>
@@ -769,7 +787,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="100">
               <template #default="{ row }">
-                <el-button :data-testid="`p1-ins-detail-${row.id}`" link size="small" type="primary"
+                <el-button :icon="View" :data-testid="`p1-ins-detail-${row.id}`" link type="primary"
                            @click="openInsDetail(row)">
                   查看报告
                 </el-button>
@@ -1259,13 +1277,13 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="170">
             <template #default="{ row }">
-              <el-button link size="small" type="primary" @click="toggleTemplatePreview(row)">
+              <el-button :icon="previewTemplateId === String(row.id) ? Operation : View" link type="primary" @click="toggleTemplatePreview(row)">
                 {{ previewTemplateId === String(row.id) ? '收起' : '明细' }}
               </el-button>
-              <el-button v-perm="'ipd:order:add'" link size="small" type="primary"
+              <el-button :icon="CopyDocument" v-perm="'ipd:order:add'" link type="primary"
                          @click="applyTemplate(String(row.id))">套用
               </el-button>
-              <el-button v-perm="'ipd:order:delete'" link size="small" type="danger" @click="removeTemplate(row)">删除
+              <el-button :icon="Delete" v-perm="'ipd:order:delete'" link type="danger" @click="removeTemplate(row)">删除
               </el-button>
             </template>
           </el-table-column>
@@ -1291,12 +1309,12 @@
       </el-dialog>
     </div>
 
-    <!-- 医生站出院评估：签评估 + 写出院记录 + 开证明；确认出院留给病区护士站 -->
+    <!-- 出院：assess=签评估 + 写出院记录 + 开证明；full=连「确认出院」一起办（只给主管医师/科主任） -->
     <InpatientDischargeEdit
         v-model="dischargeAssessVisible"
         :row="dischargeAssessRow"
         :employees="[]"
-        mode="assess"
+        :mode="dischargeMode"
         @saved="refreshAll"
     />
 
@@ -1317,21 +1335,57 @@
           <el-select v-model="enrollForm.pathwayId" :fit-input-width="false" class="w-full" filterable
                      placeholder="输入病种名称检索（默认本科室模板）" data-testid="cp-ws-pathway-select">
             <el-option v-for="p in enrollPathways" :key="p.id"
-                       :label="`${p.pathwayName} ${p.version}（${p.pathwayCode}）`" :value="p.id"/>
+                       :label="enrollOptionLabel(p)" :value="p.id"/>
           </el-select>
         </el-form-item>
         <el-form-item label="入径日期">
           <el-date-picker v-model="enrollForm.enrollDate" class="w-full" placeholder="入径日期"
                           type="date" value-format="YYYY-MM-DD"/>
         </el-form-item>
+        <el-form-item label="知情同意" required>
+          <el-checkbox v-model="enrollForm.consentSigned" data-testid="cp-ws-consent">已告知患者并签署《临床路径知情同意书》</el-checkbox>
+        </el-form-item>
+        <div v-if="enrollAdmitHint" :class="enrollAdmitHint.tone" class="pl-[90px] -mt-2 pb-1 text-xs"
+             data-testid="cp-ws-admit-hint">
+          {{ enrollAdmitHint.text }}
+        </div>
         <div class="pl-[90px] text-xs text-slate-400">
           共 {{ enrollPathways.length }} 张使用中模板（{{ myDeptName || '全院' }}）；入径时点＝诊断明确后 24h 内，由经治医师操作
         </div>
       </el-form>
       <template #footer>
         <el-button @click="enrollDlgVisible = false">取消</el-button>
-        <el-button :disabled="!enrollForm.pathwayId" :loading="enrolling" type="primary" @click="submitEnroll">
+        <el-button :disabled="!enrollForm.pathwayId || !enrollForm.consentSigned" :loading="enrolling" type="primary"
+                   @click="submitEnroll">
           确认入径
+        </el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 不入径原因登记：一次住院未入径时登记原因（与在径互斥），供不入径率统计 -->
+    <el-dialog v-model="noEnrollDlgVisible" :title="pathNoEnroll ? '修改不入径原因' : '登记不入径原因'" width="480px">
+      <el-form label-width="90px">
+        <el-form-item label="患者">
+          <span class="text-slate-800">{{ currentAdmission?.patientName || '' }}</span>
+          <span class="ml-2 text-xs text-slate-400">{{ currentAdmission?.admissionNo || admissionId }}</span>
+        </el-form-item>
+        <el-form-item label="原因类型" required>
+          <el-select v-model="noEnrollForm.reasonType" :fit-input-width="false" class="w-full"
+                     data-testid="cp-ws-noenroll-reason" placeholder="选择不入径原因">
+            <el-option v-for="d in noEnrollReasonDict" :key="d.dictValue" :label="d.dictLabel"
+                       :value="Number(d.dictValue)"/>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="原因说明">
+          <el-input v-model="noEnrollForm.reason" :rows="3" data-testid="cp-ws-noenroll-text" maxlength="200"
+                    placeholder="选「其他」时必填" show-word-limit type="textarea"/>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="noEnrollDlgVisible = false">取消</el-button>
+        <el-button :disabled="!noEnrollForm.reasonType" :loading="noEnrollSaving" data-testid="cp-ws-noenroll-submit"
+                   type="primary" @click="submitNoEnroll">
+          保存
         </el-button>
       </template>
     </el-dialog>
@@ -1341,7 +1395,7 @@
 <script setup>
 import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {CircleCheck, Collection, Delete, Document, Plus, Refresh, Search, Select, Tickets, Warning,} from '@element-plus/icons-vue';
+import {CircleCheck, Collection, Delete, Document, Plus, Refresh, Search, Select, Tickets, Warning, CopyDocument, Operation, View, FirstAidKit, DArrowRight, VideoPlay, CircleClose, VideoPause, Edit} from '@element-plus/icons-vue';
 import {getInpatientListPage, getMyDeptInpatientListPage} from '@/api/inpatient';
 import {getPatientFullDetail} from '@/api/patient';
 import {getInspectionRecordListPage, getLaboratoryDetail, getLaboratoryRecordListPage} from '@/api/medicaltech';
@@ -1357,6 +1411,7 @@ import {dosageUnitOptions, frequencyOptions, loadOrderUsageOptions, routeOptions
 import {ORDER_CLASS_OPTIONS} from '@/lib/orderItemDict';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {hasPerm} from '@/lib/perm';
+import {CHIEF_DOCTOR_ROLE, DISCHARGE_ROLES, hasAnyRole} from '@/lib/inpatientOps';
 import {
   addInfusionRound,
   cancelInpatientOrder,
@@ -1378,12 +1433,13 @@ import {
   upsertOrderTemplate,
   verifyInpatientOrder,
 } from '@/api/inpatientOrder';
-import {enrollUpsert, getActiveEnrollByAdmission, getActivePathwayList, pathwayOrderCheck, varianceUpsert} from '@/api/pathway';
+import {enrollUpsert, getActiveEnrollByAdmission, getActivePathwayList, getNoEnrollByAdmission, listAdmissionsForEnroll, noEnrollUpsert, pathwayOrderCheck, varianceUpsert} from '@/api/pathway';
 
 const props = defineProps({
   mode: {type: String, required: false, default: 'doctor'}
 });
 const isNurse = computed(() => props.mode === 'nurse');
+const currentRole = localStorage.getItem('currentRole') || '';
 // 系统管理员没有挂科室：左栏退回全院在院患者，否则进医生站永远空列表、连出院评估都看不到
 const isAdmin = computed(() => (localStorage.getItem('currentRole') || '') === '10012');
 // 只有「校对/执行」按 mode 切码：护士站用 ipd:nurse:edit（后端 /verify、/exec/complete 两侧都认）。
@@ -1410,6 +1466,24 @@ const admissionId = ref('');
 const currentAdmission = ref(null);
 const dischargeAssessVisible = ref(false);
 const dischargeAssessRow = ref(null);
+/** assess=只签评估与文书；full=连确认出院一起办 */
+const dischargeMode = ref('assess');
+/**
+ * 出院办理的归属闸：岗位必须是医师岗（医生/急诊医生/科主任），且是本患者的主管医师。
+ * 科主任可代本科室任何患者；老数据没登记入院医生（doctorId 空）判不了归属，放行交后端兜。
+ */
+const dischargeConfirmBlockReason = computed(() => {
+  const a = currentAdmission.value;
+  if (!a) return '未选择患者';
+  if (currentRole === CHIEF_DOCTOR_ROLE) return '';
+  const mine = String(localStorage.getItem('employeeId') || '');
+  if (!a.doctorId || !mine) return '';
+  return String(a.doctorId) === mine ? '' : `仅该患者的主管医师（${a.doctorName || '—'}）或科主任可办理出院`;
+});
+const canConfirmDischarge = computed(() => !isNurse.value && !isAdmin.value
+  && currentAdmission.value
+  && hasAnyRole(currentRole, DISCHARGE_ROLES)
+  && !dischargeConfirmBlockReason.value);
 const openDischargeAssess = () => {
   const a = currentAdmission.value;
   if (!a)
@@ -1419,7 +1493,23 @@ const openDischargeAssess = () => {
     admissionId: a.admissionId,
     patientName: a.patientName,
     admissionNo: a.admissionNo,
+    mainDiagnosisName: a.mainDiagnosisName || a.diagnosis,
   };
+  dischargeMode.value = 'assess';
+  dischargeAssessVisible.value = true;
+};
+const openDischargeConfirm = () => {
+  const a = currentAdmission.value;
+  if (!a)
+    return;
+  dischargeAssessRow.value = {
+    id: a.admissionId,
+    admissionId: a.admissionId,
+    patientName: a.patientName,
+    admissionNo: a.admissionNo,
+    mainDiagnosisName: a.mainDiagnosisName || a.diagnosis,
+  };
+  dischargeMode.value = 'full';
   dischargeAssessVisible.value = true;
 };
 
@@ -1739,13 +1829,24 @@ const todayStr = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+/** 未入径原因登记（与在径互斥；只在未在径时展示） */
+const pathNoEnroll = ref(null);
 const loadPathwayEnroll = async () => {
   pathEnroll.value = null;
+  pathNoEnroll.value = null;
   if (isNurse.value || !admissionId.value)
     return;
   try {
     const res = await getActiveEnrollByAdmission(admissionId.value);
     pathEnroll.value = res?.data || null;
+    if (!pathEnroll.value) {
+      try {
+        const ne = await getNoEnrollByAdmission(admissionId.value);
+        pathNoEnroll.value = ne?.data || null;
+      } catch (e2) {
+        console.warn('加载不入径登记失败', e2);
+      }
+    }
   } catch (e) {
     // 路径横幅只是提示，拉不到不弹错、不挡医嘱主线
     console.warn('加载临床路径失败', e);
@@ -1763,10 +1864,39 @@ const pathPlanSteps = computed(() => {
 const enrollDlgVisible = ref(false);
 const enrolling = ref(false);
 const enrollPathways = ref([]);
-const enrollForm = reactive({pathwayId: null, enrollDate: todayStr()});
+const enrollAdmitCode = ref('');
+const enrollForm = reactive({pathwayId: null, enrollDate: todayStr(), consentSigned: false});
+/** 模板准入编码前缀是否命中患者入院诊断编码；模板未配置准入编码视为不限制 */
+const enrollPrefixMatch = (p) => {
+  if (!p?.icd10Prefix)
+    return true;
+  const code = String(enrollAdmitCode.value || '').trim().toUpperCase();
+  if (!code)
+    return false;
+  return String(p.icd10Prefix).split(/[,，]/).map((s) => s.trim().toUpperCase()).filter(Boolean)
+      .some((pre) => code.startsWith(pre));
+};
+const enrollOptionLabel = (p) => {
+  const base = `${p.pathwayName} ${p.version}（${p.pathwayCode}）`;
+  if (!p.icd10Prefix || !enrollAdmitCode.value)
+    return base;
+  return enrollPrefixMatch(p) ? `${base} ·符合准入` : base;
+};
+const enrollAdmitHint = computed(() => {
+  const p = enrollPathways.value.find((x) => String(x.id) === String(enrollForm.pathwayId));
+  if (!p || !p.icd10Prefix)
+    return null;
+  if (!enrollAdmitCode.value)
+    return {text: '该患者入院诊断未填 ICD-10 编码，无法校验准入病种（入径时会被拒绝，请先补全入院诊断）', tone: 'text-amber-600'};
+  return enrollPrefixMatch(p)
+      ? {text: `入院诊断编码 ${enrollAdmitCode.value} 符合该模板准入病种`, tone: 'text-emerald-700'}
+      : {text: `入院诊断编码 ${enrollAdmitCode.value} 不在该模板准入编码（${p.icd10Prefix}）内，不能入径`, tone: 'text-rose-600'};
+});
 const openEnrollDialog = async () => {
   enrollForm.pathwayId = null;
   enrollForm.enrollDate = todayStr();
+  enrollForm.consentSigned = false;
+  enrollAdmitCode.value = '';
   enrollDlgVisible.value = true;
   try {
     // 本科室模板优先；科室没有可用模板时退回全院，避免下拉空着没法入径
@@ -1774,6 +1904,19 @@ const openEnrollDialog = async () => {
     let list = deptRes?.data || [];
     if (!list.length)
       list = (await getActivePathwayList({}))?.data || [];
+    // 取该次住院的入院诊断编码（准入病种比对用；取不到不挡打开弹框）
+    try {
+      const kw = currentAdmission.value?.admissionNo || currentAdmission.value?.patientName || '';
+      const cands = await listAdmissionsForEnroll({keyword: kw || undefined, limit: 20});
+      const hit = (cands?.data || []).find((x) => String(x.admissionId) === String(admissionId.value));
+      enrollAdmitCode.value = hit?.admitDiagnosisCode || '';
+    } catch (e2) {
+      console.warn('加载入院诊断编码失败', e2);
+    }
+    // 命中准入编码的模板排前面，医生优先选
+    if (enrollAdmitCode.value) {
+      list = [...list].sort((a, b) => Number(enrollPrefixMatch(b)) - Number(enrollPrefixMatch(a)));
+    }
     enrollPathways.value = list;
   } catch (e) {
     console.error('加载路径模板失败', e);
@@ -1783,6 +1926,10 @@ const openEnrollDialog = async () => {
 const submitEnroll = async () => {
   if (!admissionId.value || !enrollForm.pathwayId)
     return;
+  if (!enrollForm.consentSigned) {
+    ElMessage.warning('请先确认已告知患者并签署临床路径知情同意书');
+    return;
+  }
   enrolling.value = true;
   try {
     // admissionId 是雪花串，按字符串下发由后端反序列化为 Long，前端不做 Number 转换（19 位会丢精度）
@@ -1790,6 +1937,8 @@ const submitEnroll = async () => {
       admissionId: String(admissionId.value),
       pathwayId: enrollForm.pathwayId,
       enrollDate: enrollForm.enrollDate,
+      consentSigned: 1,
+      enrollSource: 1,
     });
     if (res.code === 200) {
       ElMessage.success('已入径，本日计划见页头横幅');
@@ -1800,6 +1949,54 @@ const submitEnroll = async () => {
     console.error('入径失败', e);
   } finally {
     enrolling.value = false;
+  }
+};
+
+// ---- 不入径原因登记（未入径时登记原因，与在径互斥） ----
+const noEnrollDlgVisible = ref(false);
+const noEnrollSaving = ref(false);
+const noEnrollReasonDict = ref([]);
+const noEnrollForm = reactive({reasonType: null, reason: ''});
+const noEnrollReasonText = (v) => dictLabelText(noEnrollReasonDict.value, v);
+const loadNoEnrollReasonDict = async () => {
+  try {
+    const m = await loadDictDataMap(DICT_TYPE.PATHWAY_NOENROLL_REASON);
+    noEnrollReasonDict.value = m?.[DICT_TYPE.PATHWAY_NOENROLL_REASON] || [];
+  } catch (e) {
+    console.error('加载不入径原因字典失败', e);
+  }
+};
+const openNoEnrollDialog = () => {
+  noEnrollForm.reasonType = pathNoEnroll.value?.reasonType ?? null;
+  noEnrollForm.reason = pathNoEnroll.value?.reason || '';
+  noEnrollDlgVisible.value = true;
+};
+const submitNoEnroll = async () => {
+  if (!admissionId.value || !noEnrollForm.reasonType) {
+    ElMessage.warning('请选择不入径原因类型');
+    return;
+  }
+  // 原因类型选「其他」时须写说明（后端同样校验）
+  if (Number(noEnrollForm.reasonType) === 5 && !noEnrollForm.reason.trim()) {
+    ElMessage.warning('不入径原因选择「其他」时须填写说明');
+    return;
+  }
+  noEnrollSaving.value = true;
+  try {
+    const res = await noEnrollUpsert({
+      admissionId: String(admissionId.value),
+      reasonType: noEnrollForm.reasonType,
+      reason: noEnrollForm.reason.trim() || undefined,
+    });
+    if (res.code === 200) {
+      ElMessage.success('不入径原因已登记');
+      noEnrollDlgVisible.value = false;
+      await loadPathwayEnroll();
+    }
+  } catch (e) {
+    console.error('不入径登记失败', e);
+  } finally {
+    noEnrollSaving.value = false;
   }
 };
 
@@ -2262,7 +2459,7 @@ const submitOrder = async () => {
   }
   // 医嘱开立要落开立医师签名：先取 PIN，取消则不提交
   const pin = await pinDialogRef.value.askPin();
-  if (!pin) {
+  if (pin == null) {
     ElMessage.info('已取消签名，医嘱未开立');
     return;
   }
@@ -2304,7 +2501,7 @@ const doVerify = async (ids) => {
   }
   // 校对要落护士签名：一次可校多条，弹一次 PIN 复用于本批次全部签名
   const pin = await pinDialogRef.value.askPin();
-  if (!pin) {
+  if (pin == null) {
     ElMessage.info('已取消签名，校对未提交');
     return;
   }
@@ -2491,8 +2688,9 @@ onMounted(async () => {
   window.addEventListener('resize', measureWorkspace);
   await Promise.all([
     loadMyDept(),
-    isNurse.value ? Promise.resolve() : loadDictDataMap(`${DICT_TYPE.INSPECTION_RECORD_STATUS},${DICT_TYPE.LABORATORY_RECORD_STATUS}`).then((m) => {
+    isNurse.value ? Promise.resolve() : loadDictDataMap(`${DICT_TYPE.INSPECTION_RECORD_STATUS},${DICT_TYPE.LABORATORY_RECORD_STATUS},${DICT_TYPE.PATHWAY_NOENROLL_REASON}`).then((m) => {
       recordStatusDict.value = m;
+      noEnrollReasonDict.value = m?.[DICT_TYPE.PATHWAY_NOENROLL_REASON] || [];
     }),
   ]);
   await loadAdmissions();

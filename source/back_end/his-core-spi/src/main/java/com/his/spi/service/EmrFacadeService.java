@@ -154,6 +154,17 @@ public interface EmrFacadeService {
     void revertInspectionApply(Long applyId);
 
     /**
+     * 门诊处置已缴费：入参是<b>执行流水ID</b>（L1 记账行的 source_id 就是 recordId，一次一行才不撞幂等键），
+     * 由实现反查所属处置单并把 pay_status 置已缴费。
+     */
+    void advanceTreatmentRecord(Long recordId);
+
+    /**
+     * 门诊处置退费：同样按执行流水ID，未执行的那一次退费后处置单回到待缴费。
+     */
+    void revertTreatmentRecord(Long recordId);
+
+    /**
      * 退费前置闸门：这些处方明细里有药还没退就不许退费。
      *
      * @param prescriptionDetailIds 处方明细ID清单

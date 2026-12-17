@@ -395,7 +395,7 @@
                           <span class="text-xs text-slate-500">天数</span>
                           <el-input-number v-model="rxDraft.longPrescriptionDays" :min="1" :max="90" size="small"
                                            class="!w-24" data-testid="emg-doc-longrx-days"/>
-                          <span class="text-[10px] text-slate-400">1~90 天</span>
+                          <span class="text-[10px] text-slate-400">1~90 天；数量须够这些天</span>
                         </template>
                         <el-tooltip v-else-if="!chronicQualified" effect="dark"
                                     :content="longRxDiagnosisIsChronic
@@ -474,7 +474,7 @@
                       </el-table-column>
                       <el-table-column v-if="currentRxType !== 3" label="天数" width="100">
                         <template #default="{row}">
-                          <el-input v-model="row.duration" size="small"/>
+                          <el-input v-model="row.duration" :disabled="rxDraft.isLongPrescription" size="small"/>
                         </template>
                       </el-table-column>
                       <el-table-column label="备注" min-width="110">
@@ -643,7 +643,7 @@
         </el-table-column>
         <el-table-column label="操作" width="90" align="center">
           <template #default="{row}">
-            <el-button link type="primary" size="small" :loading="pkgApplying"
+            <el-button :icon="CopyDocument" link type="primary" :loading="pkgApplying"
                        data-testid="emg-doc-pkg-apply" @click="applyPkg(row)">套用
             </el-button>
           </template>
@@ -743,10 +743,11 @@
 </template>
 
 <script setup>
-import {computed, onBeforeUnmount, onMounted, reactive, ref} from 'vue';
+import {computed, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {useRoute, useRouter} from 'vue-router';
 import {
+  CopyDocument,
   Bell,
   Delete,
   FirstAidKit,
@@ -1489,6 +1490,19 @@ const rxErrors = ref([]);
 
 const rxDetailCount = computed(() => rxLoaded.reduce((s, p) => s + (p.details?.length || 0), 0));
 
+// 长处方天数与明细疗程必须同源：处方头填一次，明细「天数」跟着走并置灰。
+// 否则处方头 90 天、明细仍 7 天，发药/统计/审方各算一套，长处方等于只写了个标签（后端保存时同样归一）。
+watch(() => [rxDraft.isLongPrescription, rxDraft.longPrescriptionDays], () => {
+  if (!rxDraft.isLongPrescription || currentRxType.value === 3)
+    return;
+  const days = Number(rxDraft.longPrescriptionDays) || 0;
+  if (days < 1)
+    return;
+  rxDraft.details.forEach((item) => {
+    item.duration = String(days);
+  });
+});
+
 const bindRxDraft = () => {
   const found = rxLoaded.find((p) => p.prescriptionType === currentRxType.value);
   rxDraft.details = found?.details ? JSON.parse(JSON.stringify(found.details)) : [];
@@ -1589,7 +1603,7 @@ const applyPkg = async (pkg) => {
     let pin = null;
     if (hasSignedItem) {
       pin = await pinDialogRef.value.askPin();
-      if (!pin) {
+      if (pin == null) {
         ElMessage.info('已取消签名，套餐未套用');
         return;
       }
@@ -1833,7 +1847,7 @@ const onRxSigned = async (dataUrl) => {
   try {
     // 软签二次确认：结诊这一次请求里后端要签病历+处方，弹一次 PIN 即可
     const pin = await pinDialogRef.value.askPin();
-    if (!pin) {
+    if (pin == null) {
       ElMessage.info('已取消签名，本次结诊未提交');
       return;
     }

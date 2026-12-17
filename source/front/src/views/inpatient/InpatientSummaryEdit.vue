@@ -97,7 +97,7 @@
             </el-table-column>
             <el-table-column align="center" label="操作" width="70">
               <template #default="{ $index }">
-                <el-button :icon="Delete" link size="small" type="danger" @click="removeDiagnosis($index)"/>
+                <el-button :icon="Delete" link type="danger" @click="removeDiagnosis($index)"/>
               </template>
             </el-table-column>
           </el-table>
@@ -176,7 +176,7 @@
             </el-table-column>
             <el-table-column align="center" label="操作" width="70">
               <template #default="{ $index }">
-                <el-button :icon="Delete" link size="small" type="danger" @click="removeOperation($index)"/>
+                <el-button :icon="Delete" link type="danger" @click="removeOperation($index)"/>
               </template>
             </el-table-column>
           </el-table>

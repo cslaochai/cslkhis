@@ -40,6 +40,76 @@ public class BizOutpInfusion extends BaseEntity {
     private Long treatmentRecordId;
 
     /**
+     * 来源处方ID（医生开立的静滴处方；签到建单的唯一依据）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long prescriptionId;
+
+    /**
+     * 来源处方号（列表直接显示，免去逐行回查处方）
+     */
+    private String prescriptionNo;
+
+    /**
+     * 处方组合组号（一组=一瓶；空/0 = 整单默认一组）
+     */
+    private Integer comboGroup;
+
+    /**
+     * 挂号ID（本次就诊，输液费记账的 encounterId）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long registId;
+
+    /**
+     * 药品明细快照（药名/规格/单次剂量/数量，供护士逐条核对）
+     */
+    private String drugDetail;
+
+    /**
+     * 开单科室名称
+     */
+    private String deptName;
+
+    /**
+     * 开单科室ID（输液费的收入归属科室）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long deptId;
+
+    /**
+     * 开单医师姓名
+     */
+    private String doctorName;
+
+    /**
+     * 签到时间（患者到输液室接单的时刻）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime signTime;
+
+    /**
+     * 输液费计费状态（BillingStatusEnum：0-未计费 1-已计费 2-计费失败 3-无需计费）
+     */
+    private Integer chargeStatus;
+
+    /**
+     * 记账行ID
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long feeRecordId;
+
+    /**
+     * 输液费金额
+     */
+    private java.math.BigDecimal chargeAmount;
+
+    /**
+     * 计费失败原因
+     */
+    private String chargeFailReason;
+
+    /**
      * 患者ID
      */
     @JsonSerialize(using = ToStringSerializer.class)

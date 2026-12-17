@@ -43,7 +43,7 @@
           </el-table-column>
           <el-table-column label="操作" width="120" fixed="right">
             <template #default="{ row }">
-              <el-button v-perm="'pharmacy:antibiotic:catalogEdit'" link type="primary" @click="openLevelDialog(row)">
+              <el-button :icon="Edit" v-perm="'pharmacy:antibiotic:catalogEdit'" link type="primary" @click="openLevelDialog(row)">
                 维护分级
               </el-button>
             </template>
@@ -90,7 +90,7 @@
           <el-table-column prop="remark" label="说明" min-width="200" show-overflow-tooltip />
           <el-table-column label="操作" width="90" fixed="right">
             <template #default="{ row }">
-              <el-button v-perm="'pharmacy:antibiotic:catalogEdit'" link type="danger" @click="doDeleteAlias(row)">删除</el-button>
+              <el-button :icon="Delete" v-perm="'pharmacy:antibiotic:catalogEdit'" link type="danger" @click="doDeleteAlias(row)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -121,6 +121,7 @@ import {
 } from '@/api/antibiotic'
 import AntibioticCatalogLevelEdit from './AntibioticCatalogLevelEdit.vue'
 import AntibioticCatalogAliasEdit from './AntibioticCatalogAliasEdit.vue'
+import {Delete, Edit} from '@element-plus/icons-vue'
 
 const activeTab = ref('catalog')
 

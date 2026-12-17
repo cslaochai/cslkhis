@@ -50,7 +50,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="80">
           <template #default="{ row }">
-            <el-button v-perm="'asset:supplies:edit'" link type="primary" @click="openDictDialog(row)">编辑</el-button>
+            <el-button :icon="Edit" v-perm="'asset:supplies:edit'" link type="primary" @click="openDictDialog(row)">编辑</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -80,7 +80,7 @@
  * 内容与拆之前的「耗材字典」页签同源，接口与权限码均未变。
  */
 import {onMounted, ref} from 'vue';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Edit} from '@element-plus/icons-vue';
 import {getConsumableList} from '@/api/supplies';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {categoryLabel} from '@/lib/supplies';

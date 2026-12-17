@@ -21,6 +21,28 @@ import java.util.List;
 public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
 
     /**
+     * 质控候选查询：住院侧「不通过 + 未处理」质控单的病历，且该病历还没有任何三级流转单。
+     * <p>
+     * 「没有流转单」必须在 SQL 里排除，不能查出来再在内存里过滤：先 LIMIT 再过滤会永远只扫最新那批，
+     * 老候选一辈子轮不到（实测卡在 996 张不再增长）。
+     *
+     * @param limit 单轮最多取多少份病案
+     */
+    @Select("""
+            SELECT DISTINCT q.record_id
+            FROM biz_quality_control q
+            WHERE q.del_flag = 0
+              AND q.record_source = 'INPATIENT'
+              AND q.qc_result = 0
+              AND q.qc_status = 1
+              AND NOT EXISTS (SELECT 1 FROM biz_record_qc_flow f
+                              WHERE f.record_id = q.record_id AND f.del_flag = 0)
+            ORDER BY q.record_id DESC
+            LIMIT #{limit}
+            """)
+    List<Long> selectAutoFlowRecordIds(@Param("limit") int limit);
+
+    /**
      * 质控单查询的公共列。
      *
      * <p><b>为什么要提成常量</b>：分页查询与"按 ID 读单"必须给出**完全同形**的结果 ——

@@ -83,7 +83,7 @@ const doApprove = async () => {
   let pin
   if (ap.allow) {
     pin = await pinDialogRef.value.askPin()
-    if (!pin) {
+    if (pin == null) {
       ElMessage.info('已取消签名，审批未提交')
       return
     }

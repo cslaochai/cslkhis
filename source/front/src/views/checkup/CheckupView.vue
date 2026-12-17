@@ -89,24 +89,24 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="215">
           <template #default="{ row }">
-            <el-button v-if="row.recordStatus === 4" v-perm="'checkup:record:list'" data-testid="checkup-report-btn"
-                       link size="small" type="primary" @click="openReport(row)">查看报告
+            <el-button :icon="View" v-if="row.recordStatus === 4" v-perm="'checkup:record:list'" data-testid="checkup-report-btn"
+                       link type="primary" @click="openReport(row)">查看报告
             </el-button>
-            <el-button v-else v-perm="'checkup:record:list'" link size="small" type="primary" @click="openDetail(row)">
+            <el-button :icon="canEditResult ? Document : View" v-else v-perm="'checkup:record:list'" link type="primary" @click="openDetail(row)">
               {{ canEditResult ? '结果' : '查看' }}
             </el-button>
-            <el-button v-if="row.recordStatus === 1" v-perm="'checkup:record:edit'" link size="small" type="warning"
+            <el-button :icon="VideoPlay" v-if="row.recordStatus === 1" v-perm="'checkup:record:edit'" link type="warning"
                        @click="startOne(row)">开始体检
             </el-button>
-            <el-button v-if="row.recordStatus === 3 && row.reportStatus !== 1"
-                       v-perm="'checkup:record:conclude'" link size="small" type="success" @click="openConclude(row)">
+            <el-button :icon="row.reportStatus === 3 ? Operation : Operation" v-if="row.recordStatus === 3 && row.reportStatus !== 1"
+                       v-perm="'checkup:record:conclude'" link type="success" @click="openConclude(row)">
               {{ row.reportStatus === 3 ? '重新总检' : '总检' }}
             </el-button>
-            <el-button v-if="row.recordStatus === 3 && row.reportStatus === 1"
-                       v-perm="'checkup:report:audit'" link size="small" type="success" @click="openAudit(row)">
+            <el-button :icon="EditPen" v-if="row.recordStatus === 3 && row.reportStatus === 1"
+                       v-perm="'checkup:report:audit'" link type="success" @click="openAudit(row)">
               终审签发
             </el-button>
-            <el-button v-if="row.recordStatus === 1" v-perm="'checkup:record:delete'" link size="small" type="danger"
+            <el-button :icon="Delete" v-if="row.recordStatus === 1" v-perm="'checkup:record:delete'" link type="danger"
                        @click="deleteOne(row)">删除
             </el-button>
           </template>
@@ -148,7 +148,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, Delete, EditPen, Operation, VideoPlay, Document, View} from '@element-plus/icons-vue';
 import {
   checkupRecordDelete,
   checkupRecordListPage,

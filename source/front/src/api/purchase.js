@@ -86,9 +86,9 @@ export function getInboundDetail(inboundId) {
   return request.get('/drugInbound/getDetailById', { params: { inboundId } })
 }
 
-/** 审核入库单（待审核 → 已审核） */
-export function auditInbound(inboundId) {
-  return request.post('/drugInbound/audit', { inboundId })
+/** 重新提交审批：被审批驳回的入库单置回待审核并重开一轮流程 */
+export function resubmitInboundApproval(inboundId) {
+  return request.post('/drugInbound/resubmitApproval', null, { params: { inboundId } })
 }
 
 /** 入库（已审核 → 已入库；按明细建/加药品批次并写库存流水） */

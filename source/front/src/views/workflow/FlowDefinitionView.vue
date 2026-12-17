@@ -46,11 +46,11 @@
         <el-table-column label="更新时间" prop="updateTime" width="170"/>
         <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
-            <el-button link type="primary" @click="handleDetail(row)">详情</el-button>
+            <el-button :icon="View" link type="primary" @click="handleDetail(row)">详情</el-button>
             <el-button v-perm="'workflow:definition:config'" :icon="Edit" link type="primary"
                        @click="handleEdit(row)">编辑
             </el-button>
-            <el-button
+            <el-button :icon="Promotion"
                 v-if="row.status !== 1"
                 v-perm="'workflow:definition:config'"
                 link
@@ -86,7 +86,7 @@
 import {onMounted, ref} from 'vue'
 import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Edit, Plus, Refresh, Search} from '@element-plus/icons-vue'
+import {Delete, Edit, Plus, Refresh, Search, Promotion, View} from '@element-plus/icons-vue'
 import {
   flowDefinitionDelete,
   flowDefinitionListPage,

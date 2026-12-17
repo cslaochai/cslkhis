@@ -92,7 +92,10 @@ public class StatsServiceImpl implements StatsService {
         vo.setOpRevisitCount(z(statsMapper.countRevisit(s, e, deptId)));
         vo.setOpInsuranceCount(z(statsMapper.countInsurance(s, e, deptId)));
         vo.setOpTrend(statsMapper.opTrend(s, e, deptId));
-        vo.setOpDeptTop(statsMapper.opDeptTop(s, e, deptId));
+        // 单科室口径下科室间排名榜无意义，前端不渲染，后端不再跑聚合
+        if (deptId == null) {
+            vo.setOpDeptTop(statsMapper.opDeptTop(s, e, deptId));
+        }
         vo.setOpTypeDist(statsMapper.opTypeDist(s, e, deptId));
         vo.setOpSourceDist(statsMapper.opSourceDist(s, e, deptId));
         vo.setOpAgeDist(statsMapper.opAgeDist(s, e, deptId));
@@ -119,7 +122,10 @@ public class StatsServiceImpl implements StatsService {
         }
 
         vo.setIpTrend(statsMapper.ipTrend(s, e, deptId));
-        vo.setIpDeptDist(statsMapper.ipDischargeDeptTop(s, e, deptId));
+        // 单科室口径下科室间排名榜无意义，前端不渲染，后端不再跑聚合
+        if (deptId == null) {
+            vo.setIpDeptDist(statsMapper.ipDischargeDeptTop(s, e, deptId));
+        }
         vo.setIpSettle(statsMapper.ipSettle(s, e));
         vo.setIpInsuranceDist(statsMapper.ipInsuranceDist(s, e));
     }
@@ -135,7 +141,10 @@ public class StatsServiceImpl implements StatsService {
         vo.setRevInpatient(NumUtil.orZero(statsMapper.sumInpatientRevenue(s, e, deptId)));
         vo.setRevTrend(statsMapper.revTrend(s, e, deptId));
         vo.setRevTypeDist(statsMapper.revTypeDist(s, e, deptId));
-        vo.setRevDeptTop(statsMapper.revDeptTop(s, e, deptId));
+        // 单科室口径下科室间排名榜无意义，前端不渲染，后端不再跑聚合
+        if (deptId == null) {
+            vo.setRevDeptTop(statsMapper.revDeptTop(s, e, deptId));
+        }
         // 支付流水不挂科室列，维持全院口径
         vo.setRevPayDist(statsMapper.revPayDist(s, e));
         vo.setRevRefundAmount(NumUtil.orZero(statsMapper.sumRefundAmount(s, e)));

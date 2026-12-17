@@ -2,7 +2,6 @@ package com.his.clinical.service;
 
 import com.his.common.base.PageResult;
 import com.his.clinical.dto.ArchiveBorrowApplyDTO;
-import com.his.clinical.dto.ArchiveBorrowAuditDTO;
 import com.his.clinical.dto.ArchiveBorrowPageQueryDTO;
 import com.his.clinical.vo.ArchiveBorrowStatsVO;
 import com.his.clinical.vo.ArchiveBorrowVO;
@@ -33,10 +32,9 @@ public interface ArchiveBorrowService {
     Long apply(ArchiveBorrowApplyDTO dto);
 
     /**
-     * 审核（借阅通过 → 已借出；复印通过 → 已复印；拒绝 → 已拒绝）
+     * 补发审批：给仍停在 1-待审核 的单据重新发起/重启审批流程
      */
-    void audit(ArchiveBorrowAuditDTO dto);
-
+    boolean resubmitApproval(Long id);
     /**
      * 归还（仅借阅单，2 → 3）
      */

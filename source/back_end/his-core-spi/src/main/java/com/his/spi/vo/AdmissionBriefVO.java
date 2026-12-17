@@ -43,6 +43,11 @@ public class AdmissionBriefVO {
     private Long admitDoctorId;
 
     /**
+     * 经治医生姓名（按 admitDoctorId 解析员工主数据得到）
+     */
+    private String admitDoctorName;
+
+    /**
      * 入院诊断（结算清单主诊断兜底）
      */
     private String diagnosis;

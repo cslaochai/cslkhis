@@ -172,16 +172,16 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button v-if="row.canAccept" v-perm="'ipd:consultation:edit'" link size="small" type="primary"
+            <el-button :icon="VideoPlay" v-if="row.canAccept" v-perm="'ipd:consultation:edit'" link type="primary"
                        @click="handleAccept(row)">接诊
             </el-button>
-            <el-button v-if="row.canFinish" v-perm="'ipd:consultation:edit'" link size="small" type="primary"
+            <el-button :icon="CircleCheck" v-if="row.canFinish" v-perm="'ipd:consultation:edit'" link type="primary"
                        @click="openFinish(row)">完成
             </el-button>
-            <el-button v-if="row.canCancel" v-perm="'ipd:consultation:delete'" link size="small" type="danger"
+            <el-button :icon="CircleClose" v-if="row.canCancel" v-perm="'ipd:consultation:delete'" link type="danger"
                        @click="openCancel(row)">取消
             </el-button>
-            <el-button link size="small" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -232,7 +232,7 @@
  */
 import {computed, onMounted, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, CircleClose, CircleCheck, VideoPlay} from '@element-plus/icons-vue';
 import {acceptConsultation, getConsultationListPage, getConsultationUnfinishedCount} from '@/api/inpatientConsultation';
 import {getInpatientListPage} from '@/api/inpatient';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';

@@ -72,25 +72,23 @@
         <el-table-column label="更新时间" prop="updateTime" width="160"/>
         <el-table-column fixed="right" label="操作" width="180">
           <template #default="{ row }">
-            <el-button :icon="View" data-testid="orderset-view" link size="small" type="primary" @click="openView(row)">
+            <el-button :icon="View" data-testid="orderset-view" link type="primary" @click="openView(row)">
               明细
             </el-button>
-            <el-button
+            <el-button :icon="Edit"
                 v-if="row.editable"
                 v-perm="'ipd:orderSet:add'"
                 data-testid="orderset-edit"
                 link
-                size="small"
                 type="primary"
                 @click="openEdit(row)"
             >编辑
             </el-button>
-            <el-button
+            <el-button :icon="Delete"
                 v-if="row.editable"
                 v-perm="'ipd:orderSet:delete'"
                 data-testid="orderset-delete"
                 link
-                size="small"
                 type="danger"
                 @click="remove(row)"
             >删除
@@ -127,7 +125,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, Delete, Edit} from '@element-plus/icons-vue';
 import {deleteOrderSetById, getOrderSetListPage,} from '@/api/inpatientOrder';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';

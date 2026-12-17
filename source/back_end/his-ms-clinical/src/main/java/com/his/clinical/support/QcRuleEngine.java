@@ -6,6 +6,7 @@ import com.his.common.enums.*;
 import com.his.common.support.ClinicalTextMatcher;
 import com.his.common.util.TextUtil;
 import jakarta.annotation.PostConstruct;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
@@ -16,9 +17,14 @@ import java.util.regex.Pattern;
 
 /**
  * 病历形式质控规则引擎。
+ *
+ * <p>性别/年龄—诊断矛盾（L01/L07）不在这里写死词表：判定统一走
+ * {@link DiagnosisFitPolicy}，词表与年龄区间落 {@code biz_qc_rule}/{@code biz_qc_rule_term}
+ * 由病案室后台维护，同一套口径后续供医保稽核与手术侧复用。
  */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 // 规则完整性属于启动自检，必须 fail fast，不能等到第一次质控才发现少规则
 @Lazy(false)
 public class QcRuleEngine {
@@ -94,21 +100,14 @@ public class QcRuleEngine {
             List.of("诊断", "确诊", "考虑", "拟诊", "疑似", "可能性大");
 
     /**
-     * 女性专属诊断词
-     */
-    private static final List<String> FEMALE_ONLY_WORDS =
-            List.of("妊娠", "分娩", "子宫", "卵巢", "月经", "输卵管", "阴道", "宫颈", "胎盘", "产褥", "剖宫产");
-
-    /**
-     * 男性专属诊断词
-     */
-    private static final List<String> MALE_ONLY_WORDS =
-            List.of("前列腺", "睾丸", "精囊", "阴茎", "附睾");
-
-    /**
      * 诊疗计划字段可能被套用的模板标签（门诊叫「处理意见」，住院叫「诊疗计划」）
      */
     private static final List<String> PLAN_LABELS = List.of("诊疗计划", "处理意见", "治疗计划");
+
+    /**
+     * 性别/年龄—诊断矛盾的统一判定（规则库驱动的公共判定）
+     */
+    private final DiagnosisFitPolicy diagnosisFitPolicy;
 
     /**
      * 等级：有否决项必为丙级（单否项压过分数），否则按分数线
@@ -187,6 +186,30 @@ public class QcRuleEngine {
     }
 
     // 辅助
+
+    /**
+     * 找出重复出现的诊断名：按顿号/逗号/分号/斜杠/换行拆分，去掉空白（含全角空格）后逐项比对。
+     *
+     * <p>只认"规范化后完全相等"，不做相似度判断 —— 「急性支气管炎」与「急性支气管炎（病毒性）」
+     * 是两个不同的诊断，按相似度比会把正常的诊断分级判成重复。
+     */
+    private static Optional<String> firstDuplicateDiagnosis(String diagnosisText) {
+        if (!TextUtil.hasText(diagnosisText)) {
+            return Optional.empty();
+        }
+        Map<String, String> seen = new HashMap<>();
+        for (String part : diagnosisText.split("[、,，;；/／\\n]")) {
+            String trimmed = part.replace('\u3000', ' ').trim();
+            String key = trimmed.replaceAll("\\s+", "");
+            if (key.isEmpty()) {
+                continue;
+            }
+            if (seen.putIfAbsent(key, trimmed) != null) {
+                return Optional.of(trimmed);
+            }
+        }
+        return Optional.empty();
+    }
 
     private static boolean isEntry(QcSnapshot s) {
         return s.getRecordType() != null && s.getRecordType() == 1;
@@ -405,26 +428,90 @@ public class QcRuleEngine {
                         "（空）"));
             }
 
+            // 性别码值按被查表本身的口径：住院病历文书 / 门诊病历是 1-男 2-女 9-未知
+            // （患者基本信息才是 0-女 1-男，两套约定不同，这里吃的不是 patient.gender）。
+            // 落在 1/2 之外的判定由 DiagnosisFitPolicy 收口：码值不可信时不判，避免给出错误的"矛盾"结论。
             case L01 -> {
-                if (s.getGender() == null || !TextUtil.hasText(s.getDiagnosisText())) {
-                    yield Optional.empty();
-                }
-                // 性别码值按被查表本身的口径：住院病历文书 / 门诊病历是 1-男 2-女
-                // （患者基本信息才是 0-女 1-男，两套约定不同，这里吃的不是 patient.gender）。
-                // 落在 1/2 之外一律不判 —— 码值本身不可信时，任何"矛盾"结论都不可信。
-                SysGenderEnum g = SysGenderEnum.fromCode(s.getGender());
-                List<String> words = switch (s.getGender()) {
-                    case 1 -> FEMALE_ONLY_WORDS;
-                    case 2 -> MALE_ONLY_WORDS;
-                    default -> List.of();
-                };
-                Optional<String> conflict = words.stream()
-                        .filter(word -> ClinicalTextMatcher.containsAffirmed(s.getDiagnosisText(), word))
-                        .findFirst();
-                yield conflict.map(word -> QcIssueVO.of(rule,
-                        String.format("患者性别为%s，诊断却出现%s专属表述「%s」",
-                                g == null ? "未知" : g.getLabel(), g == SysGenderEnum.MALE ? "男性" : (g == SysGenderEnum.FEMALE ? "女性" : "未知"), word),
+                DiagnosisFitVerdict verdict = diagnosisFitPolicy.judgeGender(DiagnosisFitQuery.of(s));
+                yield verdict.isConflict()
+                        ? Optional.of(QcIssueVO.of(rule, verdict.getMessage(), evidenceOf(s.getDiagnosisText())))
+                        : Optional.empty();
+            }
+
+            // 年龄—诊断矛盾：与 L01 同档（否决项）。只在规则库明确配置了适用年龄区间、
+            // 且患者年龄确定落在区间外时命中，边界（14 岁整仍在 0~14 内）不会误伤。
+            case L07 -> {
+                DiagnosisFitVerdict verdict = diagnosisFitPolicy.judgeAge(DiagnosisFitQuery.of(s));
+                yield verdict.isConflict()
+                        ? Optional.of(QcIssueVO.of(rule, verdict.getMessage(), evidenceOf(s.getDiagnosisText())))
+                        : Optional.empty();
+            }
+
+            // 互斥诊断：成对关系配在规则库，只认"两边同时出现"
+            case L08 -> {
+                DiagnosisFitVerdict verdict = diagnosisFitPolicy.judgeExclusion(DiagnosisFitQuery.of(s));
+                yield verdict.isConflict()
+                        ? Optional.of(QcIssueVO.of(rule, verdict.getMessage(), evidenceOf(s.getDiagnosisText())))
+                        : Optional.empty();
+            }
+
+            // 重复诊断：纯文本判定，不依赖规则库（重复录入是书写错误，没有"配置"可言）
+            case L09 -> {
+                Optional<String> duplicated = firstDuplicateDiagnosis(s.getDiagnosisText());
+                yield duplicated.map(name -> QcIssueVO.of(rule,
+                        String.format("诊断「%s」在同一份病历中重复出现，请删除重复项", name),
                         evidenceOf(s.getDiagnosisText())));
+            }
+
+            // 主要诊断类型：只查住院病案首页主诊编码（门诊写 R50 发热待查是合法的）
+            case L10 -> {
+                DiagnosisFitVerdict verdict = diagnosisFitPolicy.judgeMainDiagnosisType(DiagnosisFitQuery.of(s));
+                String evidence = TextUtil.hasText(s.getMainDiagnosisCode())
+                        ? s.getMainDiagnosisCode() : s.getMainDiagnosisName();
+                yield verdict.isConflict()
+                        ? Optional.of(QcIssueVO.of(rule, verdict.getMessage(), evidenceOf(evidence)))
+                        : Optional.empty();
+            }
+
+            // 科室—性别：男性挂妇科/产科、女性挂男科
+            case L11 -> {
+                DiagnosisFitVerdict verdict = diagnosisFitPolicy.judgeDeptGender(DiagnosisFitQuery.of(s));
+                yield verdict.isConflict()
+                        ? Optional.of(QcIssueVO.of(rule, verdict.getMessage(), evidenceOf(s.getDeptName())))
+                        : Optional.empty();
+            }
+
+            // 科室—年龄：只提示（成人先心病、血液病在儿科长期随访是合法情形）
+            case L12 -> {
+                DiagnosisFitVerdict verdict = diagnosisFitPolicy.judgeDeptAge(DiagnosisFitQuery.of(s));
+                yield verdict.isConflict()
+                        ? Optional.of(QcIssueVO.of(rule, verdict.getMessage(), evidenceOf(s.getDeptName())))
+                        : Optional.empty();
+            }
+
+            // 过敏史—处方：过敏原与本次处方药品同类，属明确用药风险
+            case L13 -> {
+                DiagnosisFitVerdict verdict = diagnosisFitPolicy.judgeAllergy(DiagnosisFitQuery.of(s));
+                yield verdict.isConflict()
+                        ? Optional.of(QcIssueVO.of(rule, verdict.getMessage(), evidenceOf(s.getAllergyHistory())))
+                        : Optional.empty();
+            }
+
+            // 检查项目—性别：男性开子宫附件、女性开前列腺
+            case L14 -> {
+                DiagnosisFitVerdict verdict = diagnosisFitPolicy.judgeItemGender(DiagnosisFitQuery.of(s));
+                String evidence = s.getInspectionItems() == null ? null : String.join("、", s.getInspectionItems());
+                yield verdict.isConflict()
+                        ? Optional.of(QcIssueVO.of(rule, verdict.getMessage(), evidenceOf(evidence)))
+                        : Optional.empty();
+            }
+
+            // 既往史—性别：男性病历里留着妊娠/分娩/月经/子宫手术史（多为套模板未改）
+            case L15 -> {
+                DiagnosisFitVerdict verdict = diagnosisFitPolicy.judgeHistoryGender(DiagnosisFitQuery.of(s));
+                yield verdict.isConflict()
+                        ? Optional.of(QcIssueVO.of(rule, verdict.getMessage(), evidenceOf(s.getPastHistory())))
+                        : Optional.empty();
             }
 
             case L02 -> {

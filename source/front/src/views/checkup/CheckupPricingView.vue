@@ -76,22 +76,22 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="215">
           <template #default="{ row }">
-            <el-button link size="small" @click.stop="openDetail(row)">详情</el-button>
+            <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情</el-button>
             <!-- 待审核期间价格锁定，不摆编辑入口（后端同口径拦截） -->
-            <el-button v-if="Number(row.reviewStatus) !== 1" v-perm="'checkup:package:add'" link size="small"
+            <el-button :icon="Money" v-if="Number(row.reviewStatus) !== 1" v-perm="'checkup:package:add'" link
                        type="primary" @click.stop="openEdit(row)">改价
             </el-button>
-            <el-button v-if="Number(row.reviewStatus) === 0 || Number(row.reviewStatus) === 3"
-                       v-perm="'checkup:package:submit'" link size="small" type="primary"
+            <el-button :icon="CircleCheck" v-if="Number(row.reviewStatus) === 0 || Number(row.reviewStatus) === 3"
+                       v-perm="'checkup:package:submit'" link type="primary"
                        @click.stop="submitReview(row)">提交审核
             </el-button>
-            <el-button v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:submit'" link size="small"
+            <el-button :icon="CircleClose" type="warning" v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:submit'" link
                        @click.stop="withdrawReview(row)">撤回
             </el-button>
-            <el-button v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:approve'" link size="small"
+            <el-button :icon="CircleCheck" v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:approve'" link
                        type="success" @click.stop="approve(row)">通过
             </el-button>
-            <el-button v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:approve'" link size="small"
+            <el-button :icon="CircleClose" v-if="Number(row.reviewStatus) === 1" v-perm="'checkup:package:approve'" link
                        type="danger" @click.stop="reject(row)">驳回
             </el-button>
           </template>
@@ -129,7 +129,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleClose, CircleCheck, Money, View} from '@element-plus/icons-vue';
 import {
   approveCheckupPackage,
   checkupPackageListPage,

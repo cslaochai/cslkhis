@@ -69,12 +69,12 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="130">
           <template #default="{ row }">
-            <el-button link size="small" @click.stop="openDetail(row)">详情</el-button>
+            <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情</el-button>
             <!-- 待审核期间价格与明细锁定，不摆编辑入口（后端同口径拦截） -->
-            <el-button v-if="Number(row.reviewStatus) !== 1" v-perm="'checkup:package:add'" link size="small"
+            <el-button :icon="Edit" v-if="Number(row.reviewStatus) !== 1" v-perm="'checkup:package:add'" link
                        type="primary" @click.stop="openEdit(row)">编辑
             </el-button>
-            <el-button v-if="row.effective === true" v-perm="'checkup:package:edit'" link size="small" type="warning"
+            <el-button :icon="CircleClose" v-if="row.effective === true" v-perm="'checkup:package:edit'" link type="warning"
                        @click.stop="disable(row)">停用
             </el-button>
           </template>
@@ -120,7 +120,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, CircleClose, Edit, View} from '@element-plus/icons-vue';
 import {checkupPackageDisable, checkupPackageListPage} from '@/api/checkup';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';

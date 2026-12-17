@@ -35,6 +35,9 @@
       <el-form-item label="型号">
         <el-input v-model="form.model" maxlength="40"/>
       </el-form-item>
+      <el-form-item label="序列号">
+        <el-input v-model="form.serialNo" maxlength="64" placeholder="出厂序列号，一机一号（采购验收已自动带入）"/>
+      </el-form-item>
       <el-form-item label="购置日期">
         <el-date-picker v-model="form.purchaseDate" style="width: 200px" type="date" value-format="YYYY-MM-DD"/>
       </el-form-item>
@@ -106,7 +109,7 @@ const LOGISTICS_CATEGORY = 8;
 
 const blankForm = () => ({
   id: null, equipmentCode: '', equipmentName: '', category: 5, deptId: null, deptName: '',
-  brand: '', model: '', supplierId: null, supplierName: '', purchaseDate: '', purchasePrice: null, status: 1,
+  brand: '', model: '', serialNo: '', supplierId: null, supplierName: '', purchaseDate: '', purchasePrice: null, status: 1,
   maintainCycleDays: 180, lastMaintainDate: '', rentable: 0, remark: '',
 });
 const form = reactive(blankForm());
@@ -158,6 +161,7 @@ watch(visible, async (open) => {
         deptName: row.deptName || '',
         brand: row.brand || '',
         model: row.model || '',
+        serialNo: row.serialNo || '',
         supplierId: row.supplierId != null ? String(row.supplierId) : null,
         supplierName: row.supplierName || '',
         purchaseDate: row.purchaseDate || '',

@@ -58,13 +58,13 @@
         <el-table-column fixed="right" label="操作" width="190">
           <template #default="{ row }">
             <!-- 0-待回收 只有「回收确认」，不能直接流转；1..5 才是供应室的逐环节流转 -->
-            <el-button v-if="row.status === 0" v-perm="'asset:cssd:edit'" link size="small" type="warning"
+            <el-button :icon="CircleCheck" v-if="row.status === 0" v-perm="'asset:cssd:edit'" link type="warning"
                        @click="confirmReceive(row)">回收确认
             </el-button>
-            <el-button v-if="row.status >= 1 && row.status <= 5" v-perm="'asset:cssd:edit'" link size="small"
+            <el-button :icon="Switch" v-if="row.status >= 1 && row.status <= 5" v-perm="'asset:cssd:edit'" link
                        type="primary" @click="openAdvance(row)">流转
             </el-button>
-            <el-button link size="small" @click="openDetail(row)">追溯链</el-button>
+            <el-button :icon="Connection" link type="primary" @click="openDetail(row)">追溯链</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -98,7 +98,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, Connection, Switch, CircleCheck} from '@element-plus/icons-vue';
 import {cssdListPage, cssdReceiveConfirm} from '@/api/cssd';
 import CssdReceiveAdd from './CssdReceiveAdd.vue';
 import CssdAdvanceEdit from './CssdAdvanceEdit.vue';

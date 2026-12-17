@@ -57,10 +57,15 @@
  * 没有 UKey 硬件时，用「签名人本人输入的 PIN」代替芯片内的 PIN 保护：
  * 服务端只存 PIN 的 PBKDF2 哈希，校验通过才解密私钥。
  *
- * 用法：业务页面在真正发起签名前，先 await askPin() 拿到 PIN，再随请求提交；
- * PIN 为空或错误时服务端会拒绝签名（不会静默降级为免密签名）。
+ * 用法：业务页面在真正发起签名前，先 await askPin() 拿到 PIN，再随请求提交。
+ * 返回值三态：窗口内免输 → ''（照常提交，服务端凭窗口放行）；确认 → PIN 文本；取消 → null。
+ * **调用方判取消只能用 `pin == null`，写成 `if (!pin)` 会把免输当取消**。
  *
- * 打开时先做一次本人签名预检：证书口令仍是建号下发的初始口令就换成「改 PIN」形态，
+ * 签名人一旦确认过 PIN，服务端就开一个「免输入窗口」（系统参数 sign_pin_ttl_minutes，默认 30 分钟，
+ * 每签一次顺延一次）。askPin() 先读 preCheck.pinRequired：窗口内不弹框、直接给空串——
+ * 否则连开三条医嘱就要输三遍 PIN，纯属糟蹋操作员。
+ *
+ * 弹框时顺带做本人签名预检：证书口令仍是建号下发的初始口令就换成「改 PIN」形态，
  * 改成功后把新口令交给调用方继续签名——所有接了本组件的签名动作因此共用同一个改口令入口。
  */
 import {computed, ref} from 'vue'
@@ -91,32 +96,41 @@ let resolver = null
 
 /**
  * 打开 PIN 输入框并等待确认。
- * @returns {Promise<string|null>} 确认返回 PIN 文本；取消返回 null
+ *
+ * 先问服务端 preCheck：本人证书可用、PIN 已改过、且仍在免输入窗口内时**不弹框**，
+ * 直接返回空串让服务端凭窗口放行；其余情况才弹框。
+ *
+ * @returns {Promise<string|null>} 免输 → ''；确认 → PIN 文本；取消 → null
  */
-const askPin = () => {
+const askPin = async () => {
   pin.value = ''
   oldPin.value = ''
   newPin.value = ''
   confirmPin.value = ''
-  mustChange.value = false
+  const pre = await loadPreCheck()
+  if (pre && pre.signable === true && pre.pinRequired === false && pre.pinMustChange !== true) {
+    return ''
+  }
+  // 预检没拿到（网络/无证书）：按老路子弹框，口令对不对由服务端判
+  mustChange.value = pre ? pre.pinMustChange === true : false
   visible.value = true
-  const waiting = new Promise((resolve) => {
+  return new Promise((resolve) => {
     resolver = resolve
   })
-  loadPinMustChange()
-  return waiting
 }
 
 /**
- * 预检这张证书的口令是否还是初始值；预检失败就按普通 PIN 输入处理（服务端仍会拒签）。
+ * 预检当前登录人能不能签、要不要输 PIN；失败按「要输 PIN」处理（不阻断，也不放行）。
+ * @returns {Promise<object|null>} preCheck 的 data；失败给 null
  */
-const loadPinMustChange = async () => {
+const loadPreCheck = async () => {
   checking.value = true
   try {
     const res = await getSignPreCheck()
-    mustChange.value = (res.data || {}).pinMustChange === true
+    return res?.data || null
   } catch (error) {
     console.error('签名预检失败，本次按普通签名 PIN 输入处理', error)
+    return null
   } finally {
     checking.value = false
   }

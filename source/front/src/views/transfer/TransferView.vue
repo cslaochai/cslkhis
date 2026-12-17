@@ -163,7 +163,7 @@
         </el-table-column>
         <el-table-column align="center" fixed="right" label="操作" width="190">
           <template #default="{ row }">
-            <el-button
+            <el-button :icon="CircleCheck"
                 v-if="row.canAccept"
                 v-perm="'ipd:transfer:edit'"
                 data-testid="p4-transfer-accept"
@@ -173,7 +173,7 @@
             >
               接收
             </el-button>
-            <el-button
+            <el-button :icon="CircleClose"
                 v-if="row.canCancel"
                 v-perm="'ipd:transfer:delete'"
                 data-testid="p4-transfer-cancel"
@@ -183,7 +183,7 @@
             >
               取消
             </el-button>
-            <el-button data-testid="p4-transfer-detail" link type="info" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="View" data-testid="p4-transfer-detail" link type="info" @click="openDetail(row)">详情</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -221,7 +221,7 @@
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, CircleClose, CircleCheck} from '@element-plus/icons-vue';
 import {
   cancelTransfer,
   getTransferListPage,

@@ -162,9 +162,17 @@ export function receiptTagType(order) {
 
 // ==================== 入库单判定 ====================
 
-/** 可审核：待审核 */
-export function canAuditInbound(inbound) {
-  return !!inbound && Number(inbound.inboundStatus) === INBOUND_STATUS.PENDING_AUDIT
+/** 审批驳回留痕前缀，与后端 PharmacyFlowConst.INBOUND_REJECT_REASON_PREFIX 逐字一致 */
+export const INBOUND_REJECT_REASON_PREFIX = '审批驳回：'
+
+/**
+ * 可重新提交审批：被审批驳回的入库单（4-已取消 且原因以「审批驳回：」开头）。
+ * 审核动作本身在统一待办处理，页面上不再有「审核」按钮。
+ */
+export function canResubmitInbound(inbound) {
+  if (!inbound) return false
+  return Number(inbound.inboundStatus) === INBOUND_STATUS.CANCELLED
+      && String(inbound.cancelReason || '').startsWith(INBOUND_REJECT_REASON_PREFIX)
 }
 
 /** 可入库：已审核（待审核必须先审；已入库不可重复入） */

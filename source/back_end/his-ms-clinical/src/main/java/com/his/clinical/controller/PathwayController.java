@@ -172,6 +172,41 @@ public class PathwayController {
         return Result.success("已退径", pathwayService.abortEnroll(dto));
     }
 
+    // 不入径登记（一次住院未入径时登记原因，与在径互斥）
+
+    /**
+     * 不入径登记：一次住院未入径时登记原因（不符合准入/患者拒绝/合并症禁忌等），与在径互斥。
+     * 用于医生站「未入径提示条」登记原因，也用于「临床路径」页「不入径登记」页签修正原因。
+     */
+    @PreAuthorize("hasAnyAuthority('qc:clinicalPath:edit', 'ipd:order:add')")
+    @Operation(summary = "不入径登记（同一住院重复提交按已有记录更新；已入径/已出院拒绝）")
+    @PostMapping("/noEnrollUpsert")
+    public Result<PathwayNoEnrollVO> noEnrollUpsert(@Valid @RequestBody NoEnrollUpsertDTO dto) {
+        return Result.success("不入径原因已登记", pathwayService.noEnrollUpsert(dto));
+    }
+
+    /**
+     * 按住院取不入径登记：未登记返回 null。
+     * 用于医生站进入患者时在未入径提示条展示已登记的原因。
+     */
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "按住院查不入径登记（未登记返回 null）")
+    @GetMapping("/noEnrollByAdmission")
+    public Result<PathwayNoEnrollVO> noEnrollByAdmission(@RequestParam Long admissionId) {
+        return Result.success(pathwayService.noEnrollByAdmission(admissionId));
+    }
+
+    /**
+     * 不入径登记台账分页：按科室、原因类型、患者关键字收口。
+     * 用于「临床路径」页「不入径登记」页签的查询卡与表格。
+     */
+    @PreAuthorize("hasAuthority('qc:clinicalPath:list')")
+    @Operation(summary = "不入径登记台账分页")
+    @PostMapping("/noEnrollListPage")
+    public Result<PageResult<PathwayNoEnrollVO>> noEnrollListPage(@Valid @RequestBody NoEnrollPageQueryDTO dto) {
+        return Result.success(pathwayService.noEnrollListPage(dto));
+    }
+
     // 分析
 
     /**

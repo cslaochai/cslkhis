@@ -76,7 +76,7 @@
       <el-table-column prop="authorizeOrg" label="授权部门" width="120" />
       <el-table-column label="操作" width="90" fixed="right">
         <template #default="{ row }">
-          <el-button v-perm="'pharmacy:antibiotic:authEdit'" link type="primary" @click="openAuthDialog(row)">编辑</el-button>
+          <el-button :icon="Edit" v-perm="'pharmacy:antibiotic:authEdit'" link type="primary" @click="openAuthDialog(row)">编辑</el-button>
         </template>
       </el-table-column>
       </el-table>
@@ -120,6 +120,7 @@ import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '@/lib/pagination'
 import { useTableMaxHeight } from '@/lib/useTableMaxHeight'
 import { listAntibioticAuthPage } from '@/api/antibiotic'
 import AntibioticAuthEdit from './AntibioticAuthEdit.vue'
+import {Edit} from '@element-plus/icons-vue'
 
 const levelTagType = (level) => (level === 3 ? 'danger' : level === 2 ? 'warning' : level === 1 ? 'success' : 'info')
 

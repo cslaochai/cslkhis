@@ -90,9 +90,9 @@
         <el-table-column label="操作" width="170" fixed="right">
           <template #default="{ row }">
             <template v-if="row.matchStatus === 0">
-              <el-button v-perm="'finance:payChannel:match'" link type="primary"
+              <el-button :icon="Finished" v-perm="'finance:payChannel:match'" link type="primary"
                          :data-testid="'payc-match-' + row.channelTradeNo" @click.stop="openMatch(row)">勾对</el-button>
-              <el-button v-perm="'finance:payChannel:diff'" link type="warning"
+              <el-button :icon="Money" v-perm="'finance:payChannel:diff'" link type="warning"
                          :data-testid="'payc-diff-' + row.channelTradeNo" @click.stop="openDiff(row)">差额处理</el-button>
             </template>
             <span v-else class="muted">{{ row.handleRemark || '' }}</span>
@@ -124,6 +124,7 @@ import PayChannelManualAdd from './PayChannelManualAdd.vue'
 import PayChannelMatchEdit from './PayChannelMatchEdit.vue'
 import PayChannelDiffEdit from './PayChannelDiffEdit.vue'
 import * as api from '@/api/payChannel'
+import {Finished, Money} from '@element-plus/icons-vue'
 
 // 渠道/状态枚举单点定义在 @/lib/payChannel（页面与拆出的弹框组件共用，命中不了渲染 未知(n) 不回落）
 const chText = (v) => CHANNELS.find(c => c.value === v)?.label ?? `未知(${v})`

@@ -111,10 +111,10 @@
             </el-table-column>
             <el-table-column align="center" fixed="right" label="操作" width="130">
               <template #default="{ row }">
-                <el-button v-perm="'patient:profile:edit'" :icon="Edit" link size="small" type="primary"
+                <el-button v-perm="'patient:profile:edit'" :icon="Edit" link type="primary"
                            @click="openEdit(g.key, row)">编辑
                 </el-button>
-                <el-button v-perm="'patient:profile:delete'" :icon="Delete" link size="small" type="danger"
+                <el-button v-perm="'patient:profile:delete'" :icon="Delete" link type="danger"
                            @click="removeRow(g.key, row)">删除
                 </el-button>
               </template>

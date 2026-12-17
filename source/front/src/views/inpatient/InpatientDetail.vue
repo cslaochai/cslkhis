@@ -66,9 +66,9 @@
               </el-table-column>
               <el-table-column label="操作" width="130" align="center">
                 <template #default="{ row }">
-                  <el-button v-if="row.status === 1 && canEditTeam" link type="warning" size="small"
+                  <el-button :icon="CircleCheck" v-if="row.status === 1 && canEditTeam" link type="warning"
                              @click="onEndAttending(row)">结束</el-button>
-                  <el-button v-if="canEditTeam" link type="danger" size="small" @click="onDeleteAttending(row)">删除</el-button>
+                  <el-button :icon="Delete" v-if="canEditTeam" link type="danger" @click="onDeleteAttending(row)">删除</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -101,9 +101,9 @@
               </el-table-column>
               <el-table-column label="操作" width="130" align="center">
                 <template #default="{ row }">
-                  <el-button v-if="row.status === 1 && canEditTeam" link type="warning" size="small"
+                  <el-button :icon="CircleCheck" v-if="row.status === 1 && canEditTeam" link type="warning"
                              @click="onEndNurse(row)">结束</el-button>
-                  <el-button v-if="canEditTeam" link type="danger" size="small" @click="onDeleteNurse(row)">删除</el-button>
+                  <el-button :icon="Delete" v-if="canEditTeam" link type="danger" @click="onDeleteNurse(row)">删除</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -297,6 +297,7 @@ import {
   operationLevelMap,
   textOf
 } from '@/lib/inpatient';
+import {CircleCheck, Delete} from '@element-plus/icons-vue'
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

@@ -9,7 +9,13 @@
           }} 天）</span>
         <span>患者：<b class="text-slate-800">{{ detail.patientName }}</b>（{{ detail.patientNo }}）</span>
         <span>科室：{{ detail.deptName || '' }}</span>
+        <span>入院时间：{{ detail.admitTime || '—' }}</span>
         <span>入径日期：<b class="text-slate-800">{{ detail.enrollDate }}</b></span>
+        <span v-if="detail.timely === true"><el-tag size="small" type="success">24h内入径</el-tag></span>
+        <span v-else-if="detail.timely === false"><el-tag size="small" type="warning">超24h入径</el-tag></span>
+        <span v-if="detail.consentSigned === 1" class="text-emerald-700">知情同意已签</span>
+        <span v-else-if="detail.consentSigned === 0" class="text-rose-600">知情同意未签</span>
+        <span>来源：{{ enrollSourceLabel(detail.enrollSource) }}</span>
         <span>当前路径日：<b class="text-lg font-semibold text-sky-700">{{ detail.currentDay }}</b></span>
         <span>状态：<el-tag :type="enrollStatusTag(detail.status)" size="small">{{
             enrollStatusText(detail.status)
@@ -88,6 +94,7 @@ import {
   canFinish,
   canVariance,
   ENROLL_STATUS,
+  enrollSourceLabel,
   enrollStatusTag,
 } from '@/lib/pathway';
 import ClinicalPathVarianceEdit from './ClinicalPathVarianceEdit.vue';
@@ -151,13 +158,29 @@ const onVarianceSaved = async () => {
 const onFinish = async () => {
   if (!detail.value?.id)
     return;
+  // 路径日未走满总日数即提前完成：必须填写提前完成说明（后端同样校验）
+  const early = detail.value.currentDay != null && detail.value.totalDays != null
+      && Number(detail.value.currentDay) < Number(detail.value.totalDays);
   try {
-    await ElMessageBox.confirm('确认该患者完成临床路径？有变异记录不挡完成（完成=按计划走完或临床认可结局）。', '路径完成', {
-      confirmButtonText: '确认完成',
-      cancelButtonText: '取消'
-    });
+    let reason;
+    if (early) {
+      const {value} = await ElMessageBox.prompt(
+          `当前为第 ${detail.value.currentDay} 路径日（共 ${detail.value.totalDays} 天），提前完成须填写说明。`,
+          '提前完成说明（必填）', {
+            confirmButtonText: '确认完成',
+            cancelButtonText: '取消',
+            inputPattern: /\S+/,
+            inputErrorMessage: '请填写提前完成说明',
+          });
+      reason = value.trim();
+    } else {
+      await ElMessageBox.confirm('确认该患者完成临床路径？有变异记录不挡完成（完成=按计划走完或临床认可结局）。', '路径完成', {
+        confirmButtonText: '确认完成',
+        cancelButtonText: '取消'
+      });
+    }
     actLoading.value = true;
-    const res = await finishEnroll({id: detail.value.id});
+    const res = await finishEnroll({id: detail.value.id, reason});
     if (res.code === 200) {
       ElMessage.success('已完成');
       await loadDetail();

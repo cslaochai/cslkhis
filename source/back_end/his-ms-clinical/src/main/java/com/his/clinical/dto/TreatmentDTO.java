@@ -3,12 +3,14 @@ package com.his.clinical.dto;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.his.common.base.PageParam;
 import com.his.common.validation.AllowedValues;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import org.apache.commons.lang3.StringUtils;
 
 import java.time.LocalDate;
 
@@ -86,6 +88,24 @@ public class TreatmentDTO {
          * 备注
          */
         private String remark;
+
+        /**
+         * 处置部位（新开单必填：护士照着「换药」不知道换哪儿）
+         */
+        private String bodyPart;
+
+        /**
+         * 临床诊断（选填，医生站会把本次诊断带过来）
+         */
+        private String diagnosis;
+
+        /**
+         * 条件必填：只对新开单（applyId 为空）强制部位；改期只动日期与次数，不该被部位拦住
+         */
+        @AssertTrue(message = "请填写处置部位（护士按部位执行）")
+        public boolean isBodyPartValid() {
+            return applyId != null || StringUtils.isNotBlank(bodyPart);
+        }
     }
 
     @Data

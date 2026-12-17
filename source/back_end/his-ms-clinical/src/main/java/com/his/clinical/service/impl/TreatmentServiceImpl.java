@@ -20,6 +20,8 @@ import com.his.common.util.TimeUtil;
 import com.his.clinical.dto.TreatmentDTO;
 import com.his.clinical.entity.BizTreatmentApply;
 import com.his.clinical.entity.BizTreatmentRecord;
+import com.his.common.enums.TreatmentApplyPayStatusEnum;
+import com.his.common.enums.TreatmentApplySourceEnum;
 import com.his.common.enums.TreatmentExecStatusEnum;
 import com.his.common.enums.TreatmentRecordStatusEnum;
 import com.his.clinical.mapper.BizTreatmentApplyMapper;
@@ -285,6 +287,8 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
             apply.setApplyTime(TimeUtil.nowSeconds());
             apply.setApplyStatus(TreatmentExecStatusEnum.PENDING.getCode());
             apply.setDoneTimes(0);
+            // 新单一律「待缴费」：门诊处置是收费前置，缴费由收费成功回写推进（SourceAdvanceServiceImpl）
+            apply.setPayStatus(TreatmentApplyPayStatusEnum.UNPAID.getCode());
         } else {
             apply = requireApply(applyId);
             if (Integer.valueOf(TreatmentExecStatusEnum.CANCELLED.getCode()).equals(apply.getApplyStatus())) {
@@ -294,13 +298,13 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
                 throw new BusinessException("疗程已完成 " + apply.getDoneTimes() + " 次，不能再整体改次数/改期，"
                         + "请对未执行的那几次单独改期");
             }
-            // 一次没打过：待执行流水全部作废重建（这些行不可能有收费痕迹，物理删不留脏记录）
-            long billed = bizTreatmentRecordMapper.selectCount(new LambdaQueryWrapper<BizTreatmentRecord>()
-                    .eq(BizTreatmentRecord::getApplyId, applyId)
-                    .in(BizTreatmentRecord::getChargeStatus, BillingStatusEnum.BILLED.getCode(), BillingStatusEnum.FAILED.getCode()));
-            if (billed > 0) {
-                throw new BusinessException("该疗程已有 " + billed + " 次产生过计费痕迹，不能整体重排");
+            // 已缴费的单不能整体重排：钱已经进了结算账单，改次数会让账实不符；退费是收费窗口的事
+            if (Integer.valueOf(TreatmentApplyPayStatusEnum.PAID.getCode()).equals(apply.getPayStatus())) {
+                throw new BusinessException("处置单 " + apply.getApplyNo() + " 已缴费，不能整体改次数/改期；"
+                        + "未执行次数需退费的，请到收费窗口按原单退费");
             }
+            // 未缴费：把上一次排期开出来的、还挂在待结算清单里的记账行冲掉，再物理删流水（不留脏记录）
+            reverseScheduleFees(apply, "重排作废旧排期");
             bizTreatmentRecordMapper.delete(new LambdaQueryWrapper<BizTreatmentRecord>()
                     .eq(BizTreatmentRecord::getApplyId, applyId));
         }
@@ -317,6 +321,11 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         // 登记人本身就是 create_by，谁登记的可回溯，不必挤进 doctor 栏。
         apply.setDoctorId(regist.getDoctorId() != null ? regist.getDoctorId() : 0L);
         apply.setDoctorName(regist.getDoctorName());
+        // 来源按"谁点的开单"现算，不信前端传值：登录人就是这张挂号单的接诊医生 → 医生申请，
+        // 否则（护士/其他医生代录）→ 治疗室代录。审计必须能看出这张收费单是不是医生本人的意志。
+        Long operatorId = UserUtils.getCurrentUser().getEmployeeId();
+        apply.setSource(operatorId != null && operatorId.equals(regist.getDoctorId())
+                ? TreatmentApplySourceEnum.DOCTOR.getCode() : TreatmentApplySourceEnum.STATION.getCode());
         apply.setTreatmentItemId(item.getItemId());
         apply.setItemCode(item.getItemCode());
         apply.setItemName(item.getItemName());
@@ -331,6 +340,13 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
             apply.setDoneTimes(0);
         }
         apply.setRemark(TextUtil.cut(dto.getRemark(), 500));
+        // 部位与诊断：护士照着部位做，物价分档也要看部位与创面；列宽 100/200，超长先截断再落库
+        if (TextUtil.hasText(TextUtil.trim(dto.getBodyPart()))) {
+            apply.setBodyPart(TextUtil.cut(TextUtil.trim(dto.getBodyPart()), 100));
+        }
+        if (dto.getDiagnosis() != null) {
+            apply.setDiagnosis(TextUtil.cut(TextUtil.trim(dto.getDiagnosis()), 200));
+        }
 
         if (applyId == null) {
             bizTreatmentApplyMapper.insert(apply);
@@ -338,8 +354,11 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
             bizTreatmentApplyMapper.updateById(apply);
         }
         buildSchedule(apply);
-        log.info("门诊治疗开单成功 applyNo={} 项目={} 共 {} 次 开始 {} 单价 {}",
-                apply.getApplyNo(), apply.getItemName(), totalTimes, start, apply.getPrice());
+        // 开单即记账：先把每一期的 L1 记账行落出来，患者才能在收费窗口看到这张单
+        billSchedule(apply);
+        log.info("门诊治疗开单成功 applyNo={} 项目={} 共 {} 次 开始 {} 单价 {} 来源={}",
+                apply.getApplyNo(), apply.getItemName(), totalTimes, start, apply.getPrice(),
+                TreatmentApplySourceEnum.getLabel(apply.getSource()));
         return getDetail(apply.getApplyId());
     }
 
@@ -394,7 +413,14 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         exec.setExecutorName(TextUtil.cut(UserUtils.getCurrentUser().getRealName(), 50));
         bizTreatmentRecordMapper.updateById(exec);
 
-        String chargeNote = billOnce(exec, apply);
+        // 钱在开单时已经记过账，打卡只做核销；没记上的（价表缺失/记账异常）留给人点「补记」
+        String chargeNote;
+        if (Integer.valueOf(BillingStatusEnum.BILLED.getCode()).equals(exec.getChargeStatus())) {
+            chargeNote = "第 " + exec.getExecSeq() + " 次已执行（费用开单时已记账，单号 " + exec.getFeeNo() + "）";
+        } else {
+            chargeNote = "第 " + exec.getExecSeq() + " 次已执行，但费用未记上（"
+                    + BillingStatusEnum.getLabel(exec.getChargeStatus()) + "），请点「补记」";
+        }
         refreshApplyProgress(apply, now);
 
         TreatmentVO.ExecVO vo = toExecVo(exec, apply);
@@ -403,14 +429,14 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
     }
 
     /**
-     * 补记：只针对「已执行但没记上钱」的行
+     * 补记：给"开单时没记上账"或"执行时漏记"的那一次重试记账
      */
     @Transactional(rollbackFor = Exception.class)
     public TreatmentVO.ExecVO retryCharge(Long recordId) {
         BizTreatmentRecord exec = requireExec(recordId);
         BizTreatmentApply apply = requireApply(exec.getApplyId());
-        if (!Integer.valueOf(TreatmentExecStatusEnum.DONE.getCode()).equals(exec.getExecStatus())) {
-            throw new BusinessException("第 " + exec.getExecSeq() + " 次还没打卡，没有可补记的账");
+        if (Integer.valueOf(TreatmentExecStatusEnum.CANCELLED.getCode()).equals(exec.getExecStatus())) {
+            throw new BusinessException("第 " + exec.getExecSeq() + " 次已取消，没有可补记的账");
         }
         if (Integer.valueOf(BillingStatusEnum.BILLED.getCode()).equals(exec.getChargeStatus())) {
             throw new BusinessException("第 " + exec.getExecSeq() + " 次已记账（记账单号 " + exec.getFeeNo() + "），不能重复补记");
@@ -432,6 +458,10 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         if (Integer.valueOf(TreatmentExecStatusEnum.CANCELLED.getCode()).equals(apply.getApplyStatus())) {
             throw new BusinessException("疗程已是取消状态，无需重复取消");
         }
+        // 已缴费的单不能在这里作废：钱已经收了，未执行次数必须先由收费窗口退费，账面才不会分叉
+        if (Integer.valueOf(TreatmentApplyPayStatusEnum.PAID.getCode()).equals(apply.getPayStatus())) {
+            throw new BusinessException("处置单 " + apply.getApplyNo() + " 已缴费，请先到收费窗口办理退费，再取消未执行的次数");
+        }
         String reason = TextUtil.cut(TextUtil.trim(dto.getReason()), 500);
         List<BizTreatmentRecord> pending = bizTreatmentRecordMapper.selectList(new LambdaQueryWrapper<BizTreatmentRecord>()
                 .eq(BizTreatmentRecord::getApplyId, apply.getApplyId())
@@ -439,6 +469,20 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         for (BizTreatmentRecord r : pending) {
             r.setExecStatus(TreatmentExecStatusEnum.CANCELLED.getCode());
             r.setRemark(TextUtil.cut("疗程取消：" + reason, 500));
+            // 未缴费的单走到这里，账都还挂在待结算清单里，取消就一并冲掉（上面已挡掉已缴费的情形）
+            if (Integer.valueOf(BillingStatusEnum.BILLED.getCode()).equals(r.getChargeStatus())
+                    && r.getFeeRecordId() != null) {
+                try {
+                    chargeInvoker.reverse(r.getFeeRecordId(), "处置单取消：" + reason);
+                    r.setChargeStatus(BillingStatusEnum.REVERSED.getCode());
+                    r.setChargeFailReason("");
+                } catch (Exception e) {
+                    log.warn("取消处置单时红冲失败 recordId={} feeId={}（多为已结算，需收费窗口退费）",
+                            r.getRecordId(), r.getFeeRecordId(), e);
+                    r.setChargeFailReason(TextUtil.cut("取消时红冲失败：" + e.getMessage(),
+                            BizTreatmentRecord.REASON_MAX));
+                }
+            }
             bizTreatmentRecordMapper.updateById(r);
         }
         apply.setApplyStatus(TreatmentExecStatusEnum.CANCELLED.getCode());
@@ -460,6 +504,12 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         if (done > 0) {
             throw new BusinessException("该疗程已执行 " + done + " 次，执行流水是收费凭据的来源，不能删除（只能取消未执行的部分）");
         }
+        if (Integer.valueOf(TreatmentApplyPayStatusEnum.PAID.getCode()).equals(apply.getPayStatus())) {
+            throw new BusinessException("处置单 " + apply.getApplyNo() + " 已缴费，不能删除；"
+                    + "未执行次数请到收费窗口退费，或在治疗台逐次改期");
+        }
+        // 开单时已经记过账（待结算），删单前必须把账冲掉，否则收费窗口挂着一张没来源的白条
+        reverseScheduleFees(apply, "删除处置单作废账单");
         bizTreatmentRecordMapper.delete(new LambdaQueryWrapper<BizTreatmentRecord>().eq(BizTreatmentRecord::getApplyId, applyId));
         bizTreatmentApplyMapper.deleteById(applyId);
     }
@@ -498,20 +548,60 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         dto.setSourceNo(TextUtil.hasText(apply.getApplyNo())
                 ? apply.getApplyNo() : ("EXEC-" + exec.getRecordId()));
         dto.setCatalogType(FeeCatalogTypeEnum.byItemType(dto.getItemType()));
-        dto.setRemark("门诊治疗按次计费（" + apply.getItemName() + " 第 " + exec.getExecSeq() + " 次）");
+        // 备注带上部位：收费窗口看到的是一条「换药(中) · 左小腿」，患者问起来才对得上
+        String part = TextUtil.hasText(apply.getBodyPart()) ? " · " + apply.getBodyPart() : "";
+        dto.setRemark(TextUtil.cut("门诊处置：" + apply.getItemName() + part + "，第 " + exec.getExecSeq() + " 次", 200));
         try {
             FeeRecordVO booked = chargeInvoker.book(dto);
             if (booked == null) {
                 markCharge(exec, BillingStatusEnum.FAILED.getCode(), null, null, null, "记账入参缺定位信息（挂号/患者快照），本次未计费");
-                return "已打卡，但记账入参不全：本次未计费（见流水上的失败原因）";
+                return "记账入参不全：本次未计费（见流水上的失败原因）";
             }
             markCharge(exec, BillingStatusEnum.BILLED.getCode(), booked.getFeeNo(), booked.getId(), amount, null);
-            return "已打卡并计费 " + amount + " 元（记账行 " + booked.getFeeNo() + "）";
+            return "已计费 " + amount + " 元（记账行 " + booked.getFeeNo() + "）";
         } catch (Exception e) {
             // 记账失败不能否认"这次治疗做了"：留痕 + 给人补记的机会，而不是把打卡一起回滚
             log.error("门诊治疗按次计费失败 recordId={} applyNo={}", exec.getRecordId(), apply.getApplyNo(), e);
             markCharge(exec, BillingStatusEnum.FAILED.getCode(), null, null, null, "计费异常：" + e.getMessage());
-            return "已打卡，但记账失败：" + TextUtil.cut(e.getMessage(), 200) + "（可点「补记」重试）";
+            return "记账失败：" + TextUtil.cut(e.getMessage(), 200) + "（可点「补记」重试）";
+        }
+    }
+
+    /**
+     * 开单即记账：把这张处置单下所有未记账的排期行各记一笔 L1 费用。
+     *
+     * <p>不是"每次打卡收一次"：门诊处置必须收费前置，账单要在患者去收费窗口之前就存在。
+     * 幂等锚点仍是 recordId（见 {@link #billOnce}），重排后重跑不会记出双份账。
+     */
+    private void billSchedule(BizTreatmentApply apply) {
+        List<BizTreatmentRecord> rows = bizTreatmentRecordMapper.selectList(new LambdaQueryWrapper<BizTreatmentRecord>()
+                .eq(BizTreatmentRecord::getApplyId, apply.getApplyId())
+                .eq(BizTreatmentRecord::getExecStatus, TreatmentExecStatusEnum.PENDING.getCode())
+                .eq(BizTreatmentRecord::getChargeStatus, BillingStatusEnum.UNBILLED.getCode())
+                .orderByAsc(BizTreatmentRecord::getExecSeq));
+        for (BizTreatmentRecord row : rows) {
+            billOnce(row, apply);
+        }
+    }
+
+    /**
+     * 冲掉"上一次排期"开出来、尚未结算的记账行（重排/改次数前调用）。
+     * 已结算的账冲不动，只能让收费窗口退费 —— 那种情况直接拦住重排，不让账实分叉。
+     */
+    private void reverseScheduleFees(BizTreatmentApply apply, String reason) {
+        List<BizTreatmentRecord> rows = bizTreatmentRecordMapper.selectList(new LambdaQueryWrapper<BizTreatmentRecord>()
+                .eq(BizTreatmentRecord::getApplyId, apply.getApplyId())
+                .eq(BizTreatmentRecord::getChargeStatus, BillingStatusEnum.BILLED.getCode()));
+        for (BizTreatmentRecord row : rows) {
+            if (row.getFeeRecordId() == null) {
+                continue;
+            }
+            try {
+                chargeInvoker.reverse(row.getFeeRecordId(), reason);
+            } catch (Exception e) {
+                throw new BusinessException("重排失败：第 " + row.getExecSeq() + " 次的记账行无法红冲（"
+                        + TextUtil.cut(e.getMessage(), 120) + "），请先到收费窗口处理那张单");
+            }
         }
     }
 
@@ -578,6 +668,11 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         if (Integer.valueOf(TreatmentExecStatusEnum.CANCELLED.getCode()).equals(exec.getExecStatus())) {
             return "第 " + exec.getExecSeq() + " 次已取消，不能打卡";
         }
+        // 门诊处置收费前置：没缴费的单不能做，做了就是欠费治疗（住院才允许后付）
+        if (Integer.valueOf(TreatmentApplyPayStatusEnum.UNPAID.getCode()).equals(apply.getPayStatus())
+                && apply.getPrice() != null && apply.getPrice().signum() > 0) {
+            return "处置单 " + apply.getApplyNo() + " 尚未缴费，请先到收费窗口或自助机缴费后再执行";
+        }
         LocalDate plan = exec.getPlanDate();
         if (plan == null) {
             return "第 " + exec.getExecSeq() + " 次没有计划执行日期，请先改期排定日期";
@@ -603,6 +698,8 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         BeanUtils.copyProperties(a, v);
         v.setItemTypeText(dictCacheService.getDicDataLabel(DictTypeConst.TREATMENT_ITEM_TYPE, a.getItemType()));
         v.setApplyStatusText(dictCacheService.getDicDataLabel(DictTypeConst.TREATMENT_APPLY_STATUS, a.getApplyStatus()));
+        v.setPayStatusText(TreatmentApplyPayStatusEnum.getLabel(a.getPayStatus()));
+        v.setSourceText(TreatmentApplySourceEnum.getLabel(a.getSource()));
         int total = NumUtil.orDefault(a.getTotalTimes(), 1);
         int done = NumUtil.orDefault(a.getDoneTimes(), 0);
         v.setDoneTimes(done);
@@ -644,6 +741,8 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
             v.setItemType(apply.getItemType());
             v.setItemTypeText(dictCacheService.getDicDataLabel(DictTypeConst.TREATMENT_ITEM_TYPE, apply.getItemType()));
             v.setPrice(apply.getPrice());
+            v.setBodyPart(apply.getBodyPart());
+            v.setDiagnosis(apply.getDiagnosis());
             v.setDeptId(apply.getDeptId());
             v.setDeptName(apply.getDeptName());
             v.setExecDeptId(apply.getExecDeptId());
@@ -652,7 +751,9 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         String blocked = apply == null ? "疗程已删除，无法判定" : blockReason(r, apply);
         v.setCanExecute(blocked == null);
         v.setCannotExecuteReason(blocked);
-        v.setCanRetryCharge(done && !Integer.valueOf(BillingStatusEnum.BILLED.getCode()).equals(r.getChargeStatus()));
+        // 开单即记账：记账失败的待执行行也要能补记，否则这张单永远收不到钱
+        v.setCanRetryCharge(!Integer.valueOf(BillingStatusEnum.BILLED.getCode()).equals(r.getChargeStatus())
+                && !Integer.valueOf(TreatmentExecStatusEnum.CANCELLED.getCode()).equals(r.getExecStatus()));
         return v;
     }
 

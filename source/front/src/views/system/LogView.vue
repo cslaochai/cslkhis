@@ -91,7 +91,7 @@
             <el-table-column label="失败原因" min-width="160" prop="errorMsg" show-overflow-tooltip/>
             <el-table-column fixed="right" label="操作" width="80">
               <template #default="{ row }">
-                <el-button link type="primary" @click.stop="openDetail(row)">详情</el-button>
+                <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情</el-button>
               </template>
             </el-table-column>
             <template #empty>
@@ -227,7 +227,7 @@
             <el-table-column label="失败原因" min-width="140" prop="errorMsg" show-overflow-tooltip/>
             <el-table-column fixed="right" label="操作" width="80">
               <template #default="{ row }">
-                <el-button link type="primary" @click.stop="openDetail(row)">详情</el-button>
+                <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情</el-button>
               </template>
             </el-table-column>
             <template #empty>
@@ -331,7 +331,7 @@
             <el-table-column label="科室" prop="deptName" width="110"/>
             <el-table-column fixed="right" label="操作" width="90">
               <template #default="{ row }">
-                <el-button link type="primary" @click.stop="openFieldBatch(row)">详情</el-button>
+                <el-button :icon="View" link type="primary" @click.stop="openFieldBatch(row)">详情</el-button>
               </template>
             </el-table-column>
             <template #empty>
@@ -400,7 +400,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="70" align="center">
               <template #default="{ row }">
-                <el-button link type="primary" @click.stop="openAiDetail(row)">详情</el-button>
+                <el-button :icon="View" link type="primary" @click.stop="openAiDetail(row)">详情</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -439,7 +439,7 @@
             <el-table-column label="AI 草稿" prop="draftText" min-width="220" show-overflow-tooltip/>
             <el-table-column fixed="right" label="操作" width="80" align="center">
               <template #default="{ row }">
-                <el-button link type="primary" @click.stop="openDiffDetail(row)">详情</el-button>
+                <el-button :icon="View" link type="primary" @click.stop="openDiffDetail(row)">详情</el-button>
               </template>
             </el-table-column>
             <template #empty>
@@ -520,6 +520,7 @@ import {
   operModuleText,
   operStatusTagType,
 } from '@/lib/log';
+import {View} from '@element-plus/icons-vue'
 
 const activeTab = ref('oper');
 const loading = ref(false);

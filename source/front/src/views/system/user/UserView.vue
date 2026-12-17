@@ -86,7 +86,7 @@
             <el-button v-if="canEdit(row)" v-perm="'system:user:edit'" :icon="Edit" link type="primary"
                        @click.stop="handleEdit(row)">编辑
             </el-button>
-            <el-button v-if="canManage(row)" v-perm="'system:user:edit'" link type="warning"
+            <el-button :icon="RefreshLeft" v-if="canManage(row)" v-perm="'system:user:edit'" link type="warning"
                        @click.stop="handleResetPassword(row)">重置密码
             </el-button>
             <el-button v-if="row.userName !== 'admin' && canManage(row)" v-perm="'system:user:delete'" :icon="Delete"
@@ -119,7 +119,7 @@
 <script lang="js" setup>
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Edit, Plus, Refresh, Search, View} from '@element-plus/icons-vue'
+import {Delete, Edit, Plus, Refresh, Search, View, RefreshLeft} from '@element-plus/icons-vue'
 import {deleteUser, getUserList, resetPassword} from '@/api/system'
 import {getDictLabel, USER_STATUS} from '@/lib/dict'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'

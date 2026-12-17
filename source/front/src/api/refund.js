@@ -20,15 +20,9 @@ export function submitRefundApply(data) {
   return request.post('/charge/refund/applyRefund', data)
 }
 
-// 审核退费申请
-export function auditRefundApply(data) {
-  return request.post('/charge/refund/auditApply', {
-    id: data.id,
-    approved: data.approved,
-    auditorId: data.auditorId,
-    auditorName: data.auditorName,
-    remark: data.remark
-  })
+// 重新提交退费审批（只救「待审核但待办里没流程」的历史单）
+export function resubmitRefundApproval(applyId) {
+  return request.post('/charge/refund/resubmitApproval', null, { params: { applyId } })
 }
 
 // 执行退费

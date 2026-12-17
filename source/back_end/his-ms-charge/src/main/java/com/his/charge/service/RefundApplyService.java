@@ -33,9 +33,12 @@ public interface RefundApplyService extends IService<BizRefundApply> {
     BizRefundApplyVO submitRefundApply(RefundApplySubmitDTO submitDTO);
 
     /**
-     * 审核退费申请
+     * 重新发起退费审批（仅 1-待审核 可用）。
+     *
+     * <p>用途是救历史单：接入引擎之前发起、或实例被异常终止的申请，单据停在待审核但待办里没有流程，
+     * 收费处点不动也批不了。这里补发一次流程，引擎侧会先终止同单据旧实例，重复点不产生重复待办。
      */
-    boolean auditRefundApply(Long applyId, boolean approved, Long auditorId, String auditorName, String remark);
+    boolean resubmitApproval(Long applyId);
 
     /**
      * 作废退费申请（1-待审核 / 2-审核通过 → 5-已作废，原因必填）。

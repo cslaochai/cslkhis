@@ -35,4 +35,10 @@ public class PrescriptionAuditDTO {
      * 签名 PIN（软签二次确认）：签名人本人输入，明文不入库
      */
     private String pin;
+
+    /**
+     * 长处方专项核对确认（仅 >30 天长处方通过时必填 true）。
+     * 药师勾选即声明「首诊评估记录与 3 个月内复诊/随访记录已核对」，是长处方唯一的责任节点。
+     */
+    private Boolean longRxEvalConfirmed;
 }

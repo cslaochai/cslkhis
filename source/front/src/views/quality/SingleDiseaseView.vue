@@ -64,13 +64,13 @@
             <el-table-column label="备注" min-width="120" prop="remark" show-overflow-tooltip/>
             <el-table-column fixed="right" label="操作" width="200">
               <template #default="{ row }">
-                <el-button v-perm="'qc:singleDisease:add'" data-testid="sd-disease-edit" link type="primary"
+                <el-button :icon="Edit" v-perm="'qc:singleDisease:add'" data-testid="sd-disease-edit" link type="primary"
                            @click.stop="openDiseaseDlg(row)">编辑
                 </el-button>
-                <el-button v-perm="'qc:singleDisease:edit'" data-testid="sd-auto-enroll" link type="success"
+                <el-button :icon="Search" v-perm="'qc:singleDisease:edit'" data-testid="sd-auto-enroll" link type="success"
                            @click.stop="doAutoEnroll(row)">自动扫描
                 </el-button>
-                <el-button v-perm="'qc:singleDisease:add'" data-testid="sd-disease-del" link type="danger"
+                <el-button :icon="Delete" v-perm="'qc:singleDisease:add'" data-testid="sd-disease-del" link type="danger"
                            @click.stop="doDeleteDisease(row)">删除
                 </el-button>
               </template>
@@ -147,10 +147,10 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="160">
               <template #default="{ row }">
-                <el-button v-if="row.qcStatus === 0 || row.qcStatus === 2" v-perm="'qc:singleDisease:edit'"
+                <el-button :icon="CircleCheck" v-if="row.qcStatus === 0 || row.qcStatus === 2" v-perm="'qc:singleDisease:edit'"
                            data-testid="sd-qc" link type="primary" @click.stop="openQc(row)">质控
                 </el-button>
-                <el-button v-if="row.qcStatus === 1 && row.reportStatus === 0" v-perm="'qc:singleDisease:edit'"
+                <el-button :icon="CircleCheck" v-if="row.qcStatus === 1 && row.reportStatus === 0" v-perm="'qc:singleDisease:edit'"
                            data-testid="sd-report" link type="success" @click.stop="doReport(row)">上报
                 </el-button>
               </template>
@@ -195,6 +195,7 @@ import {
   listDiseases,
   reportCase,
 } from '@/api/singleDisease';
+import {CircleCheck, Delete, Edit, Search} from '@element-plus/icons-vue'
 
 const CURATIVE = {1: '治愈', 2: '好转', 3: '未愈', 4: '死亡', 5: '其他'};
 const QC_STATUS_TEXT = {0: '待质控', 1: '通过', 2: '异常'};

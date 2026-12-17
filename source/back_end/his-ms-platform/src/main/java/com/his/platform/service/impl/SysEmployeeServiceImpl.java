@@ -208,7 +208,7 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
         emp.setGender(upsertDTO.getGender());
         emp.setBirthDate(upsertDTO.getBirthDate());
         emp.setHireDate(upsertDTO.getHireDate());
-        emp.setIdCard(upsertDTO.getIdCard());
+        emp.setIdCard(upsertDTO.getIdCard() == null ? null : upsertDTO.getIdCard().trim());
         emp.setPhone(upsertDTO.getPhone());
         emp.setEmail(upsertDTO.getEmail());
         emp.setTitle(upsertDTO.getTitle());
@@ -229,6 +229,8 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
 
         Long empId = upsertDTO.getId();
         boolean isNew = empId == null;
+        assertIdCardPresent(isNew, upsertDTO.getIdCard());
+        assertTitleMatchesEmpType(upsertDTO.getEmpType(), upsertDTO.getTitle());
         if (isNew) {
             emp.setEmpCode(redisSequenceService.generateEmployeeNo());
             sysEmployeeMapper.insert(emp);
@@ -263,6 +265,83 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
         }
 
         return isNew ? "新增成功" : "修改成功";
+    }
+
+    /**
+     * 身份证号必填（服务层口径：脚本、仿真系统、跨模块调用都绕不过去）。
+     *
+     * <p>新增：空即拒；修改：null = 本次不带该字段（名册只切启用状态这种部分更新），原值不动；
+     * 空串 = 显式清空，同样拒。既有档案里的历史空值在补齐前仍可编辑其它字段。
+     */
+    private void assertIdCardPresent(boolean isNew, String idCard) {
+        if (isNew) {
+            if (idCard == null || idCard.isBlank()) {
+                throw new BusinessException("身份证号必填");
+            }
+            return;
+        }
+        if (idCard != null && idCard.isBlank()) {
+            throw new BusinessException("身份证号不能清空，请填写 18 位身份证号");
+        }
+    }
+
+    /**
+     * 职称系列必须与员工类型一致：医生挂不了护师/药师职称，护士挂不了医师/技师职称。
+     *
+     * <p>只约束医（1）/护（2）/药（4）三个专业类型——收费员、管理员、其他常由业务科室的人兼，
+     * 保留原专业职称是正常人事事实（护理部主任的职称就是主任护师）。
+     * 码值口径见 sys_dict_data 的 sys_hospital_title：1xx 医士/医师/药士/药师/护士/护师/技士/技师，
+     * 2xx~4xx 每级 1 医 2 药 3 护 4 技，5xx 是行政/营养/专科护士序列（不参与收敛）。
+     * 与前端 {@code src/lib/employeeDict.js} 的候选收敛同源，改一处必须同步另一处。
+     */
+    private void assertTitleMatchesEmpType(Integer empType, String title) {
+        if (empType == null || title == null || title.isBlank()) {
+            return;
+        }
+        String required = switch (empType) {
+            case 1 -> "doctor";
+            case 2 -> "nurse";
+            case 4 -> "pharmacy";
+            default -> null;
+        };
+        if (required == null) {
+            return;
+        }
+        int code;
+        try {
+            code = Integer.parseInt(title.trim());
+        } catch (NumberFormatException e) {
+            return;  // 非数字码值由字典翻译阶段暴露，不在这里判字典合法性
+        }
+        String series = titleSeriesOf(code);
+        if (series != null && !series.equals(required)) {
+            throw new BusinessException("职称与员工类型不匹配，请选择同类专业的职称");
+        }
+    }
+
+    /** 职称码值 → 专业系列；5xx 行政/营养/专科护士序列返回 null（不参与收敛） */
+    private String titleSeriesOf(int code) {
+        int level = code / 100;
+        int branch = code % 100;
+        if (level == 1) {
+            return switch (branch) {
+                case 1, 2 -> "doctor";
+                case 3, 4 -> "pharmacy";
+                case 5, 6 -> "nurse";
+                case 7, 8 -> "tech";
+                default -> null;
+            };
+        }
+        if (level >= 2 && level <= 4) {
+            return switch (branch) {
+                case 1 -> "doctor";
+                case 2 -> "pharmacy";
+                case 3 -> "nurse";
+                case 4 -> "tech";
+                default -> null;
+            };
+        }
+        return null;
     }
 
     @Override

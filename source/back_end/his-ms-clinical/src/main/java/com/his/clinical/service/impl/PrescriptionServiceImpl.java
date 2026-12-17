@@ -48,6 +48,12 @@ import java.util.stream.Collectors;
 public class PrescriptionServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedicalRecord> implements PrescriptionService {
 
     static final String[] HUIFANG_TYPE = {"糖尿病", "高血压", "冠心病"};
+
+    /**
+     * 长处方专项核对阈值（天）：超过 4 周（按 30 天口径，与药房审方页提示同一口径）。
+     * 签发前须由药师确认首诊评估记录与 3 个月内复诊/随访记录齐全——这是慢病档案唯一能挡住人的环节。
+     */
+    private static final int LONG_RX_EVAL_DAYS = 30;
     private final BizPrescriptionMapper bizPrescriptionMapper;
     private final BizPrescriptionDetailMapper bizPrescriptionDetailMapper;
     private final BizInspectionApplyMapper bizInspectionApplyMapper;
@@ -182,6 +188,20 @@ public class PrescriptionServiceImpl extends ServiceImpl<BizMedicalRecordMapper,
         // B 类保留：条件必填——仅审方退回时要求退回原因，通过可不填
         if (!pass && !TextUtil.hasText(opinion)) {
             throw new BusinessException("审方退回必须填写退回原因");
+        }
+        // 长处方专项闸门（>4 周）：慢病档案解锁出来的「可以开 90 天」必须在这里被药师核一次。
+        // 不勾确认就不许签发——缺了这一关，90 天只是处方头上的一个标签，事后无人可查、无人负责。
+        Integer longDays = p.getLongPrescriptionDays();
+        boolean longOver = Integer.valueOf(1).equals(p.getIsLongPrescription())
+                && longDays != null && longDays > LONG_RX_EVAL_DAYS;
+        if (pass && longOver && !Boolean.TRUE.equals(dto.getLongRxEvalConfirmed())) {
+            throw new BusinessException("处方 " + p.getPrescriptionNo() + " 为长处方（用药 " + longDays
+                    + " 天，超过 " + LONG_RX_EVAL_DAYS + " 天），签发前须确认首诊评估记录与 3 个月内复诊/随访记录齐全");
+        }
+        // 留痕：意见进药师签名 remark 与审方流水，事后能回答「这张 90 天的方是谁核的、核了什么」
+        if (longOver) {
+            opinion = (TextUtil.hasText(opinion) ? opinion.trim() + "；" : "")
+                    + "长处方专项已核对（用药 " + longDays + " 天）";
         }
         // 禁忌配伍硬闸：知识表（药物相互作用知识库）命中禁忌级时拒发「通过」。
         // 与审方列表的标注走同一个 rationalCheck，界面和后端不可能给出两套结论。

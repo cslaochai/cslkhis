@@ -3,7 +3,7 @@
     <!-- 页头 -->
     <div class="mb-3 flex items-center justify-between">
       <h2 class="text-lg font-semibold text-slate-800">药品入库单</h2>
-      <span class="text-sm text-slate-400">入库单由采购订单页生成；审核通过后点「入库」才会增加库存</span>
+      <span class="text-sm text-slate-400">入库单由采购订单页生成；生成后自动进「统一待办」给药师复核，审核通过才能点「入库」增加库存</span>
     </div>
 
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
@@ -85,19 +85,19 @@
             <el-tag :type="inboundStatusTagType(row.inboundStatus)">{{ statusText(row.inboundStatus) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="250">
+        <el-table-column fixed="right" label="操作" width="320">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button v-if="canAuditInbound(row)" v-perm="'pharmacy:inbound:edit'" link type="success"
-                       @click="doAudit(row)">审核
+            <el-button :icon="RefreshRight" v-if="canResubmitInbound(row)" v-perm="'pharmacy:inbound:edit'" link
+                       type="primary" @click="doResubmit(row)">重新提交审批
             </el-button>
-            <el-button v-if="canStockIn(row)" v-perm="'pharmacy:inbound:edit'" data-testid="inbound-stockin-btn" link
+            <el-button :icon="Box" v-if="canStockIn(row)" v-perm="'pharmacy:inbound:edit'" data-testid="inbound-stockin-btn" link
                        type="warning" @click="doStockIn(row)">入库
             </el-button>
-            <el-button v-if="canCancelInbound(row)" v-perm="'pharmacy:inbound:delete'" link type="info"
+            <el-button :icon="CircleClose" v-if="canCancelInbound(row)" v-perm="'pharmacy:inbound:delete'" link type="info"
                        @click="doCancel(row)">取消
             </el-button>
-            <el-button v-if="canDeleteInbound(row)" v-perm="'pharmacy:inbound:delete'" link type="danger"
+            <el-button :icon="Delete" v-if="canDeleteInbound(row)" v-perm="'pharmacy:inbound:delete'" link type="danger"
                        @click="doDelete(row)">删除
             </el-button>
           </template>
@@ -131,6 +131,8 @@
  * 药品入库单（G9）
  *
  * 状态机：1待审核 → 2已审核 → 3已入库；1/2 可取消（4已取消）。
+ * **审核不在本页**：入库单生成即发起「药品入库审核」流程，药事复核在「统一待办」处理，
+ * 通过后单据自动变 2-已审核；驳回则落 4-已取消（原因「审批驳回：…」），可点「重新提交审批」重开一轮。
  * **只有「入库」这一步动库存**：按明细「药品+批号」建/加批次并写库存流水（来源 drugInbound+单号）；
  * 生成入库单本身不动库存。已入库的不可取消/删除 —— 冲销走退货入库。
  *
@@ -138,22 +140,23 @@
  * 明细状态无字典，单点 lib/purchase.js detailStatusText —— 未知码值一律「未知(n)」。
  */
 import {onMounted, reactive, ref} from 'vue';
+import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, View} from '@element-plus/icons-vue';
+import {Refresh, RefreshRight, Search, View, Delete, CircleClose, Box} from '@element-plus/icons-vue';
 import {
-  auditInbound,
   cancelInbound,
   deleteInbound,
   getInboundList,
+  resubmitInboundApproval,
   stockInInbound,
 } from '@/api/purchase';
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
 import {dictLabelText, formatMoney} from '@/lib/utils';
 import {
-  canAuditInbound,
   canCancelInbound,
   canDeleteInbound,
+  canResubmitInbound,
   canStockIn,
   inboundStatusTagType,
 } from '@/lib/purchase';
@@ -224,18 +227,20 @@ const resetQuery = () => {
   loadList();
 };
 // ==================== 操作 ====================
-const doAudit = async (row) => {
+const doResubmit = async (row) => {
   try {
-    await ElMessageBox.confirm(`确认审核通过入库单 ${row.inboundNo}？审核后方可入库。`, '审核确认', {type: 'warning'});
+    await ElMessageBox.confirm(
+        `重新提交会重开一轮入库审核（${row.inboundNo}），之前那次审批进度作废，审批人需在「统一待办」重新处理。确认提交？`,
+        '重新提交审批', {type: 'warning'});
   } catch {
     return;
   }
   try {
-    const res = await auditInbound(row.id);
+    const res = await resubmitInboundApproval(row.id);
     if (res.code === 200) {
-      ElMessage.success('已审核');
+      ElMessage.success('已重新提交，等待审批');
       loadList();
-    } 
+    }
   } catch (e) {
     console.error(e);
   }
@@ -305,8 +310,18 @@ const openDetail = (row) => {
   detailId.value = row.id;
   drawerVisible.value = true;
 };
+// 从「统一待办」点「单据」跳过来：?from=flow&bizType=DRUG_INBOUND&bizId=xxx，直接开详情
+const route = useRoute();
+const openFromFlow = () => {
+  const bizId = route.query.bizId;
+  if (!bizId) {
+    return;
+  }
+  detailId.value = String(bizId);
+  drawerVisible.value = true;
+};
 onMounted(() => {
-  loadDicts();
+  loadDicts().then(openFromFlow);
   loadList();
 });
 </script>

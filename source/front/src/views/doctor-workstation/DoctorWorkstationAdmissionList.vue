@@ -40,11 +40,10 @@
       </el-table-column>
       <el-table-column align="center" label="操作" width="80" fixed="right">
         <template #default="{ row }">
-          <el-button
+          <el-button :icon="CircleClose"
               v-if="row.orderStatus === 1"
               v-perm="'opd:doctorWorkstation:delete'"
               link
-              size="small"
               type="danger"
               @click="cancelOrder(row)"
           >作废
@@ -73,7 +72,7 @@
 <script setup>
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Search} from '@element-plus/icons-vue';
+import {Search, CircleClose} from '@element-plus/icons-vue';
 import {cancelAdmissionOrder, getMyAdmissionOrderListPage} from '@/api/admissionOrder';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {orderStatusMap} from '@/lib/inpatient';

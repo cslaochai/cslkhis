@@ -101,3 +101,33 @@ export function checkupRecordDelete(recordId) {
 export function getCheckupReport(recordId) {
   return request.get('/patient/checkup/report/getDetailById', { params: { recordId } })
 }
+
+/**
+ * 取已签发的归档报告 PDF（签发时生成的签名文件，含体检中心公章，不是浏览器重绘）。
+ *
+ * <p>二进制流用原生 fetch 并自带 token：axios 实例的响应拦截器只认 {code,message,data}，
+ * 而该接口在「未签发」时返回的是 HTTP 200 + JSON 业务码，所以按 Content-Type 分流。</p>
+ */
+export async function fetchCheckupReportPdf(recordId) {
+  const token = localStorage.getItem('token')
+  const res = await fetch(`/api/patient/checkup/report/pdf?recordId=${encodeURIComponent(recordId)}`, {
+    headers: { Authorization: token ? `Bearer ${token}` : '' },
+  })
+  const contentType = res.headers.get('Content-Type') || ''
+  if (!res.ok || !contentType.includes('pdf')) {
+    let message = '报告 PDF 获取失败'
+    try {
+      const body = await res.json()
+      message = body?.message || message
+    } catch (e) {
+      console.error('解析报告 PDF 错误响应失败', e)
+    }
+    throw new Error(message)
+  }
+  const disposition = res.headers.get('Content-Disposition') || ''
+  const match = /filename\*=UTF-8''([^;]+)/.exec(disposition) || /filename="?([^";]+)"?/.exec(disposition)
+  return {
+    blob: await res.blob(),
+    fileName: match ? decodeURIComponent(match[1]) : `体检报告-${recordId}.pdf`,
+  }
+}

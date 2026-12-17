@@ -27,13 +27,14 @@ export function saveInpatientRecord(data) {
 }
 
 // 提交（草稿 → 已提交；提交后仍可修改，但每次修改留痕）
-export function submitInpatientRecord(data) {
-    return request.post('/patient/inpatient/record/submit', data)
+// config 可带 {silent: true}：命中临床规则否决项（409）时由页面自己弹框，不重复 toast
+export function submitInpatientRecord(data, config) {
+    return request.post('/patient/inpatient/record/submit', data, config)
 }
 
 // 归档（已提交 → 已归档；单向门，归档后禁改，remark 必填）
-export function archiveInpatientRecord(data) {
-    return request.post('/patient/inpatient/record/archive', data)
+export function archiveInpatientRecord(data, config) {
+    return request.post('/patient/inpatient/record/archive', data, config)
 }
 
 // 修改日志分页（docType / recordId / recordNo / admissionId）

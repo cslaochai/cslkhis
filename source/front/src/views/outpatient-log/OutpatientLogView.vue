@@ -120,8 +120,8 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="150">
           <template #default="{ row }">
-            <el-button :icon="View" size="small" @click="openDetail(row)">病历</el-button>
-            <el-button v-if="row.reportable && !row.reported" :icon="Position" size="small" type="primary"
+            <el-button link type="primary" :icon="View" @click="openDetail(row)">病历</el-button>
+            <el-button link v-if="row.reportable && !row.reported" :icon="Position" type="primary"
                        @click="goReport(row)">去报卡
             </el-button>
           </template>

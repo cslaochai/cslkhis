@@ -3,10 +3,14 @@ package com.his.pharmacy.service.impl;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.base.PageResult;
+import com.his.common.entity.CurrentUser;
 import com.his.common.exception.BusinessException;
+import com.his.spi.dto.FlowStartRequestDTO;
+import com.his.spi.service.FlowFacadeService;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
+import com.his.pharmacy.constant.PharmacyFlowConst;
 import com.his.pharmacy.dto.*;
 import com.his.pharmacy.entity.BizDrugInbound;
 import com.his.pharmacy.entity.BizDrugInboundDetail;
@@ -45,6 +49,8 @@ public class DrugInboundServiceImpl extends ServiceImpl<BizDrugInboundMapper, Bi
     private final PharmacyService pharmacyService;
 
     private final RedisSequenceService redisSequenceService;
+
+    private final FlowFacadeService flowFacadeService;
 
     private static String emptyToNull(String s) {
         return TextUtil.hasText(s) ? s.trim() : null;
@@ -152,30 +158,50 @@ public class DrugInboundServiceImpl extends ServiceImpl<BizDrugInboundMapper, Bi
             d.setInboundNo(inboundNo);
             bizDrugInboundDetailMapper.insert(d);
         }
+        // 生成即进审批：审核通过（2-已审核）才允许入库，审核动作在统一待办处理
+        submitApprovalFlow(entity.getId(), inboundNo);
         return getDetailById(entity.getId());
+    }
+
+    /**
+     * 发起入库审核流程。引擎侧 startForBusiness 会先终止同单据在跑的旧实例，重复提交天然幂等。
+     */
+    private void submitApprovalFlow(Long inboundId, String inboundNo) {
+        CurrentUser user = UserUtils.getCurrentUser();
+        FlowStartRequestDTO request = new FlowStartRequestDTO();
+        request.setFlowCode(PharmacyFlowConst.DRUG_INBOUND);
+        request.setBizType(PharmacyFlowConst.DRUG_INBOUND);
+        request.setBusinessId(String.valueOf(inboundId));
+        request.setVariableJson("{\"inboundNo\":\"" + (inboundNo == null ? "" : inboundNo) + "\"}");
+        request.setStartedByUserId(user.getEmployeeId() != null ? user.getEmployeeId() : user.getUserId());
+        request.setStartedByName(user.getRealName());
+        flowFacadeService.startForBusiness(request);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void audit(DrugInboundIdDTO dto) {
-        BizDrugInbound in = bizDrugInboundMapper.selectByIdForUpdate(dto.getInboundId());
+    public void resubmitApproval(Long inboundId) {
+        BizDrugInbound in = bizDrugInboundMapper.selectByIdForUpdate(inboundId);
         if (in == null) {
             throw new BusinessException("入库单不存在或已删除");
         }
-        if (in.getInboundStatus() == null || in.getInboundStatus() != 1) {
-            throw new BusinessException("只有待审核的入库单可以审核（当前：" + DrugInboundStatusEnum.getLabel(in.getInboundStatus()) + "）");
-        }
-        if (bizDrugInboundDetailMapper.countActiveByInbound(in.getId()) == 0) {
-            throw new BusinessException("入库单没有有效明细，不能审核");
+        boolean rejected = in.getInboundStatus() != null && in.getInboundStatus() == 4
+                && in.getCancelReason() != null
+                && in.getCancelReason().startsWith(PharmacyFlowConst.INBOUND_REJECT_REASON_PREFIX);
+        if (!rejected) {
+            throw new BusinessException("只有审批驳回的入库单可以重新提交（当前："
+                    + DrugInboundStatusEnum.getLabel(in.getInboundStatus()) + "）");
         }
         String operator = UserUtils.getCurrentUser().getRealName();
         this.lambdaUpdate()
                 .eq(BizDrugInbound::getId, in.getId())
-                .set(BizDrugInbound::getInboundStatus, 2)
-                .set(BizDrugInbound::getAuditBy, operator)
-                .set(BizDrugInbound::getAuditTime, TimeUtil.nowSeconds())
+                .set(BizDrugInbound::getInboundStatus, 1)
+                .set(BizDrugInbound::getCancelBy, null)
+                .set(BizDrugInbound::getCancelTime, null)
+                .set(BizDrugInbound::getCancelReason, null)
                 .set(BizDrugInbound::getUpdateBy, operator)
                 .update();
+        submitApprovalFlow(in.getId(), in.getInboundNo());
     }
 
     @Override
@@ -236,6 +262,8 @@ public class DrugInboundServiceImpl extends ServiceImpl<BizDrugInboundMapper, Bi
         }
         String operator = UserUtils.getCurrentUser().getRealName();
         bizDrugInboundDetailMapper.markCancelled(in.getId());
+        // 取消即终止在跑的审核实例，否则待办里留一条点进去查不到有效单据的任务
+        flowFacadeService.cancelRunning(PharmacyFlowConst.DRUG_INBOUND, String.valueOf(in.getId()), "入库单已取消");
         this.lambdaUpdate()
                 .eq(BizDrugInbound::getId, in.getId())
                 .set(BizDrugInbound::getInboundStatus, 4)
@@ -257,6 +285,7 @@ public class DrugInboundServiceImpl extends ServiceImpl<BizDrugInboundMapper, Bi
             throw new BusinessException("已入库的入库单不能删除（批次与库存流水已生成）");
         }
         bizDrugInboundDetailMapper.markCancelled(inboundId);
+        flowFacadeService.cancelRunning(PharmacyFlowConst.DRUG_INBOUND, String.valueOf(inboundId), "入库单已删除");
         if (!this.removeById(inboundId)) {
             throw new BusinessException("删除入库单失败");
         }

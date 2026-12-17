@@ -107,7 +107,7 @@ CREATE TABLE `biz_yb_catalog` (
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_yb_code` (`yb_code`),
+  KEY `idx_yb_code` (`yb_code`),
   KEY `idx_type_name` (`catalog_type`,`yb_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='国家医保目录';
 
@@ -409,9 +409,9 @@ CREATE TABLE `biz_yb_inspection` (
 -- ----------------------------
 CREATE TABLE `biz_yb_mapping` (
   `id` bigint NOT NULL COMMENT '主键（雪花）',
-  `item_type` tinyint NOT NULL COMMENT '院内项目类型（1-药品 2-诊疗项目 3-检验项目 4-耗材）',
-  `item_id` bigint NOT NULL COMMENT '院内项目ID',
-  `item_code` varchar(32) NOT NULL DEFAULT '' COMMENT '院内项目编码',
+  `item_type` tinyint NOT NULL COMMENT '院内项目类型（1-药品 2-诊疗项目 3-检验项目 4-耗材 5-检查项目 6-账单项目）',
+  `item_id` bigint NOT NULL COMMENT '院内项目ID（字典主键；虚拟费用行 ZCF/GHF/诊查费加收 与 6-账单项目 为 0）',
+  `item_code` varchar(32) NOT NULL DEFAULT '' COMMENT '院内项目编码（唯一键组成部分：账单行只留编码，报关按它反查）',
   `item_name` varchar(200) NOT NULL COMMENT '院内项目名称',
   `catalog_id` bigint NOT NULL DEFAULT '0' COMMENT '医保目录ID',
   `yb_code` varchar(64) NOT NULL DEFAULT '' COMMENT '国家医保编码',
@@ -428,9 +428,10 @@ CREATE TABLE `biz_yb_mapping` (
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_item` (`item_type`,`item_id`),
+  UNIQUE KEY `uk_item_code` (`item_type`,`item_code`),
   KEY `idx_catalog` (`catalog_id`),
-  KEY `idx_yb_code` (`yb_code`)
+  KEY `idx_yb_code` (`yb_code`),
+  KEY `idx_yb_mapping_item_code` (`item_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='医保目录对照';
 
 -- ----------------------------

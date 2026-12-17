@@ -132,12 +132,12 @@
         </el-table-column>
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
-            <el-button
+            <el-button :icon="View"
                 link
                 type="primary"
                 @click.stop="openDetail(row)">详情
             </el-button>
-            <el-button
+            <el-button :icon="VideoPlay"
                 v-if="row.canAccept"
                 v-perm="'ipd:nutrition:consultEdit'"
                 link
@@ -145,7 +145,7 @@
                 data-testid="btn-accept"
                 @click.stop="doAccept(row)">接诊
             </el-button>
-            <el-button
+            <el-button :icon="Document"
                 v-if="row.canFinish"
                 v-perm="'ipd:nutrition:consultEdit'"
                 link
@@ -153,7 +153,7 @@
                 data-testid="btn-finish"
                 @click.stop="openFinish(row)">出结论
             </el-button>
-            <el-button
+            <el-button :icon="CircleClose"
                 v-if="row.canCancel"
                 v-perm="'ipd:nutrition:consultEdit'"
                 link
@@ -161,7 +161,7 @@
                 data-testid="btn-cancel"
                 @click.stop="doCancel(row)">取消
             </el-button>
-            <el-button
+            <el-button :icon="Edit"
                 v-if="row.canEdit"
                 v-perm="'ipd:nutrition:consultApply'"
                 link
@@ -212,6 +212,7 @@ import {responseText} from '@/lib/nutrition'
 import NutritionConsultEdit from './NutritionConsultEdit.vue'
 import NutritionConsultFinish from './NutritionConsultFinish.vue'
 import NutritionConsultDetail from './NutritionConsultDetail.vue'
+import {CircleClose, Document, Edit, VideoPlay, View} from '@element-plus/icons-vue'
 
 const STATUS_TAG = {0: 'warning', 3: 'primary', 1: 'success', 2: 'info'}
 

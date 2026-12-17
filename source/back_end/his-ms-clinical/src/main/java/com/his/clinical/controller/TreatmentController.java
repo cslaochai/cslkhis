@@ -16,19 +16,21 @@ import java.util.List;
 
 /**
  * 门诊治疗室控制器：治疗项目按次排期登记、按次打卡执行与计费补记的接口入口。
+ *
+ * <p>权限码一律标方法、不标类：类级注解会静默覆盖所有没写自己注解的方法，
+ * 曾把「分页查疗程」这个纯读接口罩成 {@code :add}，管理员只有 {@code :list} 于是整页 403。
  */
 @Tag(name = "门诊治疗室")
 @RestController
 @RequestMapping("/emr/treatment")
 @RequiredArgsConstructor
-@PreAuthorize("hasAuthority('opd:treatmentStation:list')")
 public class TreatmentController {
 
     private final TreatmentService treatmentService;
 
     // 疗程（申请单）
 
-    @PreAuthorize("hasAuthority('opd:treatmentStation:add')")
+    @PreAuthorize("hasAuthority('opd:treatmentStation:list')")
     @Operation(summary = "分页查询治疗申请（疗程）")
     @PostMapping("/applyListPage")
     public Result<PageResult<TreatmentVO.ApplyVO>> applyListPage(@Valid @RequestBody TreatmentDTO.ApplyQuery query) {
@@ -39,6 +41,7 @@ public class TreatmentController {
      * 疗程详情：一次开单的项目、排期进度连同全部按次执行流水。
      * 用于「治疗开单」页签疗程列表行点开详情弹框时取数。
      */
+    @PreAuthorize("hasAuthority('opd:treatmentStation:list')")
     @Operation(summary = "疗程详情（含全部按次流水）")
     @GetMapping("/getDetailById")
     public Result<TreatmentVO.ApplyDetailVO> getDetailById(@RequestParam Long applyId) {
@@ -67,8 +70,8 @@ public class TreatmentController {
     @PostMapping("/applyUpsert")
     public Result<TreatmentVO.ApplyDetailVO> applyUpsert(@Valid @RequestBody TreatmentDTO.ApplyUpsertDTO dto) {
         TreatmentVO.ApplyDetailVO detail = treatmentService.upsertApply(dto);
-        return Result.success("疗程已排期：" + detail.getApply().getItemName()
-                + " 共 " + detail.getApply().getTotalTimes() + " 次", detail);
+        return Result.success("处置单已登记：" + detail.getApply().getItemName()
+                + " 共 " + detail.getApply().getTotalTimes() + " 次（缴费后治疗室才可执行）", detail);
     }
 
     /**
@@ -97,6 +100,7 @@ public class TreatmentController {
 
     // 按次流水
 
+    @PreAuthorize("hasAuthority('opd:treatmentStation:list')")
     @Operation(summary = "分页查询按次执行流水（治疗台/台账共用）")
     @PostMapping("/execListPage")
     public Result<PageResult<TreatmentVO.ExecVO>> execListPage(@Valid @RequestBody TreatmentDTO.ExecQuery query) {
@@ -107,6 +111,7 @@ public class TreatmentController {
      * 按次流水的状态分布计数：与流水列表同一筛选口径，只统计被筛掉的那一维。
      * 用于门诊治疗室治疗台与执行计费台账流水表上方的状态筛选片。
      */
+    @PreAuthorize("hasAuthority('opd:treatmentStation:list')")
     @Operation(summary = "流水状态分布（与分页同口径，但不带上被统计的那一维）")
     @PostMapping("/execStatusCount")
     public Result<List<TreatmentVO.StatusCountVO>> execStatusCount(@Valid @RequestBody TreatmentDTO.ExecQuery query) {
@@ -117,6 +122,7 @@ public class TreatmentController {
      * 治疗台看板汇总：在办疗程数、今日应做与已做、逾期未打卡次数与今日治疗费合计。
      * 用于「今日治疗台」页签顶部统计卡。
      */
+    @PreAuthorize("hasAuthority('opd:treatmentStation:list')")
     @Operation(summary = "治疗台看板统计")
     @GetMapping("/stats")
     public Result<TreatmentVO.StatsVO> stats() {

@@ -109,29 +109,29 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="240">
           <template #default="{ row }">
-            <el-button v-if="row.chargeFlag !== 1 && row.filmStatus !== 4" v-perm="'medtech:examFilm:charge'"
-                       link size="small" type="warning" @click="doCharge(row)">
+            <el-button :icon="Money" v-if="row.chargeFlag !== 1 && row.filmStatus !== 4" v-perm="'medtech:examFilm:charge'"
+                       link type="warning" @click="doCharge(row)">
               <el-icon class="mr-0.5">
                 <Coin/>
               </el-icon>
               记账
             </el-button>
-            <el-button v-if="row.filmStatus === 1" v-perm="'medtech:examFilm:deliver'" link size="small" type="info"
+            <el-button :icon="Printer" v-if="row.filmStatus === 1" v-perm="'medtech:examFilm:deliver'" link type="info"
                        @click="doPrint(row)">
               <el-icon class="mr-0.5">
                 <Printer/>
               </el-icon>
               已打印
             </el-button>
-            <el-button v-if="row.filmStatus === 2" v-perm="'medtech:examFilm:deliver'" link size="small" type="success"
+            <el-button :icon="Box" v-if="row.filmStatus === 2" v-perm="'medtech:examFilm:deliver'" link type="success"
                        @click="doDeliver(row)">
               <el-icon class="mr-0.5">
                 <Box/>
               </el-icon>
               发放
             </el-button>
-            <el-button v-if="row.filmStatus !== 4 && row.filmStatus !== 3" v-perm="'medtech:examFilm:delete'"
-                       link size="small" type="danger" @click="doDelete(row)">
+            <el-button :icon="CircleClose" v-if="row.filmStatus !== 4 && row.filmStatus !== 3" v-perm="'medtech:examFilm:delete'"
+                       link type="danger" @click="doDelete(row)">
               <el-icon class="mr-0.5">
                 <Delete/>
               </el-icon>
@@ -216,10 +216,10 @@
         <el-table-column label="单位" prop="unit" width="60"/>
         <el-table-column fixed="right" label="操作" width="140">
           <template #default="{ row }">
-            <el-button v-perm="'medtech:examFilm:add'" link size="small" type="primary"
+            <el-button :icon="Edit" v-perm="'medtech:examFilm:add'" link type="primary"
                        @click="openSpecEdit(row)">改价/编辑
             </el-button>
-            <el-button v-perm="'medtech:examFilm:add'" link size="small" type="danger"
+            <el-button :icon="Delete" v-perm="'medtech:examFilm:add'" link type="danger"
                        @click="doDeleteSpec(row)">删除
             </el-button>
           </template>
@@ -250,7 +250,7 @@
  * 金额一律服务端按 单价 × 张数 现算，前端不传钱。
  */
 import {computed, onMounted, ref} from 'vue';
-import {Box, Coin, Delete, Plus, Printer, Search, Setting} from '@element-plus/icons-vue';
+import {Box, Coin, Delete, Plus, Printer, Search, Setting, Edit, CircleClose, Money} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   examFilmCharge,

@@ -67,7 +67,7 @@
       </el-table-column>
       <el-table-column align="center" label="操作" width="70">
         <template #default="{ $index }">
-          <el-button v-perm="'ipd:surgery:add'" :disabled="!editable" link size="small" type="danger"
+          <el-button :icon="Delete" v-perm="'ipd:surgery:add'" :disabled="!editable" link type="danger"
                      @click="removeRow($index)">删除
           </el-button>
         </template>
@@ -96,7 +96,7 @@
 <script setup>
 import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Plus} from '@element-plus/icons-vue';
+import {Plus, Delete} from '@element-plus/icons-vue';
 import {getRoomEquipmentList, saveRoomEquipmentBatch} from '@/api/inpatientOperation';
 
 const props = defineProps({

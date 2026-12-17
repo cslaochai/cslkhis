@@ -2,6 +2,7 @@ package com.his.inpatient.controller;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.common.base.Result;
+import com.his.common.constant.InpatientOpsRoleConst;
 import com.his.inpatient.dto.*;
 import com.his.spi.dto.InpatientAdmitDTO;
 import com.his.inpatient.service.DischargeArchiveService;
@@ -99,8 +100,9 @@ public class InpatientController {
     /**
      * 住院腕带打印明细：姓名/性别年龄/住院号/科室床号/血型/过敏史，条码码值取住院号。
      * 腕带是入科后佩戴的身份标识，只在住院侧出，门诊与急诊分诊不打印。
+     * <p>查看按读权限放开（列表能看到患者就该能核对腕带内容），出纸另按护理岗收口。
      */
-    @PreAuthorize("hasAuthority('ipd:inpatient:edit')")
+    @PreAuthorize(READ)
     @Operation(summary = "住院腕带打印明细")
     @GetMapping("/wristband/getDetailById")
     public Result<WristbandVO> getWristband(@RequestParam Long admissionId) {
@@ -109,6 +111,8 @@ public class InpatientController {
 
     /**
      * 打印住院腕带：写 sys_print_record 台账，第 2 次起必须填补打原因。
+     * <p>腕带是身份核对物不是临床结论：入出院处办入院时出纸、护理单元补打都算正常作业，
+     * 因此只要求写权限码，不按岗位再收一道（出纸不改病情也不动钱）。
      */
     @PreAuthorize("hasAuthority('ipd:inpatient:edit')")
     @Operation(summary = "打印住院腕带")
@@ -180,8 +184,9 @@ public class InpatientController {
     /**
      * 换床：把在院患者从当前床位移到同科室的空床，两侧床位占用与病区统计同步更新。
      * 用于入出院管理页的「换床」弹框；跨科移动属转科流程，不经本接口。
+     * <p>床位作业归护理单元；管理员持码但不代办（{@link InpatientOpsRoleConst#BED_OPS_ROLES}）。
      */
-    @PreAuthorize("hasAuthority('ipd:inpatient:edit')")
+    @PreAuthorize("hasAuthority('ipd:inpatient:edit') and " + InpatientOpsRoleConst.BED_OPS_EXPR)
     @Operation(summary = "换床（限同一科室内部）")
     @PostMapping("/transfer")
     public Result<Void> transfer(@RequestBody @Valid InpatientTransferDTO dto) {
@@ -192,8 +197,10 @@ public class InpatientController {
     /**
      * 出院办理：核对结算与出院方式一致性后结束住院、释放床位并登记出院。
      * 用于入出院管理页的「出院办理」弹框。
+     * <p>出院是医师开单动作：只给医师岗，管理员与护士站不出现（{@link InpatientOpsRoleConst#DISCHARGE_ROLES}）；
+     * Service 内再按「主管医师本人 / 科主任代办」收一道归属。
      */
-    @PreAuthorize("hasAuthority('ipd:inpatient:edit')")
+    @PreAuthorize("hasAuthority('ipd:inpatient:edit') and " + InpatientOpsRoleConst.DISCHARGE_EXPR)
     @Operation(summary = "出院办理（释放床位并回写病案首页）")
     @PostMapping("/discharge")
     public Result<Void> discharge(@RequestBody @Valid InpatientDischargeDTO dto) {

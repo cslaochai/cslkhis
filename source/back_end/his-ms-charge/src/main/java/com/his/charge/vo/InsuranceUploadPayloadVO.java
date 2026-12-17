@@ -68,6 +68,19 @@ public class InsuranceUploadPayloadVO implements Serializable {
     private List<Item> items;
 
     /**
+     * 诊断明细段（DRG 分组必需：主诊断 + 其他诊断，医保端按此判 MDC/ADRG 与 CC/MCC）
+     *
+     * <p>只有 {@link Visit#diagnosisCode} 一条主诊断时，医保端无法判定合并症并发症，
+     * 也分不出「其他诊断」带来的 MCC/CC 加权，分组结果必然与院内预判对不上。
+     */
+    private List<Diag> diags;
+
+    /**
+     * 手术操作明细段（DRG 分组必需：主手术 + 其他手术，外科 ADRG 靠它命中）
+     */
+    private List<Oper> opers;
+
+    /**
      * 患者身份段
      */
     @Data
@@ -221,6 +234,60 @@ public class InsuranceUploadPayloadVO implements Serializable {
     }
 
     /**
+     * 诊断明细行
+     */
+    @Data
+    public static class Diag implements Serializable {
+
+        /**
+         * 诊断类型（1-主诊断 2-其他诊断）
+         */
+        private Integer diagType;
+
+        /**
+         * 诊断编码（ICD-10）
+         */
+        private String diagCode;
+
+        /**
+         * 诊断名称
+         */
+        private String diagName;
+
+        /**
+         * 入院病情（1-有 2-临床未确定 3-情况不明 4-无）
+         */
+        private Integer admitCondition;
+    }
+
+    /**
+     * 手术操作明细行
+     */
+    @Data
+    public static class Oper implements Serializable {
+
+        /**
+         * 手术操作编码（ICD-9-CM-3）
+         */
+        private String operCode;
+
+        /**
+         * 手术操作名称
+         */
+        private String operName;
+
+        /**
+         * 手术顺序（1-主手术）
+         */
+        private Integer operSeq;
+
+        /**
+         * 手术日期（{@code yyyy-MM-dd}）
+         */
+        private String operDate;
+    }
+
+    /**
      * 费用明细行（逐行 split 的结果，是医保核费用的最小单位）
      */
     @Data
@@ -237,9 +304,21 @@ public class InsuranceUploadPayloadVO implements Serializable {
         private String itemTypeName;
 
         /**
-         * 项目编码
+         * 项目编码（院内编码，结算清单里用于回溯 HIS 单据）
          */
         private String itemCode;
+
+        /**
+         * 国家医保目录编码（14 位品种剂型码，由对照表 {@code biz_yb_mapping} 翻译而来）
+         *
+         * <p>未对照时为空串：医保端按院内编码没法入目录，这一行会被判为自费。
+         */
+        private String ybCode;
+
+        /**
+         * 国家医保目录名称（与 {@link #ybCode} 同源，供医保端核对）
+         */
+        private String ybName;
 
         /**
          * 项目名称

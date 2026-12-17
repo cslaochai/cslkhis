@@ -7,7 +7,8 @@
         <el-option label="chs-drg-2.0" value="chs-drg-2.0"/>
         <el-option label="3.0" value="3.0"/>
       </el-select>
-      <el-tag v-if="version === 'chs-drg-2.0'" type="warning" size="small">2.0 规则为院内推导（verified=0），仅用于内部测算
+      <el-tag v-if="health && (health.ruleSource !== 'OFFICIAL' || !health.verified)" type="warning" size="small">
+        规则来源 {{ health.ruleSource || '未知' }}｜{{ health.verified ? '已复核' : '未复核' }}，用于院内预判，正式结算以医保端结果为准
       </el-tag>
     </div>
 
@@ -80,7 +81,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="90">
           <template #default="{ row }">
-            <el-button v-perm="'report:drg:sim'" link size="small" type="primary" @click="openSim(row)">模拟</el-button>
+            <el-button :icon="DataAnalysis" v-perm="'report:drg:sim'" link type="primary" @click="openSim(row)">模拟</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -178,7 +179,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Refresh, Search, VideoPlay} from '@element-plus/icons-vue';
+import {DataAnalysis, Refresh, Search, VideoPlay} from '@element-plus/icons-vue'
 import {drgGroupList, drgResultListPage, drgSchemeHealth, drgSimulateBatch, drgSummaryList} from '@/api/drg';
 import {getDictDataMapList, getDrgDefaultVersion} from '@/api/system';
 import DrgSimEdit from './DrgSimEdit.vue';

@@ -42,17 +42,14 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="170">
           <template #default="{ row }">
-            <el-button v-if="canDispense(row.status)" v-perm="'pharmacy:wardDispense:edit'" :icon="Van" :loading="actLoading"
-                       data-testid="wd-dispense-btn" plain
-                       size="small" type="primary" @click="onDispense(row)">配药
+            <el-button link v-if="canDispense(row.status)" v-perm="'pharmacy:wardDispense:edit'" :icon="Van" :loading="actLoading"
+                       data-testid="wd-dispense-btn" type="primary" @click="onDispense(row)">配药
             </el-button>
-            <el-button v-if="canCheck(row.status)" v-perm="'pharmacy:wardDispense:edit'" :icon="CircleCheck"
-                       :loading="actLoading" data-testid="wd-check-btn" plain
-                       size="small" type="success" @click="onCheck(row)">核对
+            <el-button link v-if="canCheck(row.status)" v-perm="'pharmacy:wardDispense:edit'" :icon="CircleCheck"
+                       :loading="actLoading" data-testid="wd-check-btn" type="success" @click="onCheck(row)">核对
             </el-button>
-            <el-button v-if="canReturn(row.status)" v-perm="'pharmacy:wardDispense:edit'" :icon="RefreshLeft"
-                       :loading="actLoading" data-testid="wd-return-btn" plain
-                       size="small" type="danger" @click="onReturn(row)">退药
+            <el-button link v-if="canReturn(row.status)" v-perm="'pharmacy:wardDispense:edit'" :icon="RefreshLeft"
+                       :loading="actLoading" data-testid="wd-return-btn" type="danger" @click="onReturn(row)">退药
             </el-button>
           </template>
         </el-table-column>

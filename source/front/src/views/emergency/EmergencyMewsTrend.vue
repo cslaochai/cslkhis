@@ -4,7 +4,8 @@
       <span class="text-xs font-bold text-slate-500">MEWS 趋势</span>
       <span class="text-[11px] text-slate-400">0–14 分 · ≥9 高危 / 5–8 中危 / &lt;5 低危</span>
     </div>
-    <svg :viewBox="`0 0 ${W} ${H}`" class="w-full" preserveAspectRatio="xMidYMid meet">
+    <!-- viewBox 是 320×100：铺满宽容器会按比例放大到 2 倍（9px 字号变 20px），限高让图形居中不膨胀 -->
+    <svg :viewBox="`0 0 ${W} ${H}`" class="w-full max-h-[150px]" preserveAspectRatio="xMidYMid meet">
       <!-- 网格基线 -->
       <line :x1="P" :y1="topY" :x2="W - P" :y2="topY" stroke="#e2e8f0" stroke-width="1"/>
       <line :x1="P" :y1="midY" :x2="W - P" :y2="midY" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="3 3"/>

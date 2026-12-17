@@ -119,32 +119,24 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="290">
               <template #default="{row}">
-                <el-button plain
-                           size="small"
+                <el-button :icon="View" link
                            type="primary" @click.stop="openNoticeDetail(row)">详情
                 </el-button>
-                <el-button v-if="canAppeal(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-appeal-${row.deductNo}`" plain
-                           size="small"
+                <el-button :icon="Promotion" link v-if="canAppeal(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-appeal-${row.deductNo}`"
                            type="primary" @click.stop="openAppeal(row)">申诉
                 </el-button>
-                <el-button v-if="canAppealResult(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-result-${row.deductNo}`" plain
-                           size="small"
+                <el-button :icon="Edit" link v-if="canAppealResult(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-result-${row.deductNo}`"
                            type="primary" @click.stop="openAppealResult(row)">录结果
                 </el-button>
-                <el-button v-if="canConfirm(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-confirm-${row.deductNo}`" plain
-                           size="small"
+                <el-button :icon="CircleCheck" link v-if="canConfirm(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-confirm-${row.deductNo}`"
                            type="warning" @click.stop="openConfirm(row)">确认追责
                 </el-button>
-                <el-button v-if="canPayback(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-payback-${row.deductNo}`" :icon="Money" plain
-                           size="small"
+                <el-button link v-if="canPayback(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-payback-${row.deductNo}`" :icon="Money"
                            type="success" @click.stop="openPayback(row)">缴回
                 </el-button>
-                <el-button v-if="canEditNotice(row)" v-perm="'finance:insuranceDeduct:add'" :data-testid="`deduct-edit-${row.deductNo}`" :icon="Edit"
-                           plain
-                           size="small" @click.stop="openNoticeEdit(row)">编辑
+                <el-button link type="primary" v-if="canEditNotice(row)" v-perm="'finance:insuranceDeduct:add'" :data-testid="`deduct-edit-${row.deductNo}`" :icon="Edit" @click.stop="openNoticeEdit(row)">编辑
                 </el-button>
-                <el-button v-if="canCancelNotice(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-cancel-${row.deductNo}`" :icon="Delete" plain
-                           size="small"
+                <el-button link v-if="canCancelNotice(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-cancel-${row.deductNo}`" :icon="Delete"
                            type="danger" @click.stop="cancelDeductRow(row)">作废
                 </el-button>
               </template>
@@ -219,19 +211,16 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="280">
               <template #default="{row}">
-                <el-button :data-testid="`inspect-drill-${row.inspectNo}`" :icon="View" plain size="small"
+                <el-button link type="primary" :data-testid="`inspect-drill-${row.inspectNo}`" :icon="View"
                            @click="drillNotices(row)">看扣款单
                 </el-button>
-                <el-button v-if="row.status === INSPECT_RUNNING" v-perm="'finance:insuranceDeduct:add'" :data-testid="`inspect-edit-${row.inspectNo}`" plain
-                           size="small"
+                <el-button :icon="Edit" link v-if="row.status === INSPECT_RUNNING" v-perm="'finance:insuranceDeduct:add'" :data-testid="`inspect-edit-${row.inspectNo}`"
                            type="primary" @click="openInspectEdit(row)">编辑
                 </el-button>
-                <el-button v-if="row.status === INSPECT_RUNNING" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`inspect-conclude-${row.inspectNo}`" plain
-                           size="small"
+                <el-button :icon="CircleCheck" link v-if="row.status === INSPECT_RUNNING" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`inspect-conclude-${row.inspectNo}`"
                            type="success" @click="openConclude(row)">结项
                 </el-button>
-                <el-button v-if="row.status === INSPECT_RUNNING" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`inspect-cancel-${row.inspectNo}`" :icon="Delete" plain
-                           size="small"
+                <el-button link v-if="row.status === INSPECT_RUNNING" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`inspect-cancel-${row.inspectNo}`" :icon="Delete"
                            type="danger" @click="cancelInspectRow(row)">作废
                 </el-button>
               </template>
@@ -283,7 +272,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Delete, Edit, Money, Plus, Refresh, Search, View} from '@element-plus/icons-vue';
+import {Delete, Edit, Money, Plus, Refresh, Search, View, CircleCheck, Promotion} from '@element-plus/icons-vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';

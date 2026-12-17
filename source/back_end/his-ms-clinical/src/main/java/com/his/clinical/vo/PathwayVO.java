@@ -48,6 +48,21 @@ public class PathwayVO implements Serializable {
     private String diagnosis;
 
     /**
+     * 准入ICD-10编码前缀（逗号分隔）
+     */
+    private String icd10Prefix;
+
+    /**
+     * 准入标准
+     */
+    private String enrollCriteria;
+
+    /**
+     * 排除标准
+     */
+    private String excludeCriteria;
+
+    /**
      * 版本号
      */
     private String version;

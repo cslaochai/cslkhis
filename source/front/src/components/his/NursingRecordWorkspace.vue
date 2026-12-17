@@ -630,7 +630,7 @@
         </el-table-column>
         <el-table-column label="操作" width="90">
           <template #default="{ row }">
-            <el-button link type="primary" @click="goAssess(row)">去评估</el-button>
+            <el-button :icon="EditPen" link type="primary" @click="goAssess(row)">去评估</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -773,7 +773,7 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Clock, DataLine, DocumentChecked, PieChart, Plus, Refresh} from '@element-plus/icons-vue';
+import {Clock, DataLine, DocumentChecked, PieChart, Plus, Refresh, EditPen} from '@element-plus/icons-vue';
 import {getInpatientListPage} from '@/api/inpatient';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {

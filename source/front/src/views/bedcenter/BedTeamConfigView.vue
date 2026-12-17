@@ -5,7 +5,7 @@
       <div class="filter-bar">
         <DeptWardCascader v-model="wardPick" :ward-optional="false" placeholder="科室 / 病区"
                           width="300px" @change="onWardPick"/>
-        <el-input v-model="query.keyword" class="!w-52" clearable placeholder="床号 / 医疗组 / 责任护士"
+        <el-input v-model="query.keyword" class="!w-52" clearable placeholder="房间 / 床号 / 医疗组 / 责任护士"
                   @keyup.enter="loadAll"/>
         <el-button :loading="loading" type="primary" plain @click="loadAll">查询</el-button>
         <el-button v-perm="'ipd:bedTeam:edit'" :disabled="!query.wardId" type="primary" @click="openGroupCreate">
@@ -22,6 +22,9 @@
             医疗组归属在「医疗组」页签勾选床位维护；本页给每张床配责任护士，白班/夜班可分开，不选班次即整段负责。
           </p>
           <el-table v-loading="loading" :data="rows" border height="100%" size="small">
+            <el-table-column label="房间" prop="roomNo" width="80">
+              <template #default="{ row }">{{ row.roomNo || '—' }}</template>
+            </el-table-column>
             <el-table-column label="床位" prop="bedNo" width="90"/>
             <el-table-column label="科室" min-width="130" prop="deptName"/>
             <el-table-column label="医疗组" min-width="130">
@@ -47,10 +50,10 @@
             </el-table-column>
             <el-table-column align="center" label="操作" width="150">
               <template #default="{ row }">
-                <el-button v-perm="'ipd:bedTeam:edit'" link size="small" type="primary" @click="openNurse(row)">
+                <el-button :icon="User" v-perm="'ipd:bedTeam:edit'" link type="primary" @click="openNurse(row)">
                   指定护士
                 </el-button>
-                <el-button v-if="row.nurseName" v-perm="'ipd:bedTeam:edit'" link size="small" type="danger"
+                <el-button :icon="CloseBold" v-if="row.nurseName" v-perm="'ipd:bedTeam:edit'" link type="danger"
                            @click="onClearNurse(row)">
                   解除
                 </el-button>
@@ -80,10 +83,10 @@
             <el-table-column label="备注" min-width="160" prop="remark" show-overflow-tooltip/>
             <el-table-column align="center" label="操作" width="130">
               <template #default="{ row }">
-                <el-button v-perm="'ipd:bedTeam:edit'" link size="small" type="primary" @click="openGroupEdit(row)">
+                <el-button :icon="Edit" v-perm="'ipd:bedTeam:edit'" link type="primary" @click="openGroupEdit(row)">
                   编辑
                 </el-button>
-                <el-button v-perm="'ipd:bedTeam:edit'" link size="small" type="danger" @click="onDeleteGroup(row)">
+                <el-button :icon="Delete" v-perm="'ipd:bedTeam:edit'" link type="danger" @click="onDeleteGroup(row)">
                   删除
                 </el-button>
               </template>
@@ -117,6 +120,7 @@ import {deleteMedGroup, deleteNurseBed, getBedTeamRows, getMedGroupListPage} fro
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import BedTeamConfigEdit from './BedTeamConfigEdit.vue';
 import BedTeamNurseEdit from './BedTeamNurseEdit.vue';
+import {CloseBold, Delete, Edit, User} from '@element-plus/icons-vue'
 
 const tab = ref('beds');
 const wards = ref([]);

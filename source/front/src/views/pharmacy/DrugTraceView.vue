@@ -84,8 +84,8 @@
           <el-table-column label="采集时间" prop="scanTime" width="160"/>
           <el-table-column fixed="right" label="操作" width="150">
             <template #default="{ row }">
-              <el-button data-testid="btn-detail" link type="primary" @click.stop="openDetail(row)">详情</el-button>
-              <el-button
+              <el-button :icon="View" data-testid="btn-detail" link type="primary" @click.stop="openDetail(row)">详情</el-button>
+              <el-button :icon="CircleClose"
                   v-if="canVoidTrace(row)"
                   v-perm="'pharmacy:drugTrace:edit'"
                   data-testid="btn-void"
@@ -94,7 +94,7 @@
                   @click.stop="openVoid(row)"
               >作废
               </el-button>
-              <el-button
+              <el-button :icon="Delete"
                   v-if="canDeleteTrace(row)"
                   v-perm="'pharmacy:drugTrace:delete'"
                   data-testid="btn-delete"
@@ -389,6 +389,7 @@ import {
 } from '@/lib/drugTrace';
 import DrugTraceDetail from './DrugTraceDetail.vue';
 import DrugTraceVoid from './DrugTraceVoid.vue';
+import {CircleClose, Delete, View} from '@element-plus/icons-vue'
 
 const loading = ref(false);
 const rows = ref([]);

@@ -103,14 +103,18 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button v-if="Number(row.status) === 1" v-perm="'emr:archiveBorrow:edit'" link type="warning"
-                       @click="openAudit(row)">审核
-            </el-button>
-            <el-button v-if="Number(row.status) === 2" v-perm="'emr:archiveBorrow:edit'" link type="success"
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="RefreshLeft" v-if="Number(row.status) === 2" v-perm="'emr:archiveBorrow:edit'" link type="success"
                        @click="giveBack(row)">归还
             </el-button>
-            <el-button v-if="canDelete(row)" v-perm="'emr:archiveBorrow:delete'" link type="danger"
+            <!-- 审核走统一待办（工作流 ARCHIVE_BORROW），页面不再给审核按钮。
+                 这里只留补发入口：接入引擎前发起、或流程被异常终止的单据停在待审核但待办里没有对应流程。 -->
+            <el-tooltip v-if="Number(row.status) === 1" content="待办里没有这条借阅单时，点这里补发审批" placement="top">
+              <el-button v-perm="'emr:archiveBorrow:edit'" :icon="RefreshRight" data-testid="ab-btn-resubmit" link
+                         type="primary" @click="resubmit(row)">补发审批
+              </el-button>
+            </el-tooltip>
+            <el-button :icon="Delete" v-if="canDelete(row)" v-perm="'emr:archiveBorrow:delete'" link type="danger"
                        @click="remove(row)">删除
             </el-button>
           </template>
@@ -133,40 +137,6 @@
     <!-- 申请弹窗 -->
     <ArchiveBorrowEdit v-model="applyVisible" @saved="onApplySaved"/>
 
-    <!-- 审核弹窗 -->
-    <el-dialog v-model="auditVisible" :title="`审核 - ${auditRow?.borrowNo || ''}`" data-testid="ab-audit-dialog"
-               width="520px">
-      <div v-if="auditRow" class="text-sm text-gray-600 mb-3">
-        <div><span class="text-gray-400">病案：</span>{{ auditRow.recordNo }} / {{
-            auditRow.patientName
-          }}（{{ auditRow.deptName || '' }}）
-        </div>
-        <div><span class="text-gray-400">用途：</span>{{ auditRow.purpose }}</div>
-        <div v-if="auditRow.expectReturnDate"><span class="text-gray-400">应还日期：</span>{{
-            auditRow.expectReturnDate
-          }}
-        </div>
-      </div>
-      <el-radio-group v-model="auditApprove" class="mb-3" data-testid="ab-audit-approve">
-        <el-radio :value="true">通过</el-radio>
-        <el-radio :value="false">拒绝</el-radio>
-      </el-radio-group>
-      <el-input
-          v-model="auditRemark"
-          :placeholder="auditApprove ? '审核意见（可空）' : '拒绝理由（必填）'"
-          :rows="3"
-          data-testid="ab-audit-remark"
-          maxlength="500"
-          type="textarea"
-      />
-      <template #footer>
-        <el-button v-perm="'emr:archiveBorrow:edit'" :loading="auditLoading" data-testid="ab-audit-submit"
-                   type="primary" @click="submitAudit">确定
-        </el-button>
-        <el-button @click="auditVisible = false">取消</el-button>
-      </template>
-    </el-dialog>
-
     <!-- 详情弹窗 -->
     <ArchiveBorrowDetail v-model="detailVisible" :id="detailId" :status-dict="statusDict" :type-dict="typeDict"/>
   </div>
@@ -177,13 +147,13 @@ import {onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {msgDeeplinkOf, pickRowByDeeplink} from '@/lib/msgDeeplink';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Bell, Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Bell, Plus, Refresh, Search, Delete, RefreshLeft, RefreshRight, View} from '@element-plus/icons-vue';
 import {
-  auditBorrow,
   deleteBorrow,
   getBorrowList,
   getBorrowStats,
   notifyBorrowOverdue,
+  resubmitBorrowApproval,
   returnBorrow,
 } from '@/api/archiveBorrow';
 import {getDictDataMapList} from '@/api/system';
@@ -296,38 +266,24 @@ const onApplySaved = () => {
   loadStats();
 };
 // ------------------------------------------------------------------
-// 审核弹窗（通过 / 拒绝共用）
+// 补发审批：审核走统一待办（工作流 ARCHIVE_BORROW），这里只处理待办里没有流程的待审核卡单
 // ------------------------------------------------------------------
-const auditVisible = ref(false);
-const auditRow = ref(null);
-const auditApprove = ref(true);
-const auditRemark = ref('');
-const auditLoading = ref(false);
-const openAudit = (row) => {
-  auditRow.value = row;
-  auditApprove.value = true;
-  auditRemark.value = '';
-  auditVisible.value = true;
-};
-const submitAudit = async () => {
-  if (!auditApprove.value && !auditRemark.value.trim()) {
-    ElMessage.warning('拒绝必须填写审核意见');
+const resubmit = async (row) => {
+  try {
+    await ElMessageBox.confirm(`给「${row.borrowNo || '当前借阅单'}」补发审批流程？待办里已有这条的审批时，会以这次为大。`, '补发审批',
+        {type: 'warning', confirmButtonText: '补发', cancelButtonText: '取消'});
+  } catch {
     return;
   }
-  auditLoading.value = true;
   try {
-    const res = await auditBorrow(auditRow.value.id, auditApprove.value, auditRemark.value.trim() || undefined);
+    const res = await resubmitBorrowApproval(row.id);
     if (res.code === 200) {
-      ElMessage.success('审核完成');
-      auditVisible.value = false;
+      ElMessage.success('已提交审批，请到统一待办处理');
       loadList();
       loadStats();
-    } 
+    }
   } catch (e) {
-    console.error(e);
-    
-  } finally {
-    auditLoading.value = false;
+    console.error('补发借阅审批失败', e);
   }
 };
 const giveBack = async (row) => {
@@ -393,5 +349,10 @@ onMounted(async () => {
   loadStats();
   await loadList();
   await applyMsgDeeplink();
+  // 统一待办点「单据」带 ?bizId=<借阅单id> 过来，直接开详情，省掉审批人再搜一遍单号
+  const bizId = route.query.bizId;
+  if (bizId) {
+    openDetail({id: String(bizId)});
+  }
 });
 </script>

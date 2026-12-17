@@ -37,10 +37,10 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="140">
           <template #default="{ row }">
-            <el-button v-if="row.status === 6" v-perm="'asset:cssd:apply'" link size="small" type="primary"
+            <el-button :icon="CircleCheck" v-if="row.status === 6" v-perm="'asset:cssd:apply'" link type="primary"
                        @click="sign(row)">签收
             </el-button>
-            <el-button link size="small" @click="openDetail(row)">追溯链</el-button>
+            <el-button :icon="Connection" link type="primary" @click="openDetail(row)">追溯链</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -74,7 +74,7 @@
  */
 import {onMounted, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, Connection, CircleCheck} from '@element-plus/icons-vue';
 import {cssdMyListPage, cssdSign} from '@/api/cssd';
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';

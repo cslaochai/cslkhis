@@ -74,7 +74,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="90">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDrawer(row)">详情</el-button>
+            <el-button :icon="View" link type="primary" @click="openDrawer(row)">详情</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -357,7 +357,7 @@
  * 3. **「会诊记录」tab 写死「暂无会诊记录」**，恒空。没有后端数据源的 tab 就是假功能，摘掉。
  */
 import {onMounted, ref} from 'vue';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, View} from '@element-plus/icons-vue';
 import {getRecordDetail, getRecordListPage} from '@/api/emr';
 import {patientAvatarTone, patientGenderSymbol, patientGenderText} from '@/lib/patientGender';
 import {recordStatusTagType, recordStatusText} from '@/lib/recordStatus';

@@ -111,16 +111,16 @@
             <!-- 流程：单据 / 通过 / 驳回（FlowTaskHandleEdit）。
                  审批人得先能看单才知道批不批，所以「单据」放在通过/驳回前面。 -->
             <template v-if="row.source === 'FLOW'">
-              <el-button v-if="bizRouteOf(row.raw)" link type="primary" @click.stop="openBiz(row.raw)">单据</el-button>
-              <el-button link type="success" @click.stop="openFlow(row.raw, 'PASS')">通过</el-button>
-              <el-button link type="danger" @click.stop="openFlow(row.raw, 'REJECT')">驳回</el-button>
+              <el-button :icon="Document" v-if="bizRouteOf(row.raw)" link type="primary" @click.stop="openBiz(row.raw)">单据</el-button>
+              <el-button :icon="CircleCheck" link type="success" @click.stop="openFlow(row.raw, 'PASS')">通过</el-button>
+              <el-button :icon="CircleClose" link type="danger" @click.stop="openFlow(row.raw, 'REJECT')">驳回</el-button>
             </template>
             <!-- 处理/查看统一可点：能不能办由后端按权限与业务规则兜底，
                  列表不再用「请切换岗位」把人挡在门外（处理人一列已写清该谁办）。
                  我发起档里的消息是别人待办的，只给回看，不代别人处置 -->
             <el-button v-else-if="row.raw.handleStatus === 0 && !isMine" :icon="View" link type="primary"
                        @click.stop="openMessage(row.raw)">处理</el-button>
-            <el-button v-else link type="primary" @click.stop="openMessage(row.raw)">查看</el-button>
+            <el-button :icon="View" v-else link type="primary" @click.stop="openMessage(row.raw)">查看</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -148,7 +148,7 @@
 <script lang="js" setup>
 import {computed, onMounted, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
-import {Refresh, Search, View} from '@element-plus/icons-vue'
+import {Refresh, Search, View, CircleClose, CircleCheck, Document} from '@element-plus/icons-vue'
 import {getMessageList, readMessage} from '@/api/system'
 import {flowMyTasks} from '@/api/workflow'
 import {hasAnyPermission, hasPermission, loadPermissions} from '@/lib/permission'
@@ -511,6 +511,9 @@ const openFlow = (task, mode) => {
  */
 const FLOW_BIZ_ROUTE = {
   PURCHASE_ORDER: '/purchase-order',
+  DRUG_INBOUND: '/drug-inbound',
+  REFUND_APPLY: '/refund',
+  ARCHIVE_BORROW: '/archive-borrow',
 }
 const router = useRouter()
 const bizRouteOf = (task) => (task?.businessId ? FLOW_BIZ_ROUTE[task.flowCode] || '' : '')

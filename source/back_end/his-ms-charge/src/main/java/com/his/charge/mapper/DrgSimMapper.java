@@ -12,6 +12,7 @@ import com.his.charge.vo.DrgSchemeRowVO;
 import com.his.charge.vo.DrgSetRowVO;
 import com.his.charge.vo.DrgSummaryListRowVO;
 import com.his.charge.vo.DrgSummaryRowVO;
+import com.his.charge.vo.InsuranceUploadPayloadVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -163,6 +164,34 @@ public interface DrgSimMapper extends BaseMapper<DrgSimResult> {
              WHERE del_flag = 0 AND diag_type = 2 AND admission_id = #{admissionId}
             """)
     List<String> selectOtherDiagCodes(@Param("admissionId") Long admissionId);
+
+    /**
+     * 病案诊断明细（带名称与入院病情，喂医保 4101 用）
+     *
+     * <p>医保端的分组事实就靠这张明细：只报一条主诊断，其他诊断里的 MCC/CC 丢光，
+     * 分出来的组必然比本院预判低一档。
+     */
+    @Select("""
+            SELECT diag_type AS diagType, icd_code AS diagCode, icd_name AS diagName,
+                   admit_condition AS admitCondition
+              FROM biz_inpatient_diagnosis
+             WHERE del_flag = 0 AND admission_id = #{admissionId}
+             ORDER BY diag_type, seq_no, id
+            """)
+    List<InsuranceUploadPayloadVO.Diag> selectDiagRows(@Param("admissionId") Long admissionId);
+
+    /**
+     * 病案手术操作明细（主手术排第一，喂医保 4101 用）
+     */
+    @Select("""
+            SELECT operation_code AS operCode, operation_name AS operName,
+                   IF(is_main = 1, 1, seq_no) AS operSeq,
+                   DATE_FORMAT(operation_date, '%Y-%m-%d') AS operDate
+              FROM biz_inpatient_operation
+             WHERE del_flag = 0 AND admission_id = #{admissionId}
+             ORDER BY is_main DESC, seq_no, id
+            """)
+    List<InsuranceUploadPayloadVO.Oper> selectOperRows(@Param("admissionId") Long admissionId);
 
     /**
      * 并发症合并症目录（启用的，含每行挂的排除组编号）

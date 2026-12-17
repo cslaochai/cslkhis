@@ -97,19 +97,19 @@
             <el-button :icon="View" data-testid="transfer-detail-btn" link type="primary" @click="openDetail(row)">
               详情
             </el-button>
-            <el-button v-if="canTransferOut(row)" v-perm="'pharmacy:drugTransfer:edit'" data-testid="transfer-out-btn" link
+            <el-button :icon="Promotion" v-if="canTransferOut(row)" v-perm="'pharmacy:drugTransfer:edit'" data-testid="transfer-out-btn" link
                        type="warning" @click="doOut(row)">发出
             </el-button>
-            <el-button v-if="canTransferIn(row)" v-perm="'pharmacy:drugTransfer:edit'" data-testid="transfer-in-btn" link
+            <el-button :icon="CircleCheck" v-if="canTransferIn(row)" v-perm="'pharmacy:drugTransfer:edit'" data-testid="transfer-in-btn" link
                        type="success" @click="doIn(row)">接收
             </el-button>
-            <el-button v-if="canEditTransfer(row)" v-perm="'pharmacy:drugTransfer:add'" link @click="openModify(row)">
+            <el-button :icon="View" type="primary" v-if="canEditTransfer(row)" v-perm="'pharmacy:drugTransfer:add'" link @click="openModify(row)">
               改明细
             </el-button>
-            <el-button v-if="canCancelTransfer(row)" v-perm="'pharmacy:drugTransfer:edit'" link type="info"
+            <el-button :icon="CircleClose" v-if="canCancelTransfer(row)" v-perm="'pharmacy:drugTransfer:edit'" link type="info"
                        @click="doCancel(row)">作废
             </el-button>
-            <el-button v-if="canDeleteTransfer(row)" v-perm="'pharmacy:drugTransfer:delete'" link type="danger"
+            <el-button :icon="Delete" v-if="canDeleteTransfer(row)" v-perm="'pharmacy:drugTransfer:delete'" link type="danger"
                        @click="doDelete(row)">删除
             </el-button>
           </template>
@@ -156,7 +156,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, Delete, CircleClose, CircleCheck, Promotion} from '@element-plus/icons-vue';
 import {
   cancelDrugTransfer,
   confirmDrugTransferIn,

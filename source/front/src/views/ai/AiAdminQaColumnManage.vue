@@ -63,8 +63,8 @@
       <el-table-column align="center" label="排序" prop="sortOrder" width="70"/>
       <el-table-column align="center" label="操作" width="120">
         <template #default="{ row }">
-          <el-button link size="small" type="primary" @click.stop="openColumnEdit(row)">编辑</el-button>
-          <el-button link size="small" type="danger" @click.stop="removeColumn(row)">删除</el-button>
+          <el-button :icon="Edit" link type="primary" @click.stop="openColumnEdit(row)">编辑</el-button>
+          <el-button :icon="Delete" link type="danger" @click.stop="removeColumn(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -97,6 +97,7 @@ import {ElMessage, ElMessageBox} from 'element-plus';
 import {deleteOperationQaColumn, getOperationQaColumnPage} from '@/api/ai';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import AiAdminQaColumnEdit from './AiAdminQaColumnEdit.vue';
+import {Delete, Edit} from '@element-plus/icons-vue'
 
 const props = defineProps({
   // v-model 控制显隐

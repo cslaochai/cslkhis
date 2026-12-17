@@ -4,7 +4,12 @@
              :title="`打卡：${target?.patientName || ''} · ${target?.itemName || ''} 第 ${target?.execSeq || ''} 次`"
              width="560px">
     <div class="text-sm text-gray-600 mb-3">
-      排期 {{ target?.planDate }} · 单价 {{ money(target?.price) }}，确认后按次计入本次就诊的治疗费单。
+      部位 {{ target?.bodyPart || '未填' }}
+      <span v-if="target?.diagnosis"> · 诊断 {{ target.diagnosis }}</span>
+      · 排期 {{ target?.planDate }} · 单价 {{ money(target?.price) }}
+    </div>
+    <div class="text-xs text-gray-400 mb-3">
+      费用在开单时已记账，这里只做核销（病人已缴费才允许打卡）。
     </div>
     <el-form label-width="88px">
       <el-form-item label="患者反应">

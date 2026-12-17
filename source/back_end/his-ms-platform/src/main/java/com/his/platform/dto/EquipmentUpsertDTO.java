@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -62,6 +63,12 @@ public class EquipmentUpsertDTO implements Serializable {
      * 型号
      */
     private String model;
+
+    /**
+     * 出厂序列号（一机一号；采购验收时按它逐台建档，这里用于修正录错的号）
+     */
+    @Size(max = 64, message = "序列号最长 64 位")
+    private String serialNo;
 
     /**
      * 供应商ID（下拉取 /supplier/selectList，全院共用一张供应商档案）

@@ -12,13 +12,17 @@ import com.his.charge.service.InsuranceRealTimeSettleService;
 import com.his.charge.service.InsuranceSettlementService;
 import com.his.charge.service.PaymentService;
 import com.his.charge.service.SettlementBillService;
+import com.his.charge.service.YbMappingService;
+import com.his.charge.vo.YbMappingMatchVO;
 import com.his.common.enums.BillStatusEnum;
 import com.his.common.enums.FeeCatalogTypeEnum;
 import com.his.common.enums.InsuranceMedTypeEnum;
 import com.his.common.enums.PayDirectionEnum;
 import com.his.common.enums.PayTxnStatusEnum;
+import com.his.common.enums.PaymentItemTypeEnum;
 import com.his.common.enums.PaymentMethodEnum;
 import com.his.common.enums.TxnSourceEnum;
+import com.his.common.enums.YbMappingItemTypeEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
@@ -30,6 +34,7 @@ import com.his.spi.service.InpatientFacadeService;
 import com.his.spi.vo.AdmissionBriefVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +44,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 门诊医保实时结算实现：2206 预结算、2207 正式结算（扣个账 + 回写账单 splits）。
@@ -60,6 +66,7 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
     private final InpatientFacadeService inpatientFacadeService;
     private final RedisSequenceService redisSequenceService;
     private final InsuranceSettlementService insuranceSettlementService;
+    private final YbMappingService ybMappingService;
 
     @Override
     public InsuranceChannelService.SettleSplit preSettle(Long billId) {
@@ -200,20 +207,63 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
 
     /**
      * 账单行 → 医保明细项（2204/2301 与 2206/2207 共用一套映射，避免两处口径漂移）。
+     *
+     * <p>国家医保编码唯一取自对照表 biz_yb_mapping——账单行只带院内编码，医保端不认院内码。
+     * 未对照的行按自费报关、编码留空并留一条告警：空码在医保端就是「这行没对上社保目录」，
+     * 比塞一个永远查不到的院内码更好排查（后者会被医保端当成合法码拒付，日志里看不出根因）。
      */
     private List<InsuranceChannelService.FeeItem> toFeeItems(List<BizSettlementBillItem> items) {
+        Map<String, YbMappingMatchVO> mappings = ybMappingService.matchByItemCodes(
+                items.stream().map(BizSettlementBillItem::getItemCode).toList());
         List<InsuranceChannelService.FeeItem> feeItems = new ArrayList<>(items.size());
+        List<String> unmapped = new ArrayList<>();
         for (BizSettlementBillItem row : items) {
             InsuranceChannelService.FeeItem fi = new InsuranceChannelService.FeeItem();
-            fi.setYbCode(row.getItemCode());
+            YbMappingMatchVO mapping = mappings.get(
+                    YbMappingService.matchKey(YbMappingService.mappingItemTypeOf(row.getItemType()), row.getItemCode()));
+            if (mapping == null) {
+                // 兜底口径：字典外编码（JZCF 急诊诊查费、BED-STD-3 住院床位费、早期英文码等，
+                // 历史上绕过五张院内字典直接记账）在对照页按 6-账单项目 挂国家码，这里补一次反查。
+                mapping = mappings.get(
+                        YbMappingService.matchKey(YbMappingItemTypeEnum.LEDGER.getCode(), row.getItemCode()));
+            }
+            if (mapping == null || !TextUtil.hasText(mapping.getYbCode())) {
+                fi.setYbCode(StringUtils.EMPTY);
+                // 未对照：甲乙类沿用记账行快照（记账时已按收费策略定过）
+                fi.setPayClass(payClassOf(row.getCatalogType()));
+                unmapped.add(row.getItemCode() + " " + row.getItemName());
+            } else {
+                fi.setYbCode(mapping.getYbCode());
+                // 甲乙类以国家目录为准；目录 insurance_level 是脏值（0/空，表示目录没填甲乙类）时
+                // 退回记账行快照——照抄 0 会被 payClassOf 判成「自费」，把甲类项目错报成全额自付。
+                FeeCatalogTypeEnum catalogLevel = FeeCatalogTypeEnum.fromCode(mapping.getInsuranceLevel());
+                boolean levelUsable = catalogLevel != null && catalogLevel != FeeCatalogTypeEnum.SELF_PAY;
+                fi.setPayClass(payClassOf(levelUsable ? mapping.getInsuranceLevel() : row.getCatalogType()));
+            }
             fi.setName(row.getItemName());
-            fi.setPayClass(payClassOf(row.getCatalogType()));
             fi.setPrice(NumUtil.orZero(row.getPrice()));
             fi.setQty(row.getQuantity() == null ? null : row.getQuantity().intValue());
             feeItems.add(fi);
         }
+        if (!unmapped.isEmpty()) {
+            log.warn("[明细上传] {} 条院内项目未对照国家医保目录，已按自费报关，请在「医保目录对照」页补对照：{}",
+                    unmapped.size(), String.join("; ", unmapped));
+        }
         return feeItems;
     }
+
+    /**
+     * 账单行项目类型（{@link PaymentItemTypeEnum} 1~9）→ 对照表院内项目类型（{@link YbMappingItemTypeEnum}）。
+     *
+     * <p>两套口径不同：账单侧按收费大类拆（西药／中成药／饮片各一码、手术单独一码），
+     * 对照侧按医保四大目录归口。转换口径收在 {@link YbMappingService#mappingItemTypeOf}，
+     * 实时结算与 4101 结算清单共用同一份，别在别处再抄。
+     */
+    private static Integer mappingItemTypeOf(Integer paymentItemType) {
+        return YbMappingService.mappingItemTypeOf(paymentItemType);
+    }
+
+
 
     /**
      * 补传费用明细（门诊 2204 / 住院 2301）。
@@ -440,6 +490,9 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
                 insertAccountTxn(bill, split);
             }
             writeBackBill(bill, items, split);
+            // 住院是「先出账、后医保结算」：出账时 pool 未定（降级自费）没生成清单，补结算拿到 2304/2207
+            // 回执后按同一口径补一张，否则 4101 报盘没有对象可上传。顺序与 formalSettle 一致：先回写 splits 再补清单。
+            insuranceSettlementService.ensureSettlementAfterFormalSettle(bill, items);
             // 患者当初按全自费付了现金，补结算后统筹+个账改由医保出，多付的差额原路退回
             BigDecimal refund = NumUtil.scale(NumUtil.orZero(split.getInsurancePay())
                     .add(NumUtil.orZero(split.getPersonalAccount())), AMOUNT_SCALE);

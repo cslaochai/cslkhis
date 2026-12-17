@@ -3,6 +3,8 @@ package com.his.common.util;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 /**
@@ -60,5 +62,44 @@ public final class ShiftCoverUtil {
      */
     public static boolean covers(LocalTime now, String startTime, String endTime) {
         return covers(now, parseShiftTime(startTime), parseShiftTime(endTime));
+    }
+
+    /**
+     * 带排班日期的班次判定 —— 排班行只有「日期 + 起止时刻」，只看时刻会把昨天的班
+     * 在今天同一钟点再算一遍（实测：12-15 的 16:00-00:00 前夜班，到 12-16 晚上仍被当成
+     * 「此刻在岗」，急诊登记于是继续派给已经下班一天的人）。
+     * <ul>
+     *   <li><b>普通班</b>：只算排班日期当天；</li>
+     *   <li><b>跨零点夜班</b>：当天 start 之后，或次日 end 之前。</li>
+     * </ul>
+     *
+     * @param scheduleDate 排班日期，null 时退化为只看时刻（兼容无日期的调用）
+     */
+    public static boolean coversOn(LocalDate scheduleDate, LocalDateTime at, LocalTime start, LocalTime end) {
+        if (at == null) {
+            return false;
+        }
+        if (scheduleDate == null) {
+            return covers(at.toLocalTime(), start, end);
+        }
+        if (start == null || end == null) {
+            return false;
+        }
+        LocalTime now = at.toLocalTime();
+        LocalDate day = at.toLocalDate();
+        if (start.compareTo(end) <= 0) {
+            return day.equals(scheduleDate) && covers(now, start, end);
+        }
+        if (day.equals(scheduleDate)) {
+            return !now.isBefore(start);
+        }
+        return day.minusDays(1).equals(scheduleDate) && now.isBefore(end);
+    }
+
+    /**
+     * 便捷方法：直接吃排班表的日期与字符串时刻列。
+     */
+    public static boolean coversOn(LocalDate scheduleDate, LocalDateTime at, String startTime, String endTime) {
+        return coversOn(scheduleDate, at, parseShiftTime(startTime), parseShiftTime(endTime));
     }
 }

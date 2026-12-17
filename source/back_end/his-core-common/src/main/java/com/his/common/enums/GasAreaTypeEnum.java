@@ -26,7 +26,8 @@ public enum GasAreaTypeEnum {
     HEMODIALYSIS(8, "血液透析"),
     INTERVENTION(9, "介入导管室"),
     HYPERBARIC(10, "高压氧"),
-    WARD(11, "普通病区");
+    WARD(11, "普通病区"),
+    GAS_SOURCE(12, "气源站");
 
     private final int code;
     private final String label;

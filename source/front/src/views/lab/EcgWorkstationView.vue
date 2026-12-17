@@ -73,35 +73,35 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
-            <el-button v-if="row.recordStatus === 1" v-perm="'medtech:ecg:collect'" link size="small" type="warning"
+            <el-button :icon="VideoPlay" v-if="row.recordStatus === 1" v-perm="'medtech:ecg:collect'" link type="warning"
                        @click="openCollect(row)">
               <el-icon class="mr-0.5">
                 <VideoCamera/>
               </el-icon>
               签到
             </el-button>
-            <el-button v-else-if="row.recordStatus === 2 || row.recordStatus === 3" v-perm="'medtech:ecg:collect'"
-                       link size="small" type="warning" @click="openCollect(row)">
+            <el-button :icon="VideoPlay" v-else-if="row.recordStatus === 2 || row.recordStatus === 3" v-perm="'medtech:ecg:collect'"
+                       link type="warning" @click="openCollect(row)">
               <el-icon class="mr-0.5">
                 <VideoCamera/>
               </el-icon>
               采集
             </el-button>
-            <el-button v-if="row.recordStatus >= 4" v-perm="'medtech:ecg:write'" link size="small" type="primary"
+            <el-button :icon="row.reportId ? View : Operation" v-if="row.recordStatus >= 4" v-perm="'medtech:ecg:write'" link type="primary"
                        @click="openWrite(row)">
               <el-icon class="mr-0.5">
                 <EditPen/>
               </el-icon>
               {{ row.reportId ? '查看/修改' : '写报告' }}
             </el-button>
-            <el-button v-if="row.reportStatus === 1" v-perm="'medtech:ecg:audit'" link size="small" type="warning"
+            <el-button :icon="CircleCheck" v-if="row.reportStatus === 1" v-perm="'medtech:ecg:audit'" link type="warning"
                        @click="openAudit(row)">
               <el-icon class="mr-0.5">
                 <Check/>
               </el-icon>
               审核
             </el-button>
-            <el-button v-if="row.reportStatus === 3" v-perm="'medtech:ecg:publish'" link size="small" type="success"
+            <el-button :icon="Promotion" v-if="row.reportStatus === 3" v-perm="'medtech:ecg:publish'" link type="success"
                        @click="doPublish(row)">
               <el-icon class="mr-0.5">
                 <Promotion/>
@@ -207,7 +207,7 @@
  * 这些闸门都在服务端 EcgServiceImpl 里，前端只负责把流程走通、把波形画出来。
  */
 import {computed, onMounted, ref} from 'vue';
-import {Check, Close, EditPen, Promotion, Search, VideoCamera} from '@element-plus/icons-vue';
+import {Check, Close, EditPen, Promotion, Search, VideoCamera, CircleCheck, View, Operation, VideoPlay} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   ecgAudit,
@@ -349,7 +349,7 @@ const openAudit = async (row) => {
 const doAudit = async () => {
   // 审核通过要落审核医师签名：先取 PIN，取消则不提交
   const pin = await pinDialogRef.value.askPin();
-  if (!pin) {
+  if (pin == null) {
     ElMessage.info('已取消签名，审核未提交');
     return;
   }

@@ -47,18 +47,17 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click="openEquipment(row)">装备清单</el-button>
-            <el-button v-perm="'ipd:surgery:add'" link size="small" type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button
+            <el-button :icon="Document" link type="primary" @click="openEquipment(row)">装备清单</el-button>
+            <el-button :icon="Edit" v-perm="'ipd:surgery:add'" link type="primary" @click="openEdit(row)">编辑</el-button>
+            <el-button :icon="row.status === 1 ? CircleClose : CircleCheck"
                 v-perm="'ipd:surgery:add'"
                 :type="row.status === 1 ? 'warning' : 'success'"
                 link
-                size="small"
                 @click="toggleStatus(row)"
             >
               {{ row.status === 1 ? '停用' : '启用' }}
             </el-button>
-            <el-button v-perm="'ipd:surgery:delete'" link size="small" type="danger" @click="removeRoom(row)">
+            <el-button :icon="Delete" v-perm="'ipd:surgery:delete'" link type="danger" @click="removeRoom(row)">
               删除
             </el-button>
           </template>
@@ -98,7 +97,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, Document} from '@element-plus/icons-vue';
 import {deleteOperationRoom, getOperationRoomAll, saveOperationRoom} from '@/api/inpatientOperation';
 import {hasPerm} from '@/lib/perm';
 import {PAGE_SIZES} from '@/lib/pagination';

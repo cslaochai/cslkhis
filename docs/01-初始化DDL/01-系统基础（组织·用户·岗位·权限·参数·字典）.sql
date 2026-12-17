@@ -222,7 +222,7 @@ CREATE TABLE `sys_employee` (
   `gender` tinyint COMMENT '性别',
   `birth_date` date COMMENT '出生日期',
   `hire_date` date COMMENT '入职日期',
-  `id_card` varchar(18) COMMENT '身份证号',
+  `id_card` varchar(18) COMMENT '身份证号（必填，18 位；新增必填、编辑不许清空）',
   `phone` varchar(20) COMMENT '手机号码',
   `email` varchar(100) COMMENT '电子邮箱',
   `dept_id` bigint COMMENT '科室ID',

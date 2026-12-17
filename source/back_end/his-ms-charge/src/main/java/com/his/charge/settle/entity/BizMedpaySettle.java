@@ -59,6 +59,14 @@ public class BizMedpaySettle extends BaseEntity {
     private String version;
 
     /**
+     * 数据来源（1-院内预判 2-医保端核定）。
+     *
+     * <p>同一张账单、同一版本会有两行：院内按本地分组器算的是「预判」，
+     * 医保经办机构按 4101 回执给的是「核定」。两张表值一比，才是 DRG 管理要看的偏差。
+     */
+    private Integer source;
+
+    /**
      * 组码/病种码（DRG=drg_code；DIP=disease_code；未入组为空）
      */
     private String groupCode;

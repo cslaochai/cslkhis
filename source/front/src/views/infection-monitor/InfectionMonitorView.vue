@@ -107,10 +107,10 @@
           <el-table-column fixed="right" label="操作" width="130">
             <template #default="{ row }">
               <template v-if="Number(row.caseStatus) === 1">
-                <el-button data-testid="case-confirm" link size="small" type="success" @click="doCaseAudit(row, 2)">
+                <el-button :icon="CircleCheck" data-testid="case-confirm" link type="success" @click="doCaseAudit(row, 2)">
                   确认
                 </el-button>
-                <el-button data-testid="case-exclude" link size="small" type="danger" @click="doCaseAudit(row, 3)">
+                <el-button :icon="CircleClose" data-testid="case-exclude" link type="danger" @click="doCaseAudit(row, 3)">
                   排除
                 </el-button>
               </template>
@@ -209,14 +209,14 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="200">
             <template #default="{ row }">
-              <el-button data-testid="monitor-punch" link size="small" type="primary" @click="onPunch(row)">打卡
+              <el-button :icon="VideoPlay" data-testid="monitor-punch" link type="primary" @click="onPunch(row)">打卡
               </el-button>
-              <el-button data-testid="monitor-daily" link size="small" type="warning" @click="onShowDaily(row)">导管日
+              <el-button :icon="Calendar" data-testid="monitor-daily" link type="warning" @click="onShowDaily(row)">导管日
               </el-button>
-              <el-button v-if="Number(row.infectionFlag) !== 1" data-testid="monitor-infect" link size="small"
+              <el-button :icon="CircleCheck" v-if="Number(row.infectionFlag) !== 1" data-testid="monitor-infect" link
                          type="danger" @click="onConfirmInfection(row)">感染确认
               </el-button>
-              <el-button v-if="Number(row.status) === 1" data-testid="monitor-remove" link size="small"
+              <el-button :icon="Remove" type="primary" v-if="Number(row.status) === 1" data-testid="monitor-remove" link
                          @click="onRemove(row)">拔管
               </el-button>
             </template>
@@ -259,7 +259,7 @@
  */
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Refresh, Search} from '@element-plus/icons-vue'
+import {Refresh, Search, Remove, CircleCheck, Calendar, VideoPlay, CircleClose} from '@element-plus/icons-vue'
 import HandHygienePanel from '@/components/his/HandHygienePanel.vue'
 import InfectionMonitorCaseAdd from './InfectionMonitorCaseAdd.vue'
 import InfectionMonitorRegisterAdd from './InfectionMonitorRegisterAdd.vue'

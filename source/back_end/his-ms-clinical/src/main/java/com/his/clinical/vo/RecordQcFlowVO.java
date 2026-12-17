@@ -88,6 +88,32 @@ public class RecordQcFlowVO {
     private LocalDate returnDeadline;
 
     /**
+     * 发起时快照的机器质控单ID
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long baseQcId;
+
+    /**
+     * 机器质控得分（终审评分的基线）
+     */
+    private Integer baseScore;
+
+    /**
+     * 机器质控缺陷数
+     */
+    private Integer baseErrorCount;
+
+    /**
+     * 机器质控最高严重度（0-无问题 1-提示 2-重要 3-否决）
+     */
+    private Integer baseSeverityMax;
+
+    /**
+     * 机器质控缺陷摘要
+     */
+    private String baseSummary;
+
+    /**
      * 终审定级（1-甲级 2-乙级 3-丙级）
      */
     private Integer grade;
@@ -125,4 +151,10 @@ public class RecordQcFlowVO {
     private String gradeText;
     /** 病历来源文案（由枚举 label 渲染） */
     private String recordSourceText;
+
+    /**
+     * 该病历的缺陷明细：机器规则命中的（随 base_qc_id 快照）+ 各级人工补录的，
+     * 混排一个列表，详情页逐条对照病历原文
+     */
+    private java.util.List<QcIssueVO> issues;
 }

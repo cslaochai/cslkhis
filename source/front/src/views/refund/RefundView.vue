@@ -76,24 +76,23 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="280">
           <template #default="{ row }">
-            <el-button :icon="View" data-testid="refund-btn-detail" link size="small" type="primary"
+            <el-button :icon="View" data-testid="refund-btn-detail" link type="primary"
                        @click="openDetail(row)">详情
             </el-button>
-            <template v-if="row.applyStatus === 1">
-              <el-button v-perm="'finance:refund:edit'" :icon="Select" data-testid="refund-btn-pass" link size="small"
-                         type="success" @click="openAudit(row, true)">通过
+            <!-- 审核走统一待办（工作流 REFUND_APPLY），页面不再给通过/驳回按钮。
+                 这里只留补发入口：接入引擎前发起、或流程被异常终止的申请，单据停在待审核但待办里没有
+                 对应的流程，收费处点不动也批不了。 -->
+            <el-tooltip v-if="row.applyStatus === 1" content="待办里没有这条申请时，点这里补发审批" placement="top">
+              <el-button v-perm="'finance:refund:edit'" :icon="RefreshRight" data-testid="refund-btn-resubmit" link
+                         type="primary" @click="handleResubmit(row)">补发审批
               </el-button>
-              <el-button v-perm="'finance:refund:edit'" :icon="Close" data-testid="refund-btn-reject" link size="small"
-                         type="danger" @click="openAudit(row, false)">驳回
-              </el-button>
-            </template>
+            </el-tooltip>
             <el-button
                 v-else-if="row.applyStatus === 2"
                 v-perm="'finance:refund:edit'"
                 :icon="CircleCheck"
                 data-testid="refund-btn-execute"
                 link
-                size="small"
                 type="warning"
                 @click="handleExecute(row)"
             >
@@ -107,7 +106,6 @@
                 :icon="CircleClose"
                 data-testid="refund-btn-discard"
                 link
-                size="small"
                 type="info"
                 @click="openDiscard(row)"
             >
@@ -139,32 +137,7 @@
                   :refund-method-options="refundMethodOptions" :pay-method-options="payMethodOptions"/>
     <RefundAdd v-model="applyVisible" :refund-type-options="refundTypeOptions" @saved="onApplySaved"/>
 
-    <!-- 审核 -->
-    <el-dialog v-model="auditVisible" :title="auditForm.approved ? '审核通过' : '审核驳回'" destroy-on-close
-               width="460px">
-      <div class="space-y-4 text-sm">
-        <div class="rounded-lg border border-slate-200 p-3">
-          申请号：<span class="font-mono text-slate-700">{{ auditForm.applyNo }}</span>
-        </div>
-        <el-input
-            v-model="auditForm.remark"
-            :placeholder="auditForm.approved ? '审核意见（选填）' : '驳回原因（必填）'"
-            :rows="3"
-            type="textarea"
-        />
-      </div>
-      <template #footer>
-        <el-button
-            v-perm="'finance:refund:edit'"
-            :loading="auditSubmitting"
-            :type="auditForm.approved ? 'primary' : 'danger'"
-            @click="submitAudit"
-        >
-          确认{{ auditForm.approved ? '通过' : '驳回' }}
-        </el-button>
-        <el-button @click="auditVisible = false">取消</el-button>
-      </template>
-    </el-dialog>
+    <!-- 审核已迁到统一待办（工作流 REFUND_APPLY），页面不再有审核弹框 -->
     <!-- 作废 -->
     <el-dialog v-model="discardVisible" data-testid="refund-discard-dialog" destroy-on-close title="作废退费申请"
                width="460px">
@@ -201,13 +174,14 @@
 
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
-import {CircleCheck, CircleClose, Close, Plus, Refresh, Search, Select, View} from '@element-plus/icons-vue';
+import {useRoute} from 'vue-router';
+import {CircleCheck, CircleClose, Plus, Refresh, RefreshRight, Search, View} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
-  auditRefundApply,
   discardRefundApply,
   executeRefund,
   getRefundApplyList,
+  resubmitRefundApproval,
 } from '@/api/refund';
 import {getDictDataMapList} from '@/api/system';
 import RefundDetail from './RefundDetail.vue';
@@ -235,6 +209,7 @@ const query = reactive({
 const pagination = reactive({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0});
 // 两卡式列表页：表格只设最大高度，超高内部滚动（口径参照 views/system/user/UserView.vue）
 const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight();
+const route = useRoute();
 const refundTypeOptions = ref([]);
 const applyStatusOptions = ref([]);
 const refundMethodOptions = ref([]);
@@ -242,10 +217,6 @@ const payMethodOptions = ref([]);
 const detailVisible = ref(false);
 const detailId = ref('');
 const detailRow = ref(null);
-// 审核
-const auditVisible = ref(false);
-const auditSubmitting = ref(false);
-const auditForm = reactive({id: '', applyNo: '', approved: true, remark: ''});
 // 发起申请：表单与提交逻辑拆到 RefundAdd，页面只管开关与保存后刷新
 const applyVisible = ref(false);
 
@@ -323,35 +294,21 @@ function onApplySaved() {
   loadList();
 }
 
-/* ---------------- 审核 / 执行 ---------------- */
-function openAudit(row, approved) {
-  auditForm.id = row.id;
-  auditForm.applyNo = row.refundApplyNo;
-  auditForm.approved = approved;
-  auditForm.remark = '';
-  auditVisible.value = true;
-}
-
-async function submitAudit() {
-  if (!auditForm.approved && !auditForm.remark.trim()) {
-    ElMessage.warning('驳回必须填写审核意见');
-    return;
-  }
-  auditSubmitting.value = true;
+/* ---------------- 补发审批 / 执行 ---------------- */
+async function handleResubmit(row) {
   try {
-    await auditRefundApply({
-      id: auditForm.id,
-      approved: auditForm.approved,
-      remark: auditForm.remark.trim(),
-      // auditorId / auditorName 由后端按当前登录人回填
-    });
-    ElMessage.success(auditForm.approved ? '已审核通过' : '已驳回');
-    auditVisible.value = false;
+    await ElMessageBox.confirm(
+        `给「${row.refundApplyNo || '当前申请'}」补发审批流程？待办里已有这条申请的审批时，会以这次为大。`,
+        '补发审批', {type: 'warning', confirmButtonText: '补发', cancelButtonText: '取消'});
+  } catch (e) {
+    return; // 用户取消
+  }
+  try {
+    await resubmitRefundApproval(row.id);
+    ElMessage.success('已提交审批，请到统一待办处理');
     loadList();
-  } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
-  } finally {
-    auditSubmitting.value = false;
+  } catch (e) {
+    console.error('补发退费审批失败', e);
   }
 }
 
@@ -407,5 +364,10 @@ async function handleExecute(row) {
 onMounted(async () => {
   await loadDicts();
   await loadList();
+  // 统一待办点「单据」带 ?bizId=<申请单id> 过来，直接开详情，省掉审批人再搜一遍单号
+  const bizId = route.query.bizId;
+  if (bizId) {
+    openDetail({id: String(bizId)});
+  }
 });
 </script>

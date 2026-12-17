@@ -125,39 +125,38 @@
           <el-table-column fixed="right" label="操作" width="300">
             <template #default="{ row }">
               <!-- 证书信息 / 申请进度是只读：不挂按钮码，能进页面的人都能看 -->
-              <el-button link size="small" type="primary"
+              <el-button :icon="Postcard" link type="primary"
                          @click="openCertDetail(row)">证书信息
               </el-button>
-              <el-button link size="small" type="primary"
+              <el-button :icon="Clock" link type="primary"
                          data-testid="p5-sign-progress-open" @click="openProgress(row)">申请进度
               </el-button>
-              <el-button v-if="row.certStatus === 0" v-perm="'sign:cert:edit'" data-testid="p5-sign-bind-open"
-                         link size="small" type="primary" @click="openBind(row)">回填证书
+              <el-button :icon="EditPen" v-if="row.certStatus === 0" v-perm="'sign:cert:edit'" data-testid="p5-sign-bind-open"
+                         link type="primary" @click="openBind(row)">回填证书
               </el-button>
               <!-- 只在「断了的单」上放重提：提交失败补送、驳回/撤销换新单；审核中与从未申请一律不出现 -->
               <el-tooltip v-if="canRetryCa(row)" :content="caOfflineTip" :disabled="!caOffline" placement="top">
-                  <el-button
+                  <el-button :icon="Refresh"
                       v-perm="'sign:cert:edit'"
                       :data-testid="`p5-sign-cert-retry-${row.certNo}`"
                       :disabled="caOffline"
                       :loading="retryingId === String(row.id)"
                       link
-                      size="small"
                       type="danger"
                       @click="retryCa(row)"
                   >{{ retryLabel(row) }}
                   </el-button>
               </el-tooltip>
               <!-- 临期=到期换发，过期/吊销=重新签发：同一个动作（给同一人开新证），文案跟着处境走 -->
-              <el-button v-if="canReissue(row)" v-perm="'sign:cert:edit'"
+              <el-button :icon="RefreshRight" v-if="canReissue(row)" v-perm="'sign:cert:edit'"
                          :data-testid="`p5-sign-cert-reissue-${row.certNo}`"
-                         link size="small" type="primary" @click="openReissue(row)">{{ reissueLabel(row) }}
+                         link type="primary" @click="openReissue(row)">{{ reissueLabel(row) }}
               </el-button>
               <!-- 吊销是破坏性操作，固定放最后；临期请走「到期换发」，旧证还要留着给历史签名验签 -->
               <el-tooltip v-if="row.canRevoke && !row.expired && canRevokeAny"
                           content="仅在证书丢失或私钥泄露时吊销；到期换证请用「到期换发」" placement="top">
-                <el-button :data-testid="`p5-sign-cert-revoke-${row.certNo}`"
-                           link size="small" type="danger" @click="openRevoke(row)">{{ revokeLabel }}
+                <el-button :icon="CircleClose" :data-testid="`p5-sign-cert-revoke-${row.certNo}`"
+                           link type="danger" @click="openRevoke(row)">{{ revokeLabel }}
                 </el-button>
               </el-tooltip>
             </template>
@@ -236,7 +235,7 @@
 
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
-import {Search} from '@element-plus/icons-vue';
+import {Search, EditPen, Clock, Postcard, Refresh, RefreshRight, CircleClose} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   getSignCaStatus,

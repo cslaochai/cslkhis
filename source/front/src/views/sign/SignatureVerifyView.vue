@@ -190,15 +190,15 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="150">
             <template #default="{ row }">
-              <el-button :data-testid="`p5-sign-open-${row.signNo}`" link size="small" type="primary"
+              <el-button :icon="View" :data-testid="`p5-sign-open-${row.signNo}`" link type="primary"
                          @click.stop="openDetail(row)">详情
               </el-button>
-              <el-button v-perm="'sign:verify:edit'" link size="small" type="primary"
+              <el-button :icon="CircleCheck" v-perm="'sign:verify:edit'" link type="primary"
                          :loading="verifyingId === row.id"
                          :data-testid="`p5-sign-verify-${row.signNo}`"
                          @click.stop="handleVerify(row)">验签
               </el-button>
-              <el-button v-if="row.canInvalidate" v-perm="'sign:verify:edit'" link size="small" type="danger"
+              <el-button :icon="CircleClose" v-if="row.canInvalidate" v-perm="'sign:verify:edit'" link type="danger"
                          :data-testid="`p5-sign-invalidate-${row.signNo}`"
                          @click.stop="openInvalidate(row)">作废
               </el-button>
@@ -235,7 +235,7 @@
 
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
-import {Search} from '@element-plus/icons-vue';
+import {Search, CircleClose, CircleCheck, View} from '@element-plus/icons-vue';
 import {ElMessage} from 'element-plus';
 import {
   getSignatureList,

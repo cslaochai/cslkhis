@@ -91,10 +91,10 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="140">
           <template #default="{ row }">
-            <el-button v-perm="'opd:revisitPolicy:add'" :icon="Edit" link size="small" type="primary"
+            <el-button v-perm="'opd:revisitPolicy:add'" :icon="Edit" link type="primary"
                        @click="openEdit(row)">编辑
             </el-button>
-            <el-button v-perm="'opd:revisitPolicy:delete'" :icon="Delete" link size="small" type="danger"
+            <el-button v-perm="'opd:revisitPolicy:delete'" :icon="Delete" link type="danger"
                        @click="handleDelete(row)">删除
             </el-button>
           </template>

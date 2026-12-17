@@ -150,26 +150,26 @@
         <el-table-column label="筛查人" prop="screenerName" width="100"/>
         <el-table-column fixed="right" label="操作" width="210">
           <template #default="{ row }">
-            <el-button
+            <el-button :icon="View"
                 link
                 type="primary"
                 @click.stop="openDetail(row)">详情
             </el-button>
-            <el-button
+            <el-button :icon="Edit"
                 v-perm="'ipd:nutrition:screenEdit'"
                 data-testid="btn-edit-screen"
                 link
                 type="primary"
                 @click.stop="openForm(row)">修改
             </el-button>
-            <el-button
+            <el-button :icon="Promotion"
                 v-perm="'ipd:nutrition:consultApply'"
                 data-testid="btn-apply-consult"
                 link
                 type="primary"
                 @click.stop="openConsult(row)">发起营养会诊
             </el-button>
-            <el-button
+            <el-button :icon="Delete"
                 v-perm="'ipd:nutrition:screenDelete'"
                 data-testid="btn-delete-screen"
                 link
@@ -221,6 +221,7 @@ import {
 import NutritionScreenEdit from './NutritionScreenEdit.vue'
 import NutritionScreenDetail from './NutritionScreenDetail.vue'
 import NutritionScreenConsult from './NutritionScreenConsult.vue'
+import {Delete, Edit, Promotion, View} from '@element-plus/icons-vue'
 
 const overview = ref({})
 const rows = ref([])

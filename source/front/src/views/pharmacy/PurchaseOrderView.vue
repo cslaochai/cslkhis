@@ -107,13 +107,13 @@
                        v-perm="isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:edit'"
                        @click="openEdit(row)">编辑
             </el-button>
-            <el-button v-if="Number(row.approvalStatus) === 0" link type="primary"
+            <el-button :icon="CircleCheck" v-if="Number(row.approvalStatus) === 0" link type="primary"
                        v-perm="isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:edit'"
                        @click="resubmit(row)">重新提交审批
             </el-button>
-            <el-button v-if="canAcceptEquipment(row)" link type="warning" v-perm="'asset:equipment:add'"
+            <el-button :icon="CircleCheck" v-if="canAcceptEquipment(row)" link type="warning" v-perm="'asset:equipment:add'"
                        @click="openAccept(row)">验收</el-button>
-            <el-button v-if="!isEquipmentOrder(row) && canGenerateInbound(row)" link type="warning"
+            <el-button :icon="Box" v-if="!isEquipmentOrder(row) && canGenerateInbound(row)" link type="warning"
                        v-perm="'pharmacy:purchase:edit'" @click="genInbound(row)">生成入库单
             </el-button>
             <el-button v-if="canDeleteOrder(row)" :icon="Delete" link type="danger"
@@ -170,7 +170,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Delete, Edit, Plus, Refresh, Search, View} from '@element-plus/icons-vue';
+import {Delete, Edit, Plus, Refresh, Search, View, Box, CircleCheck} from '@element-plus/icons-vue';
 import {
   deletePurchaseOrder,
   generateInbound,
@@ -192,7 +192,7 @@ import {
   receiptTagType,
   receiptText,
 } from '@/lib/purchase';
-import {hasPerm} from '@/lib/perm';
+import {ensurePerms, hasPerm} from '@/lib/perm';
 import {useRoute} from 'vue-router';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
@@ -224,13 +224,25 @@ const approvalHint = '下单即发起工作流：科主任审批，金额 5 万�
 const categoryDict = ref([]);
 
 // ==================== 类型页签 ====================
+// 页签只为「有这一类采购职能的人」出现：给药房看药品、给设备科看设备。
+// 入口本身由 list 权限控制（设备科也授了 pharmacy:purchase:list 才进得来），
+// 若按 list 判页签，设备科会默认落在药品页签、一进来满屏别人的药品采购单。
+const DRUG_WRITE_PERMS = ['pharmacy:purchase:add', 'pharmacy:purchase:edit', 'pharmacy:purchase:delete'];
+const EQUIPMENT_WRITE_PERMS = ['asset:equipment:add', 'asset:equipment:maintain'];
 const ALL_TYPES = [
-  {value: BIZ_TYPE.DRUG, label: '药品采购', perm: 'pharmacy:purchase:list'},
-  {value: BIZ_TYPE.EQUIPMENT, label: '设备采购', perm: 'asset:equipment:list'},
+  {value: BIZ_TYPE.DRUG, label: '药品采购', perms: DRUG_WRITE_PERMS},
+  {value: BIZ_TYPE.EQUIPMENT, label: '设备采购', perms: EQUIPMENT_WRITE_PERMS},
 ];
-const visibleTypes = computed(() => ALL_TYPES.filter((t) => hasPerm(t.perm)));
-const preferredType = () => (hasPerm('pharmacy:purchase:list') ? BIZ_TYPE.DRUG : BIZ_TYPE.EQUIPMENT);
-const bizType = ref(preferredType());
+const canWriteType = (t) => t.perms.some((p) => hasPerm(p));
+// 一类写权限都没有的纯查看角色（系统管理员）给两个页签，否则只给本职那一类
+const visibleTypes = computed(() => {
+  const owned = ALL_TYPES.filter(canWriteType);
+  return owned.length ? owned : ALL_TYPES;
+});
+const preferredType = () => (canWriteType(ALL_TYPES[0]) || !canWriteType(ALL_TYPES[1]) ? BIZ_TYPE.DRUG : BIZ_TYPE.EQUIPMENT);
+// 初值留 null：权限集合还没到时 hasPerm 是 fail-open（全放行），据此算初值会让设备科
+// 落到药品页签、首屏拉一屏别人的药品采购单。真正的类型在 onMounted 等 ensurePerms 之后定。
+const bizType = ref(null);
 const isEquipmentTab = computed(() => Number(bizType.value) === BIZ_TYPE.EQUIPMENT);
 // 按钮权限也跟着页签走：药房用 pharmacy:purchase:*，设备科用 asset:equipment:add
 const deletePerm = computed(() => (isEquipmentTab.value ? 'asset:equipment:add' : 'pharmacy:purchase:delete'));
@@ -326,7 +338,7 @@ const openAccept = (row) => {
 // ==================== 生成入库单 / 删除 ====================
 const genInbound = async (row) => {
   try {
-    await ElMessageBox.confirm(`将按订单 ${row.orderNo} 的明细生成入库单（生成后到「入库单」页审核并入库）。确认？`, '生成入库单', {
+    await ElMessageBox.confirm(`将按订单 ${row.orderNo} 的明细生成入库单（生成后自动进「统一待办」给药师复核，审核通过再去「入库单」页点入库）。确认？`, '生成入库单', {
       type: 'info',
       confirmButtonText: '生成',
       cancelButtonText: '取消'
@@ -337,7 +349,7 @@ const genInbound = async (row) => {
   try {
     const res = await generateInbound(row.orderId);
     if (res.code === 200) {
-      ElMessage.success(`入库单 ${res.data?.inboundNo || ''} 已生成`);
+      ElMessage.success(`入库单 ${res.data?.inboundNo || ''} 已生成，已提交药事复核`);
       loadList();
     }
   } catch (e) {
@@ -395,8 +407,11 @@ const openDetail = (row) => {
   drawerVisible.value = true;
 };
 
-onMounted(() => {
+onMounted(async () => {
   loadDicts();
+  // 先等权限集合到手，再定页签类型、再拉列表：顺序反过来就会用错类型查一屏脏数据
+  await ensurePerms();
+  bizType.value = preferredType();
   loadSuppliers();
   loadList();
   // 从「统一待办」的流程任务跳过来时带 bizId：直接打开该单详情，审批人不用再搜单号

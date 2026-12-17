@@ -6,13 +6,20 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.base.PageResult;
+import com.his.common.enums.BillingStatusEnum;
 import com.his.common.enums.DelFlagEnum;
+import com.his.common.enums.EncounterTypeEnum;
+import com.his.common.enums.FeeCatalogTypeEnum;
+import com.his.common.enums.FeeSourceTypeEnum;
+import com.his.common.enums.PaymentItemTypeEnum;
 import com.his.common.enums.YesOrNoEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.DateFormats;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
+import com.his.medicaltech.dto.InfusionAssignSeatDTO;
 import com.his.medicaltech.dto.InfusionRoomDTO;
+import com.his.medicaltech.dto.InfusionSignInDTO;
 import com.his.medicaltech.entity.BizInfusionSeat;
 import com.his.medicaltech.entity.BizOutpInfusion;
 import com.his.medicaltech.entity.BizOutpInfusionRound;
@@ -25,24 +32,38 @@ import com.his.medicaltech.mapper.BizOutpInfusionMapper;
 import com.his.medicaltech.mapper.BizOutpInfusionRoundMapper;
 import com.his.medicaltech.mapper.BizSkinTestMapper;
 import com.his.medicaltech.service.InfusionRoomService;
+import com.his.medicaltech.support.InfusionChargeInvoker;
 import com.his.medicaltech.vo.InfusionPatientSnapshotVO;
 import com.his.medicaltech.vo.InfusionRoomVO;
+import com.his.spi.dto.FeeBookDTO;
+import com.his.spi.service.IvInfusionFacadeService;
 import com.his.spi.service.RedisSequenceService;
+import com.his.spi.vo.FeeRecordVO;
+import com.his.spi.vo.IvBottleDrugVO;
+import com.his.spi.vo.IvBottleVO;
+import com.his.spi.vo.IvChargeItemVO;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
  * 门诊输液室服务（M10）。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class InfusionRoomServiceImpl extends ServiceImpl<BizOutpInfusionMapper, BizOutpInfusion> implements InfusionRoomService {
@@ -52,11 +73,208 @@ public class InfusionRoomServiceImpl extends ServiceImpl<BizOutpInfusionMapper, 
      */
     private static final long SKIN_TEST_OBSERVE_MINUTES = 15;
 
+    /**
+     * 金额小数位
+     */
+    private static final int AMOUNT_SCALE = 2;
+
+    /**
+     * 计费单位（每次/每组）
+     */
+    private static final String UNIT_TIMES = "次";
+
     private final BizInfusionSeatMapper bizInfusionSeatMapper;
     private final BizOutpInfusionMapper bizOutpInfusionMapper;
     private final BizOutpInfusionRoundMapper bizOutpInfusionRoundMapper;
     private final BizSkinTestMapper bizSkinTestMapper;
     private final RedisSequenceService redisSequenceService;
+    private final IvInfusionFacadeService ivInfusionFacadeService;
+    private final InfusionChargeInvoker infusionChargeInvoker;
+
+    // 接单签到
+
+    /**
+     * 待接单队列：处方侧给全额候选，本侧剔除已签到/已取消的瓶。
+     */
+    public List<InfusionRoomVO.PendingBottle> pendingList(String keyword) {
+        List<IvBottleVO> bottles = ivInfusionFacadeService.listPendingBottles(keyword, 100);
+        if (bottles.isEmpty()) {
+            return List.of();
+        }
+        Set<String> signedKeys = signedBottleKeys();
+        List<InfusionRoomVO.PendingBottle> result = new ArrayList<>();
+        for (IvBottleVO b : bottles) {
+            if (signedKeys.contains(b.getPrescriptionId() + "#" + normalizeGroup(b.getComboGroup()))) {
+                continue;
+            }
+            InfusionRoomVO.PendingBottle vo = new InfusionRoomVO.PendingBottle();
+            vo.setPrescriptionId(b.getPrescriptionId());
+            vo.setPrescriptionNo(b.getPrescriptionNo());
+            vo.setComboGroup(b.getComboGroup());
+            vo.setPatientId(b.getPatientId());
+            vo.setPatientNo(b.getPatientNo());
+            vo.setPatientName(b.getPatientName());
+            vo.setGender(b.getGender());
+            vo.setAge(b.getAge());
+            vo.setRegistId(b.getRegistId());
+            vo.setDeptName(b.getDeptName());
+            vo.setDoctorName(b.getDoctorName());
+            vo.setPayTime(b.getPayTime());
+            vo.setNeedSkinTest(b.getNeedSkinTest());
+            vo.setDrugSummary(b.getDrugSummary());
+            List<InfusionRoomVO.PendingDrug> drugs = new ArrayList<>();
+            if (b.getDrugs() != null) {
+                for (IvBottleDrugVO d : b.getDrugs()) {
+                    InfusionRoomVO.PendingDrug drug = new InfusionRoomVO.PendingDrug();
+                    drug.setDrugName(d.getDrugName());
+                    drug.setSpecification(d.getSpecification());
+                    drug.setSingleDosage(d.getSingleDosage());
+                    drug.setQuantity(d.getQuantity());
+                    drug.setUnit(d.getUnit());
+                    drug.setFrequency(d.getFrequency());
+                    drug.setRoute(d.getRoute());
+                    drugs.add(drug);
+                }
+            }
+            vo.setDrugs(drugs);
+            result.add(vo);
+        }
+        return result;
+    }
+
+    /**
+     * 签到接单：患者到窗口后按处方接一瓶，座位可选。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public InfusionRoomVO.Infusion signIn(InfusionSignInDTO dto) {
+        IvBottleVO bottle = ivInfusionFacadeService.getBottle(dto.getPrescriptionId(), dto.getComboGroup());
+        if (bottle == null) {
+            throw new BusinessException("处方不存在、未缴费或不是静脉给药（处方ID " + dto.getPrescriptionId() + "）");
+        }
+        if (bottle.getRegistId() == null) {
+            throw new BusinessException("处方没有关联挂号（本次就诊），无法接单计费");
+        }
+        int group = normalizeGroup(dto.getComboGroup());
+        Long signed = bizOutpInfusionMapper.selectCount(new LambdaQueryWrapper<BizOutpInfusion>()
+                .eq(BizOutpInfusion::getPrescriptionId, bottle.getPrescriptionId())
+                .eq(BizOutpInfusion::getComboGroup, group)
+                .ne(BizOutpInfusion::getStatus, InfusionStatusEnum.CANCELLED.getCode())
+                .eq(BizOutpInfusion::getDelFlag, DelFlagEnum.NORMAL.getCode()));
+        if (signed > 0) {
+            throw new BusinessException("这瓶已签到（同处方同组已存在输液单），请勿重复接单");
+        }
+
+        BizOutpInfusion inf = new BizOutpInfusion();
+        inf.setInfusionNo(nextNo("TZ"));
+        inf.setPrescriptionId(bottle.getPrescriptionId());
+        inf.setPrescriptionNo(bottle.getPrescriptionNo());
+        inf.setComboGroup(group);
+        inf.setRegistId(bottle.getRegistId());
+        inf.setPatientId(bottle.getPatientId());
+        inf.setPatientNo(bottle.getPatientNo());
+        inf.setPatientName(bottle.getPatientName());
+        inf.setGender(bottle.getGender());
+        inf.setAge(bottle.getAge());
+        inf.setDeptName(bottle.getDeptName());
+        inf.setDeptId(bottle.getDeptId());
+        inf.setDoctorName(bottle.getDoctorName());
+        inf.setDrugSummary(TextUtil.cut(bottle.getDrugSummary(), 500));
+        inf.setDrugDetail(TextUtil.cut(buildDrugDetail(bottle.getDrugs()), 1000));
+        inf.setSignTime(TimeUtil.nowSeconds());
+        inf.setStatus(Boolean.TRUE.equals(needTest(bottle.getNeedSkinTest()))
+                ? InfusionStatusEnum.PENDING_TEST.getCode() : InfusionStatusEnum.WAITING.getCode());
+        inf.setAdverseFlag(YesOrNoEnum.NO.getCode());
+        inf.setChargeStatus(BillingStatusEnum.UNBILLED.getCode());
+        inf.setNurseId(UserUtils.getCurrentUser().getEmployeeId());
+        inf.setNurseName(UserUtils.getCurrentUser().getRealName());
+        inf.setRemark(dto.getRemark());
+        inf.setCreateBy(inf.getNurseName());
+
+        if (dto.getSeatId() != null) {
+            BizInfusionSeat seat = occupySeat(dto.getSeatId(), inf.getNurseName());
+            inf.setSeatId(seat.getId());
+            inf.setSeatNo(seat.getSeatNo());
+        }
+        bizOutpInfusionMapper.insert(inf);
+        return toInfusionVO(inf);
+    }
+
+    /**
+     * 分配座位：只给还没座位的待皮试/待输注单补座。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public InfusionRoomVO.Infusion assignSeat(InfusionAssignSeatDTO dto) {
+        BizOutpInfusion inf = mustInfusing(dto.getInfusionId());
+        if (inf.getSeatId() != null) {
+            throw new BusinessException("该输液单已有座位（" + inf.getSeatNo() + "），不能重复分配");
+        }
+        if (inf.getStatus() != InfusionStatusEnum.PENDING_TEST.getCode()
+                && inf.getStatus() != InfusionStatusEnum.WAITING.getCode()) {
+            throw new BusinessException("只有待皮试/待输注的单才能分配座位（当前状态 " + inf.getStatus() + "）");
+        }
+        BizInfusionSeat seat = occupySeat(dto.getSeatId(), UserUtils.getCurrentUser().getRealName());
+        inf.setSeatId(seat.getId());
+        inf.setSeatNo(seat.getSeatNo());
+        inf.setUpdateBy(UserUtils.getCurrentUser().getRealName());
+        int rows = bizOutpInfusionMapper.update(inf, new LambdaUpdateWrapper<BizOutpInfusion>()
+                .eq(BizOutpInfusion::getId, inf.getId())
+                .isNull(BizOutpInfusion::getSeatId)
+                .in(BizOutpInfusion::getStatus,
+                        InfusionStatusEnum.PENDING_TEST.getCode(), InfusionStatusEnum.WAITING.getCode()));
+        if (rows == 0) {
+            throw new BusinessException("分配座位失败（可能刚被他人分配），请刷新后重试");
+        }
+        return toInfusionVO(inf);
+    }
+
+    /**
+     * 已签到的瓶（处方#组号），用于待接单列表剔除。
+     */
+    private Set<String> signedBottleKeys() {
+        List<BizOutpInfusion> rows = bizOutpInfusionMapper.selectList(new LambdaQueryWrapper<BizOutpInfusion>()
+                .select(BizOutpInfusion::getPrescriptionId, BizOutpInfusion::getComboGroup)
+                .isNotNull(BizOutpInfusion::getPrescriptionId)
+                .ne(BizOutpInfusion::getStatus, InfusionStatusEnum.CANCELLED.getCode())
+                .ge(BizOutpInfusion::getCreateTime, LocalDate.now().minusDays(1).atStartOfDay())
+                .eq(BizOutpInfusion::getDelFlag, DelFlagEnum.NORMAL.getCode()));
+        Set<String> keys = new HashSet<>();
+        for (BizOutpInfusion row : rows) {
+            keys.add(row.getPrescriptionId() + "#" + normalizeGroup(row.getComboGroup()));
+        }
+        return keys;
+    }
+
+    private String buildDrugDetail(List<IvBottleDrugVO> drugs) {
+        if (drugs == null || drugs.isEmpty()) {
+            return null;
+        }
+        List<String> parts = new ArrayList<>();
+        for (IvBottleDrugVO d : drugs) {
+            StringBuilder sb = new StringBuilder();
+            sb.append(d.getDrugName());
+            if (TextUtil.hasText(d.getSpecification())) {
+                sb.append(' ').append(d.getSpecification());
+            }
+            if (TextUtil.hasText(d.getSingleDosage())) {
+                sb.append(' ').append(d.getSingleDosage());
+            }
+            if (d.getQuantity() != null) {
+                sb.append(" ×").append(d.getQuantity().stripTrailingZeros().toPlainString());
+                if (TextUtil.hasText(d.getUnit())) {
+                    sb.append(d.getUnit());
+                }
+            }
+            if (TextUtil.hasText(d.getRoute())) {
+                sb.append('（').append(d.getRoute()).append('）');
+            }
+            parts.add(sb.toString());
+        }
+        return String.join("；", parts);
+    }
+
+    private Integer normalizeGroup(Integer comboGroup) {
+        return comboGroup == null ? 0 : comboGroup;
+    }
 
     // 座位
 
@@ -148,16 +366,7 @@ public class InfusionRoomServiceImpl extends ServiceImpl<BizOutpInfusionMapper, 
      */
     @Transactional(rollbackFor = Exception.class)
     public InfusionRoomVO.Infusion admit(InfusionRoomDTO.AdmitDTO dto) {
-        BizInfusionSeat seat = bizInfusionSeatMapper.selectById(dto.getSeatId());
-        if (seat == null || seat.getDelFlag() == DelFlagEnum.DELETED.getCode()) {
-            throw new BusinessException("座位不存在");
-        }
-        if (seat.getSeatStatus() == InfusionSeatStatusEnum.DISABLED.getCode()) {
-            throw new BusinessException("座位已停用");
-        }
-        if (seat.getSeatStatus() == InfusionSeatStatusEnum.OCCUPIED.getCode()) {
-            throw new BusinessException("座位已占用（座位号 " + seat.getSeatNo() + "）");
-        }
+        BizInfusionSeat seat = occupySeat(dto.getSeatId(), UserUtils.getCurrentUser().getRealName());
         BizOutpInfusion inf = new BizOutpInfusion();
         inf.setInfusionNo(nextNo("TZ"));
         inf.setTreatmentRecordId(dto.getTreatmentRecordId());
@@ -169,15 +378,33 @@ public class InfusionRoomServiceImpl extends ServiceImpl<BizOutpInfusionMapper, 
         inf.setStatus(Boolean.TRUE.equals(needTest(dto.getNeedSkinTest()))
                 ? InfusionStatusEnum.PENDING_TEST.getCode() : InfusionStatusEnum.WAITING.getCode());
         inf.setAdverseFlag(YesOrNoEnum.NO.getCode());
+        inf.setSignTime(TimeUtil.nowSeconds());
+        // 手工补录无处方来源，输液费无从记起：显式标「无需计费」，不留在未计费里被当成漏收
+        inf.setChargeStatus(BillingStatusEnum.NO_NEED.getCode());
         inf.setNurseId(UserUtils.getCurrentUser().getEmployeeId());
         inf.setNurseName(UserUtils.getCurrentUser().getRealName());
         inf.setRemark(dto.getRemark());
         inf.setCreateBy(inf.getNurseName());
         bizOutpInfusionMapper.insert(inf);
+        return toInfusionVO(inf);
+    }
 
+    /**
+     * 占座：停用/已占用一律拒绝，条件写进 WHERE 防一座两患者。
+     */
+    private BizInfusionSeat occupySeat(Long seatId, String operator) {
+        BizInfusionSeat seat = bizInfusionSeatMapper.selectById(seatId);
+        if (seat == null || seat.getDelFlag() == DelFlagEnum.DELETED.getCode()) {
+            throw new BusinessException("座位不存在");
+        }
+        if (seat.getSeatStatus() == InfusionSeatStatusEnum.DISABLED.getCode()) {
+            throw new BusinessException("座位已停用");
+        }
+        if (seat.getSeatStatus() == InfusionSeatStatusEnum.OCCUPIED.getCode()) {
+            throw new BusinessException("座位已占用（座位号 " + seat.getSeatNo() + "）");
+        }
         seat.setSeatStatus(InfusionSeatStatusEnum.OCCUPIED.getCode());
-        seat.setUpdateBy(inf.getNurseName());
-        // 守卫下沉到 WHERE：两人并发入座时，只有一方能命中「未占用」的座位，防止一座两患者
+        seat.setUpdateBy(operator);
         int rows = bizInfusionSeatMapper.update(seat, new LambdaUpdateWrapper<BizInfusionSeat>()
                 .eq(BizInfusionSeat::getId, seat.getId())
                 .ne(BizInfusionSeat::getSeatStatus, InfusionSeatStatusEnum.OCCUPIED.getCode())
@@ -185,7 +412,7 @@ public class InfusionRoomServiceImpl extends ServiceImpl<BizOutpInfusionMapper, 
         if (rows == 0) {
             throw new BusinessException("座位已占用或已停用（可能刚被他人入座），请刷新后重试");
         }
-        return toInfusionVO(inf);
+        return seat;
     }
 
     private boolean needTest(Integer flag) {
@@ -383,7 +610,79 @@ public class InfusionRoomServiceImpl extends ServiceImpl<BizOutpInfusionMapper, 
             throw new BusinessException("输液单不在输注中（可能刚被结束/取消），请刷新后重试");
         }
         releaseSeat(inf);
+        // 输完即记一次静脉输液费（独立事务：记账失败不否认这瓶已经输完）
+        billOnce(inf);
         return toInfusionVO(inf);
+    }
+
+    /**
+     * 记一次静脉输液费：来源=输液单自身（治疗类服务费），幂等键 (来源, 输液单ID, 项目码) 保证一瓶只记一笔。
+     *
+     * <p>来源类型不能用 {@code PRESCRIPTION}：那一档的 sourceId 契约是<b>处方明细ID</b>，
+     * 缴费推进时会按明细回写 payment_status 并生成待发药记录——输液费挂上去就变成
+     * 「拿处方ID当明细ID」直接 500（处方明细不存在，无法推进缴费），还会凭空多出一条待发药。
+     * 药费本身已按明细记过账，输液费是执行服务费，走治疗类来源、由输液单自己锚定。
+     */
+    private void billOnce(BizOutpInfusion inf) {
+        if (inf.getPrescriptionId() == null) {
+            markCharge(inf, BillingStatusEnum.NO_NEED.getCode(), null, null, "手工补录无处方来源，不记输液费");
+            return;
+        }
+        IvChargeItemVO item = ivInfusionFacadeService.intravenousChargeItem();
+        if (item == null || item.getPrice() == null) {
+            markCharge(inf, BillingStatusEnum.FAILED.getCode(), null, null, "价表未维护「静脉输液」收费项目，未计费");
+            return;
+        }
+        BigDecimal amount = item.getPrice().setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
+        FeeBookDTO dto = new FeeBookDTO();
+        dto.setPatientId(inf.getPatientId());
+        dto.setPatientNo(inf.getPatientNo());
+        dto.setPatientName(inf.getPatientName());
+        dto.setEncounterType(EncounterTypeEnum.OUTPATIENT.getCode());
+        dto.setEncounterId(inf.getRegistId());
+        dto.setDeptId(inf.getDeptId());
+        dto.setDeptName(inf.getDeptName());
+        dto.setDoctorName(inf.getDoctorName());
+        dto.setItemType(PaymentItemTypeEnum.TREATMENT.getCode());
+        dto.setItemCode(item.getItemCode());
+        dto.setItemName(item.getItemName());
+        dto.setUnit(UNIT_TIMES);
+        dto.setQuantity(BigDecimal.ONE);
+        dto.setPrice(item.getPrice());
+        dto.setSourceType(FeeSourceTypeEnum.TREATMENT_APPLY.getCode());
+        dto.setSourceId(inf.getId());
+        dto.setSourceNo(TextUtil.hasText(inf.getInfusionNo()) ? inf.getInfusionNo() : ("IV-" + inf.getId()));
+        dto.setCatalogType(FeeCatalogTypeEnum.byItemType(dto.getItemType()));
+        dto.setRemark("门诊输液按瓶计费（输液单 " + dto.getSourceNo() + "，处方 " + inf.getPrescriptionNo() + " 第 "
+                + (normalizeGroup(inf.getComboGroup()) + 1) + " 组）");
+        try {
+            FeeRecordVO booked = infusionChargeInvoker.book(dto);
+            if (booked == null) {
+                markCharge(inf, BillingStatusEnum.FAILED.getCode(), null, null, "记账入参缺定位信息（挂号/患者快照），未计费");
+            } else {
+                markCharge(inf, BillingStatusEnum.BILLED.getCode(), booked.getId(), amount, null);
+            }
+        } catch (Exception e) {
+            log.error("输液费计费失败 infusionId={} prescriptionId={}", inf.getId(), inf.getPrescriptionId(), e);
+            markCharge(inf, BillingStatusEnum.FAILED.getCode(), null, null, "计费异常：" + TextUtil.cut(e.getMessage(), 200));
+        }
+    }
+
+    /**
+     * 计费结果只更新计费相关列，避免整行覆盖掉刚写好的结束状态与不良反应。
+     */
+    private void markCharge(BizOutpInfusion inf, Integer status, Long feeRecordId, BigDecimal amount, String reason) {
+        inf.setChargeStatus(status);
+        inf.setFeeRecordId(feeRecordId);
+        inf.setChargeAmount(amount);
+        inf.setChargeFailReason(TextUtil.cut(reason, 500));
+        LambdaUpdateWrapper<BizOutpInfusion> update = new LambdaUpdateWrapper<BizOutpInfusion>()
+                .eq(BizOutpInfusion::getId, inf.getId())
+                .set(BizOutpInfusion::getChargeStatus, status)
+                .set(BizOutpInfusion::getFeeRecordId, feeRecordId)
+                .set(BizOutpInfusion::getChargeAmount, amount)
+                .set(BizOutpInfusion::getChargeFailReason, TextUtil.cut(reason, 500));
+        bizOutpInfusionMapper.update(null, update);
     }
 
     /**
@@ -463,6 +762,7 @@ public class InfusionRoomServiceImpl extends ServiceImpl<BizOutpInfusionMapper, 
         LambdaQueryWrapper<BizOutpInfusion> wrapper = new LambdaQueryWrapper<>();
         wrapper.apply("DATE(create_time) = {0}", LocalDate.now())
                 .eq(query.getStatus() != null, BizOutpInfusion::getStatus, query.getStatus())
+                .isNull(Integer.valueOf(1).equals(query.getSeatlessOnly()), BizOutpInfusion::getSeatId)
                 .and(TextUtil.hasText(query.getKeyword()), w -> w
                         .like(BizOutpInfusion::getPatientName, query.getKeyword())
                         .or().like(BizOutpInfusion::getInfusionNo, query.getKeyword()))
@@ -507,6 +807,7 @@ public class InfusionRoomServiceImpl extends ServiceImpl<BizOutpInfusionMapper, 
         board.setInfusing((int) today.stream().filter(i -> i.getStatus() == InfusionStatusEnum.INFUSING.getCode()).count());
         board.setFinished((int) today.stream().filter(i -> i.getStatus() == InfusionStatusEnum.FINISHED.getCode()).count());
         board.setCancelled((int) today.stream().filter(i -> i.getStatus() == InfusionStatusEnum.CANCELLED.getCode()).count());
+        board.setPendingSign(pendingList(null).size());
         return board;
     }
 
@@ -525,16 +826,27 @@ public class InfusionRoomServiceImpl extends ServiceImpl<BizOutpInfusionMapper, 
         vo.setId(inf.getId());
         vo.setInfusionNo(inf.getInfusionNo());
         vo.setTreatmentRecordId(inf.getTreatmentRecordId());
+        vo.setPrescriptionId(inf.getPrescriptionId());
+        vo.setPrescriptionNo(inf.getPrescriptionNo());
+        vo.setComboGroup(inf.getComboGroup());
+        vo.setRegistId(inf.getRegistId());
+        vo.setDeptName(inf.getDeptName());
+        vo.setDoctorName(inf.getDoctorName());
         vo.setPatientId(inf.getPatientId());
         vo.setPatientNo(inf.getPatientNo());
         vo.setPatientName(inf.getPatientName());
         vo.setGender(inf.getGender());
         vo.setAge(inf.getAge());
         vo.setDrugSummary(inf.getDrugSummary());
+        vo.setDrugDetail(inf.getDrugDetail());
         vo.setSeatId(inf.getSeatId());
         vo.setSeatNo(inf.getSeatNo());
         vo.setSkinTestId(inf.getSkinTestId());
         vo.setStatus(inf.getStatus());
+        vo.setSignTime(inf.getSignTime());
+        vo.setChargeStatus(inf.getChargeStatus());
+        vo.setChargeAmount(inf.getChargeAmount());
+        vo.setChargeFailReason(inf.getChargeFailReason());
         vo.setStartTime(inf.getStartTime());
         vo.setDripRate(inf.getDripRate());
         vo.setEndTime(inf.getEndTime());

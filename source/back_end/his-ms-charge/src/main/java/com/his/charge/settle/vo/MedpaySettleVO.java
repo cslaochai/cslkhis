@@ -56,6 +56,8 @@ public class MedpaySettleVO implements Serializable {
         private String patientName;
         private String payMode;
         private String version;
+        /** 数据来源（1-院内预判 2-医保端核定） */
+        private Integer source;
         private String groupCode;
         private String groupName;
         private Integer groupType;
@@ -72,6 +74,16 @@ public class MedpaySettleVO implements Serializable {
         private String ruleNote;
         @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
         private LocalDateTime settleTime;
+        /** 同账单医保端核定组码（仅「院内预判」行且有核定结果时填） */
+        private String insurerGroupCode;
+        /** 同账单医保端核定组名 */
+        private String insurerGroupName;
+        /** 医保端核定的基金应付（元） */
+        private BigDecimal insurerInsuranceAmount;
+        /** 组码是否与医保端一致 */
+        private Boolean groupMatched;
+        /** 金额差 = 院内预判应付 − 医保端核定应付（正=本院算高了） */
+        private BigDecimal amountGap;
     }
 
     /**

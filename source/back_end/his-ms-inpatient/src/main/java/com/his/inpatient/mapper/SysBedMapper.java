@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.his.inpatient.entity.SysBed;
 import com.his.spi.vo.BedVO;
 import com.his.spi.vo.WardVO;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -88,6 +89,12 @@ public interface SysBedMapper extends BaseMapper<SysBed> {
             WHERE w.ward_id = #{wardId}
             """)
     WardVO selectWardById(@Param("wardId") Long wardId);
+
+    /**
+     * 物理删：唯一键 uk_bed_no(ward_id, bed_no) 不含 del_flag，软删的行会继续占床号键位
+     */
+    @Delete("DELETE FROM sys_bed WHERE bed_id = #{bedId}")
+    int purgeById(@Param("bedId") Long bedId);
 
     /**
      * 把病区.occupied_beds 重算为床位的真实占用数

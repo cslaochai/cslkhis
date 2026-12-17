@@ -111,11 +111,10 @@
         </el-table-column>
         <el-table-column label="操作" width="170" fixed="right">
           <template #default="{row}">
-            <el-button size="small" text type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button v-perm="'iot:robotDispatch:assign'" v-if="row.status === 1" size="small" text type="primary"
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="Van" link v-perm="'iot:robotDispatch:assign'" v-if="row.status === 1" type="primary"
                        @click="openAssign(row)">派车</el-button>
-            <el-button v-perm="'iot:robotDispatch:cancel'" v-if="[1, 2].includes(row.status)"
-                       size="small" text type="danger" @click="cancelOrder(row)">取消</el-button>
+            <el-button :icon="CircleClose" link v-perm="'iot:robotDispatch:cancel'" v-if="[1, 2].includes(row.status)" type="danger" @click="cancelOrder(row)">取消</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -177,6 +176,7 @@ import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {PRIORITY_OPTIONS} from '@/lib/robotDispatchOptions';
 import RobotDispatchAdd from '@/components/his/RobotDispatchAdd.vue';
 import RobotDispatchAssign from './RobotDispatchAssign.vue';
+import {CircleClose, Van, View} from '@element-plus/icons-vue'
 
 /** 设备科的调度台（车队监控 + 派车/改派），叫车入口在顶栏 RobotCallEntry */
 

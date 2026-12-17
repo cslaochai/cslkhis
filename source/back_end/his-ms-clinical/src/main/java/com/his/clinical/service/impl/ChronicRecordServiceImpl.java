@@ -475,10 +475,13 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
 
     @Override
     public ChronicMyRecordsVO myRecords() {
-        List<ChronicRecordListVO> records = listByPatient(UserUtils.getCurrentUser().getPatientId());
+        Long patientId = UserUtils.getCurrentUser().getPatientId();
+        List<ChronicRecordListVO> records = listByPatient(patientId);
         ChronicMyRecordsVO vo = new ChronicMyRecordsVO();
+        // 档案列表给全量（含已过期，患者要看到自己的历史），但资格必须与医生站同一口径：
+        // 走 activeList（已认定 + 未作废 + 未过有效期），否则过期档案会让小程序继续喊「你有长处方资格」
         vo.setRecords(records);
-        vo.setLongRxEligible(records.stream().anyMatch(r -> Integer.valueOf(1).equals(r.getConfirmStatus())));
+        vo.setLongRxEligible(patientId != null && !activeList(patientId).isEmpty());
         return vo;
     }
 }

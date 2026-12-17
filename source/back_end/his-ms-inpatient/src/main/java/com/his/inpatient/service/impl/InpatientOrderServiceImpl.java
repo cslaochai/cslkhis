@@ -1,6 +1,9 @@
 package com.his.inpatient.service.impl;
 
 import com.his.spi.service.PatientFacadeService;
+import com.his.spi.service.ClinicalVetoService;
+import com.his.spi.dto.ClinicalFactCheckDTO;
+import com.his.spi.vo.ClinicalRuleHitVO;
 import com.his.spi.vo.PatientMasterVO;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -54,6 +57,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 住院医嘱服务实现
@@ -93,6 +97,8 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
 
     private final DeptScopeService deptScopeService;
 
+    private final ClinicalVetoService clinicalVetoService;
+
     private static String orderClassDesc(Integer orderClass) {
         String text = OrderClassEnum.getLabel(orderClass);
         return "—".equals(text) ? "" : text;
@@ -103,6 +109,42 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
             return extra;
         }
         return origin + "；" + extra;
+    }
+
+    /**
+     * 检查/检验类医嘱与患者性别矛盾的事前闸。
+     *
+     * <p>只判「项目—性别」这一条：开立这一刻诊断、过敏史、既往史都还没成形，跑别的维度只会返回"无法判定"。
+     * 命中直接拒绝、不给强制放行——「男性开子宫附件」不是临床判断分歧，是选错了项目；
+     * 让医生当场改掉，比留一张错单到执行环节再回头补要安全得多。
+     */
+    private void assertExamItemGender(List<InpatientOrderItemDTO> items, PatientMasterVO patient) {
+        List<String> examItems = items.stream()
+                .filter(item -> Objects.equals(OrderClassEnum.EXAMINATION.getCode(), item.getOrderClass())
+                        || Objects.equals(OrderClassEnum.LABORATORY.getCode(), item.getOrderClass()))
+                .map(InpatientOrderItemDTO::getItemName)
+                .filter(TextUtil::hasText)
+                .distinct()
+                .collect(Collectors.toList());
+        if (examItems.isEmpty()) {
+            return;
+        }
+        ClinicalFactCheckDTO facts = new ClinicalFactCheckDTO();
+        facts.setGender(patient.getGender());
+        facts.setAge(patient.getAge());
+        facts.setBirthDate(patient.getBirthDate());
+        facts.setEncounter(QcRuleEncounterEnum.INPATIENT.getCode());
+        facts.setStage(QcRuleStageEnum.BEFORE.getCode());
+        facts.setItems(examItems);
+        List<ClinicalRuleHitVO> hits = clinicalVetoService.checkExamItemGender(facts);
+        if (hits.isEmpty()) {
+            return;
+        }
+        String detail = hits.stream()
+                .map(ClinicalRuleHitVO::getMessage)
+                .distinct()
+                .collect(Collectors.joining("；"));
+        throw new BusinessException("检查项目与患者性别矛盾，不能开立医嘱：" + detail);
     }
 
     /**
@@ -156,18 +198,20 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
             employeeTechAuthService.gate(authGate);
         }
 
+        // 临床逻辑闸（事前）：检查/检验项目与患者性别矛盾时当场拦下。
+        // 刻意放在「修改」分支之前——把待校对医嘱的项目改成异性专属项目（男性改开子宫附件）同样是开错单。
+        PatientMasterVO patient = patientFacadeService.getPatient(admission.getPatientId());
+        if (patient == null) {
+            throw new BusinessException("患者不存在");
+        }
+        assertExamItemGender(items, patient);
+
         // 修改：仅「待校对」的单条医嘱，且不允许改动整组共享字段
         if (dto.getId() != null) {
             return updateOne(dto, admission, now, pin);
         }
 
-        // 新增
-        PatientMasterVO patient = patientFacadeService.getPatient(admission.getPatientId());
-        if (patient == null) {
-            throw new BusinessException("患者不存在");
-        }
-
-        // 归属快照：医嘱行上写下的必须是"开立当时的事实"（患者可能改床、转科，医嘱不该跟着变）
+        // 新增：归属快照——医嘱行上写下的必须是"开立当时的事实"（患者可能改床、转科，医嘱不该跟着变）
         Long deptId = admission.getDeptId();
         String deptName = null;
         String wardName = null;

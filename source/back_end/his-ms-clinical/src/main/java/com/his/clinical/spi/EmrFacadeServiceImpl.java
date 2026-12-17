@@ -238,6 +238,16 @@ public class EmrFacadeServiceImpl implements EmrFacadeService {
     }
 
     @Override
+    public void advanceTreatmentRecord(Long recordId) {
+        sourcePaidAdvanceService.advanceTreatmentRecord(recordId);
+    }
+
+    @Override
+    public void revertTreatmentRecord(Long recordId) {
+        sourcePaidAdvanceService.revertTreatmentRecord(recordId);
+    }
+
+    @Override
     public void assertNoDrugPendingReturn(List<Long> prescriptionDetailIds, String scene) {
         sourcePaidAdvanceService.assertNoDrugPendingReturn(prescriptionDetailIds, scene);
     }

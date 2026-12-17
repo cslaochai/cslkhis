@@ -60,14 +60,13 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button :icon="View" link size="small" type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button :icon="Printer" link size="small" type="primary" @click="handlePrint(row)">打印</el-button>
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="Printer" link type="primary" @click="handlePrint(row)">打印</el-button>
             <el-button
                 v-if="row.invoiceStatus !== 3"
                 v-perm="'finance:invoice:delete'"
                 :icon="CircleClose"
                 link
-                size="small"
                 type="danger"
                 @click="handleVoid(row)"
             >
@@ -79,7 +78,6 @@
                 v-perm="'finance:invoice:add'"
                 :icon="Refresh"
                 link
-                size="small"
                 type="primary"
                 @click="handleReissue(row)"
             >

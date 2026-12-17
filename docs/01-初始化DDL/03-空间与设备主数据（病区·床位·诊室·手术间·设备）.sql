@@ -173,7 +173,7 @@ CREATE TABLE `biz_iot_device` (
   `dept_name` varchar(64) NOT NULL,
   `location` varchar(128) NOT NULL DEFAULT '',
   `point_level` tinyint NOT NULL DEFAULT '1' COMMENT '点位层级（1-区域报警 2-终端监测）',
-  `area_type` tinyint NOT NULL DEFAULT '11' COMMENT '气体区域类型（1-手术部 2-重症医学科 3-抢救室 4-麻醉恢复室 5-内镜中心 6-产房 7-新生儿科 8-血液透析 9-介入导管室 10-高压氧 11-普通病区）',
+  `area_type` tinyint NOT NULL DEFAULT '11' COMMENT '气体区域类型（1-手术部 2-重症医学科 3-抢救室 4-麻醉恢复室 5-内镜中心 6-产房 7-新生儿科 8-血液透析 9-介入导管室 10-高压氧 11-普通病区 12-气源站）',
   `room_id` bigint DEFAULT NULL COMMENT '手术间ID（sys_operation_room.id，区域点为空）',
   `point_no` varchar(32) DEFAULT NULL COMMENT '点位位号（支路/吊塔/治疗带）',
   `supply_source` varchar(64) DEFAULT NULL COMMENT '气源支路（二级减压箱/立管）',
@@ -364,8 +364,9 @@ CREATE TABLE `biz_robot_station` (
 -- ----------------------------
 CREATE TABLE `sys_bed` (
   `bed_id` bigint NOT NULL COMMENT '床位ID',
-  `bed_no` varchar(16) NOT NULL COMMENT '床位号',
+  `bed_no` varchar(16) NOT NULL COMMENT '床位号（房间号-床序，如 101-1）',
   `ward_id` bigint NOT NULL COMMENT '病区ID',
+  `room_id` bigint COMMENT '病室ID（sys_ward_room.id）',
   `dept_id` bigint NOT NULL DEFAULT '0' COMMENT '科室ID',
   `bed_type` varchar(32) COMMENT '床位类型',
   `bed_status` tinyint NOT NULL DEFAULT '1' COMMENT '床位状态（0-维修 1-空闲 2-占用 3-锁定）',
@@ -381,6 +382,7 @@ CREATE TABLE `sys_bed` (
   PRIMARY KEY (`bed_id`),
   UNIQUE KEY `uk_bed_no` (`ward_id`,`bed_no`),
   KEY `idx_ward_id` (`ward_id`),
+  KEY `idx_bed_room` (`room_id`),
   KEY `idx_bed_status` (`bed_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='床位';
 
@@ -508,3 +510,29 @@ CREATE TABLE `sys_ward_dept` (
   UNIQUE KEY `uk_ward_dept` (`ward_id`,`dept_id`) COMMENT '同一病区同一科室只允许一条',
   KEY `idx_dept_id` (`dept_id`) COMMENT '按科室反查可收治的病区'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='病区-科室多对多（病区收治范围）。可跨科收治，床位可分专科优先床与机动床';
+
+-- ----------------------------
+-- sys_ward_room  病室（病区 → 病室 → 床位三级空间）
+-- 删除一律物理删：唯一键 uk_ward_room_no 不含 del_flag，软删的行会继续占着房间号键位
+-- ----------------------------
+CREATE TABLE `sys_ward_room` (
+  `id` bigint NOT NULL COMMENT '病室ID（雪花）',
+  `ward_id` bigint NOT NULL COMMENT '病区ID（sys_ward.ward_id）',
+  `dept_id` bigint NOT NULL COMMENT '科室ID',
+  `room_no` varchar(16) NOT NULL COMMENT '房间号（病区内唯一）',
+  `room_name` varchar(64) NOT NULL DEFAULT '' COMMENT '房间名称',
+  `room_type` tinyint NOT NULL DEFAULT '3' COMMENT '房间类型（1-单人间 2-双人间 3-三人间 4-四人间及以上 5-隔离间）',
+  `sort_no` int NOT NULL DEFAULT '0' COMMENT '排序号（病区内展示顺序）',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（0-停用 1-启用）',
+  `remark` varchar(500) COMMENT '备注',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ward_room_no` (`ward_id`,`room_no`),
+  KEY `idx_room_ward_sort` (`ward_id`,`sort_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='病室（病区下的空间单元）';

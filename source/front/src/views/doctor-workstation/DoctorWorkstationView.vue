@@ -764,7 +764,7 @@
                     <el-input-number v-model="prescriptionForm.longPrescriptionDays" :max="90" :min="1"
                                      controls-position="right" data-testid="ws-longrx-days" size="small"
                                      style="width: 100px"/>
-                    <span class="text-[10px] text-slate-400">1~90 天，限长期用药慢病患者</span>
+                    <span class="text-[10px] text-slate-400">1~90 天；数量须按规格够这些天，否则保存被退回</span>
                   </template>
                   <span v-else-if="chronicQualified" class="text-[10px] text-slate-400">
                       已认定：{{ chronicDiseaseText }}
@@ -920,7 +920,8 @@
                               <span class="text-slate-700">天数<span class="text-red-500">*</span></span>
                             </template>
                             <template #default="{ row }">
-                              <el-input-number v-model="row.duration" :max="90" :min="1" controls-position="right"
+                              <el-input-number v-model="row.duration" :disabled="prescriptionForm.isLongPrescription"
+                                               :max="90" :min="1" controls-position="right"
                                                size="small" style="width: 100%"/>
                             </template>
                           </el-table-column>
@@ -1402,6 +1403,11 @@
               <el-button v-if="currentPatient.queueStatus == 3" v-perm="'opd:doctorWorkstation:add'" plain type="primary"
                          @click="openRevisitAppoint">
                 预约复诊
+              </el-button>
+              <!-- 开处置单：门诊治疗室（换药/拆线/雾化/导尿）的入口。开单即生成待缴费账单，缴费后治疗室才接单 -->
+              <el-button v-if="currentPatient.queueStatus == 3" v-perm="'opd:treatmentStation:add'" plain
+                         @click="treatmentApplyVisible = true">
+                开处置
               </el-button>
               <el-button v-if="currentPatient.queueStatus == 3" v-perm="'opd:doctorWorkstation:edit'" :loading="submitting"
                          type="warning" @click="handleComplete">
@@ -2152,10 +2158,10 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="90">
             <template #default="{ row }">
-              <el-button v-if="extractAppliedFields.includes(row.field)" disabled link size="small">
+              <el-button :icon="CircleCheck" type="primary" v-if="extractAppliedFields.includes(row.field)" disabled link>
                 已填入
               </el-button>
-              <el-button v-else link size="small" type="primary" @click="applyExtractField(row)">
+              <el-button :icon="EditPen" v-else link type="primary" @click="applyExtractField(row)">
                 填入
               </el-button>
             </template>
@@ -2273,7 +2279,7 @@
       <el-table-column label="就诊日期" min-width="100" prop="visitDate"/>
       <el-table-column fixed="right" label="操作" width="80">
         <template #default="{ row }">
-          <el-button link size="small" type="primary" @click="openMakeup(row)">补签</el-button>
+          <el-button :icon="EditPen" link type="primary" @click="openMakeup(row)">补签</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -2311,6 +2317,14 @@
 
   <!-- ================= 我开的住院证（本人开证记录 + 自助作废） ================= -->
   <DoctorWorkstationAdmissionList v-model="myAdmissionListVisible"/>
+
+  <!-- ================= 开处置单（门诊治疗室） ================= -->
+  <TreatmentApplyEdit
+      v-model="treatmentApplyVisible"
+      :default-diagnosis="recordForm.diagnosisName"
+      :patient-name="currentPatient?.patientName"
+      :patient-no="currentPatient?.patientNo"
+      :regist-id="currentPatient?.registId"/>
 
   <!-- 模板维护（五类模板统一入口：左侧分类，右侧加载列表；「套用」把模板内容落到当前病历/处方/申请） -->
   <el-dialog v-model="templateMaintainVisible" destroy-on-close title="模板维护" width="760px">
@@ -2411,6 +2425,7 @@ import {computed, onMounted, onUnmounted, reactive, ref, watch} from 'vue';
 import {useRoute} from 'vue-router';
 import {patientAvatarTone, patientGenderText} from '@/lib/patientGender';
 import {
+  EditPen,
   ArrowLeft,
   ArrowRight,
   CircleCheck,
@@ -2445,6 +2460,7 @@ import {getMyPendingSigns, getSignPreCheck, makeupSign} from '@/api/signature';
 import DoctorWorkstationAdmissionAdd from './DoctorWorkstationAdmissionAdd.vue';
 import DoctorWorkstationAdmissionList from './DoctorWorkstationAdmissionList.vue';
 import RxSignDialog from './RxSignDialog.vue';
+import TreatmentApplyEdit from './TreatmentApplyEdit.vue';
 import {
   callNextQueue,
   callPatient,
@@ -3200,6 +3216,18 @@ watch(() => prescriptionForm.doseCount, () => {
       applyTcmGrams(item);
   });
   loadInsuranceInfo();
+});
+// 长处方天数与明细疗程必须同源：医生只在处方头填一次天数，明细「天数」列跟着走并置灰。
+// 否则处方头 90 天、明细仍 7 天，发药/统计/审方各算一套，长处方等于只写了个标签（后端保存时同样会归一）。
+watch(() => [prescriptionForm.isLongPrescription, prescriptionForm.longPrescriptionDays], () => {
+  if (!prescriptionForm.isLongPrescription || currentPrescriptionType.value === 3)
+    return;
+  const days = Number(prescriptionForm.longPrescriptionDays) || 0;
+  if (days < 1)
+    return;
+  prescriptionForm.details.forEach((item) => {
+    item.duration = days;
+  });
 });
 
 // ========== 开方实时审方（前置审方）：处方行每次变化防抖 600ms 调后端比对相互作用/剂量上限，
@@ -5095,7 +5123,7 @@ const doSubmitRecord = async (submitData, forceSubmit = false, knownPin = null, 
     // 用户取消 → 中止本次结诊，一个请求都不发。
     // 免输时长窗口内（预检 pinRequired=false）不弹框：后端凭窗口放行，PIN 传空串。
     pin = pin ?? ((signSkipped || !pendingPinRequired.value) ? '' : await pinDialogRef.value.askPin());
-    if (!pin && !signSkipped && pendingPinRequired.value) {
+    if (pin == null && !signSkipped && pendingPinRequired.value) {
       ElMessage.info('已取消签名，本次结诊未提交');
       return;
     }
@@ -5520,7 +5548,7 @@ const submitMakeup = async () => {
   }
   // 先收集原因，再弹 PIN：取消 PIN 就视为放弃本次补签，不发请求
   const pin = await pinDialogRef.value?.askPin();
-  if (!pin) return;
+  if (pin == null) return;
   makeupSubmitting.value = true;
   try {
     await makeupSign({
@@ -6198,6 +6226,8 @@ const loadAllLaboratoryItems = async () => {
 const orderDialogVisible = ref(false);
 // 我开的住院证（列表 + 自助作废在 DoctorWorkstationAdmissionList.vue 里）
 const myAdmissionListVisible = ref(false);
+// 开处置单（门诊治疗室）：表单与提交都在 TreatmentApplyEdit.vue，这里只控显隐
+const treatmentApplyVisible = ref(false);
 const openOrderDialog = () => {
   if (!currentPatient.value)
     return ElMessage.warning('请先呼叫患者');

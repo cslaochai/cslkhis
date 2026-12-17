@@ -1,19 +1,41 @@
 package com.his.medicaltech.service;
 
 import com.his.common.base.PageResult;
+import com.his.medicaltech.dto.InfusionAssignSeatDTO;
 import com.his.medicaltech.dto.InfusionRoomDTO;
+import com.his.medicaltech.dto.InfusionSignInDTO;
 import com.his.medicaltech.vo.InfusionRoomVO;
 
 import java.util.List;
 
 /**
- * 门诊输液室服务：入座、皮试、输注、巡视、结束这条输液护理过程链的业务收口。
+ * 门诊输液室服务：接单签到、皮试、输注、巡视、结束这条输液护理过程链的业务收口。
+ *
+ * <p>输液单的唯一来源是医生开立并已缴费的静滴处方（{@link #pendingList} 取任务，
+ * {@link #signIn} 接单）。{@link #admit} 只保留给自带药/补录这类无处方场景。</p>
  */
 public interface InfusionRoomService {
 
     /**
+     * 待接单队列：已缴费的静滴处方按 处方+组合组 聚合成瓶，剔除已签到/已取消的瓶。
+     * 用于门诊输液站页的「待接单」表，护士按处方接单而不是自己建单。
+     */
+    List<InfusionRoomVO.PendingBottle> pendingList(String keyword);
+
+    /**
+     * 签到接单：按处方与组合组建输液单，患者与药品由服务端重查带出；
+     * 座位可空（先签到后等座），需皮试时落在待皮试。
+     */
+    InfusionRoomVO.Infusion signIn(InfusionSignInDTO dto);
+
+    /**
+     * 给已签到但没座的患者分配座位（等待/待皮试状态才可分配）。
+     */
+    InfusionRoomVO.Infusion assignSeat(InfusionAssignSeatDTO dto);
+
+    /**
      * 输液室全部座位及占用它们的输液单摘要。
-     * 用于门诊输液站入座环节挑选空位时取座位清单。
+     * 用于门诊输液站座位图与签到选座。
      */
     List<InfusionRoomVO.Seat> seats();
 
@@ -24,8 +46,8 @@ public interface InfusionRoomService {
     InfusionRoomVO.Seat seatUpsert(InfusionRoomDTO.SeatUpsertDTO dto);
 
     /**
-     * 患者入座：建输液单并占用座位，需皮试时先落在待皮试。
-     * 用于门诊输液站接收治疗执行单入科登记。
+     * 手工补录（无处方场景：自带药、外院带药、紧急处置）：建输液单并占用座位。
+     * 有处方的患者走 {@link #signIn}，不要用这里绕开缴费与药品核对。
      */
     InfusionRoomVO.Infusion admit(InfusionRoomDTO.AdmitDTO dto);
 

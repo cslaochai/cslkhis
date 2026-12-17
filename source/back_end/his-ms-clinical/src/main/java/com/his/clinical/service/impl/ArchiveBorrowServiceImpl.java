@@ -6,10 +6,8 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.base.PageResult;
 import com.his.common.enums.DelFlagEnum;
 import com.his.common.exception.BusinessException;
-import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.clinical.dto.ArchiveBorrowApplyDTO;
-import com.his.clinical.dto.ArchiveBorrowAuditDTO;
 import com.his.clinical.dto.ArchiveBorrowPageQueryDTO;
 import com.his.clinical.entity.BizArchiveBorrow;
 import com.his.clinical.entity.BizMedicalRecordArchive;
@@ -23,6 +21,10 @@ import com.his.clinical.vo.ArchiveBorrowStatsVO;
 import com.his.clinical.vo.ArchiveBorrowVO;
 import com.his.clinical.vo.MessagePayloadVO;
 import com.his.common.enums.BizTypeEnum;
+import com.his.common.entity.CurrentUser;
+import com.his.clinical.constant.ClinicalFlowConst;
+import com.his.spi.dto.FlowStartRequestDTO;
+import com.his.spi.service.FlowFacadeService;
 import com.his.spi.service.RedisSequenceService;
 import com.his.spi.service.SysMessageService;
 import com.his.common.utils.UserUtils;
@@ -49,6 +51,7 @@ public class ArchiveBorrowServiceImpl extends ServiceImpl<BizArchiveBorrowMapper
     private final BizMedicalRecordArchiveMapper bizMedicalRecordArchiveMapper;
     private final RedisSequenceService redisSequenceService;
     private final SysMessageService sysMessageService;
+    private final FlowFacadeService flowFacadeService;
 
     @Override
     public PageResult<ArchiveBorrowVO> page(ArchiveBorrowPageQueryDTO q) {
@@ -131,43 +134,37 @@ public class ArchiveBorrowServiceImpl extends ServiceImpl<BizArchiveBorrowMapper
         if (bizArchiveBorrowMapper.insert(b) != 1) {
             throw new BusinessException("申请失败");
         }
+        // 申请即进审批流程：审核/驳回统一在「统一待办」处理，本页不再提供审核按钮
+        submitApprovalFlow(b.getId());
         return b.getId();
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void audit(ArchiveBorrowAuditDTO dto) {
-        BizArchiveBorrow b = bizArchiveBorrowMapper.selectByIdForUpdate(dto.getId());
-        if (b == null || b.getDelFlag() != 0) {
+    public boolean resubmitApproval(Long id) {
+        BizArchiveBorrow b = bizArchiveBorrowMapper.selectById(id);
+        if (b == null || !Objects.equals(b.getDelFlag(), 0)) {
             throw new BusinessException("借阅/复印单不存在或已删除");
         }
-        if (b.getStatus() == null || b.getStatus() != BorrowStatusEnum.PENDING.getCode()) {
-            throw new BusinessException("当前状态不允许审核（期望状态=1，实际状态=" + b.getStatus() + "）");
+        if (!Objects.equals(b.getStatus(), BorrowStatusEnum.PENDING.getCode())) {
+            throw new BusinessException("只有待审核的单据可以重新提交审批，当前状态：" + BorrowStatusEnum.getLabel(b.getStatus()));
         }
-        boolean approve = Boolean.TRUE.equals(dto.getApprove());
-        // B 类保留：条件必填——仅拒绝时要求审核意见，通过可不填
-        if (!approve && (!TextUtil.hasText(dto.getRemark()))) {
-            throw new BusinessException("拒绝必须填写审核意见");
-        }
-        LocalDateTime now = TimeUtil.nowSeconds();
-        b.setAuditById(UserUtils.getCurrentUser().getEmployeeId());
-        b.setAuditByName(UserUtils.getCurrentUser().getRealName());
-        b.setAuditRemark(TextUtil.trimToNull(dto.getRemark()));
-        b.setAuditTime(now);
-        if (approve) {
-            if (b.getBorrowType() == BorrowTypeEnum.BORROW.getCode()) {
-                b.setStatus(BorrowStatusEnum.LENT.getCode());
-                b.setLendTime(now);
-            } else {
-                b.setStatus(BorrowStatusEnum.COPIED.getCode());
-            }
-        } else {
-            b.setStatus(BorrowStatusEnum.REJECTED.getCode());
-        }
-        b.setUpdateTime(now);
-        if (bizArchiveBorrowMapper.updateById(b) != 1) {
-            throw new BusinessException("审核失败");
-        }
+        submitApprovalFlow(b.getId());
+        return true;
+    }
+
+    /**
+     * 发起/重启病案借阅审批流程（同一单据只保留一条在跑实例）。
+     */
+    private void submitApprovalFlow(Long borrowId) {
+        CurrentUser user = UserUtils.getCurrentUser();
+        FlowStartRequestDTO request = new FlowStartRequestDTO();
+        request.setFlowCode(ClinicalFlowConst.ARCHIVE_BORROW);
+        request.setBizType(ClinicalFlowConst.ARCHIVE_BORROW);
+        request.setBusinessId(String.valueOf(borrowId));
+        request.setStartedByUserId(user.getEmployeeId() != null ? user.getEmployeeId() : user.getUserId());
+        request.setStartedByName(user.getRealName());
+        flowFacadeService.startForBusiness(request);
     }
 
     @Override
@@ -211,6 +208,9 @@ public class ArchiveBorrowServiceImpl extends ServiceImpl<BizArchiveBorrowMapper
         if (bizArchiveBorrowMapper.deleteById(id) != 1) {
             throw new BusinessException("删除失败");
         }
+        // 单据作废：终止在跑的审批实例，待办里的挂单一起消失
+        flowFacadeService.cancelRunning(ClinicalFlowConst.ARCHIVE_BORROW, String.valueOf(id),
+                "申请人删除借阅/复印申请");
     }
 
     // 内部

@@ -546,15 +546,15 @@
               </el-table-column>
               <el-table-column fixed="right" label="操作" width="300">
                 <template #default="{ row }">
-                  <el-button v-if="row.registStatus === 1" v-perm="'opd:triage:edit'" link size="small" type="success" @click="handleCheckIn(row)">
+                  <el-button :icon="VideoPlay" v-if="row.registStatus === 1" v-perm="'opd:triage:edit'" link type="success" @click="handleCheckIn(row)">
                     签到
                   </el-button>
                   <el-button v-if="canReschedule(row)" v-perm="'opd:appointments:edit'"
-                             :icon="Edit" link size="small"
+                             :icon="Edit" link
                              type="primary" @click="handleEdit(row)">
                     编辑
                   </el-button>
-                  <el-button v-if="canCollectFee(row)" v-perm="'finance:cashier:add'" link size="small" type="success"
+                  <el-button :icon="Money" v-if="canCollectFee(row)" v-perm="'finance:cashier:add'" link type="success"
                              @click="handleShowPayment(row)">
                     收费
                   </el-button>
@@ -562,14 +562,13 @@
                        已接诊/已就诊是诊疗已经发生，已过号/爽约/未就诊的号源属过去日期、退了也还不了池
                        （见 DayEndSettleMapper），已退号更没有重复退的道理。
                        状态本身在左侧「状态」列已写明，不需要再摆一个点不动的按钮。 -->
-                  <el-button v-if="canCancelRegist(row)" v-perm="'opd:appointments:delete'" link size="small"
+                  <el-button :icon="CircleClose" v-if="canCancelRegist(row)" v-perm="'opd:appointments:delete'" link
                              type="danger" @click="handleCancel(row)">
                     退号
                   </el-button>
                   <!-- 就诊日一过，退号入口消失，但「人昨天没来、今天要退钱」的诉求还在。
                        这条出口走退费申请（挂号状态不动，钱由收费处审核执行），见脚本区同名注释。 -->
-                  <el-button v-if="canApplyRefund(row)" v-perm="'finance:refund:add'" data-testid="apply-refund" link
-                             size="small"
+                  <el-button :icon="RefreshLeft" v-if="canApplyRefund(row)" v-perm="'finance:refund:add'" data-testid="apply-refund" link
                              type="warning" @click="handleApplyRefund(row)">
                     申请退费
                   </el-button>
@@ -627,6 +626,9 @@
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
 import {
+  RefreshLeft,
+  Money,
+  VideoPlay,
   ArrowLeft,
   ArrowRight,
   CircleCheck,

@@ -118,7 +118,7 @@
               <el-button v-perm="'org:duty:edit'" :icon="Edit" link type="primary" @click="handleEdit(row)">
                 修改
               </el-button>
-              <el-button
+              <el-button :icon="CircleCheck"
                   v-if="row.publishStatus === PUBLISH_DRAFT"
                   v-perm="'org:duty:edit'"
                   :data-testid="`duty-publish-submit-${row.id}`"
@@ -128,7 +128,7 @@
               >
                 提交审核
               </el-button>
-              <el-button
+              <el-button :icon="CircleCheck"
                   v-else-if="row.publishStatus === PUBLISH_PENDING"
                   v-perm="'org:duty:audit'"
                   :data-testid="`duty-publish-audit-${row.id}`"
@@ -139,7 +139,7 @@
                 审核发布
               </el-button>
               <el-dropdown trigger="click" @command="(cmd) => handleRowCommand(cmd, row)">
-                <el-button link type="info" style="margin-left: 8px">
+                <el-button :icon="MoreFilled" link type="info" style="margin-left: 8px">
                   更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                 </el-button>
                 <template #dropdown>
@@ -276,7 +276,7 @@
 import {onMounted, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 // ⚠ @element-plus/icons-vue 没有导出 Swap（写了会导致整个页面模块加载失败、菜单点了白屏）
-import {ArrowDown, Delete, Edit, Plus, Refresh, Search, Switch} from '@element-plus/icons-vue'
+import {ArrowDown, Delete, Edit, Plus, Refresh, Search, Switch, MoreFilled, CircleCheck} from '@element-plus/icons-vue'
 import {
   checkDutyRoster,
   deleteDutyRoster,

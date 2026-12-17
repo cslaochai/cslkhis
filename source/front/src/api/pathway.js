@@ -55,6 +55,21 @@ export function enrollUpsert(data) {
   return request({ url: '/emr/pathway/enrollUpsert', method: 'post', data })
 }
 
+/** 不入径登记（同一住院重复提交按已有记录更新） */
+export function noEnrollUpsert(data) {
+  return request({ url: '/emr/pathway/noEnrollUpsert', method: 'post', data })
+}
+
+/** 按住院查不入径登记（未登记返回 null） */
+export function getNoEnrollByAdmission(admissionId) {
+  return request({ url: '/emr/pathway/noEnrollByAdmission', method: 'get', params: { admissionId } })
+}
+
+/** 不入径登记台账分页 */
+export function listNoEnrollPage(data) {
+  return request({ url: '/emr/pathway/noEnrollListPage', method: 'post', data })
+}
+
 /** 登记变异（追加台账，仅在径，原因必填） */
 export function varianceUpsert(data) {
   return request({ url: '/emr/pathway/varianceUpsert', method: 'post', data })

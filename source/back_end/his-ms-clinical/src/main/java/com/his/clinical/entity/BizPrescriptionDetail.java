@@ -129,6 +129,11 @@ public class BizPrescriptionDetail extends BaseEntity {
     private BigDecimal totalDosage;
 
     /**
+     * 组合组号（同一瓶内混配的药同组；空=整单默认一组，输液室按此接单）
+     */
+    private Integer comboGroup;
+
+    /**
      * 是否需要皮试（0-否 1-是）
      */
     private Integer isSkinTest;

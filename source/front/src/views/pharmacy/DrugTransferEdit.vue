@@ -65,7 +65,7 @@
       </el-table-column>
       <el-table-column align="center" label="操作" width="80">
         <template #default="{ row }">
-          <el-button data-testid="transfer-pick-btn" link size="small" type="primary" @click="pickBatch(row)">加入
+          <el-button :icon="Plus" data-testid="transfer-pick-btn" link type="primary" @click="pickBatch(row)">加入
           </el-button>
         </template>
       </el-table-column>
@@ -97,7 +97,7 @@
       </el-table-column>
       <el-table-column align="center" label="操作" width="70">
         <template #default="{ row }">
-          <el-button :icon="Delete" link size="small" type="danger" @click="dropItem(row.stockId)">移除</el-button>
+          <el-button :icon="Delete" link type="danger" @click="dropItem(row.stockId)">移除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -124,7 +124,7 @@
  */
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Delete, Search} from '@element-plus/icons-vue';
+import {Delete, Search, Plus} from '@element-plus/icons-vue';
 import {getDrugTransferDetail, getStockBatchCandidates, upsertDrugTransfer} from '@/api/pharmacy';
 import {formatMoney} from '@/lib/utils';
 import {fromRoomOf, STOCK_ROOM} from '@/lib/drugTransfer';

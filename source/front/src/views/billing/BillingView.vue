@@ -52,7 +52,7 @@
         <el-table-column label="时间" prop="billTime" width="200"/>
         <el-table-column fixed="right" label="操作" width="90">
           <template #default="{ row }">
-            <el-button link type="primary" @click="handleViewDetail(row)">详情</el-button>
+            <el-button :icon="View" link type="primary" @click="handleViewDetail(row)">详情</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -64,7 +64,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {CreditCard, Document, Lock, Money, Search} from '@element-plus/icons-vue';
+import {CreditCard, Document, Lock, Money, Search, View} from '@element-plus/icons-vue';
 import {getBillListPage} from '@/api/settlementBill';
 import BillingDetail from './BillingDetail.vue';
 

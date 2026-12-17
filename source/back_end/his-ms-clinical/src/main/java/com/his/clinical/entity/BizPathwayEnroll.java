@@ -100,6 +100,12 @@ public class BizPathwayEnroll extends BaseEntity implements Serializable {
     private String diagnosis;
 
     /**
+     * 入院时间（快照；派生 24h 入径及时率）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime admitTime;
+
+    /**
      * 入径日期
      */
     @JsonFormat(pattern = "yyyy-MM-dd")
@@ -115,6 +121,16 @@ public class BizPathwayEnroll extends BaseEntity implements Serializable {
      */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime enrollTime;
+
+    /**
+     * 知情同意签署（0-未签 1-已签）
+     */
+    private Integer consentSigned;
+
+    /**
+     * 入径来源（1-医生站 2-质控代录）
+     */
+    private Integer enrollSource;
 
     /**
      * 状态（1-在径 2-已完成 3-已退径）

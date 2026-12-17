@@ -79,4 +79,20 @@ public class BizQualityControlIssue extends BaseEntity {
      * 病历原文证据（截断）
      */
     private String evidence;
+
+    /**
+     * 缺陷来源（1-机器规则 2-人工录入）
+     */
+    private Integer source;
+
+    /**
+     * 人工录入所属三级流转单ID（机器缺陷为空，靠 qcId 归属质控单）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long flowId;
+
+    /**
+     * 录入时所在质控级别（1-科级 2-病案室 3-医务处）
+     */
+    private Integer flowLevel;
 }

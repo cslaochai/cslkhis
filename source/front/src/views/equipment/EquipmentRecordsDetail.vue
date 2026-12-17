@@ -19,7 +19,7 @@
         <el-table-column label="维保人" prop="handlerName" width="90"/>
         <el-table-column label="操作" width="70">
           <template #default="{ row }">
-            <el-button v-perm="'asset:equipment:delete'" link size="small" type="danger" @click="delMaintain(row)">
+            <el-button :icon="Delete" v-perm="'asset:equipment:delete'" link type="danger" @click="delMaintain(row)">
               删除
             </el-button>
           </template>
@@ -45,7 +45,7 @@
         </el-table-column>
         <el-table-column label="操作" width="70">
           <template #default="{ row }">
-            <el-button v-perm="'asset:equipment:delete'" link size="small" type="danger" @click="delMetering(row)">
+            <el-button :icon="Delete" v-perm="'asset:equipment:delete'" link type="danger" @click="delMetering(row)">
               删除
             </el-button>
           </template>
@@ -61,6 +61,7 @@ import {ElMessage, ElMessageBox} from 'element-plus';
 import {getEquipmentDetail, maintainDelete, meteringDelete} from '@/api/equipment';
 import {dictLabelText} from '@/lib/utils';
 import {fmtDate} from '@/lib/equipment';
+import {Delete} from '@element-plus/icons-vue'
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

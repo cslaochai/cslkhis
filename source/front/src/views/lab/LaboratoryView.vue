@@ -76,33 +76,33 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click="handleViewDetail(row)">
+            <el-button :icon="View" link type="primary" @click="handleViewDetail(row)">
               <el-icon class="mr-0.5">
                 <View/>
               </el-icon>
               详情
             </el-button>
-            <el-button
+            <el-button :icon="CircleCheck"
                 v-if="row.statusCode === 1"
                 v-perm="'medtech:laboratoryWorkstation:edit'"
-                link size="small" type="info"
+                link type="info"
                 @click="handleReceiveSpecimen(row)">
               接收标本
             </el-button>
-            <el-button
+            <el-button :icon="EditPen"
                 v-if="row.statusCode === 2 || row.statusCode === 3"
                 v-perm="'medtech:laboratoryWorkstation:edit'"
-                link size="small" type="warning"
+                link type="warning"
                 @click="handleResultEntry(row)">
               <el-icon class="mr-0.5">
                 <Edit/>
               </el-icon>
               录入
             </el-button>
-            <el-button
+            <el-button :icon="CircleCheck"
                 v-if="row.statusCode === 4 || row.statusCode === 5"
                 v-perm="'medtech:laboratoryWorkstation:audit'"
-                link size="small" type="success"
+                link type="success"
                 @click="handleAudit(row)">
               审核
             </el-button>
@@ -291,7 +291,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {Check, Edit, Search, View} from '@element-plus/icons-vue';
+import {Check, Edit, Search, View, CircleCheck, EditPen} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   auditLaboratory,
@@ -546,7 +546,7 @@ const handleSubmitResult = async () => {
     return;
   // 录入结果即落报告医师签名：先取 PIN，取消则不提交
   const pin = await pinDialogRef.value.askPin();
-  if (!pin) {
+  if (pin == null) {
     ElMessage.info('已取消签名，检验结果未提交');
     return;
   }
@@ -606,7 +606,7 @@ const handleSubmitAudit = async () => {
   }
   // 审核即落审核医师签名：先取 PIN，取消则不提交
   const pin = await pinDialogRef.value.askPin();
-  if (!pin) {
+  if (pin == null) {
     ElMessage.info('已取消签名，审核未提交');
     return;
   }

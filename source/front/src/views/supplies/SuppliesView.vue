@@ -55,8 +55,8 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="150">
             <template #default="{ row }">
-              <el-button v-perm="'asset:supplies:edit'" link type="primary" @click="handleInbound(row)">补货</el-button>
-              <el-button v-perm="'asset:supplies:edit'" link type="warning" @click="handleOutbound(row)">出库
+              <el-button :icon="Plus" v-perm="'asset:supplies:edit'" link type="primary" @click="handleInbound(row)">补货</el-button>
+              <el-button :icon="Box" v-perm="'asset:supplies:edit'" link type="warning" @click="handleOutbound(row)">出库
               </el-button>
             </template>
           </el-table-column>
@@ -321,11 +321,11 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="150">
             <template #default="{ row }">
-              <el-button link type="primary" @click="openTraceDetail(row)">详情</el-button>
-              <el-button v-if="row.status === 1 && row.chargeStatus !== 1" v-perm="'asset:supplies:edit'" link
+              <el-button :icon="View" link type="primary" @click="openTraceDetail(row)">详情</el-button>
+              <el-button :icon="CircleClose" v-if="row.status === 1 && row.chargeStatus !== 1" v-perm="'asset:supplies:edit'" link
                          type="warning" @click="handleTraceVoid(row)">作废
               </el-button>
-              <el-button v-if="row.status === 1 && row.chargeStatus !== 1" v-perm="'asset:supplies:edit'" link
+              <el-button :icon="EditPen" v-if="row.status === 1 && row.chargeStatus !== 1" v-perm="'asset:supplies:edit'" link
                          type="success" @click="handleTraceRecharge(row)">补记
               </el-button>
             </template>
@@ -439,7 +439,7 @@
 
 <script setup>
 import {onMounted, ref} from 'vue';
-import {Plus, Refresh, Search, TakeawayBox} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, TakeawayBox, EditPen, CircleClose, View, Box} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   getConsumeList,

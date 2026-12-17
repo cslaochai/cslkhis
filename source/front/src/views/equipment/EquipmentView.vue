@@ -9,7 +9,7 @@
       <div class="flex items-start justify-between gap-4">
         <el-form :model="query" inline @submit.prevent>
           <el-form-item label="关键字">
-            <el-input v-model="query.keyword" clearable placeholder="设备编码/名称/型号/科室" style="width: 220px"
+            <el-input v-model="query.keyword" clearable placeholder="设备编码/名称/型号/序列号/科室" style="width: 220px"
                       @keyup.enter="query.pageNum = 1; loadList()"/>
           </el-form-item>
           <el-form-item label="设备类别">
@@ -52,6 +52,12 @@
         <el-table-column label="资产编号" prop="equipmentCode" width="120"/>
         <el-table-column label="设备名称" min-width="140" prop="equipmentName" show-overflow-tooltip/>
         <el-table-column label="型号" prop="model" show-overflow-tooltip width="100"/>
+        <el-table-column label="序列号" prop="serialNo" show-overflow-tooltip width="140">
+          <template #default="{ row }">
+            <span v-if="row.serialNo">{{ row.serialNo }}</span>
+            <span v-else class="text-gray-400">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="厂商" prop="supplierName" show-overflow-tooltip width="130">
           <template #default="{ row }">
             <span v-if="row.supplierName">{{ row.supplierName }}</span>
@@ -107,20 +113,20 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="300">
           <template #default="{ row }">
-            <el-button v-perm="'asset:equipment:add'" link size="small" type="primary" @click="openEdit(row)">
+            <el-button :icon="Edit" v-perm="'asset:equipment:add'" link type="primary" @click="openEdit(row)">
               编辑
             </el-button>
-            <el-button v-perm="'asset:equipment:add'" link size="small"
+            <el-button :icon="Number(row.status) === 1 ? CircleClose : CircleCheck" v-perm="'asset:equipment:add'" link
                        :type="Number(row.status) === 1 ? 'warning' : 'success'" @click="toggleStatus(row)">
               {{ Number(row.status) === 1 ? '停用' : '启用' }}
             </el-button>
-            <el-button v-perm="'asset:equipment:maintain'" link size="small" type="primary" @click="openMaintain(row)">
+            <el-button :icon="Plus" v-perm="'asset:equipment:maintain'" link type="primary" @click="openMaintain(row)">
               维保登记
             </el-button>
-            <el-button v-perm="'asset:equipment:add'" link size="small" type="success" @click="openMetering(row)">
+            <el-button :icon="Plus" v-perm="'asset:equipment:add'" link type="success" @click="openMetering(row)">
               计量登记
             </el-button>
-            <el-button link size="small" v-perm="'asset:equipment:maintain'" @click="openDetail(row)">记录</el-button>
+            <el-button :icon="Document" link type="primary" v-perm="'asset:equipment:maintain'" @click="openDetail(row)">记录</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -170,7 +176,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Document, CircleClose, CircleCheck, Edit} from '@element-plus/icons-vue';
 import {equipmentListPage, updateEquipmentRentable, updateEquipmentStatus} from '@/api/equipment';
 import EquipmentEdit from './EquipmentEdit.vue';
 import EquipmentMaintainAdd from './EquipmentMaintainAdd.vue';

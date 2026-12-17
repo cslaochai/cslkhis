@@ -106,7 +106,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="90">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click="openDetail(row.id)">明细</el-button>
+            <el-button :icon="View" link type="primary" @click="openDetail(row.id)">明细</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -143,7 +143,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View} from '@element-plus/icons-vue';
 import {
   generatePivas,
   getPivasStats,

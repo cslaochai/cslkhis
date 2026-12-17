@@ -126,33 +126,23 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="330">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click="openDetail(row)">
-              <el-icon class="mr-0.5">
-                <View/>
-              </el-icon>
-              详情
-            </el-button>
-            <el-button v-if="row.settlementStatus === 1" v-perm="'finance:insurance:edit'" :disabled="acting" data-testid="settle-btn"
-                       link size="small"
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="Money" v-if="row.settlementStatus === 1" v-perm="'finance:insurance:edit'" :disabled="acting" data-testid="settle-btn"
+                       link
                        type="success" @click="handleSettle(row)">结算
             </el-button>
-            <el-button v-if="row.settlementStatus === 2" v-perm="'finance:insurance:add'" :disabled="acting" data-testid="upload-btn"
-                       link size="small"
+            <el-button :icon="Upload" v-if="row.settlementStatus === 2" v-perm="'finance:insurance:add'" :disabled="acting" data-testid="upload-btn"
+                       link
                        type="warning" @click="handleUpload(row)">报盘上传
             </el-button>
-            <el-button v-if="row.settlementStatus === 3" v-perm="'finance:insurance:delete'" :disabled="acting" data-testid="cancel-btn"
-                       link size="small"
+            <el-button :icon="RefreshLeft" v-if="row.settlementStatus === 3" v-perm="'finance:insurance:delete'" :disabled="acting" data-testid="cancel-btn"
+                       link
                        type="danger" @click="handleCancelUpload(row)">撤销报盘
             </el-button>
-            <el-button v-if="row.settlementStatus >= 2" data-testid="report-btn" link size="small" type="primary"
+            <el-button :icon="Document" v-if="row.settlementStatus >= 2" data-testid="report-btn" link type="primary"
                        @click="openReports(row)">报文
             </el-button>
-            <el-button link size="small" type="danger" @click="openCompliance(row)">
-              <el-icon class="mr-0.5">
-                <Warning/>
-              </el-icon>
-              合规审核
-            </el-button>
+            <el-button :icon="Warning" link type="danger" @click="openCompliance(row)">合规审核</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -246,7 +236,8 @@
               <div><span class="text-slate-400">医生：</span><span class="font-medium">{{
                   text(detail.doctorName)
                 }}</span></div>
-              <div><span class="text-slate-400">就诊类型：</span><span class="font-medium">{{
+              <div v-if="detail.encounterType !== 2"><span class="text-slate-400">就诊类型：</span><span
+                  class="font-medium">{{
                   text(detail.visitType)
                 }}</span></div>
               <div class="col-span-2">
@@ -488,7 +479,7 @@
               </el-table-column>
               <el-table-column align="center" label="操作" width="70">
                 <template #default="{ $index }">
-                  <el-button :icon="Delete" link size="small" type="danger"
+                  <el-button :icon="Delete" link type="danger"
                              @click="diagnoses.splice($index, 1)"/>
                 </template>
               </el-table-column>
@@ -539,7 +530,7 @@
               </el-table-column>
               <el-table-column align="center" label="操作" width="70">
                 <template #default="{ $index }">
-                  <el-button :icon="Delete" link size="small" type="danger"
+                  <el-button :icon="Delete" link type="danger"
                              @click="operations.splice($index, 1)"/>
                 </template>
               </el-table-column>
@@ -788,19 +779,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {
-  Check,
-  Clock,
-  Delete,
-  Document,
-  Money,
-  Plus,
-  Refresh,
-  Search,
-  Tickets,
-  View,
-  Warning
-} from '@element-plus/icons-vue';
+import {Check, Clock, Delete, Document, Money, Plus, Refresh, RefreshLeft, Search, Tickets, Upload, View, Warning} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   cancelUploadSettlement,

@@ -139,12 +139,12 @@
         </el-table-column>
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
-            <el-button
+            <el-button :icon="View"
                 link
                 type="primary"
                 @click.stop="openDetail(row)">详情
             </el-button>
-            <el-button
+            <el-button :icon="Promotion"
                 v-if="Number(row.canAdvance) === 1"
                 v-perm="'ipd:meal:status'"
                 link
@@ -152,7 +152,7 @@
                 data-testid="btn-advance"
                 @click.stop="openAdvance([row], null)">{{ row.nextStatusText || '推进' }}
             </el-button>
-            <el-button
+            <el-button :icon="CircleClose"
                 v-if="Number(row.canCancel) === 1"
                 v-perm="'ipd:meal:status'"
                 link
@@ -160,7 +160,7 @@
                 data-testid="btn-cancel-meal"
                 @click.stop="openAdvance([row], 4)">退订
             </el-button>
-            <el-button
+            <el-button :icon="Delete"
                 v-if="row.deliverStatus < 2"
                 v-perm="'ipd:meal:status'"
                 link
@@ -211,6 +211,7 @@ import {MEAL_STATUS_TAG, MEAL_STATUS_TEXT, MEAL_TYPE_TEXT, STATS_TARGETS} from '
 import MealOrderGenerate from './MealOrderGenerate.vue'
 import MealOrderAdvance from './MealOrderAdvance.vue'
 import MealOrderDetail from './MealOrderDetail.vue'
+import {CircleClose, Delete, View, Promotion} from '@element-plus/icons-vue'
 
 const route = useRoute()
 

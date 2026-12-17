@@ -96,7 +96,7 @@
           <el-table-column label="签收时间" prop="ackTime" width="160"/>
           <el-table-column fixed="right" label="操作" width="260">
             <template #default="{ row }">
-              <el-button
+              <el-button :icon="Switch"
                   v-if="row.status === 0 || row.status === 1"
                   v-perm="'org:duty:log:handover'"
                   data-testid="duty-log-handover-btn"
@@ -106,7 +106,7 @@
               >
                 交班
               </el-button>
-              <el-button
+              <el-button :icon="CircleCheck"
                   v-if="row.canAck === 1"
                   v-perm="'org:duty:log:handover'"
                   data-testid="duty-log-ack-btn"
@@ -296,7 +296,7 @@
 <script lang="js" setup>
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Edit, Plus, Refresh, Search} from '@element-plus/icons-vue'
+import {Delete, Edit, Plus, Refresh, Search, CircleCheck, Switch} from '@element-plus/icons-vue'
 import {
   deleteDutyLog,
   dutyLogAck,

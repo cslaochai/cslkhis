@@ -22,6 +22,11 @@ public class InpatientRecordBriefVO {
     private String recordNo;
 
     /**
+     * 入院ID（文书挂在哪次住院；住院侧取医嘱等事实的关联键）
+     */
+    private Long admissionId;
+
+    /**
      * 患者ID
      */
     private Long patientId;

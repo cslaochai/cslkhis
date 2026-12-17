@@ -90,6 +90,7 @@ public interface BedTeamMapper {
             <script>
             SELECT b.bed_id      AS bedId,
                    b.bed_no      AS bedNo,
+                   IFNULL(r.room_no, '') AS roomNo,
                    b.ward_id     AS wardId,
                    IFNULL(w.ward_name, '') AS wardName,
                    b.dept_id     AS deptId,
@@ -107,6 +108,7 @@ public interface BedTeamMapper {
                    n2.nurse_name AS nightNurseName
               FROM sys_bed b
               LEFT JOIN sys_ward w       ON w.ward_id = b.ward_id
+              LEFT JOIN sys_ward_room r  ON r.id = b.room_id AND r.del_flag = 0
               LEFT JOIN sys_department d ON d.id = b.dept_id AND d.del_flag = 0
               LEFT JOIN sys_med_group_bed mgb ON mgb.bed_id = b.bed_id
                                              AND mgb.del_flag = 0 AND mgb.status = 1
@@ -121,6 +123,7 @@ public interface BedTeamMapper {
                AND b.ward_id = #{q.wardId}
              <if test="q.keyword != null and q.keyword != ''">
                AND (b.bed_no LIKE CONCAT('%', #{q.keyword}, '%')
+                    OR r.room_no LIKE CONCAT('%', #{q.keyword}, '%')
                     OR mg.group_name LIKE CONCAT('%', #{q.keyword}, '%')
                     OR n0.nurse_name LIKE CONCAT('%', #{q.keyword}, '%'))
              </if>

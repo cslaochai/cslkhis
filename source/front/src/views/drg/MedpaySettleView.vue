@@ -13,8 +13,8 @@
         <template v-if="modeInfo.pointValue"> · 点值 {{ modeInfo.pointValue }} 元/分值</template>
         <template v-else> · 点值未下发</template>
       </span>
-      <el-button :icon="VideoPlay" :loading="batchLoading" class="ml-auto" plain size="small" type="primary"
-                 @click="runBatch">批量结算（最近 50 张出院结算账单）
+      <el-button v-perm="'medpay:settle:calc'" :icon="VideoPlay" :loading="batchLoading" class="ml-auto" plain size="small" type="primary"
+                 @click="runBatch">批量预判（最近 50 张出院结算账单）
       </el-button>
     </div>
 
@@ -31,6 +31,12 @@
           <el-select v-model="query.calcStatus" clearable placeholder="全部" style="width: 130px">
             <el-option label="已入组计算" :value="1"/>
             <el-option label="未入组" :value="2"/>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="来源">
+          <el-select v-model="query.source" clearable placeholder="全部" style="width: 130px">
+            <el-option label="院内预判" :value="1"/>
+            <el-option label="医保端核定" :value="2"/>
           </el-select>
         </el-form-item>
         <el-form-item label="关键字">
@@ -54,7 +60,13 @@
             <el-tag :type="row.payMode === 'DIP' ? 'warning' : 'primary'" size="small">{{ row.payMode }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column align="center" label="版本" prop="version" width="90" show-overflow-tooltip/>
+        <el-table-column align="center" label="版本" prop="version" width="105" show-overflow-tooltip/>
+        <el-table-column align="center" label="来源" width="110">
+          <template #default="{ row }">
+            <el-tag v-if="row.source === 2" size="small" type="success">医保端核定</el-tag>
+            <el-tag v-else size="small" type="info">院内预判</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="组码 / 病种" width="110">
           <template #default="{ row }">
             <span v-if="row.groupCode">{{ row.groupCode }}</span>
@@ -85,10 +97,22 @@
           </template>
         </el-table-column>
         <el-table-column label="命中规则" min-width="180" prop="ruleNote" show-overflow-tooltip/>
+        <el-table-column label="医保端核定" min-width="180">
+          <template #default="{ row }">
+            <template v-if="row.insurerGroupCode">
+              <span :class="row.groupMatched ? 'text-green-600' : 'text-red-500'">{{ row.insurerGroupCode }}</span>
+              <span class="text-gray-500"> · 应付 {{ row.insurerInsuranceAmount ?? '—' }}</span>
+              <span v-if="row.amountGap != null" :class="Number(row.amountGap) === 0 ? 'text-gray-500' : 'text-orange-500'">
+                （差 {{ Number(row.amountGap) >= 0 ? '+' : '' }}{{ Number(row.amountGap).toLocaleString() }}）
+              </span>
+            </template>
+            <span v-else class="text-gray-400">未上传 / 未回执</span>
+          </template>
+        </el-table-column>
         <el-table-column align="center" label="计算时间" prop="settleTime" width="130"/>
         <el-table-column fixed="right" label="操作" width="90">
           <template #default="{ row }">
-            <el-button v-if="row.calcStatus === 1" link size="small" type="primary" @click="openAppeal(row)">特例单议
+            <el-button :icon="ChatLineSquare" v-if="row.calcStatus === 1 && row.source !== 2" v-perm="'medpay:settle:calc'" link type="primary" @click="openAppeal(row)">特例单议
             </el-button>
             <span v-else class="text-gray-300">—</span>
           </template>
@@ -143,11 +167,11 @@
         <el-table-column label="审核意见" min-width="120" prop="reviewRemark" show-overflow-tooltip/>
         <el-table-column fixed="right" label="操作" width="150">
           <template #default="{ row }">
-            <el-button v-if="row.status === 1" link size="small" type="primary" @click="submitAppeal(row)">提交</el-button>
-            <el-button v-if="row.status === 1" link size="small" type="warning" @click="withdrawAppeal(row)">撤回</el-button>
+            <el-button :icon="CircleCheck" v-if="row.status === 1" v-perm="'medpay:settle:calc'" link type="primary" @click="submitAppeal(row)">提交</el-button>
+            <el-button :icon="CircleClose" v-if="row.status === 1" v-perm="'medpay:settle:calc'" link type="warning" @click="withdrawAppeal(row)">撤回</el-button>
             <template v-if="row.status === 2">
-              <el-button link size="small" type="success" @click="reviewAppeal(row, true)">通过</el-button>
-              <el-button link size="small" type="danger" @click="reviewAppeal(row, false)">驳回</el-button>
+              <el-button :icon="CircleCheck" v-perm="'medpay:settle:calc'" link type="success" @click="reviewAppeal(row, true)">通过</el-button>
+              <el-button :icon="CircleClose" v-perm="'medpay:settle:calc'" link type="danger" @click="reviewAppeal(row, false)">驳回</el-button>
             </template>
           </template>
         </el-table-column>
@@ -193,7 +217,7 @@
 <script lang="js" setup>
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Refresh, Search, VideoPlay} from '@element-plus/icons-vue'
+import {Refresh, Search, VideoPlay, CircleClose, CircleCheck, ChatLineSquare} from '@element-plus/icons-vue'
 import {
   medpayAppealCreate,
   medpayAppealListPage,
@@ -213,13 +237,14 @@ const rows = ref([])
 const total = ref(0)
 const tableMaxHeight = computed(() => Math.max(360, window.innerHeight - 420))
 
-const query = reactive({payMode: '', calcStatus: undefined, keyword: '', pageNum: 1, pageSize: 20})
+// payMode 初值必须是 undefined 而不是 ''：传空串后端会拼出 pay_mode = '' 查出 0 条（后端也已按 hasText 兜底）
+const query = reactive({payMode: undefined, calcStatus: undefined, source: undefined, keyword: '', pageNum: 1, pageSize: 20})
 const loadList = async () => {
   loading.value = true
   try {
     const res = await medpayResultListPage(query)
     if (res.code === 200) {
-      rows.value = res.data?.rows || []
+      rows.value = res.data?.records || []
       total.value = res.data?.total || 0
     }
   } finally {
@@ -232,7 +257,7 @@ const runBatch = async () => {
   try {
     const res = await medpaySettleBatch({})
     if (res.code === 200) {
-      ElMessage.success(`批量结算完成：共 ${res.data.total} 张，成功 ${res.data.grouped} 张` +
+      ElMessage.success(`批量预判完成：共 ${res.data.total} 张，成功 ${res.data.grouped} 张` +
         (res.data.skipped ? `，跳过 ${res.data.skipped} 张` : ''))
       if (res.data.skippedNote) {
         console.warn('批量结算跳过明细：', res.data.skippedNote)
@@ -246,8 +271,9 @@ const runBatch = async () => {
 }
 
 const reset = () => {
-  query.payMode = ''
+  query.payMode = undefined
   query.calcStatus = undefined
+  query.source = undefined
   query.keyword = ''
   query.pageNum = 1
   loadList()
@@ -265,7 +291,7 @@ const appealForm = reactive({reasonType: undefined, reasonDesc: ''})
 const loadAppeals = async () => {
   const res = await medpayAppealListPage(appealQuery)
   if (res.code === 200) {
-    appeals.value = res.data?.rows || []
+    appeals.value = res.data?.records || []
     appealTotal.value = res.data?.total || 0
   }
 }

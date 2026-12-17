@@ -1,6 +1,7 @@
 package com.his.clinical.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.his.common.validation.AllowedValues;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -34,6 +35,19 @@ public class EnrollUpsertDTO implements Serializable {
     @NotNull(message = "入径日期不能为空")
     @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate enrollDate;
+
+    /**
+     * 知情同意签署（0-未签 1-已签；入径前须告知患者并签署知情同意书）
+     */
+    @NotNull(message = "请确认已告知患者并签署临床路径知情同意书")
+    @AllowedValues(values = {"0", "1"}, message = "知情同意签署取值不合法")
+    private Integer consentSigned;
+
+    /**
+     * 入径来源（1-医生站 2-质控代录；不传默认医生站）
+     */
+    @AllowedValues(values = {"1", "2"}, message = "入径来源取值不合法")
+    private Integer enrollSource;
 
     /**
      * 备注

@@ -116,6 +116,28 @@ public class TreatmentVO {
         private Integer applyStatus;
 
         private String applyStatusText;
+
+        /**
+         * 缴费状态（0-待缴费 1-已缴费）
+         */
+        private Integer payStatus;
+
+        private String payStatusText;
+
+        /**
+         * 开单来源（1-医生申请 2-治疗室代录）
+         */
+        private Integer source;
+
+        private String sourceText;
+        /**
+         * 处置部位
+         */
+        private String bodyPart;
+        /**
+         * 临床诊断
+         */
+        private String diagnosis;
         /**
          * 疗程是否已做完（doneTimes ≥ totalTimes）
          */
@@ -166,6 +188,14 @@ public class TreatmentVO {
          */
         private Integer itemType;
         private String itemTypeText;
+        /**
+         * 处置部位（护士照着这里做）
+         */
+        private String bodyPart;
+        /**
+         * 临床诊断
+         */
+        private String diagnosis;
         /**
          * 单价
          */

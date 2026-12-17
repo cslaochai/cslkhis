@@ -25,6 +25,12 @@ public class PathwayAnalysisVO implements Serializable {
     private Long varianceCount;
     /** 完成率（百分比，1 位小数；入径例数为 0 时为 null） */
     private Double finishRate;
+    /** 24h 内入径例数（入径时间 - 入院时间 ≤ 24h） */
+    private Long timelyCount;
+    /** 24h 入径及时率（百分比，1 位小数） */
+    private Double timelyRate;
+    /** 不入径登记例数（全院，按不入径登记表统计） */
+    private Long noEnrollCount;
 
     /**
      * 模板维度行
@@ -53,6 +59,8 @@ public class PathwayAnalysisVO implements Serializable {
         private Long abortCount;
         private Long varianceCount;
         private Double finishRate;
+        private Long timelyCount;
+        private Double timelyRate;
     }
 
     @Data

@@ -160,7 +160,52 @@ public enum QcRuleEnum {
     L06("L06", "归档时间早于提交时间", QcDimensionEnum.LOGIC, QcSeverityEnum.MAJOR,
             QcScopeEnum.INPATIENT, "归档时间", false,
             "核对归档与提交时间；归档不可能发生在提交之前",
-            "时间序矛盾，说明两个时间戳至少有一个不可信");
+            "时间序矛盾，说明两个时间戳至少有一个不可信"),
+
+    L07("L07", "年龄与诊断矛盾", QcDimensionEnum.LOGIC, QcSeverityEnum.FATAL,
+            QcScopeEnum.ALL, "年龄", false,
+            "核对患者年龄与诊断；新生儿期、婴幼儿期、老年期诊断有明确适用范围，跨范围多为选错诊断或年龄录入错误",
+            "诊断的适用年龄区间由规则库（biz_qc_rule_term.age_min/age_max）配置，患者年龄落在区间外即命中；年龄按岁取整判定，14 岁整仍在「0~14 岁」内"),
+
+    L08("L08", "互斥诊断同时出现", QcDimensionEnum.LOGIC, QcSeverityEnum.FATAL,
+            QcScopeEnum.ALL, "诊断", false,
+            "核对诊断列表；互相排斥的两条诊断不可能同时成立于一次就诊，删掉非本次的那条",
+            "互斥诊断对配置在规则库（biz_qc_rule_term.target_term 为对方诊断），如糖尿病与低血糖、高血压与低血压"),
+
+    L09("L09", "同一病历重复录入诊断", QcDimensionEnum.LOGIC, QcSeverityEnum.MINOR,
+            QcScopeEnum.ALL, "诊断", false,
+            "删除重复的那条诊断；名称完全相同的诊断只保留一条",
+            "重复诊断会让病案首页其他诊断、DRG 并发症统计重复计数"),
+
+    L10("L10", "主要诊断不能作为主诊", QcDimensionEnum.LOGIC, QcSeverityEnum.FATAL,
+            QcScopeEnum.INPATIENT, "首页主诊断", false,
+            "改用明确的疾病诊断作主要诊断；症状、体征、Z 码（非疾病状态）不能作为住院主要诊断",
+            "《住院病案首页数据填写质量规范（暂行）》：主要诊断原则上应选择本次住院对健康危害最大、消耗医疗资源最多的疾病，症状性（R00-R99）与 Z 码不作为主诊"),
+
+    L11("L11", "科室与患者性别矛盾", QcDimensionEnum.LOGIC, QcSeverityEnum.FATAL,
+            QcScopeEnum.OUTPATIENT_AND_ENTRY, "就诊科室", false,
+            "核对就诊科室与患者性别；男性不应在妇科/产科就诊，女性不应在男科就诊",
+            "科室适配规则由规则库（term_type=DEPT）配置，term_gender 表示该科室适用的患者性别"),
+
+    L12("L12", "患者年龄与就诊科室不符", QcDimensionEnum.LOGIC, QcSeverityEnum.MINOR,
+            QcScopeEnum.OUTPATIENT_AND_ENTRY, "就诊科室", false,
+            "核对患者年龄与就诊科室；成人在儿科长期随访属正常，此条只提示不阻断",
+            "儿科/新生儿科有明确年龄范围，超出范围多为选错科室，但存在成人先心病、血液病等长期随访情形，故只给提示"),
+
+    L13("L13", "过敏史与处方用药矛盾", QcDimensionEnum.LOGIC, QcSeverityEnum.FATAL,
+            QcScopeEnum.ALL, "过敏史", false,
+            "更换为不过敏的药品，或核对过敏史是否记错；同类用药属明确医疗风险",
+            "过敏史是用药安全前置项：过敏原与处方药品同类时结诊即拦，成对关系配在规则库（term 过敏原 / target_term 药品关键词）；住院侧比的是出院用药指导"),
+
+    L14("L14", "检查项目与患者性别矛盾", QcDimensionEnum.LOGIC, QcSeverityEnum.FATAL,
+            QcScopeEnum.OUTPATIENT, "检查项目", false,
+            "删除异性专属检查项目或改开对应性别的项目",
+            "项目适配规则由规则库配置（term 项目名关键词，term_gender 为该项目的适用性别），男性开子宫附件、女性开前列腺视为选错项目"),
+
+    L15("L15", "既往史与患者性别矛盾", QcDimensionEnum.LOGIC, QcSeverityEnum.MAJOR,
+            QcScopeEnum.OUTPATIENT_AND_ENTRY, "既往史", true,
+            "核对既往史与患者性别；男性不应有妊娠、分娩、月经、子宫手术史",
+            "既往史与性别矛盾多为套用模板未改（男性病历保留妇科史模板），属病案质控常见缺陷");
 
     private final String code;
 

@@ -199,7 +199,10 @@ public class DrgGrouper {
             note.append("（兜底档：该 ADRG 下无子组规则命中）");
         }
         if (drg.payStandard() == null) {
-            note.append("；权重与支付标准由统筹区医保局下发，当前未接入");
+            // 没有落库的支付标准不等于没算钱：结算按 权重 × 当期费率 现算，这里说清口径而不是写「未接入」
+            note.append(drg.weight() == null
+                    ? "；该组无权重，暂不计算支付标准"
+                    : "；支付标准 = 权重 " + drg.weight().stripTrailingZeros().toPlainString() + " × 统筹区费率（结算时现算）");
         }
         return new GroupResult(drg.code(), drg.name(), mdc.code(), drg.weight(), drg.payStandard(),
                 TextUtil.cut(note.toString(), NOTE_MAX), true, false);

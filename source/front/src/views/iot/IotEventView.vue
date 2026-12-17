@@ -78,8 +78,8 @@
         <el-table-column fixed="right" label="操作" width="150">
           <template #default="{ row }">
             <template v-if="row.handledFlag === 0">
-              <el-button link size="small" type="primary" @click="openHandle(row, 1)">已处理</el-button>
-              <el-button link size="small" type="warning" @click="openHandle(row, 2)">忽略</el-button>
+              <el-button :icon="CircleCheck" link type="primary" @click="openHandle(row, 1)">已处理</el-button>
+              <el-button :icon="CloseBold" link type="warning" @click="openHandle(row, 2)">忽略</el-button>
             </template>
             <span v-else class="text-[12px] text-gray-400">—</span>
           </template>
@@ -115,7 +115,7 @@
  * 前端只按码值做标签配色。处理动作的并发兜底与操作人落库都在服务端。
  */
 import {onMounted, reactive, ref} from 'vue';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, CloseBold, CircleCheck} from '@element-plus/icons-vue';
 import {iotEventListPage, iotSelectDeviceTypes} from '@/api/iot';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';

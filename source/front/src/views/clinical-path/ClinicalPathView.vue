@@ -39,6 +39,7 @@
             <el-table-column label="适用病种" min-width="160" prop="diagnosis">
               <template #default="{ row }">{{ row.diagnosis || '' }}</template>
             </el-table-column>
+            <el-table-column label="准入ICD-10" prop="icd10Prefix" show-overflow-tooltip width="120"/>
             <el-table-column label="版本" prop="version" width="70"/>
             <el-table-column align="right" label="总日数" prop="totalDays" width="80"/>
             <el-table-column label="状态" width="90">
@@ -51,16 +52,14 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="220">
               <template #default="{ row }">
-                <el-button link size="small" type="primary" @click="openTplView(row)">查看</el-button>
-                <el-button v-if="canEditPathway(row.status)" v-perm="'qc:clinicalPath:add'" data-testid="cp-tpl-edit-btn" link
-                           size="small"
+                <el-button :icon="View" link type="primary" @click="openTplView(row)">查看</el-button>
+                <el-button :icon="Edit" v-if="canEditPathway(row.status)" v-perm="'qc:clinicalPath:add'" data-testid="cp-tpl-edit-btn" link
                            type="primary" @click="openTplEdit(row)">编辑
                 </el-button>
-                <el-button v-if="canPublish(row.status)" v-perm="'qc:clinicalPath:add'" data-testid="cp-tpl-publish-btn" link size="small"
+                <el-button :icon="Promotion" v-if="canPublish(row.status)" v-perm="'qc:clinicalPath:add'" data-testid="cp-tpl-publish-btn" link
                            type="success" @click="onPublish(row)">发布
                 </el-button>
-                <el-button v-if="canDeprecate(row.status)" v-perm="'qc:clinicalPath:add'" data-testid="cp-tpl-deprecate-btn" link
-                           size="small"
+                <el-button :icon="CircleClose" v-if="canDeprecate(row.status)" v-perm="'qc:clinicalPath:add'" data-testid="cp-tpl-deprecate-btn" link
                            type="danger" @click="onDeprecate(row)">停用
                 </el-button>
               </template>
@@ -101,12 +100,14 @@
                   <el-date-picker v-model="enrollForm.enrollDate" :clearable="false" class="w-full"
                                   placeholder="入径日期" type="date" value-format="YYYY-MM-DD"/>
                 </el-form-item>
+                <el-form-item label="知情同意">
+                  <el-checkbox v-model="enrollForm.consentSigned" data-testid="cp-enroll-consent">已告知并签署知情同意书</el-checkbox>
+                </el-form-item>
               </el-form>
               <div class="query-grid-ops flex items-start gap-2">
                 <el-button :icon="Search" :loading="candLoading" @click="loadCandidates">查询在院患者</el-button>
-                <el-button v-perm="'qc:clinicalPath:edit'" :disabled="!enrollForm.admissionId || !enrollForm.pathwayId" :loading="enrolling"
-                           data-testid="cp-enroll-btn"
-                           type="primary" @click="doEnroll">入径
+                <el-button v-perm="'qc:clinicalPath:edit'" :disabled="!enrollForm.admissionId || !enrollForm.pathwayId || !enrollForm.consentSigned"
+                           :loading="enrolling" data-testid="cp-enroll-btn" type="primary" @click="doEnroll">入径
                 </el-button>
               </div>
             </div>
@@ -117,9 +118,12 @@
                 <span class="text-xs text-slate-400">{{ pickedCandidate.patientNo }} · {{ pickedCandidate.admissionNo }} ·
                   {{ pickedCandidate.deptName }} · {{ pickedCandidate.inpatientDiagnosis || pickedCandidate.diagnosis }}</span>
                 <el-button link size="small" type="primary" @click="clearPicked">重新选择</el-button>
+                <span v-if="admitMatchHint" :class="admitMatchHint.tone" class="ml-2 text-xs"
+                      data-testid="cp-enroll-admit-hint">{{ admitMatchHint.text }}</span>
               </template>
               <span v-else class="text-xs text-slate-400">在下方在院患者列表点一行选中患者</span>
             </div>
+            <div class="mt-1 text-xs text-slate-400">本页登记由质控办代录（来源记为「质控代录」）；知情同意书由经治医师在入径前与患者签署。</div>
             <el-table v-if="candidates.length" :data="candidates" class="mt-2" highlight-current-row
                       max-height="220" size="small" @row-click="pickCandidate">
               <el-table-column label="患者" prop="patientName" width="110"/>
@@ -128,6 +132,7 @@
               <el-table-column label="科室" prop="deptName" width="130"/>
               <el-table-column label="入院时间" prop="admitTime" width="160"/>
               <el-table-column label="入院诊断" min-width="180" prop="diagnosis"/>
+              <el-table-column label="诊断编码" prop="admitDiagnosisCode" width="100"/>
               <el-table-column align="center" fixed="right" width="70">
                 <template #default="{ row }">
                   <el-button link size="small" type="primary" @click.stop="pickCandidate(row)">
@@ -199,9 +204,19 @@
                 </template>
               </el-table-column>
               <el-table-column align="right" label="变异" prop="varianceCount" width="70"/>
+              <el-table-column align="center" label="24h及时" width="90">
+                <template #default="{ row }">
+                  <el-tag v-if="row.timely === true" size="small" type="success">及时</el-tag>
+                  <el-tag v-else-if="row.timely === false" size="small" type="warning">超时</el-tag>
+                  <span v-else class="text-xs text-slate-400">—</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="来源" width="90">
+                <template #default="{ row }">{{ enrollSourceLabel(row.enrollSource) }}</template>
+              </el-table-column>
               <el-table-column fixed="right" label="操作" width="80">
                 <template #default="{ row }">
-                  <el-button link size="small" type="primary" @click="openEnrollDetail(row.id)">明细</el-button>
+                  <el-button :icon="View" link type="primary" @click="openEnrollDetail(row.id)">明细</el-button>
                 </template>
               </el-table-column>
               <template #empty>
@@ -216,7 +231,74 @@
         </div>
       </el-tab-pane>
 
-      <!-- ============ 页签三：变异分析 ============ -->
+      <!-- ============ 页签三：不入径登记 ============ -->
+      <el-tab-pane label="不入径登记" name="noenroll">
+        <div class="space-y-4">
+          <el-card class="query-card" shadow="never">
+            <div class="query-grid-wrap">
+              <el-form class="query-grid" label-width="70px">
+                <el-form-item label="患者">
+                  <el-input v-model="neQuery.keyword" clearable data-testid="cp-ne-keyword" placeholder="姓名/患者号/入院号"
+                            @keyup.enter="() => { neQuery.pageNum = 1; loadNoEnroll() }"/>
+                </el-form-item>
+                <el-form-item label="原因类型">
+                  <el-select v-model="neQuery.reasonType" :fit-input-width="false" clearable placeholder="全部原因">
+                    <el-option v-for="d in reasonDict" :key="d.dictValue" :label="d.dictLabel" :value="Number(d.dictValue)"/>
+                  </el-select>
+                </el-form-item>
+                <el-form-item label="科室" style="width: 300px">
+                  <DeptTreeSelect v-model="neQuery.deptId" mode="LEAF" placeholder="全部科室" width="100%"/>
+                </el-form-item>
+              </el-form>
+              <div class="query-grid-ops flex items-start gap-2">
+                <el-button :icon="Search" type="primary" @click="() => { neQuery.pageNum = 1; loadNoEnroll() }">查询</el-button>
+                <el-button :icon="Refresh" @click="resetNoEnroll">重置</el-button>
+              </div>
+            </div>
+          </el-card>
+
+          <el-card class="table-card" shadow="never">
+            <template #header>
+              <span class="font-semibold text-slate-800">不入径登记</span>
+              <span class="ml-2 text-xs text-slate-400">一次住院未入径时登记原因，与在径互斥；共 {{ neTotal }} 条</span>
+            </template>
+            <el-table v-loading="neLoading" :data="neRows" data-testid="cp-noenroll-table">
+              <el-table-column label="患者" min-width="130">
+                <template #default="{ row }">{{ row.patientName }} <span class="text-xs text-slate-400">{{
+                    row.patientNo
+                  }}</span></template>
+              </el-table-column>
+              <el-table-column label="入院号" prop="admissionNo" width="160"/>
+              <el-table-column label="科室" prop="deptName" width="120">
+                <template #default="{ row }">{{ row.deptName || '' }}</template>
+              </el-table-column>
+              <el-table-column label="入院诊断" min-width="180" prop="diagnosis" show-overflow-tooltip/>
+              <el-table-column label="原因类型" width="130">
+                <template #default="{ row }">
+                  <el-tag size="small" type="info">{{ reasonText(row.reasonType) }}</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="原因说明" min-width="220" prop="reason" show-overflow-tooltip/>
+              <el-table-column label="登记人" prop="recorderName" width="100"/>
+              <el-table-column label="登记时间" prop="recordTime" width="160"/>
+              <el-table-column fixed="right" label="操作" width="90">
+                <template #default="{ row }">
+                  <el-button link size="small" type="primary" @click="openNeEdit(row)">修改原因</el-button>
+                </template>
+              </el-table-column>
+              <template #empty>
+                <div class="py-6 text-sm text-slate-400">当前筛选条件下没有不入径登记</div>
+              </template>
+            </el-table>
+            <el-pagination v-model:current-page="neQuery.pageNum" v-model:page-size="neQuery.pageSize" :page-sizes="PAGE_SIZES"
+                           :total="neTotal" class="mt-3 justify-end" layout="total, sizes, prev, pager, next"
+                           @current-change="loadNoEnroll" @size-change="() => { neQuery.pageNum = 1; loadNoEnroll() }"/>
+          </el-card>
+        </div>
+
+        </el-tab-pane>
+
+      <!-- ============ 页签四：变异分析 ============ -->
       <el-tab-pane label="变异分析" name="analysis">
         <div v-loading="anaLoading" class="space-y-4">
           <el-card class="query-card" shadow="never">
@@ -264,6 +346,9 @@
               <el-table-column align="right" label="完成率" width="90">
                 <template #default="{ row }">{{ row.finishRate != null ? row.finishRate + '%' : '' }}</template>
               </el-table-column>
+              <el-table-column align="right" label="24h及时率" width="95">
+                <template #default="{ row }">{{ row.timelyRate != null ? row.timelyRate + '%' : '' }}</template>
+              </el-table-column>
             </el-table>
           </el-card>
 
@@ -301,13 +386,16 @@
                               :item-type-dict="itemTypeDict" :variance-type-dict="varianceTypeDict"
                               @saved="loadEnroll"
                               @changed="loadEnroll(); loadCandidates()"/>
+
+    <!-- 不入径原因修改弹窗（原因类型与说明在子组件提交） -->
+    <ClinicalPathNoEnrollEdit v-model="neEditVisible" :reason-dict="reasonDict" :row="neEditRow" @saved="loadNoEnroll"/>
   </div>
 </template>
 
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, CircleClose, Promotion, Edit} from '@element-plus/icons-vue';
 import {
   deprecatePathway,
   enrollUpsert,
@@ -315,6 +403,7 @@ import {
   getPathwayAnalysis,
   listAdmissionsForEnroll,
   listEnrollPage,
+  listNoEnrollPage,
   listPathwayPage,
   publishPathway,
 } from '@/api/pathway';
@@ -326,11 +415,13 @@ import {
   canDeprecate,
   canEditPathway,
   canPublish,
+  enrollSourceLabel,
   enrollStatusTag,
   pathwayStatusTag,
 } from '@/lib/pathway';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import ClinicalPathEnrollDetail from './ClinicalPathEnrollDetail.vue';
+import ClinicalPathNoEnrollEdit from './ClinicalPathNoEnrollEdit.vue';
 import ClinicalPathTplDetail from './ClinicalPathTplDetail.vue';
 import ClinicalPathTplEdit from './ClinicalPathTplEdit.vue';
 
@@ -344,9 +435,11 @@ const statusDict = ref([]);
 const enrollStatusDict = ref([]);
 const varianceTypeDict = ref([]);
 const itemTypeDict = ref([]);
+const reasonDict = ref([]);
 const statusText = (v) => dictLabelText(statusDict.value, v);
 const enrollStatusText = (v) => dictLabelText(enrollStatusDict.value, v);
 const varianceTypeText = (v) => dictLabelText(varianceTypeDict.value, v);
+const reasonText = (v) => dictLabelText(reasonDict.value, v);
 // ---------------- 页签一：模板 ----------------
 const tplLoading = ref(false);
 const tplRows = ref([]);
@@ -360,11 +453,12 @@ const tplQuery = reactive({
 });
 const loadDicts = async () => {
   try {
-    const res = await getDictDataMapList(`${DICT_TYPE.PATHWAY_STATUS},${DICT_TYPE.PATHWAY_ENROLL_STATUS},${DICT_TYPE.PATHWAY_VARIANCE_TYPE},${DICT_TYPE.PATHWAY_ITEM_TYPE}`);
+    const res = await getDictDataMapList(`${DICT_TYPE.PATHWAY_STATUS},${DICT_TYPE.PATHWAY_ENROLL_STATUS},${DICT_TYPE.PATHWAY_VARIANCE_TYPE},${DICT_TYPE.PATHWAY_ITEM_TYPE},${DICT_TYPE.PATHWAY_NOENROLL_REASON}`);
     statusDict.value = res?.data?.[DICT_TYPE.PATHWAY_STATUS] || [];
     enrollStatusDict.value = res?.data?.[DICT_TYPE.PATHWAY_ENROLL_STATUS] || [];
     varianceTypeDict.value = res?.data?.[DICT_TYPE.PATHWAY_VARIANCE_TYPE] || [];
     itemTypeDict.value = res?.data?.[DICT_TYPE.PATHWAY_ITEM_TYPE] || [];
+    reasonDict.value = res?.data?.[DICT_TYPE.PATHWAY_NOENROLL_REASON] || [];
   } catch (e) {
     console.error('加载字典失败', e);
   }
@@ -500,10 +594,23 @@ const resetEn = () => {
 const candidates = ref([]);
 const candLoading = ref(false);
 const candKeyword = ref('');
-const enrollForm = reactive({admissionId: null, pathwayId: null, enrollDate: today()});
+const enrollForm = reactive({admissionId: null, pathwayId: null, enrollDate: today(), consentSigned: false});
 const enrolling = ref(false);
 const pickedCandidate = computed(() =>
     candidates.value.find((c) => String(c.admissionId) === String(enrollForm.admissionId)) || null);
+// 准入病种预提示：只读比对，最终以后端校验为准
+const admitMatchHint = computed(() => {
+  const c = pickedCandidate.value;
+  const p = activePathways.value.find((x) => String(x.id) === String(enrollForm.pathwayId));
+  if (!c || !p || !p.icd10Prefix) return null;
+  const code = String(c.admitDiagnosisCode || '').trim();
+  if (!code) return {text: '该患者入院诊断未填 ICD-10 编码，无法校验准入病种', tone: 'text-amber-600'};
+  const prefixes = String(p.icd10Prefix).split(/[,，]/).map((s) => s.trim().toUpperCase()).filter(Boolean);
+  const ok = prefixes.some((pre) => code.toUpperCase().startsWith(pre));
+  return ok
+      ? {text: `入院诊断 ${code} 符合模板准入病种`, tone: 'text-emerald-700'}
+      : {text: `入院诊断 ${code} 不在模板准入编码（${p.icd10Prefix}）内`, tone: 'text-rose-600'};
+});
 const pickCandidate = (row) => {
   enrollForm.admissionId = row.admissionId;
 };
@@ -533,9 +640,13 @@ const doEnroll = async () => {
     ElMessage.warning('请选择路径模板');
     return;
   }
+  if (!enrollForm.consentSigned) {
+    ElMessage.warning('请先确认已告知患者并签署临床路径知情同意书');
+    return;
+  }
   const cand = candidates.value.find((c) => String(c.admissionId) === String(enrollForm.admissionId));
   try {
-    await ElMessageBox.confirm(`确认为「${cand?.patientName || ''}（${cand?.admissionNo || ''}）」入径？入径日期 ${enrollForm.enrollDate}，一次住院同时仅一条在径。`, '入径登记', {
+    await ElMessageBox.confirm(`确认为「${cand?.patientName || ''}（${cand?.admissionNo || ''}）」代录入径（来源记为「质控代录」）？入径日期 ${enrollForm.enrollDate}，一次住院同时仅一条在径。`, '入径登记', {
       confirmButtonText: '确认入径',
       cancelButtonText: '取消'
     });
@@ -544,11 +655,14 @@ const doEnroll = async () => {
       admissionId: enrollForm.admissionId,
       pathwayId: enrollForm.pathwayId,
       enrollDate: enrollForm.enrollDate,
+      consentSigned: 1,
+      enrollSource: 2,
     });
     if (res.code === 200) {
       ElMessage.success(`已入径（${res.data?.enrollNo}）`);
       enrollForm.admissionId = null;
       enrollForm.pathwayId = null;
+      enrollForm.consentSigned = false;
       await Promise.all([loadCandidates(), loadEnroll()]);
       openEnrollDetail(res.data?.id);
     } 
@@ -570,7 +684,45 @@ const openEnrollDetail = (id) => {
   detailId.value = id;
   detailVisible.value = true;
 };
-// ---------------- 页签三：变异分析 ----------------
+// ---------------- 页签三：不入径登记 ----------------
+const neLoading = ref(false);
+const neRows = ref([]);
+const neTotal = ref(0);
+const neQuery = reactive({keyword: '', reasonType: null, deptId: null, pageNum: 1, pageSize: DEFAULT_PAGE_SIZE});
+const loadNoEnroll = async () => {
+  neLoading.value = true;
+  try {
+    const res = await listNoEnrollPage({
+      keyword: neQuery.keyword.trim() || undefined,
+      reasonType: neQuery.reasonType ?? undefined,
+      deptId: neQuery.deptId ?? undefined,
+      pageNum: neQuery.pageNum,
+      pageSize: neQuery.pageSize,
+    });
+    if (res.code === 200) {
+      neRows.value = res.data?.records || [];
+      neTotal.value = Number(res.data?.total || 0);
+    }
+  } catch (e) {
+    console.error(e);
+  } finally {
+    neLoading.value = false;
+  }
+};
+const resetNoEnroll = () => {
+  neQuery.keyword = '';
+  neQuery.reasonType = null;
+  neQuery.deptId = null;
+  neQuery.pageNum = 1;
+  loadNoEnroll();
+};
+const neEditVisible = ref(false);
+const neEditRow = ref(null);
+const openNeEdit = (row) => {
+  neEditRow.value = row;
+  neEditVisible.value = true;
+};
+// ---------------- 页签四：变异分析 ----------------
 const anaLoading = ref(false);
 const ana = ref(null);
 const anaPathwayId = ref(null);
@@ -613,12 +765,16 @@ const anaCards = computed(() => [
   {label: '退径', value: ana.value?.abortCount ?? 0, tone: 'text-slate-500'},
   {label: '变异条数', value: ana.value?.varianceCount ?? 0, tone: 'text-amber-600'},
   {label: '完成率(%)', value: ana.value?.finishRate ?? '', tone: 'text-emerald-700'},
+  {label: '24h及时率(%)', value: ana.value?.timelyRate ?? '', tone: 'text-sky-700'},
+  {label: '不入径登记', value: ana.value?.noEnrollCount ?? 0, tone: 'text-slate-600'},
 ]);
 const onTabChange = (name) => {
   if (name === 'enroll') {
     loadActivePathways();
     loadCandidates();
     loadEnroll();
+  } else if (name === 'noenroll') {
+    loadNoEnroll();
   } else if (name === 'analysis') {
     loadAllPathways();
     loadAnalysis();

@@ -39,9 +39,9 @@ export function mapYbItem(data) {
     return request.post('/charge/ybMapping/map', data)
 }
 
-// 解对照（物理删）
-export function unmapYbItem(itemType, itemId) {
-    return request.post('/charge/ybMapping/unmap', null, {params: {itemType, itemId}})
+// 解对照（物理删；6-账单项目无字典主键，按 itemCode 解）
+export function unmapYbItem(itemType, itemId, itemCode) {
+    return request.post('/charge/ybMapping/unmap', null, {params: {itemType, itemId, itemCode}})
 }
 
 // 自动对照（名称精确匹配且唯一命中才落）

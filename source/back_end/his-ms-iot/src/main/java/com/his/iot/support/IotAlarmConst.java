@@ -23,30 +23,4 @@ public final class IotAlarmConst {
      * 科室 ID 全为正数，0 不会与真实科室碰撞；只在 iot 内部使用，不对外暴露成科室参数。
      */
     public static final Long DEVICE_DEPT_BROADCAST_KEY = 0L;
-
-    /**
-     * 资产定位标签离线判定（秒）。与前端 STALE_MS=120s 同口径，避免页面显示「离线」而系统不提示。
-     */
-    public static final long ASSET_STALE_SECONDS = 120;
-
-    /**
-     * 其余联网设备离线判定（秒）。输液泵/监护仪 30 秒一条，180 秒足够容忍两三次丢包。
-     */
-    public static final long DEVICE_STALE_SECONDS = 180;
-
-    /**
-     * 离线/弱信号重复提示窗口（分钟）。设备持续离线不再每轮刷屏，30 分钟提醒一次。
-     */
-    public static final long REPEAT_ALERT_MINUTES = 30;
-
-    /**
-     * 定位信号弱阈值（RSSI dBm）。低于该值信标位置可信度不足，设备科需要现场核信号覆盖。
-     */
-    public static final int SIGNAL_WEAK_RSSI = -85;
-
-    /**
-     * 长期未上线豁免（小时）。超过该时长仍无上报的设备按「未接入」处理，不发离线告警，
-     * 否则新装未调试设备会把设备科告警列表刷满。
-     */
-    public static final long NEVER_ONLINE_HOURS = 24;
 }

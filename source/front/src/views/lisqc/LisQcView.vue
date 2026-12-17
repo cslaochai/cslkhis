@@ -67,14 +67,14 @@
                 </el-table-column>
                 <el-table-column fixed="right" label="操作" width="190">
                   <template #default="{ row }">
-                    <el-button v-perm="'medtech:lisQc:add'" link size="small" type="primary" @click="openInput(row)">
+                    <el-button :icon="Edit" v-perm="'medtech:lisQc:add'" link type="primary" @click="openInput(row)">
                       录结果
                     </el-button>
-                    <el-button v-perm="'medtech:lisQc:edit'" link size="small" type="primary" @click="openPlan(row)">
+                    <el-button :icon="Edit" v-perm="'medtech:lisQc:edit'" link type="primary" @click="openPlan(row)">
                       编辑
                     </el-button>
-                    <el-button v-perm="'medtech:lisQc:edit'" :type="Number(row.status) === 1 ? 'danger' : 'success'"
-                               link size="small"
+                    <el-button :icon="Number(row.status) === 1 ? CircleClose : CircleCheck" v-perm="'medtech:lisQc:edit'" :type="Number(row.status) === 1 ? 'danger' : 'success'"
+                               link
                                @click="togglePlan(row)">
                       {{ Number(row.status) === 1 ? '停用' : '启用' }}
                     </el-button>
@@ -133,12 +133,12 @@
                 </el-table-column>
                 <el-table-column fixed="right" label="操作" width="130">
                   <template #default="{ row }">
-                    <el-button v-if="Number(row.status) === 3 && Number(row.handleStatus) === 1"
-                               v-perm="'medtech:lisQc:edit'" link size="small" type="warning" @click="openHandle(row)">
+                    <el-button :icon="Tools" v-if="Number(row.status) === 3 && Number(row.handleStatus) === 1"
+                               v-perm="'medtech:lisQc:edit'" link type="warning" @click="openHandle(row)">
                       处理
                     </el-button>
-                    <el-button v-if="Number(row.status) === 3 && Number(row.handleStatus) === 2 && !row.reviewBy"
-                               v-perm="'medtech:lisQc:edit'" link size="small" type="success" @click="doReview(row)">复核
+                    <el-button :icon="CircleCheck" v-if="Number(row.status) === 3 && Number(row.handleStatus) === 2 && !row.reviewBy"
+                               v-perm="'medtech:lisQc:edit'" link type="success" @click="doReview(row)">复核
                     </el-button>
                     <span v-if="row.reviewBy" class="text-xs text-gray-400">{{ row.reviewBy }} 已复核</span>
                   </template>
@@ -179,7 +179,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleCheck, Tools, CircleClose, Edit} from '@element-plus/icons-vue';
 import LisEqaView from './LisEqaView.vue';
 import {
   getQcPlanListPage,

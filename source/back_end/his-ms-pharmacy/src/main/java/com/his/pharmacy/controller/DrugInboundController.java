@@ -47,15 +47,16 @@ public class DrugInboundController {
     }
 
     /**
-     * 审核入库单：待审核推进为已审核并记录审核人与审核时间。
-     * 用于药品入库单页行内审核，审核通过后这张单才允许入库。
+     * 重新提交审批：把被驳回的入库单置回待审核并重开一轮审核流程。
+     * <p>审核动作本身在统一待办（/workflow/runtime/approve|reject）处理，本接口只负责重新发起，
+     * 解决「驳回后单据落 4-已取消、无法再入库」的死路。
      */
     @PreAuthorize("hasAuthority('pharmacy:inbound:edit')")
-    @Operation(summary = "审核入库单（待审核 → 已审核）")
-    @PostMapping("/audit")
-    public Result<DrugInboundVO> audit(@Valid @RequestBody DrugInboundIdDTO idDTO) {
-        drugInboundService.audit(idDTO);
-        return Result.success(drugInboundService.getDetailById(idDTO.getInboundId()));
+    @Operation(summary = "重新提交入库单审批（审批驳回 → 待审核，重开流程）")
+    @PostMapping("/resubmitApproval")
+    public Result<DrugInboundVO> resubmitApproval(@RequestParam Long inboundId) {
+        drugInboundService.resubmitApproval(inboundId);
+        return Result.success(drugInboundService.getDetailById(inboundId));
     }
 
     /**

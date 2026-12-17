@@ -68,7 +68,7 @@
           <template #default="{ row }">
             <el-button :icon="View" data-testid="bill-detail" link type="primary" @click="openDetail(row)">详情
             </el-button>
-            <el-button
+            <el-button :icon="CircleClose"
                 v-if="Number(row.billStatus) === 1 || Number(row.billStatus) === 2"
                 :disabled="Number(row.paidAmount) > 0"
                 data-testid="bill-void"
@@ -77,7 +77,7 @@
                 @click="runVoid(row)"
             >作废
             </el-button>
-            <el-button
+            <el-button :icon="Money"
                 v-if="isSupplementable(row)"
                 data-testid="bill-supplement"
                 link
@@ -116,7 +116,7 @@
  * - 作废只对没有收款流水的账单可用（后端把关，这里只透传原因）。
  */
 import {onMounted, reactive, ref} from 'vue';
-import {Refresh, Search, View} from '@element-plus/icons-vue';
+import {Refresh, Search, View, Money, CircleClose} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {getBillListPage, voidBill} from '@/api/settlementBill';
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache';

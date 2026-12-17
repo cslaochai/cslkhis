@@ -1,9 +1,26 @@
 import request from './request'
 
 /**
- * 门诊输液室（M10）—— 座位 → 入座 → 皮试（≥15 分钟观察窗）→ 开始（滴速）→ 巡视 → 结束（不良反应）。
- * 业务来源是 G19 治疗记录，本域只管护理过程，不重复计费、不扣库存。
+ * 门诊输液室（M10）。
+ * 主链路：医生开静滴处方 → 缴费 → 输液站「待接单」签到 → 皮试（≥15 分钟）→ 开始（滴速）
+ * → 巡视 → 结束（记静脉输液费）。
+ * 手工补录（admit）只留给自带药/外院带药这类无处方场景。
  */
+
+/** 待接单队列（已缴费静滴处方，按 处方+组合组 聚合成瓶） */
+export function listPendingInfusion(params) {
+  return request({ url: '/medicaltech/infusionRoom/pendingList', method: 'get', params })
+}
+
+/** 签到接单（选处方 + 可选座位） */
+export function signInInfusion(data) {
+  return request({ url: '/medicaltech/infusionRoom/signIn', method: 'post', data })
+}
+
+/** 给已签到未占座的患者分配座位 */
+export function assignInfusionSeat(data) {
+  return request({ url: '/medicaltech/infusionRoom/assignSeat', method: 'post', data })
+}
 
 /** 今日看板（座位图 + 各状态计数） */
 export function getInfusionBoard() {
@@ -15,7 +32,7 @@ export function upsertInfusionSeat(data) {
   return request({ url: '/medicaltech/infusionRoom/seatUpsert', method: 'post', data })
 }
 
-/** 入座（建输液单 + 占座；needSkinTest=1 先皮试） */
+/** 手工补录（无处方场景：自带药/外院带药；有处方请走 signIn） */
 export function admitInfusion(data) {
   return request({ url: '/medicaltech/infusionRoom/admit', method: 'post', data })
 }

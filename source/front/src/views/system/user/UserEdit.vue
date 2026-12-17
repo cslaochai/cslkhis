@@ -31,11 +31,13 @@
           <el-form-item label="工号" prop="empNo">
             <el-input v-model="formData.empNo" disabled placeholder="工号由系统自动生成"/>
           </el-form-item>
+          <!-- 登录名由后端按「姓名全拼、重名加数字后缀」生成，界面只回显不可改：
+               账号是权限载体，改名会让历史日志、派工、签名对不上人 -->
           <el-form-item label="用户名" prop="userName">
             <el-input
                 v-model="formData.userName"
-                :disabled="!!formData.id"
-                placeholder="请输入用户名"
+                disabled
+                placeholder="保存后按姓名全拼生成，重名加数字后缀"
             />
           </el-form-item>
           <el-form-item label="真实姓名" prop="realName">
@@ -257,10 +259,6 @@ const postRows = ref([])
 const isInternal = computed(() => formData.userType === 1)
 
 const rules = {
-  userName: [
-    {required: true, message: '请输入用户名', trigger: 'blur'},
-    {min: 3, max: 20, message: '用户名长度在 3 到 20 个字符', trigger: 'blur'},
-  ],
   realName: [
     {required: true, message: '请输入姓名', trigger: 'blur'},
   ],

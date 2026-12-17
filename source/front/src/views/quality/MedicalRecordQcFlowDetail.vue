@@ -16,6 +16,16 @@
               v-if="flowDetail.finalScore !== null && flowDetail.finalScore !== undefined">（{{
               flowDetail.finalScore
             }} 分）</span></div>
+          <div class="col-span-2 rounded border border-slate-200 px-2 py-1 text-xs" data-testid="g18-base">
+            <span class="text-slate-400">机器质控：</span>
+            <template v-if="flowDetail.baseQcId">
+              <span class="font-medium text-slate-700">{{ flowDetail.baseScore ?? '—' }} 分</span>
+              <span class="ml-1 text-slate-500">/ {{ flowDetail.baseErrorCount ?? 0 }} 条缺陷</span>
+              <el-tag v-if="flowDetail.baseSeverityMax >= 3" class="ml-1" size="small" type="danger">含否决项</el-tag>
+              <span v-if="flowDetail.baseSummary" class="ml-2 text-slate-500">{{ flowDetail.baseSummary }}</span>
+            </template>
+            <span v-else class="text-slate-400">无机器质控单（按人工全量审核）</span>
+          </div>
         </div>
         <div v-if="flowDetail.flowStatus === 5"
              class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700"
@@ -24,6 +34,61 @@
           <p class="mt-1">缺陷：{{ flowDetail.returnReason }}</p>
           <p class="mt-1">要求：{{ flowDetail.returnRequirement }}<span
               v-if="flowDetail.returnDeadline">（期限 {{ flowDetail.returnDeadline }}）</span></p>
+        </div>
+
+        <!-- 缺陷清单：机器命中的（随 base_qc_id 快照）+ 各级人工补录的，同表混排 -->
+        <div class="mt-3 rounded-lg border border-slate-200 p-3" data-testid="g18-issues">
+          <div class="flex items-center justify-between">
+            <p class="text-sm font-medium text-slate-700">缺陷清单（机器 + 人工，共 {{ flowIssues.length }} 条）</p>
+            <el-button v-if="flowDetail.flowStatus !== 4" v-perm="'qc:recordQc:edit'" data-testid="g18-issue-toggle"
+                       size="small" text type="primary" @click="issueFormVisible = !issueFormVisible">
+              {{ issueFormVisible ? '收起' : '补录缺陷' }}
+            </el-button>
+          </div>
+          <el-table :data="flowIssues" class="mt-2" max-height="220" size="small">
+            <el-table-column label="来源" width="86">
+              <template #default="{ row }">
+                <el-tag :type="row.source === 2 ? 'warning' : 'info'" size="small">{{ row.sourceText }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="问题" min-width="140" prop="ruleName"/>
+            <el-table-column label="维度" prop="dimensionText" width="70"/>
+            <el-table-column label="严重度" width="74">
+              <template #default="{ row }">
+                <span
+                    :class="row.severity >= 3 ? 'text-red-600' : (row.severity === 2 ? 'text-amber-600' : 'text-slate-500')">{{
+                    row.severityText
+                  }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="扣分" prop="deduct" width="54"/>
+            <el-table-column label="描述" min-width="200" prop="errorDetail" show-overflow-tooltip/>
+          </el-table>
+          <div v-if="issueFormVisible" class="mt-2 rounded border border-slate-200 bg-slate-50 p-2"
+               data-testid="g18-issue-form">
+            <div class="flex flex-wrap gap-2">
+              <el-input v-model="issueForm.ruleName" placeholder="问题名称（如 主诊断与性别不符）" style="width: 240px"/>
+              <el-select v-model="issueForm.dimension" placeholder="维度" style="width: 100px">
+                <el-option :value="1" label="完整性"/>
+                <el-option :value="2" label="规范性"/>
+                <el-option :value="3" label="逻辑性"/>
+              </el-select>
+              <el-select v-model="issueForm.severity" placeholder="严重度" style="width: 110px">
+                <el-option :value="1" label="提示"/>
+                <el-option :value="2" label="重要"/>
+                <el-option :value="3" label="否决"/>
+              </el-select>
+              <el-input-number v-model="issueForm.deduct" :max="100" :min="0" placeholder="扣分" style="width: 96px"/>
+            </div>
+            <el-input v-model="issueForm.errorDetail" :rows="2" class="mt-2" placeholder="缺陷描述（必填，写清哪里不对）"
+                      type="textarea"/>
+            <el-input v-model="issueForm.suggestion" class="mt-2" placeholder="整改建议（可空）"/>
+            <div class="mt-2 flex justify-end">
+              <el-button :loading="issueBusy" data-testid="g18-issue-save" size="small" type="primary"
+                         @click="doAddIssue">保存缺陷
+              </el-button>
+            </div>
+          </div>
         </div>
 
         <!-- 分级操作：按钮显隐按 flowStatus / currentLevel，状态判断在后端 -->
@@ -60,8 +125,12 @@
                 <el-option :value="2" label="乙级"/>
                 <el-option :value="3" label="丙级"/>
               </el-select>
-              <el-input-number v-model="flowScore" :max="100" :min="0" placeholder="评分" style="width: 120px"/>
+              <el-input-number v-model="flowScore" :max="flowDetail.baseScore ?? 100" :min="0"
+                               data-testid="g18-score" placeholder="评分" style="width: 120px"/>
             </div>
+            <p v-if="flowDetail.baseScore !== null && flowDetail.baseScore !== undefined" class="mt-1 text-xs text-slate-500">
+              机器分 {{ flowDetail.baseScore }} 为基线，只能往下调（不填即沿用机器分）；机器已扣的缺陷不能靠加分补回来。
+            </p>
             <el-button v-perm="'qc:recordQc:edit'" :loading="flowBusy" class="mt-2" data-testid="g18-final" size="small"
                        type="primary" @click="doFinal">终审通过（终态）
             </el-button>
@@ -92,6 +161,7 @@
 import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {
+  addQcFlowIssue,
   approveQcFlow,
   finalQcFlow,
   getQcFlowActions,
@@ -122,6 +192,16 @@ const flowDeadline = ref('');
 const flowGrade = ref(undefined);
 const flowScore = ref(undefined);
 
+// 缺陷清单：机器命中 + 人工补录（后端 loadIssues 混排好，这里只渲染）
+const flowIssues = computed(() => flowDetail.value?.issues || []);
+const issueFormVisible = ref(false);
+const issueBusy = ref(false);
+const issueForm = ref(emptyIssueForm());
+
+function emptyIssueForm() {
+  return {ruleName: '', dimension: 3, severity: 2, deduct: undefined, errorDetail: '', suggestion: ''};
+}
+
 const load = async () => {
   flowDetailLoading.value = true;
   flowOpinion.value = '';
@@ -130,12 +210,16 @@ const load = async () => {
   flowDeadline.value = '';
   flowGrade.value = undefined;
   flowScore.value = undefined;
+  issueFormVisible.value = false;
+  issueForm.value = emptyIssueForm();
   try {
     const [d, a] = await Promise.all([getQcFlowDetail(props.id), getQcFlowActions(props.id)]);
     flowDetail.value = d.data;
     flowActions.value = a.data || [];
+    // 终审评分默认取机器分（基线），医务处只需在下调时改
+    flowScore.value = d.data?.baseScore ?? undefined;
   } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
+    console.error(e);
   } finally {
     flowDetailLoading.value = false;
   }
@@ -202,15 +286,47 @@ const doFinal = async () => {
     await finalQcFlow({
       flowId: flowDetail.value.id,
       grade: flowGrade.value,
-      finalScore: flowScore.value ?? undefined,
+      // 未填就沿用机器分（后端同样按基线兜底，两边口径一致）
+      finalScore: flowScore.value ?? flowDetail.value.baseScore ?? undefined,
       finalOpinion: flowOpinion.value || undefined,
     });
     ElMessage.success('终审通过');
     emit('saved');
   } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
+    console.error(e);
   } finally {
     flowBusy.value = false;
+  }
+};
+
+// 人工补录缺陷：就地刷新详情，不关抽屉（审核还要继续）
+const doAddIssue = async () => {
+  const f = issueForm.value;
+  if (!f.ruleName.trim() || !f.errorDetail.trim()) {
+    ElMessage.warning('问题名称与缺陷描述必填');
+    return;
+  }
+  issueBusy.value = true;
+  try {
+    await addQcFlowIssue({
+      flowId: flowDetail.value.id,
+      ruleName: f.ruleName.trim(),
+      dimension: f.dimension,
+      severity: f.severity,
+      deduct: f.deduct ?? undefined,
+      errorDetail: f.errorDetail.trim(),
+      suggestion: f.suggestion.trim() || undefined,
+    });
+    ElMessage.success('缺陷已补录');
+    issueFormVisible.value = false;
+    issueForm.value = emptyIssueForm();
+    const [d, a] = await Promise.all([getQcFlowDetail(props.id), getQcFlowActions(props.id)]);
+    flowDetail.value = d.data;
+    flowActions.value = a.data || [];
+  } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
+    console.error(e);
+  } finally {
+    issueBusy.value = false;
   }
 };
 </script>

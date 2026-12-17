@@ -81,18 +81,18 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="280">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click.stop="openDetail(row)">详情
+            <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情
             </el-button>
-            <el-button v-if="row.canAccept" v-perm="'ipd:teleconsult:edit'" link size="small" type="primary"
+            <el-button :icon="VideoPlay" v-if="row.canAccept" v-perm="'ipd:teleconsult:edit'" link type="primary"
                        @click.stop="doAccept(row)">接诊
             </el-button>
-            <el-button v-if="row.canReply" v-perm="'ipd:teleconsult:edit'" link size="small" type="success"
+            <el-button :icon="ChatDotRound" v-if="row.canReply" v-perm="'ipd:teleconsult:edit'" link type="success"
                        @click.stop="openReply(row)">回复并结束
             </el-button>
-            <el-button v-if="row.canReject" v-perm="'ipd:teleconsult:edit'" link size="small" type="info"
+            <el-button :icon="CircleClose" v-if="row.canReject" v-perm="'ipd:teleconsult:edit'" link type="info"
                        @click.stop="openReject(row)">退诊
             </el-button>
-            <el-button v-if="row.canDelete" v-perm="'ipd:teleconsult:add'" link size="small" type="danger"
+            <el-button :icon="Delete" v-if="row.canDelete" v-perm="'ipd:teleconsult:add'" link type="danger"
                        @click.stop="remove(row)">删除
             </el-button>
           </template>
@@ -145,7 +145,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, CircleClose, ChatDotRound, VideoPlay, View} from '@element-plus/icons-vue';
 import {
   acceptOnlineConsult,
   deleteOnlineConsult,

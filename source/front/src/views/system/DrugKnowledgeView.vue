@@ -89,7 +89,7 @@
               <el-button v-perm="'system:drugKnowledge:add'" :icon="Edit" link type="primary" @click="openIntEdit(row)">
                 编辑
               </el-button>
-              <el-button
+              <el-button :icon="Number(row.status) === 1 ? CircleClose : CircleCheck"
                   v-perm="'system:drugKnowledge:add'"
                   :type="Number(row.status) === 1 ? 'warning' : 'success'"
                   link
@@ -190,7 +190,7 @@
               <el-button v-perm="'system:drugKnowledge:add'" :icon="Edit" link type="primary"
                          @click="openDoseEdit(row)">编辑
               </el-button>
-              <el-button
+              <el-button :icon="Number(row.status) === 1 ? CircleClose : CircleCheck"
                   v-perm="'system:drugKnowledge:add'"
                   :type="Number(row.status) === 1 ? 'warning' : 'success'"
                   link
@@ -231,7 +231,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Delete, Edit, Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Delete, Edit, Plus, Refresh, Search, CircleClose, CircleCheck} from '@element-plus/icons-vue';
 import {
   doseLimitDeleteById,
   doseLimitListPage,

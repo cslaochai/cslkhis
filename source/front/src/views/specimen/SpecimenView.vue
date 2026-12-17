@@ -122,27 +122,27 @@
         </el-table-column>
         <el-table-column align="center" fixed="right" label="操作" width="270">
           <template #default="{row}">
-            <el-button link size="small" type="primary"
+            <el-button :icon="View" link type="primary"
                        @click.stop="openDetail(row)">
               详情
             </el-button>
             <!-- 打标签：采样时贴管，未发码的由后端先发码再落台账；退回标本不打 -->
-            <el-button v-if="row.specimenStatus !== 99" v-perm="'medtech:specimen:edit'" link size="small" type="primary"
+            <el-button :icon="CollectionTag" v-if="row.specimenStatus !== 99" v-perm="'medtech:specimen:edit'" link type="primary"
                        @click.stop="openLabelPrint(row)">
               打标签
             </el-button>
             <template v-if="row.recordStatus === 1">
-              <el-button v-if="!row.specimenNo" v-perm="'medtech:specimen:edit'" link size="small" type="primary"
+              <el-button :icon="Printer" v-if="!row.specimenNo" v-perm="'medtech:specimen:edit'" link type="primary"
                          @click.stop="handleAssignBarcode(row)">
                 分配条码
               </el-button>
-              <el-button v-if="row.specimenNo" v-perm="'medtech:specimen:edit'" link size="small" type="success"
+              <el-button :icon="CircleCheck" v-if="row.specimenNo" v-perm="'medtech:specimen:edit'" link type="success"
                          @click.stop="handleSample(row)">
                 采集确认
               </el-button>
             </template>
             <template v-if="row.recordStatus === 2">
-              <el-button v-perm="'medtech:specimen:edit'" link size="small" type="warning"
+              <el-button :icon="CircleClose" v-perm="'medtech:specimen:edit'" link type="warning"
                          @click.stop="handleReject(row)">
                 退回
               </el-button>
@@ -193,7 +193,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {CircleCheck, DataLine, Search, Tickets, Warning} from '@element-plus/icons-vue';
+import {CircleCheck, DataLine, Search, Tickets, Warning, CircleClose, Printer, CollectionTag, View} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {assignBarcode, getSpecimenList, getSpecimenStats, rejectSpecimen, sampleSpecimen} from '@/api/medicaltech';
 import {patientGenderText} from '@/lib/patientGender';

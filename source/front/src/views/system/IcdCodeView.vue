@@ -86,10 +86,10 @@
         <el-table-column label="备注" min-width="140" prop="remark" show-overflow-tooltip/>
         <el-table-column v-if="canWrite" fixed="right" label="操作" width="140">
           <template #default="{ row }">
-            <el-button v-perm="'system:icd:add'" data-testid="icd-op-edit" link size="small" type="primary"
+            <el-button :icon="Edit" v-perm="'system:icd:add'" data-testid="icd-op-edit" link type="primary"
                        @click="openOpEdit(row)">编辑
             </el-button>
-            <el-button v-perm="'system:icd:delete'" data-testid="icd-op-delete" link size="small" type="danger"
+            <el-button :icon="Delete" v-perm="'system:icd:delete'" data-testid="icd-op-delete" link type="danger"
                        @click="removeOp(row)">删除
             </el-button>
           </template>
@@ -129,10 +129,10 @@
         <el-table-column label="备注" min-width="140" prop="remark" show-overflow-tooltip/>
         <el-table-column v-if="canWrite" fixed="right" label="操作" width="140">
           <template #default="{ row }">
-            <el-button v-perm="'system:icd:add'" data-testid="icd-diag-edit" link size="small" type="primary"
+            <el-button :icon="Edit" v-perm="'system:icd:add'" data-testid="icd-diag-edit" link type="primary"
                        @click="openDiagEdit(row)">编辑
             </el-button>
-            <el-button v-perm="'system:icd:delete'" data-testid="icd-diag-delete" link size="small" type="danger"
+            <el-button :icon="Delete" v-perm="'system:icd:delete'" data-testid="icd-diag-delete" link type="danger"
                        @click="removeDiag(row)">删除
             </el-button>
           </template>
@@ -177,7 +177,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, Edit} from '@element-plus/icons-vue';
 import {
   deleteIcd10ById,
   deleteIcd9cm3ById,

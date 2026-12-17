@@ -17,4 +17,15 @@ public interface AdmissionTeamBindFacadeService {
      * @return 实际新建的关系条数
      */
     int autoBindTeam(AdmissionTeamBindDTO dto);
+
+    /**
+     * 跨医疗组换床：把患者现有效的主管医师 / 主诊组长 / 责任护士关系整体置失效（留痕，不删行），
+     * 再按目标床位的包床配置重建。
+     *
+     * <p>与 {@link #autoBindTeam} 的差别只有一条：autoBindTeam 遇到有效关系就跳过（人工优先），
+     * 而换床转组必须整体让位 —— 病人已经搬到别的组的床上了，旧组还挂着有效关系就是两头都对不上。
+     *
+     * @return 新建的关系条数
+     */
+    int switchTeam(AdmissionTeamBindDTO dto);
 }

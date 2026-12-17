@@ -19,7 +19,7 @@
           </el-form-item>
         </el-form>
         <div class="flex shrink-0 items-start gap-3">
-          <el-button v-perm="'ipd:daySurgery:add'" :icon="Plus" type="primary" @click="openCreate">新增术式</el-button>
+          <el-button v-perm="'ipd:daySurgery:itemEdit'" :icon="Plus" type="primary" @click="openCreate">新增术式</el-button>
         </div>
       </div>
     </el-card>
@@ -50,11 +50,10 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="160">
           <template #default="{ row }">
-            <el-button v-perm="'ipd:daySurgery:add'" link size="small" type="primary"
+            <el-button :icon="Edit" v-perm="'ipd:daySurgery:itemEdit'" link type="primary"
                        @click.stop="openEdit(row)">编辑
             </el-button>
-            <el-button v-perm="'ipd:daySurgery:add'" :type="Number(row.status) === 1 ? 'warning' : 'success'" link
-                       size="small" @click.stop="toggle(row)">
+            <el-button :icon="Number(row.status) === 1 ? CircleClose : CircleCheck" v-perm="'ipd:daySurgery:itemEdit'" :type="Number(row.status) === 1 ? 'warning' : 'success'" link @click.stop="toggle(row)">
               {{ Number(row.status) === 1 ? '停用' : '启用' }}
             </el-button>
           </template>
@@ -95,7 +94,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, CircleClose, CircleCheck, Edit} from '@element-plus/icons-vue';
 import {listDaySurgeryItemPage, updateDaySurgeryItemStatus} from '@/api/daySurgery';
 import {getDictDataMapList} from '@/api/system';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';

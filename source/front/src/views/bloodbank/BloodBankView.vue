@@ -103,22 +103,20 @@
             <el-table-column label="申请单号" prop="applyNo" show-overflow-tooltip width="110"/>
             <el-table-column fixed="right" label="操作" width="230">
               <template #default="{ row }">
-                <el-button v-if="Number(row.status) === 1" v-perm="'medtech:bloodBank:edit'" link size="small"
+                <el-button :icon="Lock" v-if="Number(row.status) === 1" v-perm="'medtech:bloodBank:edit'" link
                            type="primary" @click="reserve(row)">预留
                 </el-button>
                 <template v-if="Number(row.status) === 2">
-                  <el-button v-perm="'medtech:bloodBank:edit'" link size="small" type="warning" @click="issue(row)">
+                  <el-button :icon="FirstAidKit" v-perm="'medtech:bloodBank:edit'" link type="warning" @click="issue(row)">
                     发血
                   </el-button>
-                  <el-button v-perm="'medtech:bloodBank:edit'" link size="small" type="primary"
+                  <el-button :icon="CircleClose" v-perm="'medtech:bloodBank:edit'" link type="primary"
                              @click="cancelReserve(row)">取消预留
                   </el-button>
                 </template>
-                <el-button v-if="[1, 2].includes(Number(row.status))" v-perm="'medtech:bloodBank:delete'" link
-                           size="small" type="danger" @click="scrap(row)">报废
+                <el-button :icon="Delete" v-if="[1, 2].includes(Number(row.status))" v-perm="'medtech:bloodBank:delete'" link type="danger" @click="scrap(row)">报废
                 </el-button>
-                <el-button v-if="[1, 2].includes(Number(row.status))" v-perm="'medtech:bloodBank:delete'" link
-                           size="small" type="info" @click="returnBag(row)">退回
+                <el-button :icon="CircleClose" v-if="[1, 2].includes(Number(row.status))" v-perm="'medtech:bloodBank:delete'" link type="info" @click="returnBag(row)">退回
                 </el-button>
               </template>
             </el-table-column>
@@ -185,14 +183,13 @@
             <el-table-column label="复核人" prop="verifier" width="90"/>
             <el-table-column fixed="right" label="操作" width="140">
               <template #default="{ row }">
-                <el-button v-if="Number(row.status) === 1" v-perm="'medtech:bloodBank:edit'" link size="small"
+                <el-button :icon="VideoPlay" v-if="Number(row.status) === 1" v-perm="'medtech:bloodBank:edit'" link
                            type="primary" @click="openCmExecute(row)">执行配血
                 </el-button>
-                <el-button v-if="Number(row.status) === 2" v-perm="'medtech:bloodBank:edit'" link size="small"
+                <el-button :icon="CircleCheck" v-if="Number(row.status) === 2" v-perm="'medtech:bloodBank:edit'" link
                            type="success" @click="doCmVerify(row)">复核
                 </el-button>
-                <el-button v-if="[1, 2].includes(Number(row.status))" v-perm="'medtech:bloodBank:delete'" link
-                           size="small" type="danger" @click="doCmVoid(row)">作废
+                <el-button :icon="CircleClose" v-if="[1, 2].includes(Number(row.status))" v-perm="'medtech:bloodBank:delete'" link type="danger" @click="doCmVoid(row)">作废
                 </el-button>
               </template>
             </el-table-column>
@@ -268,7 +265,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleClose, CircleCheck, VideoPlay, Delete, FirstAidKit, Lock} from '@element-plus/icons-vue';
 import {
   bloodCancelReserve,
   bloodIssue,

@@ -475,11 +475,11 @@
               </el-table-column>
               <el-table-column class-name="tpl-op-col" fixed="right" label="操作" width="180">
                 <template #default="{ row }">
-                  <el-button v-if="row.status === 1" v-perm="'outpatient:schedule:edit'" link size="small"
+                  <el-button :icon="CircleClose" v-if="row.status === 1" v-perm="'outpatient:schedule:edit'" link
                              type="warning"
                              @click="handleTplToggle(row)">停用
                   </el-button>
-                  <el-button v-else v-perm="'outpatient:schedule:edit'" link size="small" type="success"
+                  <el-button :icon="CircleCheck" v-else v-perm="'outpatient:schedule:edit'" link type="success"
                              @click="handleTplToggle(row)">启用
                   </el-button>
                   <el-button v-perm="'outpatient:schedule:edit'" :icon="Edit" link type="primary"
@@ -727,7 +727,7 @@
 
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
-import {Delete, Edit, Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Delete, Edit, Plus, Refresh, Search, CircleCheck, CircleClose} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   addScheduleSource,

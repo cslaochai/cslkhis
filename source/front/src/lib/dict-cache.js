@@ -104,6 +104,7 @@ export const DICT_TYPE = {
     PATHWAY_ENROLL_STATUS: 'his_pathway_enroll_status', // 入径状态（1在径/2已完成/3已退径）
     PATHWAY_VARIANCE_TYPE: 'his_pathway_variance_type', // 变异类型（1医嘱/2检查检验/3手术操作/4用药/5出院延期/6其他）
     PATHWAY_ITEM_TYPE: 'his_pathway_item_type',         // 步骤项目类型（1诊疗/2用药/3手术操作/4护理/5病情评估/6宣教）
+    PATHWAY_NOENROLL_REASON: 'his_pathway_noenroll_reason', // 不入径原因类型（1不符合准入标准/2患者拒绝/3合并症·禁忌/4费用·经济原因/5其他）
     // 血液净化（透析）与 ICU 专科监护（sql/108）
     DIALYSIS_STATUS: 'his_dialysis_status',             // 透析档案状态（1在透/2暂停/3退出）
     DIALYSIS_ACCESS: 'his_dialysis_access',             // 血管通路（1自体内瘘/2人工血管/3中心静脉导管/4动静脉外露）

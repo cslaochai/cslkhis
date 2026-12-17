@@ -50,7 +50,7 @@
               </el-table-column>
               <el-table-column fixed="right" label="操作" width="110">
                 <template #default="{ row }">
-                  <el-button :data-testid="`hd-board-btn-${group.slot}-${row.machineNo}`" link size="small"
+                  <el-button :icon="row.sessionId ? View : Calendar" :data-testid="`hd-board-btn-${group.slot}-${row.machineNo}`" link
                              type="primary"
                              @click="onCellClick({ ...row, slot: group.slot })">
                     {{ row.sessionId ? '查看' : '排班' }}
@@ -130,14 +130,13 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="220">
               <template #default="{ row }">
-                <el-button v-perm="'medtech:dialysis:add'" data-testid="hd-ar-edit-btn" link size="small"
+                <el-button :icon="Edit" v-perm="'medtech:dialysis:add'" data-testid="hd-ar-edit-btn" link
                            type="primary" @click="openArchiveEdit(row)">编辑
                 </el-button>
-                <el-button data-testid="hd-ar-pre-btn" link size="small" type="primary"
+                <el-button :icon="Document" data-testid="hd-ar-pre-btn" link type="primary"
                            @click="openPrescription(row)">处方
                 </el-button>
-                <el-button v-if="canChangeArchive(row.status)" v-perm="'medtech:dialysis:add'" data-testid="hd-ar-status-btn" link
-                           size="small"
+                <el-button :icon="Odometer" v-if="canChangeArchive(row.status)" v-perm="'medtech:dialysis:add'" data-testid="hd-ar-status-btn" link
                            type="warning" @click="openStatusChange(row)">状态
                 </el-button>
               </template>
@@ -218,25 +217,22 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="290">
               <template #default="{ row }">
-                <el-button data-testid="hd-se-view-btn" link size="small" type="primary"
+                <el-button :icon="View" data-testid="hd-se-view-btn" link type="primary"
                            @click="openSessionView(row.id)">详情
                 </el-button>
-                <el-button v-if="canStart(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-start-btn" link size="small"
+                <el-button :icon="VideoPlay" v-if="canStart(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-start-btn" link
                            type="success" @click="openAction('start', row)">上机
                 </el-button>
-                <el-button v-if="canFinish(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-finish-btn" link
-                           size="small"
+                <el-button :icon="VideoPause" v-if="canFinish(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-finish-btn" link
                            type="success" @click="openAction('finish', row)">下机
                 </el-button>
-                <el-button v-if="canRecordAdverse(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-adverse-btn" link
-                           size="small"
+                <el-button :icon="Warning" v-if="canRecordAdverse(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-adverse-btn" link
                            type="warning" @click="openAction('adverse', row)">反应
                 </el-button>
-                <el-button v-if="canReschedule(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-resch-btn" link
-                           size="small"
+                <el-button :icon="Calendar" v-if="canReschedule(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-resch-btn" link
                            type="primary" @click="openAction('reschedule', row)">改期
                 </el-button>
-                <el-button v-if="canCancel(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-cancel-btn" link size="small"
+                <el-button :icon="CircleClose" v-if="canCancel(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-cancel-btn" link
                            type="danger" @click="openAction('cancel', row)">取消
                 </el-button>
               </template>
@@ -362,7 +358,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, CircleClose, Calendar, Warning, VideoPause, VideoPlay, View, Odometer, Document, Edit} from '@element-plus/icons-vue';
 import {
   getDialysisBoard,
   getDialysisStats,

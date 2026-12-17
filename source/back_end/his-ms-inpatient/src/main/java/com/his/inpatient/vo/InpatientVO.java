@@ -95,6 +95,12 @@ public class InpatientVO {
     private String doctorName;
 
     /**
+     * 主治/入院医生ID（出院开单权按「主管医师本人」收口，列表要能判归属）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long doctorId;
+
+    /**
      * 入院时间
      */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")

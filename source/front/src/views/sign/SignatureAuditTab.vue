@@ -78,7 +78,7 @@
       </el-table-column>
       <el-table-column fixed="right" label="操作" width="80">
         <template #default="{ row }">
-          <el-button :data-testid="`log-sign-open-${row.signNo}`" link size="small" type="primary"
+          <el-button :icon="View" :data-testid="`log-sign-open-${row.signNo}`" link type="primary"
                      @click.stop="openDetail(row)">详情
           </el-button>
         </template>
@@ -107,7 +107,7 @@
 
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
-import {Search} from '@element-plus/icons-vue';
+import {Search, View} from '@element-plus/icons-vue';
 import {getSignatureList, getSignatureQueryOptions} from '@/api/signature';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import SignatureCenterDetail from '@/views/sign/SignatureCenterDetail.vue';

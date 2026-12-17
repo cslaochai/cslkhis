@@ -31,7 +31,7 @@
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-4">
       <div v-for="item in [
         { label: '门诊量', value: fmtInt(d.opVisitTotal), sub: `退号 ${fmtInt(d.opRefundCount)} · 初诊 ${fmtInt(d.opFirstVisitCount)} / 复诊 ${fmtInt(d.opRevisitCount)}`, icon: User, color: 'text-blue-600', bg: 'bg-blue-50' },
-        { label: '收入净额', value: `${fmtWan(d.revTotal)}`, sub: `退费 ${fmtWan(d.revRefundAmount)} · ${fmtInt(d.revRefundCount)} 单`, icon: Money, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+        { label: '收入净额', value: `${fmtWan(d.revTotal)}`, sub: `退费（全院） ${fmtWan(d.revRefundAmount)} · ${fmtInt(d.revRefundCount)} 单`, icon: Money, color: 'text-emerald-600', bg: 'bg-emerald-50' },
         { label: '入出院人次', value: `${fmtInt(d.ipAdmitCount)} / ${fmtInt(d.ipDischargeCount)}`, sub: `在院 ${fmtInt(d.ipInCur)} 人（当前）`, icon: Suitcase, color: 'text-purple-600', bg: 'bg-purple-50' },
         { label: '床位使用率', value: `${d.bedUseRate ?? 0}%`, sub: `占用 ${fmtInt(d.bedOccupied)} / 编制 ${fmtInt(d.bedTotal)} 张`, icon: DataLine, color: 'text-amber-600', bg: 'bg-amber-50' },
         { label: '药占比', value: `${d.drugRatio ?? 0}%`, sub: `药品收入 ${fmtWan(d.revDrug)}`, icon: FirstAidKit, color: 'text-rose-600', bg: 'bg-rose-50' },
@@ -91,8 +91,8 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+      <div class="grid grid-cols-1 gap-4" :class="isSingleDept ? '' : 'lg:grid-cols-2'">
+        <div v-if="!isSingleDept" class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
           <h3 class="mb-4 text-base font-semibold text-slate-800">科室门诊量 TOP10</h3>
           <div v-if="(d.opDeptTop || []).length" class="space-y-3">
             <div v-for="(row, i) in d.opDeptTop" :key="row.name" class="flex items-center gap-3">
@@ -191,12 +191,12 @@
                 <p class="text-xs text-slate-500">出院占用床日</p>
               </div>
             </div>
-            <p class="text-xs text-slate-400">床位使用率与在院人数为当前时点快照，不随查询区间回看历史。</p>
+            <p class="text-xs text-slate-400">床位使用率与在院人数为当前时点快照，不随查询区间回看历史；床位数据不挂科室列，为全院口径。</p>
           </div>
         </div>
       </div>
 
-      <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
+      <div v-if="!isSingleDept" class="rounded-lg border border-slate-200 bg-white shadow-sm">
         <div class="px-6 pb-2 pt-4">
           <h3 class="text-base font-semibold text-slate-800">科室出院队列分布 TOP10</h3>
           <p class="text-xs text-slate-400">出院队列 =
@@ -216,7 +216,7 @@
 
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-          <h3 class="mb-4 text-base font-semibold text-slate-800">住院结算汇总（按结算日期）</h3>
+          <h3 class="mb-4 text-base font-semibold text-slate-800">住院结算汇总（按结算日期）<span class="ml-1 text-xs font-normal text-slate-400">全院口径</span></h3>
           <div v-if="d.ipSettle" class="grid grid-cols-2 gap-3">
             <div v-for="cell in [
               { label: '结算单数', value: `${fmtInt(d.ipSettle.settleCount)} 单` },
@@ -234,7 +234,7 @@
         </div>
 
         <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-          <h3 class="mb-4 text-base font-semibold text-slate-800">出院结算险种构成</h3>
+          <h3 class="mb-4 text-base font-semibold text-slate-800">出院结算险种构成<span class="ml-1 text-xs font-normal text-slate-400">全院口径</span></h3>
           <div v-if="(d.ipInsuranceDist || []).length" class="space-y-3">
             <div v-for="(row, i) in d.ipInsuranceDist" :key="row.name" class="flex items-center gap-3">
               <span class="w-28 shrink-0 truncate text-sm text-slate-600">{{ row.name }}</span>
@@ -280,7 +280,7 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div class="grid grid-cols-1 gap-4" :class="isSingleDept ? '' : 'lg:grid-cols-2'">
         <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
           <h3 class="mb-4 text-base font-semibold text-slate-800">收入类别构成（按收费明细）</h3>
           <div v-if="(d.revTypeDist || []).length" class="space-y-3">
@@ -309,12 +309,12 @@
             </div>
             <div class="rounded-lg bg-slate-50 p-3">
               <p class="text-base font-bold text-rose-600">{{ fmtWan(d.revRefundAmount) }}</p>
-              <p class="text-xs text-slate-500">退费金额</p>
+              <p class="text-xs text-slate-500">退费金额（全院）</p>
             </div>
           </div>
         </div>
 
-        <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+        <div v-if="!isSingleDept" class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
           <h3 class="mb-4 text-base font-semibold text-slate-800">科室收入 TOP10</h3>
           <div v-if="(d.revDeptTop || []).length" class="space-y-3">
             <div v-for="(row, i) in d.revDeptTop" :key="row.name" class="flex items-center gap-3">
@@ -331,7 +331,7 @@
       </div>
 
       <div class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-        <h3 class="mb-4 text-base font-semibold text-slate-800">支付方式构成（按已收费收费单）</h3>
+        <h3 class="mb-4 text-base font-semibold text-slate-800">支付方式构成（按已收费收费单）<span class="ml-1 text-xs font-normal text-slate-400">全院口径</span></h3>
         <div v-if="(d.revPayDist || []).length" class="grid grid-cols-2 gap-3 sm:grid-cols-5">
           <div v-for="row in d.revPayDist" :key="row.code" class="rounded-lg bg-slate-50 p-3 text-center">
             <p class="text-base font-bold text-slate-800">{{ fmtWan(row.amt) }}</p>
@@ -354,7 +354,7 @@
               { label: '处方总数', value: `${fmtInt(d.phPrescCount)} 张` },
               { label: '门/急诊/住院', value: `${fmtInt(d.phPrescOutpatient)} / ${fmtInt(d.phPrescEmergency)} / ${fmtInt(d.phPrescInpatient)}` },
               { label: '药师审核退回', value: `${fmtInt(d.phAuditReturnCount)} 次` },
-              { label: '退药', value: `${fmtInt(d.phReturnCount)} 条 ${fmtWan(d.phReturnAmount)}` },
+              { label: '退药（全院）', value: `${fmtInt(d.phReturnCount)} 条 ${fmtWan(d.phReturnAmount)}` },
             ]" :key="cell.label" class="rounded-lg bg-slate-50 p-3">
               <p class="text-base font-bold text-slate-800">{{ cell.value }}</p>
               <p class="text-xs text-slate-500">{{ cell.label }}</p>
@@ -376,7 +376,7 @@
 
         <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
           <div class="px-6 pb-2 pt-4">
-            <h3 class="text-base font-semibold text-slate-800">发药金额日趋势 <span
+            <h3 class="text-base font-semibold text-slate-800">发药金额日趋势<span class="ml-1 text-xs font-normal text-slate-400">全院口径</span> <span
                 class="text-xs font-normal text-slate-400">{{ d.startDate }} ~ {{
                 d.endDate
               }}{{ trendSlicedNote(dispTrendSliced) }}</span></h3>
@@ -447,6 +447,8 @@ const deptId = ref(route.query.deptId ? String(route.query.deptId) : '');
 watch(() => route.query.deptId, (id) => {
   deptId.value = id ? String(id) : '';
 });
+// 单科室口径：科室间排名榜（谁高谁低）只剩自己一行，下钻后隐藏；不挂科室列的模块维持全院口径并在标题标注
+const isSingleDept = computed(() => !!deptId.value);
 const data = ref(null);
 const fmtDay = (d) => {
   const p = (n) => String(n).padStart(2, '0');

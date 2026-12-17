@@ -18,11 +18,15 @@ public interface DrugInboundService {
     /** 详情（含明细） */
     DrugInboundVO getDetailById(Long inboundId);
 
-    /** 生成入库单（采购订单审批通过后调用；不做重复生成校验以外的业务判断） */
+    /** 生成入库单（采购订单审批通过后调用；生成即发起审核流程，审核在统一待办处理） */
     DrugInboundVO createInbound(DrugInboundCreateDTO dto);
 
-    /** 审核（1→2） */
-    void audit(DrugInboundIdDTO dto);
+    /**
+     * 重新提交审批：被审批驳回（4-已取消 且原因为「审批驳回：…」）的入库单置回待审核并重开一轮流程。
+     *
+     * @param inboundId 入库单ID
+     */
+    void resubmitApproval(Long inboundId);
 
     /** 入库（2→3）：按明细建/加药品批次并写库存流水 */
     DrugInboundVO stockIn(DrugInboundIdDTO dto);

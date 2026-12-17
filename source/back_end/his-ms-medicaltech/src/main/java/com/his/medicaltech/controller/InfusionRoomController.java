@@ -2,7 +2,9 @@ package com.his.medicaltech.controller;
 
 import com.his.common.base.PageResult;
 import com.his.common.base.Result;
+import com.his.medicaltech.dto.InfusionAssignSeatDTO;
 import com.his.medicaltech.dto.InfusionRoomDTO;
+import com.his.medicaltech.dto.InfusionSignInDTO;
 import com.his.medicaltech.service.InfusionRoomService;
 import com.his.medicaltech.vo.InfusionRoomVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -15,8 +17,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 /**
- * 门诊输液站控制器：门诊输液室（M10）的座位 → 入座 → 皮试（≥15 分钟观察窗）
- * → 开始（滴速）→ 巡视 → 结束这条护理过程链的接口入口。
+ * 门诊输液站控制器：待接单签到（来源=医生已缴费静滴处方）→ 皮试（≥15 分钟观察窗）
+ * → 开始（滴速）→ 巡视 → 结束（记静脉输液费）这条护理过程链的接口入口。
  */
 @Tag(name = "门诊输液室")
 @RestController
@@ -25,6 +27,38 @@ import java.util.List;
 public class InfusionRoomController {
 
     private final InfusionRoomService infusionRoomService;
+
+    /**
+     * 待接单队列：已缴费的静滴处方按 处方+组合组 聚合成瓶，剔除已签到的。
+     * 用于门诊输液站页的「待接单」表，护士按处方接单而不是自己建单。
+     */
+    @PreAuthorize("hasAuthority('medtech:infusion:list')")
+    @Operation(summary = "待接单（已缴费静滴处方，按瓶聚合）")
+    @GetMapping("/pendingList")
+    public Result<List<InfusionRoomVO.PendingBottle>> pendingList(
+            @RequestParam(required = false) String keyword) {
+        return Result.success(infusionRoomService.pendingList(keyword));
+    }
+
+    /**
+     * 签到接单：按处方与组合组建输液单，患者与药品由服务端按处方带出；座位可空。
+     */
+    @PreAuthorize("hasAuthority('medtech:infusion:edit')")
+    @Operation(summary = "签到接单（选处方 + 可选座位）")
+    @PostMapping("/signIn")
+    public Result<InfusionRoomVO.Infusion> signIn(@Valid @RequestBody InfusionSignInDTO dto) {
+        return Result.success(infusionRoomService.signIn(dto));
+    }
+
+    /**
+     * 给已签到但没座的患者分配座位。
+     */
+    @PreAuthorize("hasAuthority('medtech:infusion:edit')")
+    @Operation(summary = "分配座位（已签到未占座的单）")
+    @PostMapping("/assignSeat")
+    public Result<InfusionRoomVO.Infusion> assignSeat(@Valid @RequestBody InfusionAssignSeatDTO dto) {
+        return Result.success(infusionRoomService.assignSeat(dto));
+    }
 
     /**
      * 今日输液看板：座位图与各状态计数一次取回。
@@ -60,11 +94,11 @@ public class InfusionRoomController {
     }
 
     /**
-     * 患者入座：建立输液单并占用座位，needSkinTest=1 时先落在待皮试。
-     * 用于门诊输液站页的治疗执行单入科登记。
+     * 手工补录（无处方场景：自带药/外院带药/紧急处置）：建输液单并占座。
+     * 有处方的患者走 {@link #signIn}，不要用这里绕开缴费与药品核对。
      */
     @PreAuthorize("hasAuthority('medtech:infusion:edit')")
-    @Operation(summary = "入座（建输液单 + 占座；needSkinTest=1 先皮试）")
+    @Operation(summary = "手工补录入座（无处方场景；有处方请走签到）")
     @PostMapping("/admit")
     public Result<InfusionRoomVO.Infusion> admit(@Valid @RequestBody InfusionRoomDTO.AdmitDTO dto) {
         return Result.success(infusionRoomService.admit(dto));

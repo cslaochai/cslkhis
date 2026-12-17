@@ -91,16 +91,16 @@
           <template #default="{ row }">
             <el-button :icon="View" data-testid="sreturn-detail-btn" link type="primary" @click="openDetail(row)">详情
             </el-button>
-            <el-button v-if="canConfirmReturn(row)" v-perm="'pharmacy:supplierReturn:edit'" data-testid="sreturn-confirm-btn" link
+            <el-button :icon="RefreshLeft" v-if="canConfirmReturn(row)" v-perm="'pharmacy:supplierReturn:edit'" data-testid="sreturn-confirm-btn" link
                        type="warning" @click="doConfirm(row)">退货
             </el-button>
-            <el-button v-if="canEditReturn(row)" v-perm="'pharmacy:supplierReturn:add'" link @click="openModify(row)">
+            <el-button :icon="View" type="primary" v-if="canEditReturn(row)" v-perm="'pharmacy:supplierReturn:add'" link @click="openModify(row)">
               改明细
             </el-button>
-            <el-button v-if="canCancelReturn(row)" v-perm="'pharmacy:supplierReturn:edit'" link type="info"
+            <el-button :icon="CircleClose" v-if="canCancelReturn(row)" v-perm="'pharmacy:supplierReturn:edit'" link type="info"
                        @click="doCancel(row)">作废
             </el-button>
-            <el-button v-if="canDeleteReturn(row)" v-perm="'pharmacy:supplierReturn:delete'" link type="danger"
+            <el-button :icon="Delete" v-if="canDeleteReturn(row)" v-perm="'pharmacy:supplierReturn:delete'" link type="danger"
                        @click="doDelete(row)">删除
             </el-button>
           </template>
@@ -154,7 +154,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, Delete, CircleClose, RefreshLeft} from '@element-plus/icons-vue';
 import {
   cancelSupplierReturn,
   confirmSupplierReturn,

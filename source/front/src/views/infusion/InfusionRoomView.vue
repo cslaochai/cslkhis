@@ -2,8 +2,9 @@
   <div>
     <el-row :gutter="12" class="stat-row">
       <el-col v-for="kv in [
-        ['待皮试', board?.pendingTest], ['待输注', board?.waiting], ['输液中', board?.infusing],
-        ['已完成', board?.finished], ['已取消', board?.cancelled]]" :key="kv[0]" :span="4">
+        ['待接单', board?.pendingSign], ['待皮试', board?.pendingTest], ['待输注', board?.waiting],
+        ['输液中', board?.infusing], ['已完成', board?.finished], ['已取消', board?.cancelled]]"
+              :key="kv[0]" :span="4">
         <el-card data-testid="ir-stat-card" shadow="never">
           <div class="stat-label">{{ kv[0] }}</div>
           <div :data-testid="'ir-stat-' + kv[0]" class="stat-value">{{ kv[1] ?? '' }}</div>
@@ -11,24 +12,70 @@
       </el-col>
     </el-row>
 
+    <!-- 待接单：医生开立并已缴费的静滴处方，护士按处方签到，不再自己录单 -->
     <el-card class="block" shadow="never">
       <template #header>
         <div class="card-head">
-          <span>座位图</span>
-          <el-button v-perm="'medtech:infusion:add'" data-testid="ir-seat-add" size="small" @click="openSeatDlg()">
-            新增座位
-          </el-button>
+          <span>待接单（已缴费静滴处方）</span>
+          <div class="head-ops">
+            <el-input v-model="pendingKeyword" clearable data-testid="ir-pending-keyword"
+                      placeholder="患者姓名 / 处方号 / 患者号" size="small" style="width:220px"
+                      @keyup.enter="loadPending"/>
+            <el-button data-testid="ir-pending-search" size="small" @click="loadPending">查询</el-button>
+            <el-button data-testid="ir-pending-refresh" size="small" @click="reload">刷新</el-button>
+          </div>
+        </div>
+      </template>
+      <el-table v-loading="pendingLoading" :data="pending" data-testid="ir-pending-table" empty-text="没有待接单的输液处方"
+                max-height="260" size="small" stripe>
+        <el-table-column label="处方号" prop="prescriptionNo" width="170"/>
+        <el-table-column label="组" width="60">
+          <template #default="{ row }">第 {{ (row.comboGroup ?? 0) + 1 }} 组</template>
+        </el-table-column>
+        <el-table-column label="患者" prop="patientName" width="100"/>
+        <el-table-column label="药品" min-width="220" prop="drugSummary" show-overflow-tooltip/>
+        <el-table-column label="皮试" width="80">
+          <template #default="{ row }">
+            <el-tag v-if="row.needSkinTest === 1" type="warning">需皮试</el-tag>
+            <span v-else>—</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="科室" prop="deptName" width="120"/>
+        <el-table-column label="开单医师" prop="doctorName" width="100"/>
+        <el-table-column label="缴费时间" prop="payTime" width="160"/>
+        <el-table-column fixed="right" label="操作" width="100">
+          <template #default="{ row }">
+            <el-button v-perm="'medtech:infusion:edit'" :data-testid="'ir-sign-' + row.prescriptionNo" link
+                       type="primary" @click="openSignIn(row)">签到
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <el-card class="block" shadow="never">
+      <template #header>
+        <div class="card-head">
+          <span>座位图（点空闲座位给无座患者补座）</span>
+          <div class="head-ops">
+            <el-button v-perm="'medtech:infusion:edit'" data-testid="ir-admit-open" size="small"
+                       @click="openManualAdmit">手工补录（无处方）
+            </el-button>
+            <el-button v-perm="'medtech:infusion:add'" data-testid="ir-seat-add" size="small" @click="openSeatDlg()">
+              新增座位
+            </el-button>
+          </div>
         </div>
       </template>
       <div class="seat-grid">
         <el-tooltip v-for="s in seats" :key="s.id" :content="seatTip(s)" placement="top">
-          <div :class="seatClass(s)" :data-testid="'ir-seat-' + s.seatNo" class="seat" @click="openAdmit(s)">
+          <div :class="seatClass(s)" :data-testid="'ir-seat-' + s.seatNo" class="seat" @click="openSeatClick(s)">
             <div class="seat-no">{{ s.seatNo }}</div>
             <div class="seat-area">{{ s.area }}</div>
             <div class="seat-status">{{ seatTip(s) }}</div>
           </div>
         </el-tooltip>
-        <el-empty v-if="!seats.length" description="暂无座位，请先新增"/>
+        <el-empty v-if="!seats.length" description="暂无座位，请先新增座位"/>
       </div>
     </el-card>
 
@@ -53,10 +100,20 @@
 
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="pageData.records" :max-height="tableMaxHeight" data-testid="ir-table" stripe>
-        <el-table-column label="单号" prop="infusionNo" width="180"/>
+        <el-table-column label="单号" prop="infusionNo" width="160"/>
+        <el-table-column label="处方号" width="160">
+          <template #default="{ row }">
+            <span v-if="row.prescriptionNo">{{ row.prescriptionNo }}（第 {{ (row.comboGroup ?? 0) + 1 }} 组）</span>
+            <el-tag v-else size="small" type="info">手工补录</el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="患者" prop="patientName" width="100"/>
-        <el-table-column label="输注内容" min-width="160" prop="drugSummary" show-overflow-tooltip/>
-        <el-table-column label="座位" prop="seatNo" width="90"/>
+        <el-table-column label="药品" min-width="160" prop="drugDetail" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.drugDetail || row.drugSummary }}</template>
+        </el-table-column>
+        <el-table-column label="座位" width="90">
+          <template #default="{ row }">{{ row.seatNo || '未分配' }}</template>
+        </el-table-column>
         <el-table-column label="皮试" width="140">
           <template #default="{ row }">
             <span v-if="row.skinTestId">{{
@@ -70,12 +127,24 @@
             <el-tag :type="STATUS_TAG[row.status]" data-testid="ir-row-status">{{ STATUS_TEXT[row.status] }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="开始时间" prop="startTime" width="160"/>
-        <el-table-column label="责任护士" prop="nurseName" width="100"/>
-        <el-table-column fixed="right" label="操作" min-width="220">
+        <el-table-column label="输液费" width="110">
           <template #default="{ row }">
-            <el-button v-for="op in ops(row)" :key="op.key" v-perm="op.perm" :data-testid="'ir-op-' + op.key" :type="op.type" link
-                       size="small" @click.stop="op.handler">{{ op.label }}
+            <el-tag v-if="row.chargeStatus === 1" type="success">{{ row.chargeAmount }} 元</el-tag>
+            <el-tooltip v-else-if="row.chargeStatus === 2" :content="row.chargeFailReason || '计费失败'">
+              <el-tag type="danger">计费失败</el-tag>
+            </el-tooltip>
+            <el-tag v-else-if="row.chargeStatus === 3" size="small" type="info">无需计费</el-tag>
+            <span v-else>待记账</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="签到/开始" width="160">
+          <template #default="{ row }">{{ row.signTime || row.startTime || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="责任护士" prop="nurseName" width="100"/>
+        <el-table-column fixed="right" label="操作" min-width="240">
+          <template #default="{ row }">
+            <el-button v-for="op in ops(row)" :key="op.key" v-perm="op.perm" :data-testid="'ir-op-' + op.key"
+                       :icon="op.icon" :type="op.type" link @click.stop="op.handler">{{ op.label }}
             </el-button>
           </template>
         </el-table-column>
@@ -90,11 +159,42 @@
     <!-- 座位维护 -->
     <InfusionSeatEdit v-model="seatDlg" :seat="seatRow" @saved="loadBoard"/>
 
-    <!-- 入座 -->
-    <InfusionAdmitEdit v-model="admitDlg" :seat="admitSeat" @saved="reload"/>
+    <!-- 手工补录（无处方场景） -->
+    <InfusionAdmitEdit v-model="admitDlg" :seat="admitSeat" :seats="seats" @saved="reload"/>
+
+    <!-- 签到接单 -->
+    <InfusionSignIn v-model="signDlg" :bottle="signRow" :seats="seats" @saved="reload"/>
 
     <!-- 打皮试 -->
     <InfusionSkinTestEdit v-model="opDlg" :row="opRow" @saved="reload"/>
+
+    <!-- 护理操作（判读/开始/巡视/结束/取消） -->
+    <InfusionOpsEdit v-model="opsDlg" :mode="opsMode" :row="opRow" @saved="reload"/>
+
+    <!-- 分配座位：已签到但没座位 -->
+    <el-dialog v-model="assignDlg" title="分配座位" width="420px">
+      <el-form label-width="90px">
+        <el-form-item label="患者">
+          <el-select v-model="assignRowId" data-testid="ir-assign-patient" filterable placeholder="选已签到未占座的患者"
+                     style="width:240px">
+            <el-option v-for="r in seatlessRows" :key="r.id" :label="`${r.patientName}（${r.infusionNo}）`"
+                       :value="r.id"/>
+          </el-select>
+        </el-form-item>
+        <el-form-item label="座位">
+          <el-select v-model="assignSeatId" data-testid="ir-assign-seat" filterable placeholder="选空闲座位"
+                     style="width:220px">
+            <el-option v-for="s in freeSeats" :key="s.id" :label="`${s.seatNo}（${s.area}）`" :value="s.id"/>
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button v-perm="'medtech:infusion:edit'" data-testid="ir-assign-save" type="primary" @click="saveAssignSeat">
+          确定
+        </el-button>
+        <el-button @click="assignDlg = false">取消</el-button>
+      </template>
+    </el-dialog>
 
     <!-- 巡视单 -->
     <el-dialog v-model="roundsDlg" title="巡视记录" width="640px">
@@ -110,23 +210,25 @@
 </template>
 
 <script setup>
-import {onMounted, ref} from 'vue';
-import {ElMessage, ElMessageBox} from 'element-plus';
+import {computed, onMounted, ref} from 'vue';
+import {ElMessage} from 'element-plus';
 import InfusionAdmitEdit from './InfusionAdmitEdit.vue';
+import InfusionOpsEdit from './InfusionOpsEdit.vue';
 import InfusionSeatEdit from './InfusionSeatEdit.vue';
+import InfusionSignIn from './InfusionSignIn.vue';
 import InfusionSkinTestEdit from './InfusionSkinTestEdit.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import {
-  cancelInfusion,
-  finishInfusion,
+  assignInfusionSeat,
   getInfusionBoard,
-  judgeSkinTest,
   listInfusionPage,
   listInfusionRounds,
-  roundInfusion,
-  startInfusion,
+  listPendingInfusion,
 } from '@/api/infusionRoom';
+import {
+  CircleCheck, CircleClose, Document, DocumentChecked, FirstAidKit, OfficeBuilding, Timer, VideoPlay,
+} from '@element-plus/icons-vue'
 
 const STATUS_TEXT = {
   1: '待皮试', 2: '待输注', 3: '输液中', 4: '已完成', 5: '已取消',
@@ -137,15 +239,28 @@ const STATUS_TAG = {
 const SEAT_STATUS_TEXT = {1: '空闲', 2: '占用', 3: '停用'};
 const board = ref(null);
 const seats = ref([]);
+const pending = ref([]);
+const pendingKeyword = ref('');
+const pendingLoading = ref(false);
 const pageData = ref({records: [], total: 0});
 const query = ref({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, status: null, keyword: ''});
 const loading = ref(false);
 // 两卡式列表页：表格只设最大高度，超高内部滚动（口径参照 views/system/user/UserView.vue）
 const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight();
+const freeSeats = computed(() => (seats.value || []).filter((s) => s.seatStatus === 1));
 const loadBoard = async () => {
   const res = await getInfusionBoard();
   board.value = res?.data || null;
   seats.value = board.value?.seats || [];
+};
+const loadPending = async () => {
+  pendingLoading.value = true;
+  try {
+    const res = await listPendingInfusion({keyword: pendingKeyword.value});
+    pending.value = res?.data || [];
+  } finally {
+    pendingLoading.value = false;
+  }
 };
 const loadPage = async () => {
   loading.value = true;
@@ -157,7 +272,7 @@ const loadPage = async () => {
   }
 };
 const reload = async () => {
-  await Promise.all([loadBoard(), loadPage()]);
+  await Promise.all([loadBoard(), loadPending(), loadPage(), loadSeatless()]);
 };
 onMounted(reload);
 // ---------------- 座位维护 ----------------
@@ -167,91 +282,74 @@ const openSeatDlg = (seat) => {
   seatRow.value = seat || null;
   seatDlg.value = true;
 };
-// ---------------- 入座 ----------------
+// ---------------- 签到接单 ----------------
+const signDlg = ref(false);
+const signRow = ref(null);
+const openSignIn = (row) => {
+  signRow.value = row;
+  signDlg.value = true;
+};
+// ---------------- 入座（手工补录，无处方场景） ----------------
 const admitDlg = ref(false);
 const admitSeat = ref(null);
-const openAdmit = (seat) => {
+const openManualAdmit = () => {
+  admitSeat.value = null;
+  admitDlg.value = true;
+};
+// ---------------- 分配座位 ----------------
+const assignDlg = ref(false);
+const assignRowId = ref(null);
+const assignSeatId = ref(null);
+// 已签到但没座位的单（分配座位选患者用；一次取够，不做分页）
+const seatlessRows = ref([]);
+const loadSeatless = async () => {
+  const res = await listInfusionPage({pageNum: 1, pageSize: 100, seatlessOnly: 1});
+  seatlessRows.value = (res?.data?.records || []).filter((r) => r.status === 1 || r.status === 2);
+};
+const openSeatClick = (seat) => {
   if (seat.seatStatus !== 1) {
     ElMessage.warning('座位不是空闲状态');
     return;
   }
-  admitSeat.value = seat;
-  admitDlg.value = true;
+  if (!seatlessRows.value.length) {
+    ElMessage.info('当前没有已签到但没座位的患者；自带药请用「手工补录」');
+    return;
+  }
+  assignRowId.value = seatlessRows.value[0].id;
+  assignSeatId.value = seat.id;
+  assignDlg.value = true;
 };
-// ---------------- 操作 ----------------
+const saveAssignSeat = async () => {
+  if (!assignRowId.value || !assignSeatId.value) {
+    ElMessage.warning('请选择患者与座位');
+    return;
+  }
+  const res = await assignInfusionSeat({infusionId: assignRowId.value, seatId: assignSeatId.value});
+  if (res?.code === 200) {
+    ElMessage.success('座位已分配');
+    assignDlg.value = false;
+    reload();
+  }
+};
+// ---------------- 护理操作（判读/开始/巡视/结束/取消） ----------------
+const opsDlg = ref(false);
+const opsMode = ref('start');
 const opDlg = ref(false);
 const opRow = ref(null);
+const openOps = (row, mode) => {
+  opRow.value = row;
+  opsMode.value = mode;
+  opsDlg.value = true;
+};
 const openSkinTest = (row) => {
   opRow.value = row;
   opDlg.value = true;
 };
-const openJudge = (row) => {
-  ElMessageBox.prompt('皮试判读：1=阴性 2=阳性（阳性将自动取消输液单）', '皮试判读', {
-    inputPattern: /^[12]$/, inputErrorMessage: '请输入 1 或 2',
-  }).then(async ({value}) => {
-    const res = await judgeSkinTest({skinTestId: row.skinTestId, result: Number(value)});
-    if (res?.code === 200) {
-      ElMessage.success(Number(value) === 1 ? '判读阴性，可开始输注' : '判读阳性，输液单已取消');
-      reload();
-    }
-  }).catch(() => {
-  });
-};
-const openStart = (row) => {
-  ElMessageBox.prompt('起始滴速（滴/分）', '开始输注', {
-    inputPattern: /^[1-9]\d*$/, inputErrorMessage: '请输入正整数',
-  }).then(async ({value}) => {
-    const res = await startInfusion({infusionId: row.id, dripRate: Number(value)});
-    if (res?.code === 200) {
-      ElMessage.success('输注已开始');
-      reload();
-    }
-  }).catch(() => {
-  });
-};
-const openRound = (row) => {
-  ElMessageBox.prompt('巡视：滴速（滴/分，可空）', '巡视', {inputPattern: /^[1-9]\d*$/, inputErrorMessage: '请输入正整数'})
-      .then(async ({value}) => {
-        const res = await roundInfusion({infusionId: row.id, dripRate: Number(value)});
-        if (res?.code === 200) {
-          ElMessage.success('巡视已记录');
-          reload();
-        }
-      }).catch(() => {
-  });
-};
-const openFinish = (row) => {
-  ElMessageBox.prompt('结束输注：有无不良反应？0=无 1=有（选 1 需在下一步填描述）', '结束输注', {
-    inputPattern: /^[01]$/, inputErrorMessage: '请输入 0 或 1',
-  }).then(async ({value}) => {
-    const adverse = Number(value);
-    let adverseDesc = '';
-    if (adverse === 1) {
-      const {value: desc} = await ElMessageBox.prompt('不良反应描述（必填）', '不良反应', {
-        inputValidator: (v) => (v && v.trim() ? true : '描述必填'),
-      });
-      adverseDesc = desc;
-    }
-    const res = await finishInfusion({infusionId: row.id, adverseFlag: adverse, adverseDesc});
-    if (res?.code === 200) {
-      ElMessage.success('输注已结束，座位已释放');
-      reload();
-    }
-  }).catch(() => {
-  });
-};
-const openCancel = (row) => {
-  ElMessageBox.prompt('取消原因（必填）', '取消输液单', {
-    inputValidator: (v) => (v && v.trim() ? true : '原因必填'),
-  }).then(async ({value}) => {
-    const res = await cancelInfusion({infusionId: row.id, cancelReason: value});
-    if (res?.code === 200) {
-      ElMessage.success('已取消，座位已释放');
-      reload();
-    }
-  }).catch(() => {
-  });
-};
+const openJudge = (row) => openOps(row, 'judge');
+const openStart = (row) => openOps(row, 'start');
+const openRound = (row) => openOps(row, 'round');
+const openFinish = (row) => openOps(row, 'finish');
+const openCancel = (row) => openOps(row, 'cancel');
 const roundsDlg = ref(false);
 const rounds = ref([]);
 const openRounds = async (row) => {
@@ -269,10 +367,24 @@ const seatTip = (s) => s.seatStatus === 2
     : SEAT_STATUS_TEXT[s.seatStatus];
 const ops = (row) => {
   const list = [];
+  if ((row.status === 1 || row.status === 2) && !row.seatNo)
+    list.push({
+      key: 'seat',
+      label: '分配座位',
+      icon: OfficeBuilding,
+      perm: 'medtech:infusion:edit',
+      type: 'primary',
+      handler: () => {
+        assignRowId.value = row.id;
+        assignSeatId.value = null;
+        assignDlg.value = true;
+      }
+    });
   if (row.status === 1 && !row.skinTestId)
     list.push({
       key: 'st',
       label: '打皮试',
+      icon: FirstAidKit,
       perm: 'medtech:infusion:edit',
       type: 'warning',
       handler: () => openSkinTest(row)
@@ -281,6 +393,7 @@ const ops = (row) => {
     list.push({
       key: 'judge',
       label: '判读',
+      icon: DocumentChecked,
       perm: 'medtech:infusion:edit',
       type: 'warning',
       handler: () => openJudge(row)
@@ -289,6 +402,7 @@ const ops = (row) => {
     list.push({
       key: 'start',
       label: '开始',
+      icon: VideoPlay,
       perm: 'medtech:infusion:edit',
       type: 'success',
       handler: () => openStart(row)
@@ -297,6 +411,7 @@ const ops = (row) => {
     list.push({
       key: 'round',
       label: '巡视',
+      icon: Timer,
       perm: 'medtech:infusion:edit',
       type: 'primary',
       handler: () => openRound(row)
@@ -304,6 +419,7 @@ const ops = (row) => {
     list.push({
       key: 'fin',
       label: '结束',
+      icon: CircleCheck,
       perm: 'medtech:infusion:edit',
       type: 'success',
       handler: () => openFinish(row)
@@ -313,6 +429,7 @@ const ops = (row) => {
     list.push({
       key: 'cancel',
       label: '取消',
+      icon: CircleClose,
       perm: 'medtech:infusion:edit',
       type: 'danger',
       handler: () => openCancel(row)
@@ -321,6 +438,7 @@ const ops = (row) => {
     list.push({
       key: 'rounds',
       label: '巡视单',
+      icon: Document,
       perm: 'medtech:infusion:list',
       type: 'info',
       handler: () => openRounds(row)

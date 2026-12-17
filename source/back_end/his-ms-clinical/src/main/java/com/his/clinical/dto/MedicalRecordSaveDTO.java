@@ -385,6 +385,18 @@ public class MedicalRecordSaveDTO {
          * 备注（用药说明）
          */
         private String remark;
+
+        /**
+         * 输液组号：同一组混在一瓶里输的药填同一个组号；空=整单默认一组。
+         * 门诊输液站按（处方, 组号）建一张输液单。
+         */
+        private Integer comboGroup;
+
+        /**
+         * 是否皮试：0-否 1-是（输液站签到后按此决定先走皮试还是直接待输注）
+         */
+        @AllowedValues(values = {"0", "1"}, message = "是否皮试取值不合法")
+        private Integer isSkinTest;
     }
 
     /**

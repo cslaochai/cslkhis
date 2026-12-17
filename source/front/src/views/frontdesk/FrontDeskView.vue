@@ -152,7 +152,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="90">
               <template #default="{ row }">
-                <el-button v-if="row.status === 1" v-perm="'frontdesk:loan:edit'" link size="small" type="primary"
+                <el-button :icon="RefreshLeft" v-if="row.status === 1" v-perm="'frontdesk:loan:edit'" link type="primary"
                            @click="doReturn(row)">归还</el-button>
                 <span v-else class="text-xs text-slate-400">已归还</span>
               </template>
@@ -219,7 +219,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="90">
               <template #default="{ row }">
-                <el-button v-if="row.status === 1" v-perm="'frontdesk:service:edit'" link size="small" type="primary"
+                <el-button :icon="CircleCheck" v-if="row.status === 1" v-perm="'frontdesk:service:edit'" link type="primary"
                            @click="doClose(row)">办结</el-button>
                 <span v-else class="text-xs text-slate-400">已办结</span>
               </template>
@@ -317,7 +317,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="80">
               <template #default="{ row }">
-                <el-button v-perm="'frontdesk:location:edit'" link size="small" type="primary"
+                <el-button :icon="Edit" v-perm="'frontdesk:location:edit'" link type="primary"
                            @click="openLocation(row)">修改</el-button>
               </template>
             </el-table-column>
@@ -348,7 +348,7 @@
 <script setup>
 import {onMounted, computed, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Edit, CircleCheck, RefreshLeft} from '@element-plus/icons-vue';
 import {closeService, getClinicNotice, getFrontDeskOverview, getLoanPage, getLocationPage, getServicePage, returnLoan} from '@/api/frontdesk';
 import {getBoardOpdList} from '@/api/board';
 import {getDepartmentTree} from '@/api/system';

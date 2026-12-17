@@ -78,26 +78,26 @@
         <el-table-column label="超声医师" prop="sonographer" width="100"/>
         <el-table-column fixed="right" label="操作" width="330">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button v-if="Number(row.status) === 1" v-perm="'medtech:ultrasound:exec'" link type="warning"
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="VideoPlay" v-if="Number(row.status) === 1" v-perm="'medtech:ultrasound:exec'" link type="warning"
                        @click="checkIn(row)">签到
             </el-button>
-            <el-button v-if="[2, 3].includes(Number(row.status))" v-perm="'medtech:ultrasound:exec'" link type="primary"
+            <el-button :icon="VideoPlay" v-if="[2, 3].includes(Number(row.status))" v-perm="'medtech:ultrasound:exec'" link type="primary"
                        @click="openExecute(row)">执行
             </el-button>
-            <el-button v-if="[3].includes(Number(row.status))" v-perm="'medtech:ultrasound:exec'" link type="primary"
+            <el-button :icon="DataLine" v-if="[3].includes(Number(row.status))" v-perm="'medtech:ultrasound:exec'" link type="primary"
                        @click="openMeasures(row)">测量值
             </el-button>
-            <el-button v-if="Number(row.status) === 3" v-perm="'medtech:ultrasound:write'" link type="primary"
+            <el-button :icon="Document" v-if="Number(row.status) === 3" v-perm="'medtech:ultrasound:write'" link type="primary"
                        @click="openReport(row)">出报告
             </el-button>
-            <el-button v-if="Number(row.status) === 4" v-perm="'medtech:ultrasound:audit'" link type="warning"
+            <el-button :icon="CircleCheck" v-if="Number(row.status) === 4" v-perm="'medtech:ultrasound:audit'" link type="warning"
                        @click="doAudit(row)">审核
             </el-button>
-            <el-button v-if="Number(row.status) === 5" v-perm="'medtech:ultrasound:publish'" link type="success"
+            <el-button :icon="Promotion" v-if="Number(row.status) === 5" v-perm="'medtech:ultrasound:publish'" link type="success"
                        @click="doPublish(row)">发布
             </el-button>
-            <el-button v-if="![6, 7].includes(Number(row.status))" v-perm="'medtech:ultrasound:delete'" link
+            <el-button :icon="CircleClose" v-if="![6, 7].includes(Number(row.status))" v-perm="'medtech:ultrasound:delete'" link
                        type="danger" @click="cancel(row)">取消
             </el-button>
           </template>
@@ -174,7 +174,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Delete, Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Delete, Plus, Refresh, Search, CircleClose, Promotion, CircleCheck, Document, DataLine, VideoPlay, View} from '@element-plus/icons-vue';
 import {
   getUltrasoundDetail,
   getUltrasoundListPage,

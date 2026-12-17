@@ -35,7 +35,10 @@ public interface BizPathwayVarianceMapper extends BaseMapper<BizPathwayVariance>
                    COUNT(*)                                          AS enrollCount,
                    SUM(CASE WHEN e.status = 2 THEN 1 ELSE 0 END)     AS finishCount,
                    SUM(CASE WHEN e.status = 3 THEN 1 ELSE 0 END)     AS abortCount,
-                   SUM(e.variance_count)                             AS varianceCount
+                   SUM(e.variance_count)                             AS varianceCount,
+                   SUM(CASE WHEN e.admit_time IS NOT NULL AND e.enroll_time IS NOT NULL
+                             AND TIMESTAMPDIFF(MINUTE, e.admit_time, e.enroll_time) BETWEEN 0 AND 1440
+                            THEN 1 ELSE 0 END)                    AS timelyCount
               FROM biz_pathway_enroll e
              WHERE e.del_flag = 0
                <if test="pathwayId != null"> AND e.pathway_id = #{pathwayId}</if>

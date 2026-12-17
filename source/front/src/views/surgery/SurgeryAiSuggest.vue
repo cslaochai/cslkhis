@@ -71,11 +71,10 @@
       <el-table-column prop="reason" label="建议依据" min-width="200" show-overflow-tooltip />
       <el-table-column label="操作" width="76" align="center">
         <template #default="{ row }">
-          <el-button
+          <el-button :icon="CircleCheck"
               v-perm="'ipd:surgery:edit'"
               link
               type="primary"
-              size="small"
               :disabled="applying"
               data-testid="p134-ai-accept"
               @click="accept(row)"
@@ -107,6 +106,7 @@
 import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {aiSuggestOperationApply, scheduleOperation} from '@/api/inpatientOperation';
+import {CircleCheck} from '@element-plus/icons-vue'
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

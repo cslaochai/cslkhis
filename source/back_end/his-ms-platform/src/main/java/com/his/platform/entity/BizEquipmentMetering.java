@@ -2,6 +2,7 @@ package com.his.platform.entity;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.TableField;
+import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
@@ -62,7 +63,7 @@ public class BizEquipmentMetering extends BaseEntity {
     private String agency;
     /**
      * 删除标志（0-正常 1-删除）
-    @TableField(fill = FieldFill.INSERT)
      */
+    @TableLogic
     private Integer delFlag;
 }

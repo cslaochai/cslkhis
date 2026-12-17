@@ -922,7 +922,8 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
         // 无打卡数据的环境（check_in 全空）依然返回计划在岗 —— 兼容，不让急诊接诊取不到人。
         List<BizSchedule> inDuty = new ArrayList<>();
         for (BizSchedule row : rows) {
-            if (ShiftCoverUtil.covers(now, row.getStartTime(), row.getEndTime())) {
+            // 必须带排班日期判定：只比时刻会把昨天的班在今天同一钟点再算一次在岗
+            if (ShiftCoverUtil.coversOn(row.getScheduleDate(), at, row.getStartTime(), row.getEndTime())) {
                 inDuty.add(row);
             }
         }

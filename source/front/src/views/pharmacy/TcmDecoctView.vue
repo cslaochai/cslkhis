@@ -73,11 +73,11 @@
             <el-button :icon="View" data-testid="tcm-decoct-detail" link type="primary"
                        @click.stop="openDetail(row)">详情
             </el-button>
-            <el-button v-if="canAdvance(row)" v-perm="'pharmacy:tcmDecoct:edit'" data-testid="tcm-decoct-advance" link
+            <el-button :icon="Promotion" v-if="canAdvance(row)" v-perm="'pharmacy:tcmDecoct:edit'" data-testid="tcm-decoct-advance" link
                        type="primary" @click.stop="doAdvance(row)">
               {{ advanceLabel(row) }}
             </el-button>
-            <el-button v-if="canCancel(row)" v-perm="'pharmacy:tcmDecoct:cancel'" data-testid="tcm-decoct-cancel" link
+            <el-button :icon="CircleClose" v-if="canCancel(row)" v-perm="'pharmacy:tcmDecoct:cancel'" data-testid="tcm-decoct-cancel" link
                        type="danger" @click.stop="doCancel(row)">作废
             </el-button>
             <el-button v-perm="'pharmacy:tcmDecoct:print'" :icon="Printer" data-testid="tcm-decoct-print" link
@@ -118,7 +118,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Printer, Refresh, Search, View} from '@element-plus/icons-vue';
+import {Printer, Refresh, Search, View, CircleClose, Promotion} from '@element-plus/icons-vue'
 import {
   tcmDecoctAdvance,
   tcmDecoctCancel,

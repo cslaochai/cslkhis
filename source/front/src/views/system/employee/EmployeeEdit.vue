@@ -23,7 +23,8 @@
       </div>
       <div class="grid grid-cols-2 gap-4">
         <el-form-item label="员工类型" prop="empType">
-          <el-select v-model="formData.empType" class="w-full" clearable placeholder="请选择员工类型">
+          <el-select v-model="formData.empType" class="w-full" clearable placeholder="请选择员工类型"
+                     @change="handleEmpTypeChange">
             <el-option
                 v-for="item in empTypeOptions"
                 :key="item.dictValue"
@@ -35,7 +36,7 @@
         <el-form-item label="职位" prop="position">
           <el-select v-model="formData.position" class="w-full" clearable filterable placeholder="请选择职位">
             <el-option
-                v-for="item in positionOptions"
+                v-for="item in positionCandidates"
                 :key="item.dictValue"
                 :label="item.dictLabel"
                 :value="item.dictValue"
@@ -47,7 +48,7 @@
         <el-form-item label="职称" prop="title">
           <el-select v-model="formData.title" class="w-full" clearable filterable placeholder="请选择职称">
             <el-option
-                v-for="item in titleOptions"
+                v-for="item in titleCandidates"
                 :key="item.dictValue"
                 :label="item.dictLabel"
                 :value="item.dictValue"
@@ -67,7 +68,7 @@
       </div>
       <div class="grid grid-cols-2 gap-4">
         <el-form-item label="身份证号" prop="idCard">
-          <el-input v-model="formData.idCard" maxlength="18" placeholder="选填，18 位"/>
+          <el-input v-model="formData.idCard" maxlength="18" placeholder="必填，18 位"/>
         </el-form-item>
         <el-form-item label="联系电话" prop="phone">
           <el-input v-model="formData.phone" placeholder="请输入联系电话"/>
@@ -99,22 +100,19 @@
           <span v-if="formData.employmentStatus !== 1" class="ml-2 text-xs text-slate-400">
             {{ formData.leaveDate || '' }} {{ formData.leaveReason || '' }}
           </span>
-          <span v-else class="ml-2 text-xs text-slate-400">
-            离职/退休请走操作列「办理离职」，停用只关账号不动证书
-          </span>
         </el-form-item>
       </div>
       <!-- 工作归属：病区（护理）与医疗组（医疗）是与「科室」正交的维度，不替代岗位授权 -->
       <div class="grid grid-cols-2 gap-4">
         <el-form-item label="病区" prop="wardId">
           <el-select v-model="formData.wardId" clearable data-testid="emp-ward" filterable
-                     placeholder="护理人员填写，医生留空">
+                     placeholder="护理人员按病区归属" @change="handleWardChange">
             <el-option v-for="w in wardOptions" :key="w.wardId" :label="w.wardName" :value="w.wardId"/>
           </el-select>
         </el-form-item>
         <el-form-item label="医疗组" prop="groupId">
-          <el-select v-model="formData.groupId" clearable data-testid="emp-group" filterable
-                     placeholder="医生填写，护理留空">
+          <el-select v-model="formData.groupId" :loading="groupLoading" clearable data-testid="emp-group" filterable
+                     placeholder="医生填写；候选随所选病区的科室收敛">
             <el-option v-for="g in groupOptions" :key="g.id" :label="g.groupName" :value="g.id"/>
           </el-select>
         </el-form-item>
@@ -198,10 +196,10 @@
             </el-table-column>
             <el-table-column align="center" label="操作" min-width="70">
               <template #default="{ row, $index }">
-                <el-button v-if="row.__new" v-perm="'org:employee:delete'" link type="danger"
+                <el-button :icon="Delete" v-if="row.__new" v-perm="'org:employee:delete'" link type="danger"
                            @click="certRows.splice($index, 1)">删除
                 </el-button>
-                <el-button v-else v-perm="'org:employee:delete'" link type="danger"
+                <el-button :icon="Delete" v-else v-perm="'org:employee:delete'" link type="danger"
                            @click="handleDeleteCert(row)">删除
                 </el-button>
               </template>
@@ -225,8 +223,14 @@
 <script lang="js" setup>
 import {computed, reactive, ref, watch} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Plus} from '@element-plus/icons-vue'
-import {getDictLabelByValue} from '@/lib/employeeDict'
+import {Plus, Delete} from '@element-plus/icons-vue'
+import {
+    filterPositionOptions,
+    filterTitleOptions,
+    getDictLabelByValue,
+    isPositionAllowedForEmpType,
+    isTitleAllowedForEmpType
+} from '@/lib/employeeDict'
 import {
   createEmployee,
   deleteEmployeeQualification,
@@ -267,6 +271,9 @@ const employmentTagType = computed(() => (formData.employmentStatus === 2 ? 'dan
 // 病区（护理人员填）与医疗组（医生填）：与科室是两个正交维度，护士挂病区、医生挂科室+医疗组
 const wardOptions = ref([])
 const groupOptions = ref([])
+// 医疗组全量：未选病区时的候选（选了病区就按病区所属科室重取，见 handleWardChange）
+let allGroupOptions = []
+const groupLoading = ref(false)
 const certTypeOptions = ref([])  // 资格证书类型
 const certOrgOptions = ref([])   // 证书发证机关
 let refLoaded = false
@@ -278,13 +285,70 @@ const loadRefs = async () => {
     const [wardRes, groupRes] = await Promise.all([getWardSelectList(), getMedGroupSelectList()])
     // 下拉失败不阻断员工表单：病区/医疗组是可选归属，取不到就是空列表
     if (wardRes && wardRes.code === 200) wardOptions.value = wardRes.data || []
-    if (groupRes && groupRes.code === 200) groupOptions.value = groupRes.data || []
+    if (groupRes && groupRes.code === 200) {
+      allGroupOptions = groupRes.data || []
+      groupOptions.value = allGroupOptions
+    }
     const map = await loadDictDataMap('his_emp_cert_type,his_emp_cert_org')
     certTypeOptions.value = map['his_emp_cert_type'] || []
     certOrgOptions.value = map['his_emp_cert_org'] || []
   } catch (error) {
     refLoaded = false
     console.error('加载员工表单参照数据失败', error)
+  }
+}
+
+/** 病区所属科室：医疗组按科室挂，选病区后候选只剩该科室的组 */
+const wardDeptIdOf = (wardId) => {
+  const ward = wardOptions.value.find(item => String(item.wardId) === String(wardId))
+  return ward ? ward.deptId : null
+}
+
+/**
+ * 病区变了 → 医疗组候选跟着变（按该病区所属科室重取），
+ * 原医疗组不在新候选里就清空：留着会落出「骨科病区 + 心内科主诊组」这种跨科归属。
+ */
+const syncGroupOptions = async (wardId) => {
+  const deptId = wardDeptIdOf(wardId)
+  if (!deptId) {
+    groupOptions.value = allGroupOptions
+    return
+  }
+  groupLoading.value = true
+  try {
+    const res = await getMedGroupSelectList(deptId)
+    groupOptions.value = res && res.code === 200 ? (res.data || []) : []
+  } catch (error) {
+    console.error('按病区加载医疗组失败', error)
+    groupOptions.value = []
+  } finally {
+    groupLoading.value = false
+  }
+}
+
+const handleWardChange = async (wardId) => {
+  const keepGroupId = formData.groupId
+  await syncGroupOptions(wardId)
+  const stillValid = groupOptions.value.some(item => String(item.id) === String(keepGroupId))
+  if (keepGroupId && !stillValid) {
+    formData.groupId = null
+    ElMessage.info('医疗组已按所选病区的科室重取，原医疗组不属于该科室，已清空')
+  }
+}
+
+/** 员工类型变了 → 当前职称/职位若不属于该类型系列，清掉让人重选（不静默留一个跨度组合） */
+const handleEmpTypeChange = (empType) => {
+  const cleared = []
+  if (formData.title && !isTitleAllowedForEmpType(empType, formData.title)) {
+    formData.title = ''
+    cleared.push('职称')
+  }
+  if (formData.position && !isPositionAllowedForEmpType(empType, formData.position)) {
+    formData.position = ''
+    cleared.push('职位')
+  }
+  if (cleared.length) {
+    ElMessage.info(`${cleared.join('、')}与所选员工类型不匹配，已清空，请重新选择`)
   }
 }
 
@@ -315,7 +379,15 @@ const formData = reactive({
   groupId: null,
 })
 
+// 职称/职位候选按员工类型收敛：医生看不到护师/护士岗，护士看不到医师岗。
+// 码值分组与口径说明在 lib/employeeDict.js（与后端写入校验同源）
+const titleCandidates = computed(() => filterTitleOptions(formData.empType, props.titleOptions))
+const positionCandidates = computed(() => filterPositionOptions(formData.empType, props.positionOptions))
+
 const rules = {
+  empType: [
+    {required: true, message: '请选择员工类型', trigger: 'change'},
+  ],
   empName: [
     {required: true, message: '请输入员工姓名', trigger: 'blur'},
   ],
@@ -323,17 +395,42 @@ const rules = {
     {pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号', trigger: 'blur'},
   ],
   idCard: [
-    // 选填：填了就必须是 18 位合法号（只验格式+出生日期，不验校验位 —— 存量档案里编的号校验位多不成立，
-    // 验校验位会让老员工连改个电话都存不了。口径与 lib/patientGender 一致）
+    // 必填：身份证号是员工档案的唯一身份锚点（证书、医保医师备案、DRG 主诊都靠它核对人）
+    {required: true, message: '请输入身份证号', trigger: 'blur'},
+    // 只验格式 + 出生日期，不验校验位 —— 存量档案里编的号校验位多不成立，
+    // 验校验位会让老员工连改个电话都存不了。口径与 lib/patientGender 一致
     {
       validator: (_rule, value, callback) => {
         const v = (value || '').trim()
-        if (!v) return callback()
+        if (!v) return callback(new Error('请输入身份证号'))
         if (!isIdCardFormatLegal(v)) return callback(new Error('请输入 18 位身份证号（末位可为 X）'))
         if (!isIdCardBirthDateLegal(v)) return callback(new Error('身份证号中的出生日期不存在'))
         callback()
       },
       trigger: 'blur',
+    },
+  ],
+  // 职称/职位必须与员工类型同系列：下拉候选已经收敛，这里兜「存量档案 + 手工回填字典码」两路
+  title: [
+    {
+      validator: (_rule, value, callback) => {
+        if (value && !isTitleAllowedForEmpType(formData.empType, value)) {
+          return callback(new Error('该职称不属于所选员工类型的专业系列'))
+        }
+        callback()
+      },
+      trigger: 'change',
+    },
+  ],
+  position: [
+    {
+      validator: (_rule, value, callback) => {
+        if (value && !isPositionAllowedForEmpType(formData.empType, value)) {
+          return callback(new Error('该职位不属于所选员工类型的岗位类别'))
+        }
+        callback()
+      },
+      trigger: 'change',
     },
   ],
 }
@@ -362,8 +459,10 @@ const resetForm = () => {
 watch(visible, async (open) => {
   if (!open) return
   resetForm()
+  groupOptions.value = allGroupOptions
   await loadRefs()
   if (!props.row) {
+    groupOptions.value = allGroupOptions
     return
   }
   try {
@@ -390,6 +489,8 @@ watch(visible, async (open) => {
       formData.leaveReason = data.leaveReason || ''
       formData.wardId = data.wardId || null
       formData.groupId = data.groupId || null
+      // 回填后按已挂病区的科室重取医疗组候选，否则 el-select 只有裸 id、看不到组名
+      await syncGroupOptions(formData.wardId)
       loadCertRows(data.id)
     }
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
@@ -418,7 +519,16 @@ const handleSubmit = async () => {
   submitLoading.value = true
   try {
     // 岗位与签名笔迹分别走独立弹框保存；本表单只提交档案基本信息与证书
-    const submitData = {...formData}
+    const submitData = {...formData, idCard: (formData.idCard || '').trim()}
+    // 兜一层：职称/职位与员工类型不同系列就不让提交（下拉候选已收敛，这里防「改类型时旧值没清掉」）
+    if (submitData.title && !isTitleAllowedForEmpType(submitData.empType, submitData.title)) {
+      ElMessage.warning('职称与所选员工类型不匹配，请重新选择职称')
+      return
+    }
+    if (submitData.position && !isPositionAllowedForEmpType(submitData.empType, submitData.position)) {
+      ElMessage.warning('职位与所选员工类型不匹配，请重新选择职位')
+      return
+    }
 
     let res
     if (formData.id) {

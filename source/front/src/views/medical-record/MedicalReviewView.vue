@@ -74,21 +74,21 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click="viewDetail(row)">
+            <el-button :icon="View" link type="primary" @click="viewDetail(row)">
               <el-icon class="mr-0.5">
                 <View/>
               </el-icon>
               详情
             </el-button>
             <template v-if="row.reviewStatus === 1">
-              <el-button v-perm="'emr:medicalReview:edit'" link size="small" type="success"
+              <el-button :icon="CircleCheck" v-perm="'emr:medicalReview:edit'" link type="success"
                          @click="handleReview(row, true)">
                 <el-icon class="mr-0.5">
                   <Check/>
                 </el-icon>
                 通过
               </el-button>
-              <el-button v-perm="'emr:medicalReview:edit'" link size="small" type="danger"
+              <el-button :icon="CircleClose" v-perm="'emr:medicalReview:edit'" link type="danger"
                          @click="handleReview(row, false)">
                 <el-icon class="mr-0.5">
                   <Close/>
@@ -250,7 +250,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {Check, Close, Refresh, Search, View} from '@element-plus/icons-vue';
+import {Check, Close, Refresh, Search, View, CircleClose, CircleCheck} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {getRecordDetail, getRecordListPage, reviewRecord} from '@/api/emr';
 import {patientGenderText} from '@/lib/patientGender';

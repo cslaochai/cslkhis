@@ -145,7 +145,7 @@
                 </el-table-column>
                 <el-table-column fixed="right" label="操作" width="90">
                   <template #default="{ row }">
-                    <el-button link size="small" type="primary" @click="openDetail(row)">详情</el-button>
+                    <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
                   </template>
                 </el-table-column>
               </el-table>
@@ -216,7 +216,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="90">
               <template #default="{ row }">
-                <el-button link size="small" type="primary" @click="openDetail(row)">详情</el-button>
+                <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -286,7 +286,6 @@
                     :data-testid="`p5-empi-log-revert-${$index}`"
                     :icon="RefreshLeft"
                     link
-                    size="small"
                     type="danger"
                     @click="handleRevert(row)"
                 >
@@ -409,7 +408,7 @@
  *   - 合并**可撤销**，所以每次合并都要求写清依据。
  */
 import {computed, onMounted, reactive, ref} from 'vue';
-import {Link, Refresh, RefreshLeft, Search, WarnTriangleFilled} from '@element-plus/icons-vue';
+import {Link, Refresh, RefreshLeft, Search, WarnTriangleFilled, View} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {

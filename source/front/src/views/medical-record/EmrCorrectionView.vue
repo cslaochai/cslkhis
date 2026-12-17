@@ -69,27 +69,27 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="220">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click.stop="openDetail(row)">详情</el-button>
-            <el-button
+            <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情</el-button>
+            <el-button :icon="CircleCheck"
                 v-if="Number(row.status) === 1"
                 v-perm="'emr:correction:deptApprove'"
-                link size="small" type="warning"
+                link type="warning"
                 @click.stop="openOpinion(row, 'dept')"
             >
               科室审核
             </el-button>
-            <el-button
+            <el-button :icon="CircleCheck"
                 v-if="Number(row.status) === 2"
                 v-perm="'emr:correction:medicalApprove'"
-                link size="small" type="warning"
+                link type="warning"
                 @click.stop="openOpinion(row, 'medical')"
             >
               医务审批
             </el-button>
-            <el-button
+            <el-button :icon="CircleClose"
                 v-if="[1, 2].includes(Number(row.status))"
                 v-perm="'emr:correction:apply'"
-                link size="small" type="danger"
+                link type="danger"
                 @click.stop="revoke(row)"
             >
               撤回
@@ -201,7 +201,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleClose, CircleCheck, View} from '@element-plus/icons-vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import {

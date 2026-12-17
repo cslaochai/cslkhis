@@ -51,4 +51,14 @@ public interface RecordQcFlowService {
      * 流转时间线（action_time 升序）
      */
     List<RecordQcFlowActionVO> listActions(Long flowId);
+
+    /**
+     * 当前级人工补录一条缺陷（机器规则查不出来的问题，人审补进来）
+     */
+    void addManualIssue(RecordQcFlowIssueDTO dto);
+
+    /**
+     * 机器质控不通过 + 病案已归档 + 无在途流转 → 自动发起科级待审，返回本轮发起条数
+     */
+    int autoStartFromFailedQc(int limit);
 }

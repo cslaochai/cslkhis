@@ -156,7 +156,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="80">
           <template #default="{ row }">
-            <el-button :icon="View" link size="small" type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
           </template>
         </el-table-column>
         <template #empty>

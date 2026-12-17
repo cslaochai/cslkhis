@@ -147,14 +147,14 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="230">
             <template #default="{ row }">
-              <el-button data-testid="icu-st-view-btn" link size="small" type="primary"
+              <el-button :icon="View" data-testid="icu-st-view-btn" link type="primary"
                          @click.stop="openStayView(row.id)">详情
               </el-button>
-              <el-button v-if="canEditStay(row.status)" v-perm="'ipd:icu:add'" data-testid="icu-st-edit-btn" link size="small"
+              <el-button :icon="Edit" v-if="canEditStay(row.status)" v-perm="'ipd:icu:add'" data-testid="icu-st-edit-btn" link
                          type="primary"
                          @click.stop="openAdmit(null, row)">修改
               </el-button>
-              <el-button v-if="canOutStay(row.status)" v-perm="'ipd:icu:add'" data-testid="icu-st-out-btn" link size="small"
+              <el-button :icon="Right" v-if="canOutStay(row.status)" v-perm="'ipd:icu:add'" data-testid="icu-st-out-btn" link
                          type="warning"
                          @click.stop="openOut(row)">出科
               </el-button>
@@ -238,8 +238,7 @@
           <el-table-column label="记录人" prop="recorderName" width="100"/>
           <el-table-column fixed="right" label="操作" width="90">
             <template #default="{ row }">
-              <el-button v-if="canWriteMonitor(row.stayStatus)" v-perm="'ipd:icu:edit'" data-testid="icu-mo-edit-btn" link
-                         size="small" type="primary" @click.stop="openMonitorEdit(row)">修改
+              <el-button :icon="Edit" v-if="canWriteMonitor(row.stayStatus)" v-perm="'ipd:icu:edit'" data-testid="icu-mo-edit-btn" link type="primary" @click.stop="openMonitorEdit(row)">修改
               </el-button>
               <span v-else class="text-xs text-slate-400">已封账</span>
             </template>
@@ -363,7 +362,7 @@
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Edit, Right, View} from '@element-plus/icons-vue';
 import {
   getIcuBedBoard,
   getIcuMonitorTrend,

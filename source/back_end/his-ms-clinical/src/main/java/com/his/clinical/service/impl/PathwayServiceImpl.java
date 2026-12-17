@@ -6,18 +6,23 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.base.PageResult;
 import com.his.common.entity.CurrentUser;
+import com.his.common.enums.PathwayEnrollSourceEnum;
 import com.his.common.enums.PathwayEnrollStatusEnum;
+import com.his.common.enums.PathwayNoEnrollReasonEnum;
 import com.his.common.enums.PathwayStatusEnum;
+import com.his.common.enums.YesOrNoEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.clinical.dto.*;
 import com.his.clinical.entity.BizPathway;
 import com.his.clinical.entity.BizPathwayEnroll;
+import com.his.clinical.entity.BizPathwayNoEnroll;
 import com.his.clinical.entity.BizPathwayStep;
 import com.his.clinical.entity.BizPathwayVariance;
 import com.his.clinical.mapper.BizPathwayEnrollMapper;
 import com.his.clinical.mapper.BizPathwayMapper;
+import com.his.clinical.mapper.BizPathwayNoEnrollMapper;
 import com.his.clinical.mapper.BizPathwayStepMapper;
 import com.his.clinical.mapper.BizPathwayVarianceMapper;
 import com.his.clinical.service.PathwayService;
@@ -32,8 +37,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -50,11 +59,17 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
      * 原因类文本统一截 200（列宽 255，留余量，超长会把业务失败升级成 Data too long 500）
      */
     private static final int REASON_MAX = 200;
+    /**
+     * 入径及时口径：入院时间到入径时间（登记时刻）不超过 24 小时（1440 分钟）
+     */
+    private static final long TIMELY_MINUTES = 1440;
+    private static final DateTimeFormatter DATE_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private final DeptScopeService deptScopeService;
     private final BizPathwayMapper bizPathwayMapper;
     private final BizPathwayStepMapper bizPathwayStepMapper;
     private final BizPathwayEnrollMapper bizPathwayEnrollMapper;
     private final BizPathwayVarianceMapper bizPathwayVarianceMapper;
+    private final BizPathwayNoEnrollMapper bizPathwayNoEnrollMapper;
     private final RedisSequenceService redisSequenceService;
 
     // 模板
@@ -94,6 +109,49 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
             return null;
         }
         return LocalDate.parse(dateTimeText.substring(0, 10));
+    }
+
+    private static LocalDateTime parseDateTime(String dateTimeText) {
+        if (!TextUtil.hasText(dateTimeText)) {
+            return null;
+        }
+        try {
+            return dateTimeText.length() >= 19
+                    ? LocalDateTime.parse(dateTimeText.substring(0, 19), DATE_TIME_FMT)
+                    : LocalDate.parse(dateTimeText.substring(0, 10)).atStartOfDay();
+        } catch (Exception e) {
+            log.warn("入院时间解析失败: {}", dateTimeText, e);
+            return null;
+        }
+    }
+
+    /**
+     * 入院诊断编码是否命中模板准入编码前缀（逗号分隔，忽略大小写）
+     */
+    private static boolean matchIcdPrefix(String icd10Prefix, String diagnosisCode) {
+        String code = diagnosisCode.trim().toUpperCase();
+        return Arrays.stream(icd10Prefix.split("[,，]"))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(String::toUpperCase)
+                .anyMatch(code::startsWith);
+    }
+
+    /**
+     * 入径及时性：入径时刻 - 入院时刻在 [0, 24h] 内
+     */
+    private static Boolean isTimely(LocalDateTime admitTime, LocalDateTime enrollTime) {
+        if (admitTime == null || enrollTime == null) {
+            return null;
+        }
+        long minutes = Duration.between(admitTime, enrollTime).toMinutes();
+        return minutes >= 0 && minutes <= TIMELY_MINUTES;
+    }
+
+    private static void fillTimely(PathwayEnrollVO vo) {
+        if (vo != null) {
+            vo.setTimely(isTimely(vo.getAdmitTime(), vo.getEnrollTime()));
+        }
     }
 
     private static void validateEnrollDate(LocalDate enrollDate, LocalDate admitDate) {
@@ -150,6 +208,9 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
         entity.setPathwayName(dto.getPathwayName().trim());
         entity.setPathwayCode(code);
         entity.setDiagnosis(TextUtil.trimToNull(dto.getDiagnosis()));
+        entity.setIcd10Prefix(TextUtil.trimToNull(dto.getIcd10Prefix()));
+        entity.setEnrollCriteria(TextUtil.trimToNull(dto.getEnrollCriteria()));
+        entity.setExcludeCriteria(TextUtil.trimToNull(dto.getExcludeCriteria()));
         entity.setVersion(TextUtil.hasText(dto.getVersion()) ? dto.getVersion().trim() : "V1");
         entity.setRemark(dto.getRemark());
         // updateById 跳过 null 字段：科室只支持改值，不支持清空
@@ -235,8 +296,10 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
         Page<PathwayEnrollVO> page = new Page<>(dto.getPageNum(), dto.getPageSize());
         List<PathwayEnrollVO> records = bizPathwayEnrollMapper.selectEnrollPage(page, dto.getPathwayId(),
                 dto.getDeptId(), dto.getStatus(), dto.getEnrollDate(), TextUtil.trimToNull(dto.getPatientName()));
-        records.forEach(v -> v.setCurrentDay(deriveCurrentDay(v.getStatus(), v.getEnrollDate(),
-                v.getFinishDate(), v.getTotalDays())));
+        records.forEach(v -> {
+            v.setCurrentDay(deriveCurrentDay(v.getStatus(), v.getEnrollDate(), v.getFinishDate(), v.getTotalDays()));
+            fillTimely(v);
+        });
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
     }
 
@@ -249,6 +312,7 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
             throw new BusinessException("入径记录不存在或已删除");
         }
         vo.setCurrentDay(deriveCurrentDay(vo.getStatus(), vo.getEnrollDate(), vo.getFinishDate(), vo.getTotalDays()));
+        fillTimely(vo);
         vo.setSteps(bizPathwayStepMapper.selectStepsByPathwayId(vo.getPathwayId()));
         vo.setVariances(bizPathwayVarianceMapper.selectVariancesByEnrollId(id));
         return vo;
@@ -284,6 +348,24 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
             }
             LocalDate admitDate = parseDate(snap.getAdmitTime());
             validateEnrollDate(dto.getEnrollDate(), admitDate);
+            // 入径前置：知情同意（A 类必填已由 DTO @NotNull 兜底，此处为 B 类业务规则：必须已签）
+            if (!Objects.equals(dto.getConsentSigned(), YesOrNoEnum.YES.getCode())) {
+                throw new BusinessException("入径前须告知患者并签署临床路径知情同意书");
+            }
+            // 准入病种校验：模板配置了准入编码前缀时，入院诊断编码须命中其一
+            if (TextUtil.hasText(pathway.getIcd10Prefix())) {
+                String diagCode = TextUtil.trimToNull(snap.getAdmitDiagnosisCode());
+                if (diagCode == null) {
+                    throw new BusinessException("患者入院诊断未填写 ICD-10 编码，无法校验准入病种，请先补全入院诊断");
+                }
+                if (!matchIcdPrefix(pathway.getIcd10Prefix(), diagCode)) {
+                    throw new BusinessException("患者入院诊断编码 " + diagCode + " 不符合该路径准入病种（准入编码前缀："
+                            + pathway.getIcd10Prefix() + "）");
+                }
+            }
+            // 已登记不入径的住院改入径：撤掉不入径登记，保证不入径与在径不并存
+            bizPathwayNoEnrollMapper.delete(new LambdaQueryWrapper<BizPathwayNoEnroll>()
+                    .eq(BizPathwayNoEnroll::getAdmissionId, dto.getAdmissionId()));
 
             enroll = new BizPathwayEnroll();
             enroll.setEnrollNo(redisSequenceService.generatePathwayNo());
@@ -299,7 +381,11 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
             enroll.setDeptId(snap.getDeptId());
             enroll.setDeptName(snap.getDeptName());
             enroll.setDiagnosis(snap.getDiagnosis());
+            enroll.setAdmitTime(parseDateTime(snap.getAdmitTime()));
             enroll.setEnrollDate(dto.getEnrollDate());
+            enroll.setConsentSigned(dto.getConsentSigned());
+            enroll.setEnrollSource(dto.getEnrollSource() != null
+                    ? dto.getEnrollSource() : PathwayEnrollSourceEnum.DOCTOR_STATION.getCode());
             CurrentUser operatorUser = UserUtils.getCurrentUser();
             if (operatorUser == null) {
                 throw new BusinessException("当前用户信息不存在");
@@ -375,6 +461,13 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
         if (!Objects.equals(enroll.getStatus(), PathwayEnrollStatusEnum.ENROLLED.getCode())) {
             throw new BusinessException("仅在径记录允许完成");
         }
+        // 提前完成（路径日未走满总日数）属临床提前结束路径，必须填写说明
+        Integer currentDay = deriveCurrentDay(enroll.getStatus(), enroll.getEnrollDate(), null, enroll.getTotalDays());
+        boolean earlyFinish = currentDay != null && enroll.getTotalDays() != null && currentDay < enroll.getTotalDays();
+        if (earlyFinish && !TextUtil.hasText(dto.getReason())) {
+            throw new BusinessException("当前为第 " + currentDay + " 路径日（共 " + enroll.getTotalDays()
+                    + " 天），提前完成须填写说明");
+        }
         // 有变异不挡完成：完成=按计划走完或临床认可的结局
         enroll.setStatus(PathwayEnrollStatusEnum.FINISHED.getCode());
         enroll.setFinishDate(LocalDate.now());
@@ -417,13 +510,19 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
     public PathwayAnalysisVO analysis(Long pathwayId) {
         PathwayAnalysisVO vo = new PathwayAnalysisVO();
         List<PathwayAnalysisVO.Row> rows = bizPathwayVarianceMapper.selectEnrollStats(pathwayId);
-        rows.forEach(r -> r.setFinishRate(rate(r.getFinishCount(), r.getEnrollCount())));
+        rows.forEach(r -> {
+            r.setFinishRate(rate(r.getFinishCount(), r.getEnrollCount()));
+            r.setTimelyRate(rate(r.getTimelyCount(), r.getEnrollCount()));
+        });
         vo.setRows(rows);
         vo.setEnrollCount(sum(rows.stream().map(PathwayAnalysisVO.Row::getEnrollCount).toList()));
         vo.setFinishCount(sum(rows.stream().map(PathwayAnalysisVO.Row::getFinishCount).toList()));
         vo.setAbortCount(sum(rows.stream().map(PathwayAnalysisVO.Row::getAbortCount).toList()));
         vo.setVarianceCount(sum(rows.stream().map(PathwayAnalysisVO.Row::getVarianceCount).toList()));
         vo.setFinishRate(rate(vo.getFinishCount(), vo.getEnrollCount()));
+        vo.setTimelyCount(sum(rows.stream().map(PathwayAnalysisVO.Row::getTimelyCount).toList()));
+        vo.setTimelyRate(rate(vo.getTimelyCount(), vo.getEnrollCount()));
+        vo.setNoEnrollCount(bizPathwayNoEnrollMapper.countAll());
         vo.setTypeStats(bizPathwayVarianceMapper.selectVarianceTypeStats(pathwayId));
         vo.setTopReasons(bizPathwayVarianceMapper.selectTopReasons(pathwayId, 10));
         return vo;
@@ -438,8 +537,103 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
         checkDeptAccess(enroll.getDeptId());
         PathwayEnrollVO vo = bizPathwayEnrollMapper.selectEnrollById(enroll.getId());
         vo.setCurrentDay(deriveCurrentDay(vo.getStatus(), vo.getEnrollDate(), vo.getFinishDate(), vo.getTotalDays()));
+        fillTimely(vo);
         vo.setSteps(bizPathwayStepMapper.selectStepsByPathwayId(vo.getPathwayId()));
         return vo;
+    }
+
+    // 不入径登记
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public PathwayNoEnrollVO noEnrollUpsert(NoEnrollUpsertDTO dto) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        PathwayAdmissionVO snap = bizPathwayEnrollMapper.selectAdmissionSnapshot(dto.getAdmissionId());
+        if (snap == null) {
+            throw new BusinessException("入院记录不存在");
+        }
+        checkDeptAccess(snap.getDeptId());
+        if (!Objects.equals(snap.getAdmitStatus(), 1)) {
+            throw new BusinessException("患者已出院，不能登记不入径原因");
+        }
+        if (bizPathwayEnrollMapper.countActiveByAdmission(dto.getAdmissionId()) > 0) {
+            throw new BusinessException("该次住院已在径，无需登记不入径");
+        }
+        String reason = TextUtil.trimToNull(dto.getReason());
+        // 条件必填：原因类型选「其他」时须写说明，否则说明文字为空没有可追溯信息
+        if (Objects.equals(dto.getReasonType(), PathwayNoEnrollReasonEnum.OTHER.getCode())
+                && reason == null) {
+            throw new BusinessException("不入径原因选择「其他」时须填写说明");
+        }
+        String reasonCut = reason == null ? null : TextUtil.cut(reason, REASON_MAX);
+        BizPathwayNoEnroll existing = bizPathwayNoEnrollMapper.selectByAdmission(dto.getAdmissionId());
+        if (existing == null) {
+            BizPathwayNoEnroll entity = new BizPathwayNoEnroll();
+            entity.setAdmissionId(snap.getAdmissionId());
+            entity.setPatientId(snap.getPatientId());
+            entity.setPatientNo(snap.getPatientNo());
+            entity.setPatientName(snap.getPatientName());
+            entity.setDeptId(snap.getDeptId());
+            entity.setDeptName(snap.getDeptName());
+            entity.setDiagnosis(snap.getDiagnosis());
+            entity.setReasonType(dto.getReasonType());
+            entity.setReason(reasonCut);
+            entity.setRecorderId(operatorUser.getEmployeeId());
+            entity.setRecorderName(operatorUser.getRealName());
+            entity.setRecordTime(TimeUtil.nowSeconds());
+            bizPathwayNoEnrollMapper.insert(entity);
+        } else {
+            existing.setReasonType(dto.getReasonType());
+            existing.setReason(reasonCut);
+            existing.setRecorderId(operatorUser.getEmployeeId());
+            existing.setRecorderName(operatorUser.getRealName());
+            existing.setRecordTime(TimeUtil.nowSeconds());
+            if (bizPathwayNoEnrollMapper.updateById(existing) <= 0) {
+                throw new BusinessException("不入径登记更新失败");
+            }
+        }
+        return noEnrollByAdmission(dto.getAdmissionId());
+    }
+
+    @Override
+    public PathwayNoEnrollVO noEnrollByAdmission(Long admissionId) {
+        BizPathwayNoEnroll entity = bizPathwayNoEnrollMapper.selectByAdmission(admissionId);
+        if (entity == null) {
+            return null;
+        }
+        checkDeptAccess(entity.getDeptId());
+        PathwayNoEnrollVO vo = new PathwayNoEnrollVO();
+        vo.setId(entity.getId());
+        vo.setAdmissionId(entity.getAdmissionId());
+        vo.setPatientId(entity.getPatientId());
+        vo.setPatientNo(entity.getPatientNo());
+        vo.setPatientName(entity.getPatientName());
+        vo.setDeptId(entity.getDeptId());
+        vo.setDeptName(entity.getDeptName());
+        vo.setDiagnosis(entity.getDiagnosis());
+        vo.setReasonType(entity.getReasonType());
+        vo.setReason(entity.getReason());
+        vo.setRecorderName(entity.getRecorderName());
+        vo.setRecordTime(entity.getRecordTime());
+        PathwayAdmissionVO snap = bizPathwayEnrollMapper.selectAdmissionSnapshot(admissionId);
+        if (snap != null) {
+            vo.setAdmissionNo(snap.getAdmissionNo());
+        }
+        return vo;
+    }
+
+    @Override
+    public PageResult<PathwayNoEnrollVO> noEnrollListPage(NoEnrollPageQueryDTO dto) {
+        if (dto.getDeptId() != null) {
+            checkDeptAccess(dto.getDeptId());
+        }
+        Page<PathwayNoEnrollVO> page = new Page<>(dto.getPageNum(), dto.getPageSize());
+        List<PathwayNoEnrollVO> records = bizPathwayNoEnrollMapper.selectNoEnrollPage(page, dto.getDeptId(),
+                dto.getReasonType(), TextUtil.trimToNull(dto.getKeyword()));
+        return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
     }
 
     @Override

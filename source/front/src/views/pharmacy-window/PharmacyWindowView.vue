@@ -101,16 +101,16 @@
         <el-table-column label="发药时间" prop="dispensingTime" width="160"/>
         <el-table-column fixed="right" label="操作" width="250">
           <template #default="{ row }">
-            <el-button link type="primary" @click.stop="viewDetail(row)">详情</el-button>
+            <el-button :icon="View" link type="primary" @click.stop="viewDetail(row)">详情</el-button>
             <template v-if="row.dispensingStatus === 1">
               <el-button v-perm="'pharmacy:dispensing:edit'" :icon="Check" data-testid="pharm-dispense-btn" link
                          type="primary" @click.stop="startDispense(row, false)">发药
               </el-button>
-              <el-button v-perm="'pharmacy:dispensing:edit'" data-testid="pharm-dispense-all-btn" link plain
+              <el-button :icon="Box" v-perm="'pharmacy:dispensing:edit'" data-testid="pharm-dispense-all-btn" link
                          type="primary" @click.stop="startDispense(row, true)">整单发药
               </el-button>
             </template>
-            <el-button v-else-if="row.dispensingStatus === 2" v-perm="'pharmacy:dispensing:edit'" link type="warning"
+            <el-button :icon="RefreshLeft" v-else-if="row.dispensingStatus === 2" v-perm="'pharmacy:dispensing:edit'" link type="warning"
                        @click.stop="handleReturn(row)">退药
             </el-button>
             <span v-else class="text-slate-400">—</span>
@@ -162,7 +162,7 @@
  * 一律把后端的结论原样摆出来。
  */
 import {onMounted, ref} from 'vue';
-import {Check, Clock, Refresh, RefreshLeft, Search} from '@element-plus/icons-vue';
+import {Check, Clock, Refresh, RefreshLeft, Search, Box, View} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import request from '@/api/request';
 import {getDispensingList, returnDrug} from '@/api/dispensing';

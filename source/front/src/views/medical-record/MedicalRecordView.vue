@@ -106,23 +106,23 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="220">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click="openRecordPage(row)">
+            <el-button :icon="Document" link type="primary" @click="openRecordPage(row)">
               <el-icon class="mr-0.5">
                 <Document/>
               </el-icon>
               门诊病案首页
             </el-button>
-            <el-button
+            <el-button :icon="EditPen"
               v-if="Number(row.recordStatus) === 1"
-              link size="small" type="success"
+              link type="success"
               @click="resumeDraft(row)"
             >
               继续书写
             </el-button>
-            <el-button
+            <el-button :icon="EditPen"
                 v-if="[2, 3].includes(Number(row.recordStatus))"
                 v-perm="'emr:correction:apply'"
-                link size="small" type="warning"
+                link type="warning"
                 @click="openApply(row)"
             >
               申请更正
@@ -329,7 +329,7 @@
 <script setup>
 import {onMounted, ref} from 'vue';
 import {useRouter} from 'vue-router';
-import {Document, Refresh, Search} from '@element-plus/icons-vue';
+import {Document, Refresh, Search, EditPen} from '@element-plus/icons-vue';
 import {getMyReceivingDrafts, getRecordDetail, getRecordListPage} from '@/api/emr';
 import MedicalRecordHandoverDialog from './MedicalRecordHandoverDialog.vue';
 import EmrCorrectionApplyDialog from './EmrCorrectionApplyDialog.vue';

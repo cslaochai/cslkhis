@@ -109,7 +109,7 @@
                 </el-table-column>
                 <el-table-column fixed="right" label="操作" width="180">
                   <template #default="{ row }">
-                    <el-button
+                    <el-button :icon="Star"
                         v-if="row.isPrimary !== 1"
                         v-perm="'org:medSubject:add'"
                         link
@@ -118,7 +118,7 @@
                     >
                       设为主科目
                     </el-button>
-                    <el-button
+                    <el-button :icon="Delete"
                         v-perm="'org:medSubject:add'"
                         link
                         type="danger"
@@ -198,7 +198,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="230">
               <template #default="{ row }">
-                <el-button
+                <el-button :icon="Plus"
                     v-if="row.subjectLevel === 1"
                     v-perm="'org:medSubject:add'"
                     link
@@ -207,10 +207,10 @@
                 >
                   新增下级
                 </el-button>
-                <el-button v-perm="'org:medSubject:add'" link type="primary" @click="handleEditSubject(row)">
+                <el-button :icon="Edit" v-perm="'org:medSubject:add'" link type="primary" @click="handleEditSubject(row)">
                   编辑
                 </el-button>
-                <el-button v-perm="'org:medSubject:delete'" link type="danger" @click="handleDeleteSubject(row)">
+                <el-button :icon="Delete" v-perm="'org:medSubject:delete'" link type="danger" @click="handleDeleteSubject(row)">
                   删除
                 </el-button>
               </template>
@@ -245,7 +245,7 @@
 <script lang="js" setup>
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Plus, Search, Expand, Fold, Refresh} from '@element-plus/icons-vue'
+import {Plus, Search, Expand, Fold, Refresh, Delete, Edit, Star} from '@element-plus/icons-vue'
 import {
   deleteMedSubject,
   getDepartmentTree,

@@ -124,17 +124,17 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="215">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button v-if="canAct(row, 'handle')" link type="warning" @click="openAction(row, 'handle')">处理
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="Tools" v-if="canAct(row, 'handle')" link type="warning" @click="openAction(row, 'handle')">处理
             </el-button>
-            <el-button v-if="canAct(row, 'rectify')" link type="success" @click="openAction(row, 'rectify')">整改
+            <el-button :icon="EditPen" v-if="canAct(row, 'rectify')" link type="success" @click="openAction(row, 'rectify')">整改
             </el-button>
-            <el-button v-if="canAct(row, 'close')" link type="primary" @click="openAction(row, 'close')">结案
+            <el-button :icon="CircleCheck" v-if="canAct(row, 'close')" link type="primary" @click="openAction(row, 'close')">结案
             </el-button>
-            <el-button v-if="canEdit(row)" v-perm="'emr:adverseEvent:edit'" link type="primary" @click="openEdit(row)">
+            <el-button :icon="Edit" v-if="canEdit(row)" v-perm="'emr:adverseEvent:edit'" link type="primary" @click="openEdit(row)">
               编辑
             </el-button>
-            <el-button v-if="canDelete(row)" v-perm="'emr:adverseEvent:delete'" link type="danger" @click="remove(row)">
+            <el-button :icon="Delete" v-if="canDelete(row)" v-perm="'emr:adverseEvent:delete'" link type="danger" @click="remove(row)">
               删除
             </el-button>
           </template>
@@ -188,7 +188,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, WarningFilled} from '@element-plus/icons-vue';
+import {Refresh, Search, WarningFilled, Delete, Edit, CircleCheck, EditPen, Tools, View} from '@element-plus/icons-vue';
 import {
   closeAdverseEvent,
   deleteAdverseEvent,

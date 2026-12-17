@@ -13,7 +13,9 @@ public enum RecordQcActionEnum {
     APPROVE(2, "审核通过"),
     RETURN(3, "退回整改"),
     RESUBMIT(4, "整改提交"),
-    FINAL(5, "终审通过");
+    FINAL(5, "终审通过"),
+    /** 任一审核级人工补录缺陷（机器规则查不出来的问题） */
+    ADD_ISSUE(6, "补录缺陷");
 
     private final int code;
     private final String label;

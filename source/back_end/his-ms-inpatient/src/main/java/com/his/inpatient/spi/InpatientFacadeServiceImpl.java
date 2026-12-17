@@ -65,6 +65,8 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
 
     private final PatientVisitFacadeService patientVisitFacadeService;
 
+    private final SystemFacadeService systemFacadeService;
+
     private final RedisSequenceService redisSequenceService;
 
     private final SysMessageService sysMessageService;
@@ -405,6 +407,30 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         return vo;
     }
 
+    @Override
+    public List<String> listExamOrderItemNames(Long admissionId) {
+        if (admissionId == null) {
+            return List.of();
+        }
+        // 只取「在用」的检查/检验医嘱：已停止(5)、已作废(6)、已退回(7) 的项目不再代表本次住院的检查事实
+        List<BizInpatientOrder> orders = bizInpatientOrderMapper.selectList(new LambdaQueryWrapper<BizInpatientOrder>()
+                .eq(BizInpatientOrder::getAdmissionId, admissionId)
+                .in(BizInpatientOrder::getOrderClass,
+                        OrderClassEnum.EXAMINATION.getCode(), OrderClassEnum.LABORATORY.getCode())
+                .notIn(BizInpatientOrder::getOrderStatus,
+                        InpatientOrderStatusEnum.STOPPED.getCode(),
+                        InpatientOrderStatusEnum.CANCELLED.getCode(),
+                        InpatientOrderStatusEnum.RETURNED.getCode()));
+        if (orders == null || orders.isEmpty()) {
+            return List.of();
+        }
+        return orders.stream()
+                .map(BizInpatientOrder::getItemName)
+                .filter(TextUtil::hasText)
+                .distinct()
+                .collect(Collectors.toList());
+    }
+
     /**
      * 补入院时间、出院时间与病案首页关键项。首页/登记缺失时留空，
      * 由质控规则判「未填写」而不是在这里猜默认值。
@@ -557,6 +583,9 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         brief.setPatientId(e.getPatientId());
         brief.setAdmitTime(e.getAdmitTime());
         brief.setAdmitDoctorId(e.getAdmitDoctorId());
+        EmployeeBriefVO admitDoctor = e.getAdmitDoctorId() == null ? null
+                : systemFacadeService.findEmployee(e.getAdmitDoctorId());
+        brief.setAdmitDoctorName(admitDoctor == null ? null : admitDoctor.getEmpName());
         brief.setDiagnosis(e.getDiagnosis());
         brief.setMdtrtId(e.getMdtrtId());
         return brief;

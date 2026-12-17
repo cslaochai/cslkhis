@@ -40,8 +40,8 @@
             <el-table-column label="备注" prop="remark" min-width="160" show-overflow-tooltip/>
             <el-table-column label="操作" width="150" align="center" fixed="right">
               <template #default="{ row }">
-                <el-button v-perm="PERM_EDIT" link type="primary" size="small" @click="openRuleEdit(row)">编辑</el-button>
-                <el-button v-perm="PERM_EDIT" link type="danger" size="small" @click="deleteRule(row)">删除</el-button>
+                <el-button :icon="Edit" v-perm="PERM_EDIT" link type="primary" @click="openRuleEdit(row)">编辑</el-button>
+                <el-button :icon="Delete" v-perm="PERM_EDIT" link type="danger" @click="deleteRule(row)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -105,13 +105,13 @@
             <el-table-column label="创建人" prop="creatorName" width="100"/>
             <el-table-column label="操作" width="220" align="center" fixed="right">
               <template #default="{ row }">
-                <el-button v-perm="PERM_ADD" link type="primary" size="small" @click="openApply(row)">套用</el-button>
-                <el-button link type="primary" size="small" @click="viewTemplate(row)">明细</el-button>
-                <el-button v-perm="PERM_EDIT" link type="primary" size="small" @click="openTemplateEdit(row)">编辑</el-button>
-                <el-button v-perm="PERM_EDIT" link type="warning" size="small" @click="toggleStatus(row)">
+                <el-button :icon="CopyDocument" v-perm="PERM_ADD" link type="primary" @click="openApply(row)">套用</el-button>
+                <el-button :icon="View" link type="primary" @click="viewTemplate(row)">明细</el-button>
+                <el-button :icon="Edit" v-perm="PERM_EDIT" link type="primary" @click="openTemplateEdit(row)">编辑</el-button>
+                <el-button :icon="row.status === 1 ? CircleClose : CircleCheck" v-perm="PERM_EDIT" link type="warning" @click="toggleStatus(row)">
                   {{ row.status === 1 ? '停用' : '启用' }}
                 </el-button>
-                <el-button v-perm="PERM_DELETE" link type="danger" size="small" @click="removeTemplate(row)">删除</el-button>
+                <el-button :icon="Delete" v-perm="PERM_DELETE" link type="danger" @click="removeTemplate(row)">删除</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -279,7 +279,7 @@
           </el-table-column>
           <el-table-column label="操作" width="70" align="center">
             <template #default="{ $index }">
-              <el-button link type="danger" size="small" @click="tplForm.items.splice($index, 1)">删</el-button>
+              <el-button :icon="Delete" link type="danger" @click="tplForm.items.splice($index, 1)">删</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -380,7 +380,7 @@
 <script setup>
 import {ref, reactive, computed, onMounted, nextTick} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Plus, Search, MagicStick} from '@element-plus/icons-vue'
+import {Plus, Search, MagicStick, Delete, CircleClose, CircleCheck, Edit, View, CopyDocument} from '@element-plus/icons-vue'
 import {PAGE_SIZES, DEFAULT_PAGE_SIZE} from '@/lib/pagination'
 import {PERM_ADD, PERM_EDIT, PERM_DELETE, loadNurseUnitOptions} from '@/lib/nurseSchedule'
 import {staffOptionLabel} from '@/lib/staffLabel'

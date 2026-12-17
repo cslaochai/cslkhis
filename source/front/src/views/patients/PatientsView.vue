@@ -142,11 +142,11 @@
         </el-table-column>
         <el-table-column align="right" fixed="right" label="操作" width="190">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click.stop="handleViewDetail(row)">详情</el-button>
+            <el-button :icon="View" link type="primary" @click.stop="handleViewDetail(row)">详情</el-button>
             <!-- 患者标签是窗口/护士的运营标记（VIP、欠费、注意事项）：超级管理员的工作对象是配置不是患者，入口不给 -->
-            <el-button v-if="!isSystemAdmin" link size="small" type="primary" @click.stop="openTagDialog(row)">标签</el-button>
-            <el-button v-perm="'patient:edit'" link size="small" type="primary" @click.stop="openEdit(row)">编辑</el-button>
-            <el-button v-perm="'patient:edit'" link size="small" type="danger" @click.stop="handleDelete(row)">删除</el-button>
+            <el-button :icon="CollectionTag" v-if="!isSystemAdmin" link type="primary" @click.stop="openTagDialog(row)">标签</el-button>
+            <el-button :icon="Edit" v-perm="'patient:edit'" link type="primary" @click.stop="openEdit(row)">编辑</el-button>
+            <el-button :icon="Delete" v-perm="'patient:edit'" link type="danger" @click.stop="handleDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -182,7 +182,7 @@
 
 <script setup>
 import {onMounted, ref} from 'vue';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, Edit, CollectionTag, View} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {deletePatient, getPatientList} from '@/api/patient';
 import {getDictDataList, getPatientTagList} from '@/api/system';

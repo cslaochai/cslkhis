@@ -119,7 +119,7 @@ watch(
 
 const doAudit = async () => {
   const pin = await pinRef.value?.askPin();
-  if (!pin) return;
+  if (pin == null) return;
   issuing.value = true;
   try {
     await checkupReportAudit({recordId: form.recordId, opinion: form.opinion, pin});

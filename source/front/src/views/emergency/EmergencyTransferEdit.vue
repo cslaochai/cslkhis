@@ -23,7 +23,8 @@
         </el-form-item>
         <el-form-item label="留观床位" required>
           <el-select v-model="obsForm.bedId" :disabled="!obsForm.wardId" class="!w-full"
-                     data-testid="emg-transfer-bed" placeholder="先选病区">
+                     :placeholder="obsForm.wardId ? '选择留观床位' : '先选病区'"
+                     data-testid="emg-transfer-bed">
             <el-option v-for="b in obsBeds" :key="b.bedId" :label="bedLabel(b)" :value="String(b.bedId)"/>
           </el-select>
           <p v-if="obsForm.wardId && !obsBeds.length" class="mt-1 text-xs text-rose-500">该病区暂无空闲床位</p>

@@ -39,6 +39,31 @@ public class BizQcRuleTerm extends BaseEntity {
     private String termType;
 
     /**
+     * 匹配方式（1-子串 2-前缀 3-精确 4-编码段 5-正则）
+     */
+    private Integer matchMode;
+
+    /**
+     * 适用年龄下限（含端点；null 表示不限）
+     */
+    private Integer ageMin;
+
+    /**
+     * 适用年龄上限（含端点；null 表示不限）
+     */
+    private Integer ageMax;
+
+    /**
+     * 年龄单位（1-岁 2-月 3-天）
+     */
+    private Integer ageUnit;
+
+    /**
+     * 关系右值：成对规则（互斥诊断、诊断↔项目）的对方词值，单值规则留空
+     */
+    private String targetTerm;
+
+    /**
      * 同规则内排序
      */
     private Integer sortOrder;

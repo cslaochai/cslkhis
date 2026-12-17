@@ -871,7 +871,13 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         inpatient.setAdmitWay(2); // 入院途径：2-急诊（病案首页口径）
         inpatient.setRegistId(appoint == null ? null : appoint.getId());
         inpatient.setRegistNo(appoint == null ? null : appoint.getRegistNo());
-        inpatient.setDiagnosis(TextUtil.hasText(admitDTO.getDiagnosis()) ? admitDTO.getDiagnosis() : emergency.getDiagnosis());
+        // 急诊初步诊断既进 diagnosis（门诊/急诊诊断留痕），也要落 admitDiagnosisName：
+        // 入院登记只从 admitDiagnosisName 写 biz_admission.admit_diagnosis_name，不补这一步
+        // 病案首页主诊断就是空的（质控 C05/F10 直接判否决）。
+        String admitDiagnosis = TextUtil.hasText(admitDTO.getDiagnosis())
+                ? admitDTO.getDiagnosis() : emergency.getDiagnosis();
+        inpatient.setDiagnosis(admitDiagnosis);
+        inpatient.setAdmitDiagnosisName(admitDiagnosis);
         Long admissionId = inpatientFacadeService.admit(inpatient);
 
         emergency.setEmergencyStatus(EmergencyStatusEnum.ADMITTED.getCode());

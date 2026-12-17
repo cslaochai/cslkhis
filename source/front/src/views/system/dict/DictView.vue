@@ -92,11 +92,11 @@
             </el-table-column>
             <el-table-column label="操作" width="150">
               <template #default="{ row }">
-                <el-button v-if="row.dictSource === 2" v-perm="'system:dict:edit'" link size="small" type="primary"
+                <el-button :icon="Edit" v-if="row.dictSource === 2" v-perm="'system:dict:edit'" link type="primary"
                            @click="handleEditData(row)">
                   编辑
                 </el-button>
-                <el-button v-if="row.dictSource === 2" v-perm="'system:dict:delete'" link size="small" type="danger"
+                <el-button :icon="Delete" v-if="row.dictSource === 2" v-perm="'system:dict:delete'" link type="danger"
                            @click="handleDeleteData(row)">
                   删除
                 </el-button>

@@ -132,7 +132,7 @@
         <el-table-column label="操作" width="220">
           <template #default="{ row }">
             <div class="flex flex-wrap items-center gap-1" @click.stop>
-              <el-button v-for="b in rowActions(row)" :key="b.text" :type="b.type" link size="small"
+              <el-button :icon="b.icon" v-for="b in rowActions(row)" :key="b.text" :type="b.type" link
                          :data-testid="b.testid" @click="b.onClick">
                 {{ b.text }}
               </el-button>
@@ -161,7 +161,7 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Plus, Refresh} from '@element-plus/icons-vue'
+import {Plus, Refresh, Edit, Switch, CircleCheck, Delete} from '@element-plus/icons-vue'
 import {
   auditPublishStaffSchedule,
   auditWeekStaffSchedule,
@@ -391,19 +391,19 @@ const rowActions = (row) => {
   const cells = cellsOf(row)
   const first = cells[0]
   const actions = [
-    {text: '编辑', type: 'primary', testid: 'row-edit', onClick: () => openEdit(first)},
-    {text: '换班/代班', type: 'warning', testid: 'row-swap', onClick: () => {
+    {text: '编辑', type: 'primary', icon: Edit, testid: 'row-edit', onClick: () => openEdit(first)},
+    {text: '换班/代班', type: 'warning', icon: Switch, testid: 'row-swap', onClick: () => {
       swapRow.value = first
       swapVisible.value = true
     }},
   ]
   if (cells.some((c) => canSubmitPublish(c))) {
-    actions.push({text: '提交审核', type: 'success', testid: 'row-submit', onClick: () => handleSubmitRow(cells)})
+    actions.push({text: '提交审核', type: 'success', icon: CircleCheck, testid: 'row-submit', onClick: () => handleSubmitRow(cells)})
   }
   if (cells.some((c) => canAuditPublish(c))) {
-    actions.push({text: '审核发布', type: 'success', testid: 'row-audit', onClick: () => handleAuditRow(cells)})
+    actions.push({text: '审核发布', type: 'success', icon: CircleCheck, testid: 'row-audit', onClick: () => handleAuditRow(cells)})
   }
-  actions.push({text: '删除', type: 'danger', testid: 'row-delete', onClick: () => handleDeleteRow(row, cells)})
+  actions.push({text: '删除', type: 'danger', icon: Delete, testid: 'row-delete', onClick: () => handleDeleteRow(row, cells)})
   return actions
 }
 

@@ -79,7 +79,7 @@
         <el-table-column fixed="right" label="操作" width="130">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button
+            <el-button :icon="RefreshLeft"
                 v-if="Number(row.feeStatus) === 1 || Number(row.feeStatus) === 3"
                 data-testid="fee-reverse"
                 link
@@ -124,7 +124,7 @@
  * 3. 状态由后端流转（待结算→已锁定→已结算 / 已红冲），本页只渲染不翻状态。
  */
 import {onMounted, reactive, ref} from 'vue';
-import {Plus, Refresh, Search, View} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, RefreshLeft} from '@element-plus/icons-vue';
 import {ElMessage} from 'element-plus';
 import {getFeeRecordListPage} from '@/api/feeRecord';
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache';

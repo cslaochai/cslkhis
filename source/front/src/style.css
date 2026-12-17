@@ -205,6 +205,42 @@ body {
     background: linear-gradient(135deg, #1BB5A5, #16A394);
 }
 
+/* 表格操作列文字按钮 hover：EP 默认把字色换成 light-3（浅蓝压白底，几乎看不清），
+   改成「深字 + 极浅底」，鼠标一进去就看得见反馈 */
+.el-table .el-button.is-link:not(.is-disabled):hover,
+.el-table .el-button.is-link:not(.is-disabled):focus-visible {
+    background-color: var(--el-color-primary-light-9);
+}
+
+.el-table .el-button--primary.is-link:not(.is-disabled):hover,
+.el-table .el-button--primary.is-link:not(.is-disabled):focus-visible {
+    color: var(--el-color-primary-dark-2);
+}
+
+.el-table .el-button--success.is-link:not(.is-disabled):hover,
+.el-table .el-button--success.is-link:not(.is-disabled):focus-visible {
+    color: var(--el-color-success-dark-2);
+    background-color: var(--el-color-success-light-9);
+}
+
+.el-table .el-button--warning.is-link:not(.is-disabled):hover,
+.el-table .el-button--warning.is-link:not(.is-disabled):focus-visible {
+    color: var(--el-color-warning-dark-2);
+    background-color: var(--el-color-warning-light-9);
+}
+
+.el-table .el-button--danger.is-link:not(.is-disabled):hover,
+.el-table .el-button--danger.is-link:not(.is-disabled):focus-visible {
+    color: var(--el-color-danger-dark-2);
+    background-color: var(--el-color-danger-light-9);
+}
+
+.el-table .el-button--info.is-link:not(.is-disabled):hover,
+.el-table .el-button--info.is-link:not(.is-disabled):focus-visible {
+    color: var(--el-color-info-dark-2);
+    background-color: var(--el-color-info-light-9);
+}
+
 /* ---------- 输入框 / 选择器 ---------- */
 .el-input__wrapper,
 .el-textarea__inner,

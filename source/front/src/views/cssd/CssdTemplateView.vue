@@ -46,9 +46,9 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="120">
           <template #default="{ row }">
-            <el-button v-perm="'asset:cssd:edit'" link size="small" type="primary" @click="openEdit(row)">编辑
+            <el-button :icon="Edit" v-perm="'asset:cssd:edit'" link type="primary" @click="openEdit(row)">编辑
             </el-button>
-            <el-button v-perm="'asset:cssd:edit'" link size="small" type="danger" @click="del(row)">删除</el-button>
+            <el-button :icon="Delete" v-perm="'asset:cssd:edit'" link type="danger" @click="del(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -73,7 +73,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, Delete, Edit} from '@element-plus/icons-vue';
 import {cssdTemplateDelete, cssdTemplateListPage} from '@/api/cssd';
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';

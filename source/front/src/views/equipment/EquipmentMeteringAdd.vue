@@ -62,7 +62,7 @@ watch(visible, (open) => {
   if (!open) return;
   const row = props.row || {};
   Object.assign(form, {
-    equipmentId: Number(row.id), equipmentName: row.equipmentName, meteringType: 1,
+    equipmentId: row.id, equipmentName: row.equipmentName, meteringType: 1,
     meteringDate: '', validUntil: '', meteringResult: 1, certNo: '', agency: '',
   });
 });

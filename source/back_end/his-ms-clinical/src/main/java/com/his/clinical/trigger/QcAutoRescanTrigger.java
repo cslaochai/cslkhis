@@ -1,6 +1,7 @@
 package com.his.clinical.trigger;
 
 import com.his.clinical.service.QualityControlService;
+import com.his.clinical.service.RecordQcFlowService;
 import com.his.common.support.SystemOperatorContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +23,8 @@ public class QcAutoRescanTrigger {
 
     private final QualityControlService qualityControlService;
 
+    private final RecordQcFlowService recordQcFlowService;
+
     @Scheduled(cron = "0 */10 * * * ?")
     public void scheduledRescan() {
         try {
@@ -29,6 +32,9 @@ public class QcAutoRescanTrigger {
             qualityControlService.autoRescanOutpatientQc(BATCH_LIMIT);
             qualityControlService.autoRescanInpatientQc(BATCH_LIMIT);
             qualityControlService.remindOverdueOutpatientDrafts(BATCH_LIMIT);
+            // 二级质控产出 → 三级质控（人审流转）：机器判不通过且病案已归档的自动进科级待审队列，
+            // 否则质控单只进不出、流转单永远只有人工点出来的那几张
+            recordQcFlowService.autoStartFromFailedQc(BATCH_LIMIT);
         } catch (Exception e) {
             // 定时任务失败只记日志：补齐是兜底路径，不能拖住调度线程
             log.error("[质控补扫] 自动质控补扫失败：{}", e.getMessage(), e);

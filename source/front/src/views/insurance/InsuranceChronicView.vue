@@ -135,19 +135,16 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="230">
           <template #default="{row}">
-            <el-button :data-testid="`chronic-view-${row.regNo}`" :icon="View" plain size="small"
+            <el-button link type="primary" :data-testid="`chronic-view-${row.regNo}`" :icon="View"
                        @click.stop="openRegDetail(row)">详情
             </el-button>
-            <el-button v-if="canEditReg(row)" v-perm="'finance:insuranceChronic:add'" :data-testid="`chronic-edit-${row.regNo}`" :icon="Edit" plain
-                       size="small"
+            <el-button link v-if="canEditReg(row)" v-perm="'finance:insuranceChronic:add'" :data-testid="`chronic-edit-${row.regNo}`" :icon="Edit"
                        type="primary" @click.stop="openRegEdit(row)">编辑
             </el-button>
-            <el-button v-if="canRejectReg(row)" v-perm="'finance:insuranceChronic:cancel'" :data-testid="`chronic-reject-${row.regNo}`" plain
-                       size="small"
+            <el-button :icon="CircleClose" link v-if="canRejectReg(row)" v-perm="'finance:insuranceChronic:cancel'" :data-testid="`chronic-reject-${row.regNo}`"
                        type="warning" @click.stop="terminalReg(row, 'reject')">驳回
             </el-button>
-            <el-button v-if="canCancelReg(row)" v-perm="'finance:insuranceChronic:cancel'" :data-testid="`chronic-cancel-${row.regNo}`" plain
-                       size="small"
+            <el-button :icon="CircleClose" link v-if="canCancelReg(row)" v-perm="'finance:insuranceChronic:cancel'" :data-testid="`chronic-cancel-${row.regNo}`"
                        type="danger" @click.stop="terminalReg(row, 'cancel')">注销
             </el-button>
           </template>
@@ -185,7 +182,7 @@
 import {computed, onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Edit, Plus, Refresh, Search, View} from '@element-plus/icons-vue';
+import {Edit, Plus, Refresh, Search, View, CircleClose} from '@element-plus/icons-vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';

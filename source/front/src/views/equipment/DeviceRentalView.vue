@@ -130,18 +130,13 @@
             </el-table-column>
             <el-table-column label="操作" width="230" fixed="right">
               <template #default="{row}">
-                <el-button v-if="row.status === 1" v-perm="'asset:deviceRental:approve'" link type="primary"
-                           size="small" @click="approve(row, true)">通过</el-button>
-                <el-button v-if="row.status === 1" v-perm="'asset:deviceRental:approve'" link type="danger"
-                           size="small" @click="approve(row, false)">驳回</el-button>
-                <el-button v-if="row.status === 2" v-perm="'asset:deviceRental:issue'" link type="primary"
-                           size="small" @click="issue(row)">发放</el-button>
+                <el-button :icon="CircleCheck" v-if="row.status === 1" v-perm="'asset:deviceRental:approve'" link type="primary" @click="approve(row, true)">通过</el-button>
+                <el-button :icon="CircleClose" v-if="row.status === 1" v-perm="'asset:deviceRental:approve'" link type="danger" @click="approve(row, false)">驳回</el-button>
+                <el-button :icon="Box" v-if="row.status === 2" v-perm="'asset:deviceRental:issue'" link type="primary" @click="issue(row)">发放</el-button>
                 <!-- 归还同样由临床发起；临床入口建成前暂留此处，入口上线后跟着搬走 -->
-                <el-button v-if="row.status === 3" v-perm="'asset:deviceRental:return'" link type="warning"
-                           size="small" @click="markReturn(row)">归还</el-button>
-                <el-button v-if="row.status === 4" v-perm="'asset:deviceRental:accept'" link type="success"
-                           size="small" @click="accept(row)">验收</el-button>
-                <el-button link size="small" @click="openDetail(row)">详情</el-button>
+                <el-button :icon="RefreshLeft" v-if="row.status === 3" v-perm="'asset:deviceRental:return'" link type="warning" @click="markReturn(row)">归还</el-button>
+                <el-button :icon="CircleCheck" v-if="row.status === 4" v-perm="'asset:deviceRental:accept'" link type="success" @click="accept(row)">验收</el-button>
+                <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
               </template>
             </el-table-column>
           </el-table>
@@ -234,6 +229,7 @@ import {
   deviceRentalReturn,
 } from '@/api/deviceRental';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
+import {Box, CircleCheck, CircleClose, RefreshLeft, View} from '@element-plus/icons-vue'
 
 /** 独立页面（不再被设备管理当 Tab 内嵌） */
 

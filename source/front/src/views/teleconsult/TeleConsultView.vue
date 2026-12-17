@@ -83,21 +83,21 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="300">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click.stop="openTeleDetail(row)">详情
+            <el-button :icon="View" link type="primary" @click.stop="openTeleDetail(row)">详情
             </el-button>
-            <el-button v-if="row.canArrange" v-perm="'ipd:teleconsult:edit'" link size="small" type="primary"
+            <el-button :icon="Calendar" v-if="row.canArrange" v-perm="'ipd:teleconsult:edit'" link type="primary"
                        @click.stop="openArrange(row)">安排
             </el-button>
-            <el-button v-if="row.canComplete" v-perm="'ipd:teleconsult:edit'" link size="small" type="success"
+            <el-button :icon="CircleCheck" v-if="row.canComplete" v-perm="'ipd:teleconsult:edit'" link type="success"
                        @click.stop="openTeleAct(row, 'complete')">出意见完成
             </el-button>
-            <el-button v-if="row.canCancel" v-perm="'ipd:teleconsult:edit'" link size="small" type="info"
+            <el-button :icon="CircleClose" v-if="row.canCancel" v-perm="'ipd:teleconsult:edit'" link type="info"
                        @click.stop="openTeleAct(row, 'cancel')">取消
             </el-button>
-            <el-button v-if="row.canEdit" v-perm="'ipd:teleconsult:add'" link size="small" type="primary"
+            <el-button :icon="Edit" v-if="row.canEdit" v-perm="'ipd:teleconsult:add'" link type="primary"
                        @click.stop="openTeleEdit(row)">编辑
             </el-button>
-            <el-button v-if="row.canDelete" v-perm="'ipd:teleconsult:add'" link size="small" type="danger"
+            <el-button :icon="Delete" v-if="row.canDelete" v-perm="'ipd:teleconsult:add'" link type="danger"
                        @click.stop="removeTele(row)">删除
             </el-button>
           </template>
@@ -151,7 +151,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, Edit, CircleClose, CircleCheck, Calendar, View} from '@element-plus/icons-vue';
 import {deleteTeleConsult, getTeleConsultStat, listTeleConsultPage} from '@/api/teleconsult';
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';

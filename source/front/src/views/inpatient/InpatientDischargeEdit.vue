@@ -64,6 +64,12 @@
           <el-button v-if="canSettle" size="small" type="primary" @click="goSettle">去住院结算</el-button>
         </div>
 
+        <!-- 医生站没有结算菜单：查结算状态会 403，索性不查，改说明口径 -->
+        <div v-if="settleQuerySkipped"
+             class="mb-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+          结算状态由出入院处 / 收费窗口确认：未完成出院结算时，后端会拒绝本次出院并提示先结算。
+        </div>
+
         <div v-if="!assessmentSigned" class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-700">
           出院评估尚未签名。后端默认开启评估校验（<code>his.discharge.require-assessment=true</code>），
           未签名会被拒绝；请回第一步完成评估，或由本院配置关闭强制评估。
@@ -231,6 +237,11 @@ const visible = computed({
 const router = useRouter();
 /** 是否配了「住院结算」菜单：没有就只给文字指引，不给跳不过去的按钮 */
 const canSettle = computed(() => hasPerm('ipd:settlement:list'));
+/**
+ * 不查结算状态：医生站（full 模式由主管医师使用）没有结算菜单，硬查只会 403 并在控制台留错。
+ * 不查不等于不拦——后端仍按「已结算」拒单，这里把口径讲清楚。
+ */
+const settleQuerySkipped = computed(() => !isAssessOnly.value && !canSettle.value);
 const dischargeLoading = ref(false);
 const printing = ref(false);
 /** 结算状态：null=没查到（不提示、不拦），false=未结算（禁止提交并给跳转） */
@@ -368,7 +379,7 @@ watch(visible, (open) => {
   });
   // 医生站只做评估与文书：结算状态、护理核查属于护士站出院办理，不查也不提示
   if (!isAssessOnly.value) {
-    loadSettleState(row.admissionId);
+    if (canSettle.value) loadSettleState(row.admissionId);
     loadNursingCheck(row.admissionId);
   }
   loadAdmission();

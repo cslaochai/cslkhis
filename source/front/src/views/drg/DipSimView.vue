@@ -69,7 +69,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="90">
           <template #default="{ row }">
-            <el-button v-perm="'report:dip:sim'" link size="small" type="primary" @click="openSim(row)">模拟</el-button>
+            <el-button :icon="DataAnalysis" v-perm="'report:dip:sim'" link type="primary" @click="openSim(row)">模拟</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -181,7 +181,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Refresh, Search, VideoPlay} from '@element-plus/icons-vue';
+import {Refresh, Search, VideoPlay, DataAnalysis} from '@element-plus/icons-vue';
 import {dipDiseaseList, dipResultListPage, dipSimulateBatch, dipSummaryList, getDipDefaultVersion} from '@/api/dip';
 import {getDictDataMapList} from '@/api/system';
 import DipSimEdit from './DipSimEdit.vue';

@@ -65,13 +65,15 @@ public class YbMappingController {
 
     /**
      * 解除某院内项目的医保对照关系，直接物理删除映射行。
-     * 用于对照错误需要清空重对的环节。
+     * 用于对照错误需要清空重对的环节。6-账单项目无字典主键，改用 itemCode 定位。
      */
     @PreAuthorize("hasAuthority('finance:insuranceMapping:edit')")
-    @Operation(summary = "解对照（物理删）")
+    @Operation(summary = "解对照（物理删；6-账单项目传 itemCode）")
     @PostMapping("/unmap")
-    public Result<Void> unmap(@RequestParam Integer itemType, @RequestParam Long itemId) {
-        ybMappingService.unmap(itemType, itemId);
+    public Result<Void> unmap(@RequestParam Integer itemType,
+                              @RequestParam(required = false) Long itemId,
+                              @RequestParam(required = false) String itemCode) {
+        ybMappingService.unmap(itemType, itemId, itemCode);
         return Result.success(null);
     }
 

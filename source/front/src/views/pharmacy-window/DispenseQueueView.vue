@@ -83,14 +83,14 @@
         <el-table-column fixed="right" label="操作" width="220">
           <template #default="{ row }">
             <template v-if="row.queueStatus === 1">
-              <el-button v-perm="'pharmacy:dispensing:edit'" link type="primary" @click="handleSkip(row)">过号</el-button>
-              <el-button v-perm="'pharmacy:dispensing:edit'" link type="danger" @click="handleCancel(row)">取消</el-button>
+              <el-button :icon="DArrowRight" v-perm="'pharmacy:dispensing:edit'" link type="primary" @click="handleSkip(row)">过号</el-button>
+              <el-button :icon="CircleClose" v-perm="'pharmacy:dispensing:edit'" link type="danger" @click="handleCancel(row)">取消</el-button>
             </template>
-            <el-button v-else-if="row.queueStatus === 3" v-perm="'pharmacy:dispensing:edit'" link type="primary"
+            <el-button :icon="RefreshRight" v-else-if="row.queueStatus === 3" v-perm="'pharmacy:dispensing:edit'" link type="primary"
                        @click="handleRevive(row)">恢复排队
             </el-button>
             <span v-else class="text-slate-400">—</span>
-            <el-button link type="info" @click="goDispense">去发药</el-button>
+            <el-button :icon="Box" link type="info" @click="goDispense">去发药</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -126,7 +126,7 @@
 import {onMounted, onUnmounted, ref} from 'vue';
 import {useRouter} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Search} from '@element-plus/icons-vue';
+import {Search, Box, RefreshRight, CircleClose, DArrowRight} from '@element-plus/icons-vue';
 import {getOpdStationSelectList} from '@/api/opdStation';
 import {
   callNext,

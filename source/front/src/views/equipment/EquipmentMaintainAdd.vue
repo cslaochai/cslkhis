@@ -69,7 +69,7 @@ watch(visible, (open) => {
   if (!open) return;
   const row = props.row || {};
   Object.assign(form, {
-    equipmentId: Number(row.id), equipmentName: row.equipmentName, maintainType: 1,
+    equipmentId: row.id, equipmentName: row.equipmentName, maintainType: 1,
     maintainDate: '', nextMaintainDate: '', cost: '', faultDesc: '', handleResult: '',
     maintainResult: 1, handlerName: '',
   });

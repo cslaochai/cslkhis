@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.his.common.validation.AllowedValues;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -54,8 +55,13 @@ public class EmployeeUpsertDTO {
     private LocalDate hireDate;
 
     /**
-     * 身份证号
+     * 身份证号（必填，18 位）。
+     *
+     * <p>必填由服务层判（{@code SysEmployeeServiceImpl#upsert}）：这里不挂 {@code @NotBlank}，
+     * 因为名册只切启用状态这类部分更新不带本字段（null），挂了会把它们全部 400。
+     * 只约束「传了就必须是 18 位」，空串交给服务层按「清空身份证」拒绝。
      */
+    @Pattern(regexp = "^$|^[0-9]{17}[0-9Xx]$", message = "身份证号须为 18 位（末位可为 X）")
     private String idCard;
 
     /**

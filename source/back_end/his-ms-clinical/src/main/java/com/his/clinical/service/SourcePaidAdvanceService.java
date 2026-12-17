@@ -44,6 +44,16 @@ public interface SourcePaidAdvanceService {
     void revertLaboratoryApply(Long applyId);
 
     /**
+     * 门诊处置某一次缴清：按执行流水ID反查处置单，pay_status 置「1-已缴费」，治疗室从此可以接单打卡
+     */
+    void advanceTreatmentRecord(Long recordId);
+
+    /**
+     * 门诊处置某一次退费：未执行的那次退费后，处置单退回「0-待缴费」
+     */
+    void revertTreatmentRecord(Long recordId);
+
+    /**
      * 药品退费闸（sql/154）：这些处方明细里只要还有「已发药、没办退药」的记录，就抛业务异常。
      *
      * <p>为什么必须在<b>动钱之前</b>问而不是退完再补：{@code revertPrescriptionDetail} 对已发药的行

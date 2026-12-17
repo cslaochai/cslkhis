@@ -78,6 +78,9 @@
       <el-button :disabled="!detail" :icon="Printer" :loading="printing" data-testid="checkup-print-btn" type="primary"
                  @click="doPrint">打印
       </el-button>
+      <el-button :disabled="!detail" :icon="Download" :loading="downloading" data-testid="checkup-download-btn"
+                 @click="doDownload">下载 PDF
+      </el-button>
       <el-button @click="visible = false">关闭</el-button>
     </template>
   </el-dialog>
@@ -176,15 +179,17 @@
 
 <script setup>
 /**
- * 体检报告详情（只读）+ A4 打印预览
+ * 体检报告详情（只读）
  *
  * 行数据由父页面传入仅用于打开瞬间不闪白，正式数据以 getCheckupReport 为准；
  * 报告只在已出报告后可见（后端同口径拦截）。明细按 groupName 分组合展示（血常规 15 项、
- * 肝功能九项 9 项…），组内为单项结果；打印走页内 A4 预览，@media print 只输出 #checkup-print-sheet。
+ * 肝功能九项 9 项…）。打印/下载走签发时生成的归档 PDF（分册、含公章与数字签名）；
+ * 未签发报告只能本地 A4 预览打印，页脚标注「未签发预览版」。
  */
 import {computed, nextTick, ref, watch} from 'vue';
-import {Printer} from '@element-plus/icons-vue';
-import {getCheckupReport} from '@/api/checkup';
+import {Download, Printer} from '@element-plus/icons-vue'
+import {ElMessage} from 'element-plus';
+import {fetchCheckupReportPdf, getCheckupReport} from '@/api/checkup';
 import {checkupFlagTag as flagTag} from '@/lib/checkup';
 
 const props = defineProps({
@@ -200,6 +205,7 @@ const visible = computed({
 });
 
 const printing = ref(false);
+const downloading = ref(false);
 const detail = ref(null);
 
 /** 项目类别（1-检验 2-检查 3-一般检查），按临床阅读顺序：一般检查 → 检验 → 检查 */
@@ -427,7 +433,8 @@ const paginate = () => {
   pages.forEach((p, idx) => {
     const foot = document.createElement('div');
     foot.className = 'sheet-foot';
-    foot.textContent = `第 ${idx + 1} 页 / 共 ${pages.length} 页`;
+    const suffix = Number(detail.value?.reportStatus) === 2 ? '' : '　（未签发预览版，不作正式报告）';
+    foot.textContent = `第 ${idx + 1} 页 / 共 ${pages.length} 页${suffix}`;
     p.el.appendChild(foot);
   });
 
@@ -447,10 +454,10 @@ const waitImages = async (root) => {
 };
 
 /**
- * 打印：先把报告按 A4 分页灌进离屏容器，再直接调浏览器打印。
- * 页面设置里的「另存为 PDF」就是导出入口，不再前端生成 PDF 文件。
+ * 未签发报告（草稿/待审核）没有归档 PDF，只能本地按 A4 排一版做预览打印，
+ * 页脚已标注「非正式报告」，签发后打印改走归档文件。
  */
-const doPrint = async () => {
+const printDraft = async () => {
   if (!detail.value || printing.value) return;
   printing.value = true;
   try {
@@ -461,9 +468,76 @@ const doPrint = async () => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     window.print();
   } catch (e) {
-    console.error('打印体检报告失败', e);
+    console.error('打印体检报告预览失败', e);
   } finally {
     printing.value = false;
+  }
+};
+
+/** 当前报告的登记 ID：详情取记录 ID，取不到退回父页传入的 id */
+const currentRecordId = () => detail.value?.id || detail.value?.recordId || props.id;
+
+const saveBlob = (blob, fileName) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+/**
+ * 打印：已签发报告直接取归档 PDF（签发时生成，含体检中心公章与数字签名）交给浏览器阅读器，
+ * 打印与「另存为」都由浏览器自带功能完成，前端不再重绘版式。
+ */
+const doPrint = async () => {
+  if (!detail.value || printing.value) return;
+  if (Number(detail.value.reportStatus) !== 2) {
+    ElMessage.warning('报告尚未签发，当前为预览版打印，正式报告请签发后打印');
+    await printDraft();
+    return;
+  }
+  printing.value = true;
+  // 先同步占住窗口：await 之后再 window.open 会被浏览器当弹窗拦掉
+  const tab = window.open('about:blank', '_blank');
+  try {
+    const {blob, fileName} = await fetchCheckupReportPdf(currentRecordId());
+    if (tab) {
+      const url = URL.createObjectURL(blob);
+      tab.location.href = url;
+      // 阅读器仍在使用该 URL，延后回收
+      setTimeout(() => URL.revokeObjectURL(url), 120000);
+    } else {
+      saveBlob(blob, fileName);
+      ElMessage.info('浏览器拦截了新窗口，已改为直接下载 PDF');
+    }
+  } catch (e) {
+    if (tab) tab.close();
+    console.error('打开归档体检报告 PDF 失败', e);
+    ElMessage.error(e?.message || '报告 PDF 打开失败');
+  } finally {
+    printing.value = false;
+  }
+};
+
+/** 下载 PDF：直接落本地文件（与打印同源，都是已签发的归档报告） */
+const doDownload = async () => {
+  if (!detail.value || downloading.value) return;
+  if (Number(detail.value.reportStatus) !== 2) {
+    ElMessage.warning('报告尚未签发，暂不能导出正式 PDF');
+    return;
+  }
+  downloading.value = true;
+  try {
+    const {blob, fileName} = await fetchCheckupReportPdf(currentRecordId());
+    saveBlob(blob, fileName);
+  } catch (e) {
+    console.error('下载体检报告 PDF 失败', e);
+    ElMessage.error(e?.message || '报告 PDF 下载失败');
+  } finally {
+    downloading.value = false;
   }
 };
 </script>
@@ -768,10 +842,14 @@ const doPrint = async () => {
 }
 
 .doctor-sign {
-  width: 20mm;
+  width: 15mm;
   height: auto;
   margin-left: 2mm;
   object-fit: contain;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 3px;
+  padding: 1px 3px;
 }
 
 .sign-time {

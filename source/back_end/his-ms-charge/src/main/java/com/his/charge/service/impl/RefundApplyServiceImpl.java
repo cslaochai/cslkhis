@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.his.charge.constant.ChargeFlowConst;
 import com.his.charge.dto.BillRefundDTO;
 import com.his.charge.dto.RefundApplyItemDTO;
 import com.his.charge.dto.RefundApplySubmitDTO;
@@ -24,6 +25,8 @@ import com.his.common.enums.TxnSourceEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
+import com.his.spi.dto.FlowStartRequestDTO;
+import com.his.spi.service.FlowFacadeService;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.entity.CurrentUser;
 import com.his.common.utils.UserUtils;
@@ -81,6 +84,10 @@ public class RefundApplyServiceImpl extends ServiceImpl<BizRefundApplyMapper, Bi
      */
     private final BizRefundApplyItemMapper bizRefundApplyItemMapper;
     private final InsuranceChannelService insuranceChannelService;
+    /**
+     * 审批只走统一待办：发起/终止都交给工作流引擎，本模块不自带审核按钮
+     */
+    private final FlowFacadeService flowFacadeService;
 
     private static String describeLines(List<RefundableLineVO> lines) {
         return lines.stream()
@@ -303,39 +310,39 @@ public class RefundApplyServiceImpl extends ServiceImpl<BizRefundApplyMapper, Bi
             row.setApplyId(apply.getId());
             bizRefundApplyItemMapper.insert(row);
         }
+        // 提交即进审批：收费处复核（大额加院领导）在「统一待办」处理，通过后单据才是 2-审核通过
+        submitApprovalFlow(apply.getId(), apply.getRefundAmount());
         BizRefundApplyVO vo = new BizRefundApplyVO();
         BeanUtils.copyProperties(apply, vo);
         vo.setItems(applyItems);
         return vo;
     }
 
+    /**
+     * 发起退费审批流程。引擎侧 startForBusiness 会先终止同单据在跑的旧实例，重复提交天然幂等。
+     */
+    private void submitApprovalFlow(Long applyId, BigDecimal refundAmount) {
+        CurrentUser user = UserUtils.getCurrentUser();
+        FlowStartRequestDTO request = new FlowStartRequestDTO();
+        request.setFlowCode(ChargeFlowConst.REFUND_APPLY);
+        request.setBizType(ChargeFlowConst.REFUND_APPLY);
+        request.setBusinessId(String.valueOf(applyId));
+        // 金额是网关分档的唯一依据（≤1000 收费处复核即过，>1000 加院领导）
+        request.setVariableJson("{\"refundAmount\":" + NumUtil.orZero(refundAmount).toPlainString() + "}");
+        request.setStartedByUserId(user.getEmployeeId() != null ? user.getEmployeeId() : user.getUserId());
+        request.setStartedByName(user.getRealName());
+        flowFacadeService.startForBusiness(request);
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public boolean auditRefundApply(Long applyId, boolean approved, Long auditorId, String auditorName, String remark) {
-        CurrentUser operatorUser = UserUtils.getCurrentUser();
-        if (operatorUser == null) {
-            throw new BusinessException("当前用户信息不存在");
-        }
+    public boolean resubmitApproval(Long applyId) {
         BizRefundApply apply = requireApply(applyId);
         if (!Objects.equals(RefundApplyStatusEnum.PENDING_AUDIT.getCode(), apply.getApplyStatus())) {
-            throw new BusinessException(statusError("审核", apply.getApplyStatus()));
+            throw new BusinessException(statusError("重新提交审批", apply.getApplyStatus()));
         }
-
-        apply.setApplyStatus(approved
-                ? RefundApplyStatusEnum.AUDIT_PASSED.getCode() : RefundApplyStatusEnum.AUDIT_REJECTED.getCode());
-        // 审核人以服务端登录身份为准，DTO 里带的值只作无登录态时的兜底
-        apply.setAuditorId(operatorUser.getEmployeeId());
-        apply.setAuditorName(operatorUser.getRealName());
-        apply.setAuditTime(LocalDateTime.now());
-        apply.setAuditRemark(remark);
-        // 守卫下沉到 WHERE：读-判-写之间并发状态变更会使 Java 侧判断失效
-        int rows = baseMapper.update(apply, new LambdaUpdateWrapper<BizRefundApply>()
-                .eq(BizRefundApply::getId, apply.getId())
-                .eq(BizRefundApply::getApplyStatus, RefundApplyStatusEnum.PENDING_AUDIT.getCode()));
-        if (rows == 0) {
-            throw new BusinessException(statusError("审核", apply.getApplyStatus()));
-        }
-        return rows > 0;
+        submitApprovalFlow(apply.getId(), apply.getRefundAmount());
+        return true;
     }
 
     /**
@@ -372,6 +379,9 @@ public class RefundApplyServiceImpl extends ServiceImpl<BizRefundApplyMapper, Bi
         if (rows == 0) {
             throw new BusinessException(statusError("作废", apply.getApplyStatus()));
         }
+        // 单据作废了，审批还在待办里挂着就是第二条卡点：把在跑的实例一起终止（无实例时引擎侧静默跳过）
+        flowFacadeService.cancelRunning(ChargeFlowConst.REFUND_APPLY, String.valueOf(apply.getId()),
+                "申请人作废退费申请");
         return rows > 0;
     }
 

@@ -306,6 +306,12 @@ const routes = [
                 meta: {title: '医护包床'}
             },
             {
+                path: 'bed-rooms',
+                name: 'WardRooms',
+                component: () => import('@/views/bedcenter/WardRoomView.vue'),
+                meta: {title: '病区房间'}
+            },
+            {
                 path: 'death-certificate',
                 name: 'DeathCertificate',
                 component: () => import('@/views/death/DeathCertificateView.vue'),
@@ -885,10 +891,10 @@ const routes = [
                 path: 'drgsim',
                 name: 'GroupSim',
                 component: () => import('@/views/drg/GroupSimView.vue'),
-                meta: {title: '医保付费'}
+                meta: {title: '医保付费测算'}
             },
             {
-                // 医保付费结算已并入「医保付费」聚合壳的「医保结算」页签（见菜单 SQL 400）；
+                // 医保付费结算已并入「医保付费测算」聚合壳的「医保结算」页签（见菜单 SQL 400）；
                 // 旧链接重定向到壳页对应页签，不再单独加载组件。
                 path: 'medpaysettle',
                 name: 'MedpaySettle',

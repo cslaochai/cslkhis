@@ -112,7 +112,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="85">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click.stop="openHistory(row)">趋势</el-button>
+            <el-button :icon="TrendCharts" link type="primary" @click.stop="openHistory(row)">趋势</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -142,7 +142,7 @@
 import {computed, onMounted, onUnmounted, reactive, ref, watch} from 'vue';
 import {useRoute, useRouter} from 'vue-router';
 import {ElMessage} from 'element-plus';
-import {Refresh} from '@element-plus/icons-vue';
+import {Refresh, TrendCharts} from '@element-plus/icons-vue';
 import {iotActiveBinds, iotDeviceSelectList, iotLatestList, iotSelectDeviceTypes} from '@/api/iot';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';

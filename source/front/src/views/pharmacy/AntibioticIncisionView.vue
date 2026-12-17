@@ -34,7 +34,7 @@
           </el-table-column>
           <el-table-column label="操作" width="120" fixed="right">
             <template #default="{ row }">
-              <el-button
+              <el-button :icon="CircleCheck"
                 v-perm="'pharmacy:antibiotic:incisionReview'"
                 link
                 type="primary"
@@ -99,7 +99,7 @@
           <el-table-column prop="reviewTime" label="点评时间" width="170" />
           <el-table-column label="操作" width="90" fixed="right">
             <template #default="{ row }">
-              <el-button
+              <el-button :icon="RefreshLeft"
                 v-perm="'pharmacy:antibiotic:incisionReview'"
                 link
                 type="primary"
@@ -139,6 +139,7 @@ import {
   listIncisionReviewPage
 } from '@/api/antibiotic'
 import AntibioticIncisionEdit from './AntibioticIncisionEdit.vue'
+import {CircleCheck, RefreshLeft} from '@element-plus/icons-vue'
 
 const activeTab = ref('candidate')
 

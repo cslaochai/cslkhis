@@ -42,6 +42,11 @@ public class InsuranceSettlementDetailVO implements Serializable {
     private Integer settlementType;
 
     /**
+     * 就诊类型（1-门诊 2-住院），字典 {@code his_encounter_type}
+     */
+    private Integer encounterType;
+
+    /**
      * 医保类型（城镇职工/城镇居民/新农合等）
      */
     private String insuranceType;

@@ -88,16 +88,16 @@
             <el-button :icon="View" data-testid="stocktake-detail-btn" link type="primary" @click="openDetail(row)">
               详情
             </el-button>
-            <el-button v-if="canCount(row)" v-perm="'pharmacy:stocktake:edit'" data-testid="stocktake-submit-btn" link
+            <el-button :icon="CircleCheck" v-if="canCount(row)" v-perm="'pharmacy:stocktake:edit'" data-testid="stocktake-submit-btn" link
                        type="warning" @click="doSubmit(row)">提交
             </el-button>
-            <el-button v-if="canAudit(row)" v-perm="'pharmacy:stocktake:edit'" data-testid="stocktake-audit-pass-btn" link
+            <el-button :icon="Money" v-if="canAudit(row)" v-perm="'pharmacy:stocktake:edit'" data-testid="stocktake-audit-pass-btn" link
                        type="success" @click="doAudit(row, true)">过账
             </el-button>
-            <el-button v-if="canAudit(row)" v-perm="'pharmacy:stocktake:edit'" link type="info"
+            <el-button :icon="CircleClose" v-if="canAudit(row)" v-perm="'pharmacy:stocktake:edit'" link type="info"
                        @click="doAudit(row, false)">退回
             </el-button>
-            <el-button v-if="canCount(row)" v-perm="'pharmacy:stocktake:delete'" link type="danger"
+            <el-button :icon="Delete" v-if="canCount(row)" v-perm="'pharmacy:stocktake:delete'" link type="danger"
                        @click="doDelete(row)">删除
             </el-button>
           </template>
@@ -144,7 +144,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, Delete, CircleClose, Money, CircleCheck} from '@element-plus/icons-vue';
 import {
   auditStocktake,
   deleteStocktake,

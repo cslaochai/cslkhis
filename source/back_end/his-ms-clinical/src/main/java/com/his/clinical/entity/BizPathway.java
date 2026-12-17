@@ -56,6 +56,21 @@ public class BizPathway extends BaseEntity implements Serializable {
     private String diagnosis;
 
     /**
+     * 准入ICD-10编码前缀（逗号分隔；入径时与患者入院诊断编码比对）
+     */
+    private String icd10Prefix;
+
+    /**
+     * 准入标准
+     */
+    private String enrollCriteria;
+
+    /**
+     * 排除标准
+     */
+    private String excludeCriteria;
+
+    /**
      * 版本号
      */
     private String version;

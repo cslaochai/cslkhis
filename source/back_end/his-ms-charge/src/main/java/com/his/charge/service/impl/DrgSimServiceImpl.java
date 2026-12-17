@@ -304,12 +304,10 @@ public class DrgSimServiceImpl extends ServiceImpl<DrgSimMapper, DrgSimResult> i
         if (h.expectedDrg() != null && h.expectedDrg() != scheme.realDrgCount()) {
             warnings.add("DRG 真组数量与方案头不一致：库内 " + scheme.realDrgCount() + "，官方 " + h.expectedDrg());
         }
-        if (h.ruleSource() != null && !"OFFICIAL".equalsIgnoreCase(h.ruleSource())) {
-            warnings.add("规则来源为 " + h.ruleSource() + "（按官方方案院内推导），上线后建议抽样与医保官方分组器回归比对");
-        }
-        if (!h.verified()) {
-            warnings.add("方案未标记为已复核（verified=0）：院内预判可用，最终以医保结算结果为准");
-        }
+        // 规则来源与复核状态不入 warnings：它们是方案固有的溯源属性（2.0 国家版没有机读规则文件，
+        // 规则只能院内推导），不是可以"修好"的数据缺陷，混进告警会让每页固定挂着两条永远消不掉的提示，
+        // 真正的数据缺陷（缺集合、数量不符、目录未启用）反而被淹没。
+        // 这两项已随 vo.ruleSource / vo.verified 单独返回，页面以「方案来源」标签常驻展示。
 
         // 目录本身的可运行性：启用行数、层级一致性、CC/MCC 排除组引用
         DrgSchemeDataHealthVO dh = drgSimMapper.dataHealth(v);

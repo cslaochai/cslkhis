@@ -341,16 +341,21 @@
                 <span v-else class="text-xs font-medium text-amber-600">待派单</span>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="172">
+            <el-table-column fixed="right" label="操作" width="212">
               <template #default="{ row }">
-                <el-button v-if="row.emergencyStatus === 3" v-perm="'opd:emergency:add'" link size="small"
+                <!-- 详情不挂权限码：这行其余动作都要求急诊写权限，只读角色（如系统管理员）否则整列空白，
+                     连"看一眼这个人怎么回事"都做不到 -->
+                <el-button :icon="View" link type="default" data-testid="emg-btn-obs-detail"
+                           @click.stop="openDetail(row)">详情
+                </el-button>
+                <el-button :icon="Ticket" v-if="row.emergencyStatus === 3" v-perm="'opd:emergency:add'" link
                            type="default"
                            data-testid="emg-btn-wristband" @click="openWristband(row)">留观腕带
                 </el-button>
-                <el-button v-perm="'opd:emergency:edit'" link size="small" type="success"
+                <el-button :icon="Switch" v-perm="'opd:emergency:edit'" link type="success"
                            @click="openAdmit(row)">转住院
                 </el-button>
-                <el-button v-perm="'opd:emergency:edit'" link size="small" type="primary"
+                <el-button :icon="Switch" v-perm="'opd:emergency:edit'" link type="primary"
                            @click="openTransfer(row)">转归
                 </el-button>
               </template>
@@ -462,7 +467,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="80">
           <template #default="{ row }">
-            <el-button link type="primary" @click.stop="openHoDetail(row)">明细</el-button>
+            <el-button :icon="View" link type="primary" @click.stop="openHoDetail(row)">明细</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -494,6 +499,8 @@
 <script setup>
 import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {
+  View,
+  Ticket,
   CopyDocument,
   Plus,
   Refresh,

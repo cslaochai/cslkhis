@@ -24,10 +24,15 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import javax.imageio.ImageIO;
 import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -303,8 +308,8 @@ public class ReportPdfServiceImpl implements ReportPdfService {
         p.add(new com.lowagie.text.Phrase(nullToDash(name), nameFont()));
         if (TextUtil.hasText(image)) {
             try {
-                com.lowagie.text.Image signImg = imageOf(image, 44, 13);
-                p.add(new com.lowagie.text.Chunk(signImg, 6, -2));
+                com.lowagie.text.Image signImg = imageOf(image, 34, 10);
+                p.add(new com.lowagie.text.Chunk(signImg, 5, -1));
             } catch (Exception e) {
                 log.warn("医师笔迹渲染失败，仅保留姓名落款", e);
             }
@@ -480,10 +485,27 @@ public class ReportPdfServiceImpl implements ReportPdfService {
         if (idx >= 0) {
             base64 = dataUrl.substring(idx + "base64,".length());
         }
-        byte[] bytes = java.util.Base64.getDecoder().decode(base64);
+        byte[] bytes = flattenToWhite(java.util.Base64.getDecoder().decode(base64));
         com.lowagie.text.Image image = com.lowagie.text.Image.getInstance(bytes);
         image.scaleToFit(width, height);
         return image;
+    }
+
+    /** 笔迹 PNG 可能带透明底，合成到白底后再进 PDF，避免透明区透出页面底色发虚。 */
+    private byte[] flattenToWhite(byte[] pngBytes) throws Exception {
+        BufferedImage src = ImageIO.read(new ByteArrayInputStream(pngBytes));
+        if (src == null) {
+            return pngBytes;
+        }
+        BufferedImage white = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = white.createGraphics();
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, white.getWidth(), white.getHeight());
+        g.drawImage(src, 0, 0, null);
+        g.dispose();
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        ImageIO.write(white, "png", bos);
+        return bos.toByteArray();
     }
 
     private String nullToDash(String value) {

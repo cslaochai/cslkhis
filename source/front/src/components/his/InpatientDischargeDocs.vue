@@ -55,10 +55,10 @@
         </el-table-column>
         <el-table-column label="操作" width="130" fixed="right">
           <template #default="{row}">
-            <el-button v-if="row.certStatus === 1" link size="small" type="primary" @click="printCert(row)">
+            <el-button :icon="Printer" v-if="row.certStatus === 1" link type="primary" @click="printCert(row)">
               打印
             </el-button>
-            <el-button v-if="row.certStatus === 1" link size="small" type="danger" @click="voidCert(row)">
+            <el-button :icon="CircleClose" v-if="row.certStatus === 1" link type="danger" @click="voidCert(row)">
               作废
             </el-button>
             <span v-else class="text-xs text-slate-400">{{ row.voidReason || '已作废' }}</span>
@@ -139,6 +139,7 @@ import {
 } from '@/api/dischargeDocument'
 import {printCertificate} from '@/lib/dischargePrint'
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue'
+import {CircleClose, Printer} from '@element-plus/icons-vue'
 
 /** 医师岗位：医生/急诊医生/科主任，与后端 DoctorRoleConst.SIGN_ROLES 保持一致 */
 const canIssue = ['10013', '10019', '10037'].includes(localStorage.getItem('currentRole') || '')

@@ -120,41 +120,41 @@
             <el-table-column fixed="right" label="操作" width="340">
               <template #default="{ row }">
                 <!-- 行点击会开详情弹框，操作列每个按钮必须 .stop，否则点「编辑」同时弹两个框 -->
-                <el-button link size="small" type="primary" @click.stop="openDetail(row)">详情
+                <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情
                 </el-button>
-                <el-button v-if="row.followupStatus !== 4" v-perm="'inpatient:followup:edit'"
-                           link size="small" type="warning" @click.stop="openRevisit(row)">
+                <el-button :icon="row.revisitAppointId ? Operation : Operation" v-if="row.followupStatus !== 4" v-perm="'inpatient:followup:edit'"
+                           link type="warning" @click.stop="openRevisit(row)">
                   {{ row.revisitAppointId ? '重约复诊号' : '生成复诊号' }}
                 </el-button>
                 <template v-if="row.followupStatus === 1">
-                  <el-button v-perm="'inpatient:followup:edit'" link size="small" type="primary"
+                  <el-button :icon="Edit" v-perm="'inpatient:followup:edit'" link type="primary"
                              @click.stop="openEdit(row)">编辑
                   </el-button>
-                  <el-button v-if="row.callStatus === 1" v-perm="'inpatient:followup:edit'" link size="small"
+                  <el-button :icon="Edit" v-if="row.callStatus === 1" v-perm="'inpatient:followup:edit'" link
                              type="primary" @click.stop="openCallResume(row)">回填外呼结果
                   </el-button>
-                  <el-button v-else v-perm="'inpatient:followup:edit'" link size="small"
+                  <el-button :icon="Phone" v-else v-perm="'inpatient:followup:edit'" link
                              type="primary" @click.stop="openCall(row)">电话外呼
                   </el-button>
-                  <el-button link size="small" type="success" @click.stop="start(row)">开始</el-button>
-                  <el-button v-perm="'inpatient:followup:delete'" link size="small" type="danger"
+                  <el-button :icon="VideoPlay" link type="success" @click.stop="start(row)">开始</el-button>
+                  <el-button :icon="CircleClose" v-perm="'inpatient:followup:delete'" link type="danger"
                              @click.stop="cancel(row)">取消
                   </el-button>
                 </template>
                 <template v-else-if="row.followupStatus === 2">
-                  <el-button v-if="row.callStatus === 1" v-perm="'inpatient:followup:edit'" link size="small"
+                  <el-button :icon="Edit" v-if="row.callStatus === 1" v-perm="'inpatient:followup:edit'" link
                              type="primary" @click.stop="openCallResume(row)">回填外呼结果
                   </el-button>
-                  <el-button v-else v-perm="'inpatient:followup:edit'" link size="small"
+                  <el-button :icon="Phone" v-else v-perm="'inpatient:followup:edit'" link
                              type="primary" @click.stop="openCall(row)">电话外呼
                   </el-button>
-                  <el-button link size="small" type="success"
+                  <el-button :icon="CircleCheck" link type="success"
                              @click.stop="openComplete(row)">完成随访
                   </el-button>
                 </template>
                 <!-- 补发问卷：完成随访时没有启用模板会被后端跳过，这里给一条人工兜底 -->
-                <el-button v-else-if="row.followupStatus === 3" v-perm="'qc:survey:add'"
-                           link size="small" type="primary" @click.stop="openIssue(row)">补发问卷
+                <el-button :icon="Promotion" v-else-if="row.followupStatus === 3" v-perm="'qc:survey:add'"
+                           link type="primary" @click.stop="openIssue(row)">补发问卷
                 </el-button>
               </template>
             </el-table-column>
@@ -262,7 +262,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, Promotion, CircleCheck, Phone, Edit, CircleClose, VideoPlay, Operation, View} from '@element-plus/icons-vue';
 import {
   cancelFollowup,
   completeFollowup,

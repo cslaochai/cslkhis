@@ -68,6 +68,8 @@ public interface BizPathwayEnrollMapper extends BaseMapper<BizPathwayEnroll> {
                    a.dept_id      AS deptId,
                    (SELECT d.dept_name FROM sys_department d WHERE d.id = a.dept_id) AS deptName,
                    a.diagnosis    AS diagnosis,
+                   a.admit_diagnosis_code AS admitDiagnosisCode,
+                   a.admit_diagnosis_name AS admitDiagnosisName,
                    DATE_FORMAT(a.admit_time, '%Y-%m-%d %H:%i:%s') AS admitTime
               FROM biz_admission a
               JOIN biz_patient pt ON pt.id = a.patient_id AND pt.del_flag = 0
@@ -98,6 +100,8 @@ public interface BizPathwayEnrollMapper extends BaseMapper<BizPathwayEnroll> {
                    a.dept_id      AS deptId,
                    (SELECT d.dept_name FROM sys_department d WHERE d.id = a.dept_id) AS deptName,
                    a.diagnosis    AS diagnosis,
+                   a.admit_diagnosis_code AS admitDiagnosisCode,
+                   a.admit_diagnosis_name AS admitDiagnosisName,
                    a.admit_status AS admitStatus,
                    DATE_FORMAT(a.admit_time, '%Y-%m-%d %H:%i:%s') AS admitTime
               FROM biz_admission a

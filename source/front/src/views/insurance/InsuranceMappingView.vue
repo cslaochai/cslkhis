@@ -1,22 +1,20 @@
 <template>
   <div data-testid="yb-mapping-page">
-    <!-- 对照率统计 -->
-    <el-row :gutter="12" class="mb-3">
-      <el-col v-for="s in stats" :key="s.itemType" :span="6">
-        <el-card :data-testid="`yb-stats-${s.itemType}`" class="!rounded-lg" shadow="never">
-          <div class="flex items-center justify-between">
-            <div>
-              <div class="text-xs text-slate-500">{{ itemTypeMap[s.itemType] }}对照率</div>
-              <div class="text-2xl font-semibold mt-1">{{ statsRate(s.total, s.mapped) }}<span
-                  class="text-sm font-normal">%</span></div>
-              <div class="text-xs text-slate-400 mt-0.5">已对照 {{ s.mapped }} / {{ s.total }}</div>
-            </div>
-            <el-progress :percentage="statsRate(s.total, s.mapped)" :status="statsRate(s.total, s.mapped) >= 100 ? 'success' : undefined" :width="64"
-                         type="circle"/>
+    <!-- 对照率统计：五类铺一排（el-col 的 span 无法把 24 均分 5 份，用 flex 等宽） -->
+    <div class="mb-3 flex items-stretch gap-3">
+      <el-card v-for="s in stats" :key="s.itemType" :data-testid="`yb-stats-${s.itemType}`" class="!rounded-lg min-w-0 flex-1" shadow="never">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="text-xs text-slate-500 whitespace-nowrap">{{ itemTypeMap[s.itemType] }}对照率</div>
+            <div class="text-2xl font-semibold mt-1">{{ statsRate(s.total, s.mapped) }}<span
+                class="text-sm font-normal">%</span></div>
+            <div class="text-xs text-slate-400 mt-0.5 whitespace-nowrap">已对照 {{ s.mapped }} / {{ s.total }}</div>
           </div>
-        </el-card>
-      </el-col>
-    </el-row>
+          <el-progress :percentage="statsRate(s.total, s.mapped)" :status="statsRate(s.total, s.mapped) >= 100 ? 'success' : undefined" :width="56"
+                       type="circle"/>
+        </div>
+      </el-card>
+    </div>
 
     <!-- 查询卡 -->
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
@@ -39,7 +37,9 @@
             </el-select>
           </el-form-item>
           <el-form-item label="项目状态">
-            <el-select v-model="query.itemStatus" clearable placeholder="项目状态" style="width: 120px">
+            <!-- 账单项目（6）来自历史账单行，没有启停概念；radio 的 value 是对象 key（字符串），用 == 比较 -->
+            <el-select v-model="query.itemStatus" :disabled="query.itemType == 6" clearable placeholder="项目状态"
+                       style="width: 120px">
               <el-option :value="1" label="启用"/>
               <el-option :value="0" label="停用"/>
             </el-select>
@@ -69,30 +69,30 @@
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="rows" :max-height="tableMaxHeight" data-testid="yb-mapping-table" stripe
                 style="width: 100%">
-        <el-table-column class-name="font-mono" label="院内编码" prop="itemCode" width="130"/>
-        <el-table-column label="院内名称" min-width="170" prop="itemName" show-overflow-tooltip/>
-        <el-table-column label="规格/标本" prop="spec" show-overflow-tooltip width="130"/>
-        <el-table-column align="right" label="价格" width="90">
+        <el-table-column class-name="font-mono" label="院内编码" prop="itemCode" width="100"/>
+        <el-table-column label="院内名称" min-width="158" prop="itemName" show-overflow-tooltip/>
+        <el-table-column label="规格/标本" prop="spec" show-overflow-tooltip width="100"/>
+        <el-table-column align="right" class-name="whitespace-nowrap" label="价格" width="96">
           <template #default="{row}">¥{{ (row.price ?? 0).toFixed?.(2) ?? row.price }}</template>
         </el-table-column>
-        <el-table-column label="对照状态" width="100">
+        <el-table-column label="对照状态" width="90">
           <template #default="{row}">
             <el-tag v-if="row.mappingId" size="small" type="success">已对照</el-tag>
             <el-tag v-else size="small" type="info">未对照</el-tag>
           </template>
         </el-table-column>
-        <el-table-column class-name="font-mono" label="国家医保编码" prop="ybCode" show-overflow-tooltip width="230">
+        <el-table-column class-name="font-mono" label="国家医保编码" prop="ybCode" show-overflow-tooltip width="232">
           <template #default="{row}">{{ row.ybCode || '' }}</template>
         </el-table-column>
-        <el-table-column label="目录名称" min-width="150" prop="ybName" show-overflow-tooltip>
+        <el-table-column label="目录名称" min-width="130" prop="ybName" show-overflow-tooltip>
           <template #default="{row}">{{ row.ybName || '' }}</template>
         </el-table-column>
-        <el-table-column label="甲乙类" width="80">
+        <el-table-column label="甲乙类" width="72">
           <template #default="{row}">
             {{ row.insuranceLevel ? (levelMap[row.insuranceLevel] || `未知(${row.insuranceLevel})`) : '' }}
           </template>
         </el-table-column>
-        <el-table-column label="对照方式" width="95">
+        <el-table-column label="对照方式" width="82">
           <template #default="{row}">{{
               row.matchType ? (matchTypeMap[row.matchType] || `未知(${row.matchType})`) : ''
             }}
@@ -103,15 +103,14 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="150">
           <template #default="{row}">
-            <el-button v-if="!row.mappingId" v-perm="'finance:insuranceMapping:edit'" :data-testid="`yb-map-btn-${row.itemCode}`" plain size="small"
+            <el-button :icon="Connection" link v-if="!row.mappingId" v-perm="'finance:insuranceMapping:edit'" :data-testid="`yb-map-btn-${row.itemCode}`"
                        type="primary" @click="openMapDialog(row)">对照
             </el-button>
             <template v-else>
-              <el-button v-perm="'finance:insuranceMapping:edit'" :data-testid="`yb-map-btn-${row.itemCode}`" plain
-                         size="small" @click="openMapDialog(row)">换对照
+              <el-button :icon="Switch" link type="primary" v-perm="'finance:insuranceMapping:edit'" :data-testid="`yb-map-btn-${row.itemCode}`" @click="openMapDialog(row)">换对照
               </el-button>
-              <el-button v-perm="'finance:insuranceMapping:edit'" :data-testid="`yb-unmap-btn-${row.itemCode}`" :icon="Close" plain size="small"
-                         type="danger" @click="confirmUnmap(row)"/>
+              <el-button link v-perm="'finance:insuranceMapping:edit'" :data-testid="`yb-unmap-btn-${row.itemCode}`" :icon="Close"
+                         type="danger" title="解除对照" @click="confirmUnmap(row)"/>
             </template>
           </template>
         </el-table-column>
@@ -194,7 +193,7 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Check, Close, Connection, Refresh, Search, Setting, Upload} from '@element-plus/icons-vue';
+import {Check, Close, Connection, Refresh, Search, Setting, Upload, Switch} from '@element-plus/icons-vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {
   autoMatchYb,
@@ -208,11 +207,12 @@ import {
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import InsuranceMappingCatalogManage from './InsuranceMappingCatalogManage.vue';
 // ---- 口径（无字典枚举，页面内单点定义）----
-const itemTypeMap = {1: '药品', 2: '诊疗项目', 3: '检验项目', 4: '耗材'};
+const itemTypeMap = {1: '药品', 2: '诊疗项目', 3: '检验项目', 4: '耗材', 5: '检查项目', 6: '账单项目'};
 const matchTypeMap = {1: '自动对照', 2: '人工对照', 3: '批量导入'};
 const levelMap = {1: '甲类', 2: '乙类', 3: '丙类'};
 // 院内类型 → 默认候选目录类型（药品 1→西药/中成药；饮片在弹窗里手动切）
-const defaultCatalogType = {1: 1, 2: 3, 3: 3, 4: 4};
+// 6-账单项目是字典外编码，类别无从判断，默认落到「医疗服务项目」（急诊诊查费/床位费/护理等都归这里）
+const defaultCatalogType = {1: 1, 2: 3, 3: 3, 4: 4, 5: 3, 6: 3};
 // ---- 统计 ----
 const stats = ref([]);
 const statsRate = (t, m) => (t > 0 ? Math.round((m / t) * 100) : 0);
@@ -290,6 +290,8 @@ const confirmMap = async () => {
   const r = await mapYbItem({
     itemType: mapRow.value.itemType,
     itemId: mapRow.value.itemId,
+    // 6-账单项目没有字典主键（itemId 恒 0），必须带院内编码才能定位
+    itemCode: mapRow.value.itemCode,
     catalogId: selectedCatalog.value.id
   });
   ElMessage.success(`已对照：${r.data.ybCode} ${r.data.ybName}`);
@@ -300,7 +302,7 @@ const confirmMap = async () => {
 const confirmUnmap = (row) => {
   ElMessageBox.confirm(`解除「${row.itemName}」与医保编码 ${row.ybCode} 的对照？解除后该行回到未对照状态。`, '解对照确认', {type: 'warning'})
       .then(async () => {
-        await unmapYbItem(row.itemType, row.itemId);
+        await unmapYbItem(row.itemType, row.itemId, row.itemCode);
         ElMessage.success('已解对照');
         await Promise.all([loadRows(), loadStats()]);
       })
@@ -369,5 +371,9 @@ const catalogRefreshTick = ref(0);
 const openCatalogDialog = () => {
   catalogDialog.value = true;
 };
-onMounted(loadStats);
+// 进页面必须同时拉列表与统计：只拉统计会让表格停在「暂无数据」，
+// 用户要手动点一次「查询」才看到数据，看起来像功能没做完
+onMounted(async () => {
+  await Promise.all([loadRows(), loadStats()]);
+});
 </script>

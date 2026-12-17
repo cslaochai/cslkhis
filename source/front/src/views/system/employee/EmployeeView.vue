@@ -146,10 +146,10 @@
         <el-table-column fixed="right" label="操作" width="400">
           <template #default="{ row }">
             <el-button :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-button link type="primary" @click="handleSignImage(row)">签名笔迹</el-button>
-            <el-button link type="primary" @click="handlePost(row)">岗位调配</el-button>
-            <el-button link type="warning" @click="handleCertDialog(row)">数字证书</el-button>
-            <el-button v-if="row.employmentStatus === 1" v-perm="'org:employee:add'" link type="danger"
+            <el-button :icon="EditPen" link type="primary" @click="handleSignImage(row)">签名笔迹</el-button>
+            <el-button :icon="Switch" link type="primary" @click="handlePost(row)">岗位调配</el-button>
+            <el-button :icon="Postcard" link type="warning" @click="handleCertDialog(row)">数字证书</el-button>
+            <el-button :icon="Right" v-if="row.employmentStatus === 1" v-perm="'org:employee:add'" link type="danger"
                        @click="handleLeave(row)">办理离职</el-button>
             <el-button v-perm="'org:employee:delete'" :icon="Delete" link type="danger" @click="handleDelete(row)">
               删除
@@ -199,7 +199,7 @@
 <script lang="js" setup>
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Edit, Plus, Refresh, Search} from '@element-plus/icons-vue'
+import {Delete, Edit, Plus, Refresh, Search, Right, Postcard, Switch, EditPen} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import EmployeeEdit from './EmployeeEdit.vue'

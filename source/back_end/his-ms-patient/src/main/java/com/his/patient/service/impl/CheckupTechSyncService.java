@@ -75,7 +75,10 @@ public class CheckupTechSyncService {
                 row.setTechRecordStatus(snapshot.getStatus());
                 changed = true;
             }
-            if (!isAudited(row.getTechRecordType(), snapshot.getStatus())) {
+            boolean audited = isAudited(row.getTechRecordType(), snapshot.getStatus());
+            log.info("[诊断体检回填] 循环行 type={} trid={} code={} status={} audited={}", row.getTechRecordType(),
+                    row.getTechRecordId(), row.getItemCode(), snapshot.getStatus(), audited);
+            if (!audited) {
                 continue;
             }
             if (applySnapshot(row, snapshot)) {
@@ -120,6 +123,10 @@ public class CheckupTechSyncService {
      * 审核后的医技结果覆盖体检结果（覆盖手工录入：审核结论才是最终口径）。
      */
     private boolean applySnapshot(BizCheckupResult row, CheckupTechVOs.Snapshot snapshot) {
+        String detSample = snapshot.getDetails() == null ? "null" : snapshot.getDetails().stream()
+                .map(d -> d.getItemCode() + "=" + d.getValue()).collect(java.util.stream.Collectors.joining("|"));
+        log.info("[诊断体检回填] 进入apply type={} code={} status={} details={} detSample={}", row.getTechRecordType(), row.getItemCode(),
+                snapshot.getStatus(), snapshot.getDetails() == null ? "null" : snapshot.getDetails().size(), detSample);
         if (Objects.equals(snapshot.getStatus(), InsRecordStatusEnum.CANCELLED.getCode())
                 || Objects.equals(snapshot.getStatus(), LabRecordStatusEnum.CANCELLED.getCode())) {
             return false;
@@ -150,6 +157,8 @@ public class CheckupTechSyncService {
                 ref = matched.getReferenceRange();
                 abnormal = matched.getAbnormalFlag();
             }
+            log.info("[诊断体检回填] 行 {} code={} details={} matched={} value={}", row.getItemName(), row.getItemCode(),
+                    snapshot.getDetails() == null ? 0 : snapshot.getDetails().size(), matched == null ? "否" : "是", value);
         }
         if (!TextUtil.hasText(value)) {
             return false;

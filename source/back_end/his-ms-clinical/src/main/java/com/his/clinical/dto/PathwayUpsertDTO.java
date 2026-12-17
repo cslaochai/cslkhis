@@ -47,6 +47,24 @@ public class PathwayUpsertDTO implements Serializable {
     private String diagnosis;
 
     /**
+     * 准入ICD-10编码前缀（逗号分隔）
+     */
+    @Size(max = 128, message = "准入ICD-10编码最长 128")
+    private String icd10Prefix;
+
+    /**
+     * 准入标准
+     */
+    @Size(max = 500, message = "准入标准最长 500")
+    private String enrollCriteria;
+
+    /**
+     * 排除标准
+     */
+    @Size(max = 500, message = "排除标准最长 500")
+    private String excludeCriteria;
+
+    /**
      * 版本号
      */
     @Size(max = 16, message = "版本号最长 16")

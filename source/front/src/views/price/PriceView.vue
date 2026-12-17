@@ -59,10 +59,10 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="150">
             <template #default="{ row }">
-              <el-button v-perm="'finance:price:edit'" :icon="Edit" link size="small" type="primary"
+              <el-button v-perm="'finance:price:edit'" :icon="Edit" link type="primary"
                          @click="openPolicyChange(row)">调价
               </el-button>
-              <el-button v-perm="'finance:price:edit'" link size="small"
+              <el-button :icon="row.status === 1 ? CircleClose : CircleCheck" v-perm="'finance:price:edit'" link
                          :type="row.status === 1 ? 'danger' : 'success'"
                          @click="togglePolicyStatus(row)">{{ row.status === 1 ? '停用' : '启用' }}
               </el-button>
@@ -162,7 +162,7 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="100">
             <template #default="{ row }">
-              <el-button v-perm="'finance:price:edit'" :icon="Edit" link size="small" type="primary"
+              <el-button v-perm="'finance:price:edit'" :icon="Edit" link type="primary"
                          @click="openChange(row)">调价
               </el-button>
             </template>
@@ -255,7 +255,7 @@
 
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
-import {Edit, Refresh, Search} from '@element-plus/icons-vue';
+import {Edit, Refresh, Search, CircleClose, CircleCheck} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   changePolicyPriceStatus,

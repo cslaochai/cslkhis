@@ -8,7 +8,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 医院印章图片加载器：印章图随工程打包在 classpath（static/seal/{章种}.png），
+ * 医院印章图片加载器：印章图随工程打包在 classpath（static/seal/{章种}_seal.png），
  * 供报告 / 处方笺 / 值班表 PDF 落款加盖使用。
  *
  * <p>章种 key：medical=医务专用、finance=收费专用、outpatient=门诊专用、
@@ -32,7 +32,7 @@ public final class SealImageLoader {
     }
 
     private static byte[] loadFromClasspath(String sealKey) {
-        String resource = RESOURCE_PREFIX + sealKey + ".png";
+        String resource = RESOURCE_PREFIX + sealKey + "_seal.png";
         try (InputStream in = SealImageLoader.class.getClassLoader().getResourceAsStream(resource)) {
             if (in == null) {
                 log.warn("印章资源未找到：{}", resource);

@@ -45,7 +45,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="110">
           <template #default="{ row }">
-            <el-button v-perm="'medtech:dialysis:add'" data-testid="hd-mc-edit-btn" link size="small"
+            <el-button :icon="Edit" v-perm="'medtech:dialysis:add'" data-testid="hd-mc-edit-btn" link
                        type="primary" @click="openEdit(row)">编辑
             </el-button>
           </template>
@@ -73,7 +73,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Edit} from '@element-plus/icons-vue';
 import {listDialysisMachinePage} from '@/api/dialysis';
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';

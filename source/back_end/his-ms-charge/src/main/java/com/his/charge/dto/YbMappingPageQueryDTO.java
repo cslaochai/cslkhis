@@ -5,14 +5,14 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 对照工作台分页查询（itemType 必填：四张院内表结构不同，必须分类型查）。
+ * 对照工作台分页查询（itemType 必填：五张院内表结构不同，必须分类型查；6 走账单聚合）。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class YbMappingPageQueryDTO extends PageParam {
 
     /**
-     * 院内项目类型（1-药品 2-诊疗项目 3-检验项目 4-耗材）
+     * 院内项目类型（1-药品 2-诊疗项目 3-检验项目 4-耗材 5-检查项目 6-账单项目）
      */
     @jakarta.validation.constraints.NotNull(message = "项目类型不能为空")
     private Integer itemType;

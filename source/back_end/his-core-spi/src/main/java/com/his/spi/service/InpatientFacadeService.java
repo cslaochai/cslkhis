@@ -126,6 +126,14 @@ public interface InpatientFacadeService {
      */
     InpatientRecordBriefVO getInpatientRecord(Long recordId);
 
+    /**
+     * 本次住院在用的检查/检验医嘱项目名（已停止、已作废的不算），供临床规则判「项目—性别」。
+     *
+     * <p>住院的检查检验走医嘱（{@code biz_inpatient_order} 的 order_class 2/3），不进门诊那张
+     * 检查申请单，所以这条事实只能在住院侧取；没有医嘱返回空列表，不是 {@code null}。
+     */
+    List<String> listExamOrderItemNames(Long admissionId);
+
     // ---------- 护理事实面（供 AI 能力消费，只聚事实不判异常） ----------
 
     /**

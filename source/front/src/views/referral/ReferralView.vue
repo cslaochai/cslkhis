@@ -70,10 +70,10 @@
         <el-table-column fixed="right" label="操作" width="190">
           <template #default="{ row }">
             <template v-if="row.referralStatus === 0">
-              <el-button link size="small" type="primary" @click="openAudit(row)">确认</el-button>
-              <el-button link size="small" type="danger" @click="cancel(row)">取消</el-button>
+              <el-button :icon="CircleCheck" link type="primary" @click="openAudit(row)">确认</el-button>
+              <el-button :icon="CircleClose" link type="danger" @click="cancel(row)">取消</el-button>
             </template>
-            <el-button v-else-if="row.referralStatus === 1" link size="small" type="success"
+            <el-button :icon="CircleCheck" v-else-if="row.referralStatus === 1" link type="success"
                        @click="openFinish(row)">完成
             </el-button>
             <span v-else class="text-gray-400">{{ statusText(row.referralStatus) }}</span>
@@ -114,7 +114,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleCheck, CircleClose} from '@element-plus/icons-vue';
 import {referralCancel, referralFinish, referralListPage,} from '@/api/referral';
 import {getDictDataMapList} from '@/api/system';
 import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';

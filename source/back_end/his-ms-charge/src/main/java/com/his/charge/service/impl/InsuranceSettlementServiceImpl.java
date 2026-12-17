@@ -15,6 +15,9 @@ import com.his.common.enums.InsuranceReportTypeEnum;
 import com.his.charge.mapper.*;
 import com.his.charge.service.InsuranceChannelService;
 import com.his.charge.service.InsuranceSettlementService;
+import com.his.charge.service.YbMappingService;
+import com.his.charge.settle.dto.MedpaySettleDTO;
+import com.his.charge.settle.service.MedpaySettleService;
 import com.his.charge.vo.*;
 import com.his.spi.vo.AdmissionBriefVO;
 import com.his.spi.vo.MedicalRecordBriefVO;
@@ -68,6 +71,9 @@ public class InsuranceSettlementServiceImpl
     private final RedisSequenceService redisSequenceService;
     private final ObjectMapper objectMapper;
     private final EmrFacadeService emrFacadeService;
+    private final DrgSimMapper drgSimMapper;
+    private final MedpaySettleService medpaySettleService;
+    private final YbMappingService ybMappingService;
 
     // 查询
 
@@ -161,6 +167,9 @@ public class InsuranceSettlementServiceImpl
             if (admission != null) {
                 vo.setAdmissionNo(admission.getAdmissionNo());
                 vo.setVisitDate(admission.getAdmitTime() == null ? null : admission.getAdmitTime().toLocalDate());
+                if (!TextUtil.hasText(vo.getDoctorName())) {
+                    vo.setDoctorName(admission.getAdmitDoctorName());
+                }
                 if (!TextUtil.hasText(vo.getDiagnosis())) {
                     vo.setDiagnosis(admission.getDiagnosis());
                 }
@@ -250,15 +259,20 @@ public class InsuranceSettlementServiceImpl
         settlement.setPatientId(bill.getPatientId());
         settlement.setPatientNo(bill.getPatientNo());
         settlement.setPatientName(bill.getPatientName());
-        // 门诊的就诊标识就是挂号ID：科室/医生/费别从挂号抄，住院留给账单行上的归属科室
+        // 门诊的就诊标识就是挂号ID：科室/医生/费别从挂号抄；住院医生从入院单快照，科室留给账单行上的归属科室
         Long registId = EncounterTypeEnum.OUTPATIENT.getCode().equals(bill.getEncounterType())
                 ? bill.getEncounterId() : null;
         settlement.setRegistId(registId);
         RegistBriefVO regist = registId == null ? null : findRegist(registId);
+        AdmissionBriefVO admission = regist == null
+                && EncounterTypeEnum.INPATIENT.getCode().equals(bill.getEncounterType())
+                ? inpatientFacadeService.findAdmission(bill.getEncounterId()) : null;
         settlement.setDeptId(regist != null ? regist.getDeptId() : firstDeptId(items));
         settlement.setDeptName(regist != null ? regist.getDeptName() : firstDeptName(items));
-        settlement.setDoctorId(regist == null ? null : regist.getDoctorId());
-        settlement.setDoctorName(regist == null ? null : regist.getDoctorName());
+        settlement.setDoctorId(regist != null ? regist.getDoctorId()
+                : admission != null ? admission.getAdmitDoctorId() : null);
+        settlement.setDoctorName(regist != null ? regist.getDoctorName()
+                : admission != null ? admission.getAdmitDoctorName() : null);
         settlement.setVisitType(regist == null ? null : visitTypeText(regist.getVisitType()));
         settlement.setSettlementType(bill.getSettlementMode());
         settlement.setInsuranceType(bill.getInsuranceType());
@@ -844,12 +858,34 @@ public class InsuranceSettlementServiceImpl
         fund.setPersonalPay(s.getPersonalPay());
         fund.setSelfPay(s.getSelfPay());
 
+        // 国家医保编码翻译：清单明细必须报 14 位国家目录码，医保端按院内编码入不了目录（整行按自费核）。
+        // 口径与实时结算 2303 完全一致（同一 matchKey + 6-账单项目兜底），两条出口不许各写一套。
+        Map<String, YbMappingMatchVO> mappings = ybMappingService.matchByItemCodes(
+                items.stream().map(BizSettlementBillItem::getItemCode)
+                        .filter(TextUtil::hasText).distinct().collect(Collectors.toList()));
+        List<String> unmapped = new ArrayList<>();
+
         List<InsuranceUploadPayloadVO.Item> lines = new ArrayList<>(items.size());
         for (BizSettlementBillItem item : items) {
             InsuranceUploadPayloadVO.Item line = new InsuranceUploadPayloadVO.Item();
             line.setItemType(item.getItemType());
             line.setItemTypeName(itemTypeText(item.getItemType()));
             line.setItemCode(item.getItemCode());
+            YbMappingMatchVO mapping = mappings.get(YbMappingService.matchKey(
+                    YbMappingService.mappingItemTypeOf(item.getItemType()), item.getItemCode()));
+            if (mapping == null) {
+                // 兜底：字典外编码（JZCF 急诊诊查费、BED-STD-3 住院床位费等历史上绕过院内五张字典
+                // 直接记账的）在对照页按 6-账单项目 挂国家码，这里补一次反查。
+                mapping = mappings.get(YbMappingService.matchKey(
+                        YbMappingItemTypeEnum.LEDGER.getCode(), item.getItemCode()));
+            }
+            if (mapping == null || !TextUtil.hasText(mapping.getYbCode())) {
+                line.setYbCode("");
+                unmapped.add(item.getItemCode() + " " + item.getItemName());
+            } else {
+                line.setYbCode(mapping.getYbCode());
+                line.setYbName(mapping.getYbName());
+            }
             line.setItemName(item.getItemName());
             line.setSpecification(item.getSpecification());
             line.setUnit(item.getUnit());
@@ -861,6 +897,12 @@ public class InsuranceSettlementServiceImpl
             line.setPool(item.getPoolAmount());
             line.setSelf(item.getSelfAmount());
             lines.add(line);
+        }
+        if (!unmapped.isEmpty()) {
+            // 不阻断上传：未对照行照样报（带空码 + 院内编码），但必须留痕，
+            // 否则「这单为什么全按自费」在清单里查不出原因。
+            log.warn("医保结算清单 {} 有 {}/{} 行未对照国家医保编码，将按自费上报：{}",
+                    s.getSettlementNo(), unmapped.size(), items.size(), String.join("; ", unmapped));
         }
 
         InsuranceUploadPayloadVO payload = new InsuranceUploadPayloadVO();
@@ -875,6 +917,31 @@ public class InsuranceSettlementServiceImpl
         payload.setFees(fees);
         payload.setFund(fund);
         payload.setItems(lines);
+        // 诊断/手术明细：医保端要靠它分组。主诊断兜底用清单上的那条，其他诊断与手术从病案明细带过去，
+        // 否则医保端只看得到主诊断，判不出 CC/MCC，也命中不了外科 ADRG。
+        List<InsuranceUploadPayloadVO.Diag> diags = new ArrayList<>();
+        Long admissionId = bill.getEncounterId();
+        if (admissionId != null) {
+            diags.addAll(drgSimMapper.selectDiagRows(admissionId));
+            payload.setOpers(drgSimMapper.selectOperRows(admissionId));
+        }
+        if (diags.isEmpty() && TextUtil.hasText(s.getDiagnosisCode())) {
+            InsuranceUploadPayloadVO.Diag main = new InsuranceUploadPayloadVO.Diag();
+            main.setDiagType(1);
+            main.setDiagCode(s.getDiagnosisCode());
+            main.setDiagName(TextUtil.hasText(s.getDiagnosisName()) ? s.getDiagnosisName() : s.getDiagnosis());
+            diags.add(main);
+        }
+        // 病案明细里没标主诊断时，把清单主诊断补到首位（医保端按 diag_type=1 取主诊断，缺了分不了组）
+        boolean hasMain = diags.stream().anyMatch(d -> d.getDiagType() != null && d.getDiagType() == 1);
+        if (!hasMain && TextUtil.hasText(s.getDiagnosisCode())) {
+            InsuranceUploadPayloadVO.Diag main = new InsuranceUploadPayloadVO.Diag();
+            main.setDiagType(1);
+            main.setDiagCode(s.getDiagnosisCode());
+            main.setDiagName(TextUtil.hasText(s.getDiagnosisName()) ? s.getDiagnosisName() : s.getDiagnosis());
+            diags.add(0, main);
+        }
+        payload.setDiags(diags);
         return toPrettyJson(payload);
     }
 
@@ -897,10 +964,63 @@ public class InsuranceSettlementServiceImpl
     private void applyReceipt(BizInsuranceReport report, InsuranceChannelService.Receipt receipt) {
         report.setStatus(receipt.isSuccess() ? InsuranceReportStatusEnum.SUCCESS.getCode() : InsuranceReportStatusEnum.FAIL.getCode());
         report.setReceiptNo(receipt.getReceiptNo());
-        report.setReplyPayload(receipt.getReplyPayload());
+        report.setReplyPayload(prettyReplyJson(receipt.getReplyPayload()));
         report.setErrMsg(TextUtil.cut(receipt.getErrMsg(), 500));
         report.setReplyTime(LocalDateTime.now());
         bizInsuranceReportMapper.updateById(report);
+        if (receipt.isSuccess()) {
+            applyInsurerDrgResult(report, receipt.getReplyPayload());
+        }
+    }
+
+    /**
+     * 回执里的 DRG 核定结果落库（source=2 医保端核定）。
+     *
+     * <p>这是「钱到底多少」的唯一权威口径：组码、权重、费率、系数、病组标准、基金应付都由医保端算，
+     * 院内那套模拟只是预判。回执没带 DRG 段（如 2304 实时结算、或医保端未接分组）时静默跳过，不编造。
+     */
+    private void applyInsurerDrgResult(BizInsuranceReport report, String replyPayload) {
+        if (!TextUtil.hasText(replyPayload) || report.getSettlementId() == null) {
+            return;
+        }
+        com.fasterxml.jackson.databind.JsonNode node;
+        try {
+            node = objectMapper.readTree(replyPayload);
+        } catch (Exception e) {
+            log.warn("[医保回执] 解析失败，跳过 DRG 核定回写：{}", e.getMessage());
+            return;
+        }
+        if (node == null || !TextUtil.hasText(node.path("drgCode").asText(""))) {
+            return;
+        }
+        BizInsuranceSettlement settlement = this.getById(report.getSettlementId());
+        if (settlement == null || settlement.getBillId() == null) {
+            return;
+        }
+        MedpaySettleDTO.InsurerResult dto = new MedpaySettleDTO.InsurerResult();
+        dto.setSettleBillId(settlement.getBillId());
+        dto.setVersion(node.path("grouperVersion").asText(""));
+        dto.setGroupCode(node.path("drgCode").asText(""));
+        dto.setGroupName(node.path("drgName").asText(""));
+        dto.setWeight(decimal(node, "weight"));
+        dto.setRate(decimal(node, "rate"));
+        dto.setCoefficient(decimal(node, "coefficient"));
+        dto.setStandardAmount(decimal(node, "standardAmount"));
+        dto.setPayAmount(decimal(node, "payAmount"));
+        dto.setProfitAmount(decimal(node, "profitLoss"));
+        dto.setGroupNote(node.path("groupNote").asText(""));
+        dto.setSettleNote(node.path("settleNote").asText(""));
+        try {
+            medpaySettleService.saveInsurerResult(dto);
+        } catch (Exception e) {
+            // 回执已落库，核定结果回写失败不能把整笔上传判失败（否则重传会把清单链路搅乱）
+            log.error("[医保回执] DRG 核定结果回写失败，清单号={}：{}", settlement.getSettlementNo(), e.getMessage(), e);
+        }
+    }
+
+    private static BigDecimal decimal(com.fasterxml.jackson.databind.JsonNode node, String field) {
+        com.fasterxml.jackson.databind.JsonNode v = node.get(field);
+        return v == null || v.isNull() || !v.isNumber() ? null : v.decimalValue();
     }
 
     private BizInsuranceSettlement requireSettlement(Long settlementId) {
@@ -976,6 +1096,21 @@ public class InsuranceSettlementServiceImpl
             return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(value);
         } catch (Exception e) {
             throw new BusinessException("报文序列化失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 回执报文落库前美化：能解析成 JSON 就按缩进重排，解析失败（平台非 JSON 报文）原样保留。
+     */
+    private String prettyReplyJson(String raw) {
+        if (!TextUtil.hasText(raw)) {
+            return raw;
+        }
+        try {
+            com.fasterxml.jackson.databind.JsonNode node = objectMapper.readTree(raw);
+            return objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(node);
+        } catch (Exception e) {
+            return raw;
         }
     }
 

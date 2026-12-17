@@ -63,10 +63,10 @@
         <el-table-column label="备注" min-width="160" prop="remark" show-overflow-tooltip/>
         <el-table-column fixed="right" label="操作" width="140">
           <template #default="{ row }">
-            <el-button v-perm="'ipd:orderDict:add'" data-testid="orderdict-edit" link size="small" type="primary"
+            <el-button :icon="Edit" v-perm="'ipd:orderDict:add'" data-testid="orderdict-edit" link type="primary"
                        @click="openEdit(row)">编辑
             </el-button>
-            <el-button v-perm="'ipd:orderDict:delete'" data-testid="orderdict-delete" link size="small" type="danger"
+            <el-button :icon="Delete" v-perm="'ipd:orderDict:delete'" data-testid="orderdict-delete" link type="danger"
                        @click="remove(row)">删除
             </el-button>
           </template>
@@ -98,7 +98,7 @@
 <script setup>
 import {onMounted, reactive, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, Edit} from '@element-plus/icons-vue';
 import {deleteOrderDictById, getOrderDictListPage,} from '@/api/inpatientOrder';
 import {loadOrderUsageOptions, ORDER_DICT_TYPE} from '@/lib/drugUsage';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';

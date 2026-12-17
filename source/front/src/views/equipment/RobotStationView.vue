@@ -67,10 +67,10 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="140">
           <template #default="{row}">
-            <el-button v-perm="'iot:robotStation:add'" link size="small" type="primary" @click="openEdit(row)">
+            <el-button :icon="Edit" v-perm="'iot:robotStation:add'" link type="primary" @click="openEdit(row)">
               编辑
             </el-button>
-            <el-button v-perm="'iot:robotStation:delete'" link size="small" type="danger" @click="remove(row)">
+            <el-button :icon="Delete" v-perm="'iot:robotStation:delete'" link type="danger" @click="remove(row)">
               删除
             </el-button>
           </template>
@@ -93,6 +93,7 @@ import {ElMessage, ElMessageBox} from 'element-plus'
 import {robotStationDelete, robotStationListPage, robotStationOptions} from '@/api/robotStation'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import RobotStationEdit from './RobotStationEdit.vue'
+import {Delete, Edit} from '@element-plus/icons-vue'
 
 /**
  * 机器人收发站点维护（设备管理下）：编码、名称、楼栋楼层、归属科室、取/收能力、厂商停靠点码。

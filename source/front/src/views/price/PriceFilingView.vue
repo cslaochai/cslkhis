@@ -81,16 +81,16 @@
       <el-table-column label="锁价至" prop="lockUntil" width="110"/>
       <el-table-column fixed="right" label="操作" width="150">
         <template #default="{ row }">
-          <el-button v-if="row.status === 1" v-perm="'finance:price:edit'" link size="small" type="primary"
+          <el-button :icon="Promotion" v-if="row.status === 1" v-perm="'finance:price:edit'" link type="primary"
                      @click="openPublish(row)">公示
           </el-button>
-          <el-button v-if="row.status === 2" v-perm="'finance:price:edit'" link size="small" type="primary"
+          <el-button :icon="CircleCheck" v-if="row.status === 2" v-perm="'finance:price:edit'" link type="primary"
                      @click="handleEffect(row)">生效
           </el-button>
-          <el-button v-if="row.status !== 4" v-perm="'finance:price:edit'" link size="small" type="danger"
+          <el-button :icon="CircleClose" v-if="row.status !== 4" v-perm="'finance:price:edit'" link type="danger"
                      @click="handleExpire(row)">作废
           </el-button>
-          <el-button link size="small" @click="openDetail(row)">详情</el-button>
+          <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -245,7 +245,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, View, CircleClose, CircleCheck, Promotion} from '@element-plus/icons-vue';
 import {
   effectPriceFiling,
   expirePriceFiling,

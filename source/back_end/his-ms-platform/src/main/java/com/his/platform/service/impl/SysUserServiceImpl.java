@@ -25,6 +25,7 @@ import com.his.platform.mapper.SysEmployeeMapper;
 import com.his.platform.mapper.SysRoleMapper;
 import com.his.platform.mapper.SysUserMapper;
 import com.his.platform.service.*;
+import com.his.platform.utils.PinyinNameUtil;
 import com.his.common.support.FieldSpec;
 import com.his.common.utils.UserUtils;
 import com.his.platform.vo.EmployeePostVO;
@@ -220,6 +221,50 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         return this.getOne(wrapper, false);
     }
 
+    /**
+     * 生成登录名：姓名全拼，重名追加 1、2、3…
+     *
+     * <p>两条路要分开看：
+     * <ul>
+     *   <li>界面/仿真不传 userName（正常路径）→ 按真实姓名转拼音生成，重名顺延编号，
+     *       报「用户名已存在」等于把起名这件事退回给操作员，而人事的规则本来就是「同名加号」。</li>
+     *   <li>显式传了 userName（历史账号、内部脚本点名某个账号）→ 保留调用方的名字，
+     *       但重名直接拒，不能悄悄加个数字造出第二个「fanghuizhen1」，那是另一个人。</li>
+     * </ul>
+     */
+    private String uniqueUserName(String requested, String realName) {
+        if (TextUtil.hasText(requested)) {
+            String name = sanitizeUserName(requested);
+            if (name.isBlank()) {
+                throw new BusinessException("用户名只能是字母与数字");
+            }
+            if (selectByUserName(name) != null) {
+                throw new BusinessException("用户名已存在");
+            }
+            return name;
+        }
+        String base = sanitizeUserName(PinyinNameUtil.toUserNameBase(realName));
+        if (base.isBlank()) {
+            throw new BusinessException("无法按姓名生成登录名，请检查姓名是否为中文或英文");
+        }
+        if (selectByUserName(base) == null) {
+            return base;
+        }
+        for (int i = 1; i <= 999; i++) {
+            String candidate = base + i;
+            if (selectByUserName(candidate) == null) {
+                return candidate;
+            }
+        }
+        throw new BusinessException("同名账号过多，登录名 " + base + " 的后缀已用尽");
+    }
+
+    /** 登录名只允许 [a-z0-9]，超长截到 16 位给重名后缀留位置。 */
+    private String sanitizeUserName(String raw) {
+        String name = raw == null ? "" : raw.trim().toLowerCase().replaceAll("[^a-z0-9]", "");
+        return name.length() > 16 ? name.substring(0, 16) : name;
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean addUser(SysUserUpsertDTO upsertDTO) {
@@ -227,19 +272,26 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             throw new BusinessException("不允许添加admin的用户");
         }
 
-        SysUser existing = selectByUserName(upsertDTO.getUserName());
-        if (existing != null) {
-            throw new BusinessException("用户名已存在");
-        }
+        // 登录名口径：姓名全拼，重名追加数字后缀（zhangsan / zhangsan1 / zhangsan2）。
+        // 前端只读、由这里生成 —— 账号是权限载体，登录名得能反推是谁，也让仿真批量建号时不必自己拼。
+        String userName = uniqueUserName(upsertDTO.getUserName(), upsertDTO.getRealName());
         SysUser sysUser = BeanUtil.copyProperties(upsertDTO, SysUser.class);
+        sysUser.setUserName(userName);
         sysUser.setPassword(passwordEncoder.encode(DEFAULT_PASSWORD));
         sysUser.setStatus(upsertDTO.getStatus());
 
         // 院内用户：自动创建员工记录
         if (upsertDTO.getUserType() != null && upsertDTO.getUserType() == 1) {
+            // 员工档案的身份证必须齐：账号是登录凭证，员工才是执业主体（证书/医保备案都按人对）
+            if (!TextUtil.hasText(upsertDTO.getIdCard())) {
+                throw new BusinessException("身份证号必填");
+            }
             SysEmployee employee = new SysEmployee();
             employee.setEmpCode(redisSequenceService.generateEmployeeNo());
             employee.setEmpName(upsertDTO.getRealName());
+            // 员工类型跟随入参：不传才落默认 1（医生）。仿真批量建护士号不带这一维时，
+            // 档案会被标成医生，人事页上就出现「医生 + 护师职称」的自相矛盾
+            employee.setEmpType(upsertDTO.getEmpType() == null ? 1 : upsertDTO.getEmpType());
             employee.setGender(upsertDTO.getGender());
             employee.setPhone(upsertDTO.getPhone());
             employee.setEmail(upsertDTO.getEmail());
@@ -299,8 +351,16 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                     .set(SysEmployee::getSpecialty, upsertDTO.getSpecialty())
                     .set(SysEmployee::getEducation, upsertDTO.getEducation())
                     .set(SysEmployee::getBirthDate, upsertDTO.getBirthDate())
-                    .set(SysEmployee::getIdCard, upsertDTO.getIdCard())
                     .set(SysEmployee::getUpdateTime, LocalDateTime.now());
+            // 员工类型只在传了值时才改：null = 本次不带该字段
+            if (upsertDTO.getEmpType() != null) {
+                empUpdateWrapper.set(SysEmployee::getEmpType, upsertDTO.getEmpType());
+            }
+            // 身份证只在传了值时才改：null 表示本次不带该字段（部分更新），空串表示前端没填,
+            // 两种都不该把档案上的证件号洗掉 —— 洗掉之后这张档案再也对不上人
+            if (TextUtil.hasText(upsertDTO.getIdCard())) {
+                empUpdateWrapper.set(SysEmployee::getIdCard, upsertDTO.getIdCard().trim());
+            }
             sysEmployeeMapper.update(empUpdateWrapper);
 
             // 岗位（角色 × 科室）整体替换：主科室随之由主岗位回填，不再接收前端传值

@@ -1,5 +1,5 @@
 <template>
-  <!-- 医保付费聚合页：DRG / DIP 分组器 + 医保结算结果，各自独立取数，页签切换；后端接口、表、权限码互不合并。
+  <!-- 医保付费测算聚合页：DRG / DIP 分组器 + 医保结算结果，各自独立取数，页签切换；后端接口、表、权限码互不合并。
        入口由菜单 907 的 medpay:entry 单独控制，页签可见性只用各自业务码：
        授入口 ≠ 授分组模拟 —— 给医保结算员授入口时，不该顺带拿到 DRG/DIP 页签与模拟权 -->
   <div>
@@ -19,7 +19,7 @@
         <MedpaySettleView/>
       </el-tab-pane>
     </el-tabs>
-    <el-empty v-else description="当前角色未配置医保付费页签权限，请联系管理员分配"/>
+    <el-empty v-else description="当前角色未配置医保付费测算页签权限，请联系管理员分配"/>
   </div>
 </template>
 

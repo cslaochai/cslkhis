@@ -171,7 +171,7 @@
               >
                 换班
               </el-button>
-              <el-button v-perm="'staff:schedule:list'" :icon="Clock" link @click="openChangeLog(row)">留痕</el-button>
+              <el-button type="primary" v-perm="'staff:schedule:list'" :icon="Clock" link @click="openChangeLog(row)">留痕</el-button>
               <el-button
                   v-perm="'staff:schedule:delete'"
                   :icon="Delete"
@@ -213,7 +213,7 @@
               >
                 驳回
               </el-button>
-              <el-button
+              <el-button type="warning"
                   v-if="canRecallPublish(row) && Number(row.publishStatus) !== 0"
                   v-perm="'staff:schedule:edit'"
                   :icon="RefreshLeft"

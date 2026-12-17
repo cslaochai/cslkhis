@@ -104,7 +104,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="90">
           <template #default="{ row }">
-            <el-button :icon="View" data-testid="refund-flow-btn-detail" link size="small" type="primary"
+            <el-button :icon="View" data-testid="refund-flow-btn-detail" link type="primary"
                        @click="openDetail(row)">明细
             </el-button>
           </template>

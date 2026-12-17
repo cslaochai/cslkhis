@@ -98,21 +98,18 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="280">
           <template #default="{ row }">
-            <el-button size="small" type="primary" @click.stop="showDetail(row)">详情</el-button>
-            <el-button v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:add'" data-testid="cn-btn-edit"
-                       size="small" @click.stop="openForm(row)">编辑
+            <el-button :icon="View" link type="primary" @click.stop="showDetail(row)">详情</el-button>
+            <el-button :icon="Edit" link type="primary" v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:add'" data-testid="cn-btn-edit" @click.stop="openForm(row)">编辑
             </el-button>
-            <el-button v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-issue-' + row.noticeNo"
-                       size="small" type="primary" @click.stop="onIssue(row)">签发
+            <el-button :icon="EditPen" link v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-issue-' + row.noticeNo" type="primary" @click.stop="onIssue(row)">签发
             </el-button>
-            <el-button v-if="Number(row.noticeStatus) === NS.ISSUED" v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-ack-' + row.noticeNo"
-                       size="small" type="success" @click.stop="openAck(row)">签收
+            <el-button :icon="CircleCheck" link v-if="Number(row.noticeStatus) === NS.ISSUED" v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-ack-' + row.noticeNo" type="success" @click.stop="openAck(row)">签收
             </el-button>
-            <el-button v-if="Number(row.noticeStatus) === NS.ACKED" v-perm="'ipd:criticalNotice:print'" :data-testid="'cn-print-' + row.noticeNo"
-                       :icon="Printer" size="small" @click.stop="onPrint(row)">回执
+            <el-button link type="primary" v-if="Number(row.noticeStatus) === NS.ACKED" v-perm="'ipd:criticalNotice:print'" :data-testid="'cn-print-' + row.noticeNo"
+                       :icon="Printer" @click.stop="onPrint(row)">回执
             </el-button>
-            <el-button v-if="[NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))"
-                       v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-void-' + row.noticeNo" plain size="small"
+            <el-button :icon="CircleClose" link v-if="[NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))"
+                       v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-void-' + row.noticeNo"
                        type="danger" @click.stop="openVoid(row)">作废
             </el-button>
           </template>
@@ -162,7 +159,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {Plus, Printer, Refresh, Search} from '@element-plus/icons-vue'
+import {Plus, Printer, Refresh, Search, CircleClose, CircleCheck, EditPen, Edit, View} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {patientGenderText} from '@/lib/patientGender'
@@ -287,7 +284,7 @@ const openForm = (row, base) => {
 const onIssue = async (row) => {
   // 签发要落医师电子签名：先取 PIN，取消则不签发
   const pin = await pinDialogRef.value.askPin()
-  if (!pin) {
+  if (pin == null) {
     ElMessage.info('已取消签名，通知单未签发')
     return
   }

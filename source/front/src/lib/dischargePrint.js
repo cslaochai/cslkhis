@@ -59,7 +59,7 @@ const STYLE = `
   .foot { margin-top: 8mm; font-size: 9pt; color: #555; line-height: 1.7; }
   .total { text-align: right; font-weight: bold; font-size: 12pt; margin-top: 3mm; }
   .tag { display: inline-block; border: 1px solid #999; padding: 0 2mm; font-size: 9pt; margin-left: 2mm; vertical-align: middle; }
-  .sig-img { height: 12mm; max-width: 42mm; object-fit: contain; vertical-align: middle; margin-left: 6mm; }
+  .sig-img { height: 10mm; max-width: 34mm; object-fit: contain; vertical-align: middle; margin-left: 6mm; background: #fff; border: 1px solid #e5e7eb; border-radius: 3px; padding: 1px 3px; }
   .sig-line { display: inline-block; min-width: 34mm; border-bottom: 1px solid #333; height: 12mm; vertical-align: middle; }
   @media print { body { padding: 12mm 14mm; } }
 `

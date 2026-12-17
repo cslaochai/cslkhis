@@ -1525,6 +1525,9 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
             detail.setAbnormalDesc(d.getAbnormalDesc());
             return detail;
         }).collect(Collectors.toList()));
+        log.info("[诊断体检回填] 检验快照 recordId={} status={} details={} 样例={}", recordId, record.getRecordStatus(),
+                snapshot.getDetails().size(), snapshot.getDetails().stream().limit(3)
+                        .map(x -> x.getItemCode() + "=" + x.getValue()).collect(Collectors.joining("|")));
         return snapshot;
     }
 

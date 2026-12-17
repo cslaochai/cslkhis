@@ -115,4 +115,16 @@ public class RecordQcFlowController {
     public Result<List<RecordQcFlowActionVO>> listActions(@RequestParam Long flowId) {
         return Result.success(recordQcFlowService.listActions(flowId));
     }
+
+    /**
+     * 人工补录一条缺陷：机器规则查不出来的问题（病程与诊断不符、查房记录空洞、告知书缺项等）
+     * 由审核医师补进来，与机器命中的缺陷同表同列同一列表。终审通过后不允许再补。
+     */
+    @PreAuthorize("hasAuthority('qc:recordQc:edit')")
+    @Operation(summary = "人工补录质控缺陷（与机器缺陷同表混排）")
+    @PostMapping("/addManualIssue")
+    public Result<Void> addManualIssue(@Valid @RequestBody RecordQcFlowIssueDTO dto) {
+        recordQcFlowService.addManualIssue(dto);
+        return Result.success("缺陷已补录", null);
+    }
 }

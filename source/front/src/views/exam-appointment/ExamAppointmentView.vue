@@ -79,8 +79,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="100">
               <template #default="{ row }">
-                <el-button v-perm="'medtech:examAppoint:add'" :disabled="!Number(row.deviceCount)" data-testid="btn-book" link
-                           size="small"
+                <el-button :icon="Calendar" v-perm="'medtech:examAppoint:add'" :disabled="!Number(row.deviceCount)" data-testid="btn-book" link
                            type="primary" @click="openBook(row)">占号预约
                 </el-button>
               </template>
@@ -156,17 +155,15 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="230">
               <template #default="{ row }">
-                <el-button link size="small" type="primary" @click="openDetail(row)">详情</el-button>
-                <el-button v-if="Number(row.status) === APPT_STATUS.BOOKED" v-perm="'medtech:examAppoint:edit'" link
-                           size="small" type="success" @click="doArrive(row)">到检
+                <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+                <el-button :icon="VideoPlay" v-if="Number(row.status) === APPT_STATUS.BOOKED" v-perm="'medtech:examAppoint:edit'" link type="success" @click="doArrive(row)">到检
                 </el-button>
-                <el-button v-if="Number(row.status) === APPT_STATUS.ARRIVED" v-perm="'medtech:examAppoint:edit'" link
-                           size="small" type="success" @click="doFinish(row)">完成
+                <el-button :icon="CircleCheck" v-if="Number(row.status) === APPT_STATUS.ARRIVED" v-perm="'medtech:examAppoint:edit'" link type="success" @click="doFinish(row)">完成
                 </el-button>
-                <el-button v-if="isMutable(row.status)" v-perm="'medtech:examAppoint:edit'" link size="small"
+                <el-button :icon="Calendar" v-if="isMutable(row.status)" v-perm="'medtech:examAppoint:edit'" link
                            type="warning" @click="openReschedule(row)">改约
                 </el-button>
-                <el-button v-if="isMutable(row.status)" v-perm="'medtech:examAppoint:delete'" link size="small"
+                <el-button :icon="CircleClose" v-if="isMutable(row.status)" v-perm="'medtech:examAppoint:delete'" link
                            type="danger" @click="doCancel(row)">取消
                 </el-button>
               </template>
@@ -198,7 +195,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, CircleClose, Calendar, CircleCheck, VideoPlay, View} from '@element-plus/icons-vue';
 import {
   examAppointArrive,
   examAppointAutoNoShow,

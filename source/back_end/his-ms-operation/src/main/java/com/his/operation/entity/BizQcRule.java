@@ -7,6 +7,8 @@ import com.his.common.base.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+import java.time.LocalDate;
+
 /**
  * 质控规则主表（业务可配置规则目录）。
  *
@@ -54,6 +56,21 @@ public class BizQcRule extends BaseEntity {
      * 排除科室ID（逗号分隔；空=全院生效）
      */
     private String excludeDeptIds;
+
+    /**
+     * 适用就诊类型（逗号分隔：1-门诊 2-住院 3-急诊；空=全部）
+     */
+    private String encounterScope;
+
+    /**
+     * 生效日期（null 表示不限制起点；医保贯标批次切换时整批停旧启新）
+     */
+    private LocalDate effectiveFrom;
+
+    /**
+     * 失效日期（null 表示不限制终点）
+     */
+    private LocalDate effectiveTo;
 
     /**
      * 规则定义/评价标准（命中后展示给医生的核对说明）

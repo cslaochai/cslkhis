@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.his.common.constant.SystemConfigKeyConst;
 import com.his.common.entity.CurrentUser;
+import com.his.common.enums.MedpaySourceEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.charge.mapper.DipSimMapper;
@@ -195,16 +196,18 @@ public class MedpaySettleServiceImpl implements MedpaySettleService {
                         ? money(weight.multiply(rate)) : null);
         BigDecimal profit = insurance != null && actual != null ? money(insurance.subtract(actual)) : null;
 
-        // upsert：每结算账单每方式每版本一条，重算覆盖
+        // upsert：每结算账单每方式每版本每来源一条，重算覆盖（source=1 院内预判，不覆盖医保端核定那行）
         BizMedpaySettle r = medpaySettleMapper.selectOne(new LambdaQueryWrapper<BizMedpaySettle>()
                 .eq(BizMedpaySettle::getSettleBillId, billId)
                 .eq(BizMedpaySettle::getPayMode, mode)
                 .eq(BizMedpaySettle::getVersion, version)
+                .eq(BizMedpaySettle::getSource, MedpaySourceEnum.LOCAL_SIM.getCode())
                 .last("LIMIT 1"));
         boolean create = r == null;
         if (create) {
             r = new BizMedpaySettle();
             r.setSettleBillId(billId);
+            r.setSource(MedpaySourceEnum.LOCAL_SIM.getCode());
             r.setCreateBy(currentUserName());
             r.setCreateById(currentUserId());
         }
@@ -235,11 +238,12 @@ public class MedpaySettleServiceImpl implements MedpaySettleService {
             try {
                 medpaySettleMapper.insert(r);
             } catch (DuplicateKeyException e) {
-                // 并发兜底：uk_medpay_settle 拦截同键并发插入 → 改为按 (bill_id, pay_mode, version) 覆盖
+                // 并发兜底：uk_medpay_settle 拦截同键并发插入 → 改为按 (bill_id, pay_mode, version, source) 覆盖
                 int rows = medpaySettleMapper.update(r, new LambdaUpdateWrapper<BizMedpaySettle>()
                         .eq(BizMedpaySettle::getSettleBillId, billId)
                         .eq(BizMedpaySettle::getPayMode, mode)
-                        .eq(BizMedpaySettle::getVersion, version));
+                        .eq(BizMedpaySettle::getVersion, version)
+                        .eq(BizMedpaySettle::getSource, MedpaySourceEnum.LOCAL_SIM.getCode()));
                 if (rows == 0) {
                     throw e;
                 }
@@ -248,6 +252,97 @@ public class MedpaySettleServiceImpl implements MedpaySettleService {
             medpaySettleMapper.updateById(r);
         }
         return toSettleRow(r);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public MedpaySettleVO.SettleRow saveInsurerResult(MedpaySettleDTO.InsurerResult dto) {
+        if (dto == null || dto.getSettleBillId() == null) {
+            throw new BusinessException("医保端核定结果缺少结算账单");
+        }
+        MedpaySettleVO.BillRow row = medpaySettleMapper.selectSettleBillRow(dto.getSettleBillId());
+        if (row == null) {
+            throw new BusinessException("结算账单不存在");
+        }
+        // 医保端只按 DRG 核定（DIP 走另一套目录，暂未接回执）
+        String mode = "DRG";
+        String version = TextUtil.hasText(dto.getVersion()) ? dto.getVersion() : "chs-drg-unknown";
+
+        BizMedpaySettle r = medpaySettleMapper.selectOne(new LambdaQueryWrapper<BizMedpaySettle>()
+                .eq(BizMedpaySettle::getSettleBillId, dto.getSettleBillId())
+                .eq(BizMedpaySettle::getPayMode, mode)
+                .eq(BizMedpaySettle::getVersion, version)
+                .eq(BizMedpaySettle::getSource, MedpaySourceEnum.INSURER.getCode())
+                .last("LIMIT 1"));
+        boolean create = r == null;
+        if (create) {
+            r = new BizMedpaySettle();
+            r.setSettleBillId(dto.getSettleBillId());
+            r.setSource(MedpaySourceEnum.INSURER.getCode());
+            r.setCreateBy(currentUserName());
+            r.setCreateById(currentUserId());
+        }
+        BigDecimal actual = money(dto.getActualAmount() != null ? dto.getActualAmount() : row.getTotalAmount());
+        BigDecimal insurance = money(dto.getPayAmount());
+        r.setBillNo(row.getBillNo());
+        r.setSummaryId(row.getSummaryId());
+        r.setAdmissionId(row.getAdmissionId());
+        r.setPatientName(row.getPatientName());
+        r.setPayMode(mode);
+        r.setVersion(version);
+        r.setGroupCode(TextUtil.trimToEmpty(dto.getGroupCode()));
+        r.setGroupName(TextUtil.trimToEmpty(dto.getGroupName()));
+        r.setWeight(dto.getWeight());
+        r.setRate(dto.getRate());
+        r.setCoeff(dto.getCoefficient());
+        r.setInsuranceAmount(insurance);
+        r.setActualAmount(actual);
+        r.setProfitAmount(money(dto.getProfitAmount() != null
+                ? dto.getProfitAmount()
+                : (insurance != null && actual != null ? insurance.subtract(actual) : null)));
+        r.setCalcStatus(TextUtil.hasText(dto.getGroupCode()) && !DrgGrouper.UNGROUPED_CODE.equals(dto.getGroupCode()) ? 1 : 2);
+        // 备注留全链路：医保端说明 + 病组标准，页面不展开也能追
+        r.setRuleNote(joinNote(dto.getGroupNote(), dto.getSettleNote(),
+                dto.getStandardAmount() == null ? null : "病组标准 " + dto.getStandardAmount().toPlainString(),
+                TextUtil.hasText(dto.getGrouperName()) ? dto.getGrouperName() : null));
+        r.setSettleTime(LocalDateTime.now());
+        r.setUpdateBy(currentUserName());
+        r.setUpdateById(currentUserId());
+        if (create) {
+            try {
+                medpaySettleMapper.insert(r);
+            } catch (DuplicateKeyException e) {
+                int rows = medpaySettleMapper.update(r, new LambdaUpdateWrapper<BizMedpaySettle>()
+                        .eq(BizMedpaySettle::getSettleBillId, dto.getSettleBillId())
+                        .eq(BizMedpaySettle::getPayMode, mode)
+                        .eq(BizMedpaySettle::getVersion, version)
+                        .eq(BizMedpaySettle::getSource, MedpaySourceEnum.INSURER.getCode()));
+                if (rows == 0) {
+                    throw e;
+                }
+            }
+        } else {
+            medpaySettleMapper.updateById(r);
+        }
+        return toSettleRow(r);
+    }
+
+    /**
+     * 拼备注：跳过空段，按「；」连接，长度按列宽 500 截断
+     */
+    private static String joinNote(String... parts) {
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            if (!TextUtil.hasText(p)) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('；');
+            }
+            sb.append(p.trim());
+        }
+        String s = sb.toString();
+        return s.length() > 500 ? s.substring(0, 500) : s;
     }
 
     @Override
@@ -280,9 +375,11 @@ public class MedpaySettleServiceImpl implements MedpaySettleService {
 
     @Override
     public IPage<MedpaySettleVO.SettleRow> resultPage(MedpaySettleDTO.SettleQuery dto) {
+        // 空串必须当「未筛选」：前端下拉默认值就是空串，用 != null 判会拼出 pay_mode = '' 查出 0 条
         LambdaQueryWrapper<BizMedpaySettle> qw = new LambdaQueryWrapper<BizMedpaySettle>()
-                .eq(dto.getPayMode() != null, BizMedpaySettle::getPayMode, dto.getPayMode())
+                .eq(TextUtil.hasText(dto.getPayMode()), BizMedpaySettle::getPayMode, dto.getPayMode())
                 .eq(dto.getCalcStatus() != null, BizMedpaySettle::getCalcStatus, dto.getCalcStatus())
+                .eq(dto.getSource() != null, BizMedpaySettle::getSource, dto.getSource())
                 .and(TextUtil.hasText(dto.getKeyword()), w -> w
                         .like(BizMedpaySettle::getPatientName, TextUtil.trimToEmpty(dto.getKeyword()))
                         .or().like(BizMedpaySettle::getGroupCode, TextUtil.trimToEmpty(dto.getKeyword()))
@@ -291,7 +388,53 @@ public class MedpaySettleServiceImpl implements MedpaySettleService {
                 .orderByDesc(BizMedpaySettle::getId);
         IPage<BizMedpaySettle> page = medpaySettleMapper.selectPage(
                 Page.of(dto.getPageNum(), dto.getPageSize()), qw);
-        return page.convert(this::toSettleRow);
+        IPage<MedpaySettleVO.SettleRow> result = page.convert(this::toSettleRow);
+        fillInsurerCompare(result.getRecords());
+        return result;
+    }
+
+    /**
+     * 给「院内预判」行挂上同账单的「医保端核定」结果，页面一列就能看出组码对不对、钱差多少。
+     *
+     * <p>只做一次批量查（当前页账单 ID 集合），不做逐行查库。
+     */
+    private void fillInsurerCompare(List<MedpaySettleVO.SettleRow> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return;
+        }
+        List<Long> billIds = new ArrayList<>();
+        for (MedpaySettleVO.SettleRow row : rows) {
+            if (MedpaySourceEnum.LOCAL_SIM.getCode() == (row.getSource() == null ? 0 : row.getSource())
+                    && row.getSettleBillId() != null) {
+                billIds.add(row.getSettleBillId());
+            }
+        }
+        if (billIds.isEmpty()) {
+            return;
+        }
+        List<BizMedpaySettle> insurerRows = medpaySettleMapper.selectList(new LambdaQueryWrapper<BizMedpaySettle>()
+                .in(BizMedpaySettle::getSettleBillId, billIds)
+                .eq(BizMedpaySettle::getSource, MedpaySourceEnum.INSURER.getCode()));
+        if (insurerRows.isEmpty()) {
+            return;
+        }
+        java.util.Map<Long, BizMedpaySettle> byBill = new java.util.HashMap<>();
+        for (BizMedpaySettle insurer : insurerRows) {
+            byBill.putIfAbsent(insurer.getSettleBillId(), insurer);
+        }
+        for (MedpaySettleVO.SettleRow row : rows) {
+            BizMedpaySettle insurer = byBill.get(row.getSettleBillId());
+            if (insurer == null || MedpaySourceEnum.INSURER.getCode() != (row.getSource() == null ? 0 : row.getSource())) {
+                continue;
+            }
+            row.setInsurerGroupCode(insurer.getGroupCode());
+            row.setInsurerGroupName(insurer.getGroupName());
+            row.setInsurerInsuranceAmount(insurer.getInsuranceAmount());
+            row.setGroupMatched(TextUtil.hasText(row.getGroupCode())
+                    && row.getGroupCode().equals(insurer.getGroupCode()));
+            row.setAmountGap(row.getInsuranceAmount() != null && insurer.getInsuranceAmount() != null
+                    ? money(row.getInsuranceAmount().subtract(insurer.getInsuranceAmount())) : null);
+        }
     }
 
     @Override
@@ -424,6 +567,7 @@ public class MedpaySettleServiceImpl implements MedpaySettleService {
         vo.setPatientName(r.getPatientName());
         vo.setPayMode(r.getPayMode());
         vo.setVersion(r.getVersion());
+        vo.setSource(r.getSource());
         vo.setGroupCode(r.getGroupCode());
         vo.setGroupName(r.getGroupName());
         vo.setGroupType(r.getGroupType());

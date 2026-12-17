@@ -77,6 +77,23 @@ public interface PathwayService {
      */
     PathwayEnrollVO abortEnroll(EnrollActionDTO dto);
 
+    // 不入径登记（一次住院未入径时登记原因，与在径互斥）
+
+    /**
+     * 不入径登记：同一住院重复提交按已有记录更新原因；已入径/已出院不允许登记
+     */
+    PathwayNoEnrollVO noEnrollUpsert(NoEnrollUpsertDTO dto);
+
+    /**
+     * 按住院取不入径登记（无登记返回 null；医生站提示条用）
+     */
+    PathwayNoEnrollVO noEnrollByAdmission(Long admissionId);
+
+    /**
+     * 不入径登记台账分页（按科室、原因类型、患者关键字）
+     */
+    PageResult<PathwayNoEnrollVO> noEnrollListPage(NoEnrollPageQueryDTO dto);
+
     // 分析
 
     PathwayAnalysisVO analysis(Long pathwayId);

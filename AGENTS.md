@@ -51,8 +51,10 @@
 - **业务码走 HTTP 200 的响应体，`code` 才是业务结果**：`BusinessException(code, msg)` 经
   `GlobalExceptionHandler#handleBusinessException`（`com.his.common.exception`）兜成 `200 + {"code":<业务码>,"message":...}`（方法上没有
   `@ResponseStatus`，别按 4xx 预期写前端）。前端 `request.js` 把 `res.code` 挂到 `err.code`，所以**判业务码用 `err.code`，不解析 message 文本**。
-  - `409` = **需要二次确认才能继续**（唯一在用：门诊结诊定稿预检命中否决项，`EmrSubmitConst.QC_CONFIRM_CODE`）。这类请求必须带
-    `{silent: true}`（否则全局 toast 与页面弹框说同一件事两遍），确认后带 `forceSubmit` 重发同一体。
+  - `409` = **需要二次确认才能继续**，码值唯一出处 `SubmitVetoConst.QC_CONFIRM_CODE`（his-core-common）。三处在用：
+    门诊结诊定稿预检、住院文书提交、住院文书归档——都是"临床规则否决项命中，等操作者拍板"。这类请求必须带
+    `{silent: true}`（否则全局 toast 与页面弹框说同一件事两遍），确认后带 `forceSubmit` 重发同一体；
+    前端统一走 `src/lib/emrSubmit.js#handleEmrSubmitVeto`，不要各页自己认 409。
   - 新增「要用户拍板」的业务码前先想清楚：只有「服务端知道、界面还要解释」的才配独立码，其余一律 400 + message。
 - **响应结构**：统一 `{ "code": 200, "message": "success", "data": {} }`。
 - **主键入参一律 `Long`，禁止手写 `parseId(String)` 转换层**：

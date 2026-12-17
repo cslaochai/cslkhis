@@ -41,6 +41,7 @@ public interface BizAdmissionMapper extends BaseMapper<BizAdmission> {
                    a.bed_id           AS bedId,
                    b.bed_no           AS bedNo,
                    e.emp_name         AS doctorName,
+                   a.admit_doctor_id  AS doctorId,
                    a.admit_time       AS admitTime,
                    a.admit_way        AS admitWay,
                    a.discharge_time   AS dischargeTime,

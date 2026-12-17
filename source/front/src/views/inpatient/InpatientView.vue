@@ -165,11 +165,10 @@
         </el-table-column>
         <el-table-column align="center" fixed="right" label="操作" width="170">
           <template #default="{ row }">
-            <el-button
+            <el-button link
                 v-if="row.orderStatus === 1 && !row.expired"
                 v-perm="'ipd:inpatient:add'"
                 :icon="Check"
-                size="small"
                 type="primary"
                 @click="openAdmitFromOrder(row)"
             >收治入院
@@ -179,7 +178,6 @@
                 v-perm="'ipd:inpatient:edit'"
                 :icon="CircleClose"
                 link
-                size="small"
                 type="danger"
                 @click="cancelOrder(row)"
             >作废
@@ -280,41 +278,40 @@
         <el-table-column v-if="canWardOperate" align="right" label="总费用" width="110">
           <template #default="{ row }">{{ money(row.totalAmount) }}</template>
         </el-table-column>
-        <el-table-column label="操作" :width="canWardOperate ? 320 : 80">
+        <el-table-column label="操作" :width="opColumnWidth">
           <template #default="{ row }">
-            <el-button :icon="View" link size="small" type="primary" @click="openDetail(row)">详情</el-button>
-            <!-- 费用：护士站代收预交金 + 向患者解释日清单。口径见 docs/00-开发文档/109 -->
-            <el-dropdown v-if="canWardOperate" trigger="click" @command="(cmd) => onFeeCommand(cmd, row)">
-              <el-button :icon="Wallet" link size="small" type="primary">
-                费用<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item v-if="hasPerm('ipd:inpatient:add')" command="prepay">收/退预交金</el-dropdown-item>
-                  <el-dropdown-item command="daily">费用日清单</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
+            <!-- 费用日清单是只读账目，人人可看；收/退预交金是碰钱的动作，按收费窗口/护士站收口 -->
+            <el-button :icon="Document" link type="primary" @click="openDailyBill(row)">日清单</el-button>
             <el-button
-                v-if="canWardOperate"
-                v-perm="'ipd:inpatient:edit'"
-                :disabled="row.admitStatus !== 1" :icon="Printer" link size="small"
+                v-if="canPrepay"
+                :icon="Wallet" link
+                type="primary"
+                @click="openPrepay(row)"
+            >预交金
+            </el-button>
+            <!-- 腕带：查看按读权限放开（核对身份不碰钱也不改数据），出纸在弹框里按护理岗再收一道 -->
+            <el-button
+                :disabled="row.admitStatus !== 1" :icon="Printer" link
                 type="primary"
                 @click="openWristband(row)"
             >腕带
             </el-button>
             <el-button
-                v-if="canWardOperate"
+                v-if="canTransfer"
                 v-perm="'ipd:inpatient:edit'"
-                :disabled="row.admitStatus !== 1" :icon="Warning" link size="small"
+                :disabled="row.admitStatus !== 1" :icon="Warning" link
                 type="primary"
                 @click="openTransfer(row)"
             >换床
             </el-button>
+            <!-- 出院只给医师岗，并且只给这个患者的主管医师（科主任可代办）：别的医生的病人按钮灰掉 -->
             <el-button
-                v-if="canWardOperate"
+                v-if="canDischarge"
                 v-perm="'ipd:inpatient:edit'"
-                :disabled="row.admitStatus !== 1" :icon="Check" link size="small"
+                :disabled="!!dischargeBlockReason(row)"
+                :icon="Check" link
+                :title="dischargeBlockReason(row)"
                 type="danger"
                 @click="confirmDischargeFromList(row)"
             >出院
@@ -358,7 +355,8 @@
                             :employees="employees" @saved="onDischargeSaved"/>
 
     <!-- ================= 住院腕带打印 ================= -->
-    <InpatientWristband v-model="wristbandVisible" :admission-id="wristbandAdmissionId"/>
+    <InpatientWristband v-model="wristbandVisible" :admission-id="wristbandAdmissionId"
+                        :can-print="canPrintWristband"/>
   </div>
 </template>
 
@@ -366,11 +364,11 @@
 import {computed, onMounted, reactive, ref} from 'vue';
 import {patientGenderText} from '@/lib/patientGender';
 import {
-  ArrowDown,
   Check,
   CircleCheck,
   CircleClose,
   Clock,
+  Document,
   Plus,
   Printer,
   RefreshLeft,
@@ -396,7 +394,15 @@ import InpatientDischargeEdit from './InpatientDischargeEdit.vue';
 import InpatientWristband from '@/components/his/InpatientWristband.vue';
 import InpatientPrepayEdit from './InpatientPrepayEdit.vue';
 import InpatientDailyBill from './InpatientDailyBill.vue';
-import {hasPerm} from '@/lib/perm';
+import {hasAnyPerm, hasPerm} from '@/lib/perm';
+import {isSystemAdminRole} from '@/lib/role-workspace';
+import {
+  BED_OPS_ROLES,
+  CHIEF_DOCTOR_ROLE,
+  DISCHARGE_ROLES,
+  PREPAY_ROLES,
+  hasAnyRole
+} from '@/lib/inpatientOps';
 import {STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 import {getEmployeeList} from '@/api/system';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
@@ -412,14 +418,44 @@ const props = defineProps({
   embedded: {type: Boolean, default: false},
 });
 const currentRole = localStorage.getItem('currentRole') || '';
+// 本人员工ID（/auth/info 带回、Header 落 localStorage）：出院要判「是不是这个患者的主管医师」
+const myEmployeeId = localStorage.getItem('employeeId') || '';
+const isSystemAdmin = isSystemAdminRole(currentRole);
+const isBedOpsRole = hasAnyRole(currentRole, BED_OPS_ROLES);
 const isWardMode = computed(() =>
-  props.mode === 'ward' || (props.mode === 'auto' && ['10014', '10021'].includes(currentRole))
+  props.mode === 'ward' || (props.mode === 'auto' && isBedOpsRole)
 );
 const canAdmission = computed(() =>
   !isWardMode.value && (currentRole === '10012' || hasPerm('ipd:inpatient:add'))
 );
-// 病区操作（腕带/换床/出院）只属于护士站；住院处只办入院，不碰临床出院
+// 病区视角：只决定「病案首页/总费用」这些列的显隐（页面职责），不代表可以操作
 const canWardOperate = computed(() => isWardMode.value);
+// ------------------------------------------------------------------
+// 操作按钮：岗位 + 权限码双闸（与后端 InpatientOpsRoleConst 同口径）
+//
+// 管理员持有全量业务码，但它的工作对象是配置不是患者：在院患者的换床、出院、收退预交金
+// 一律不给，只留详情 / 费用日清单 / 腕带查看（只读）。
+// ------------------------------------------------------------------
+// 换床：护理单元床位作业
+const canTransfer = computed(() => !isSystemAdmin && canWardOperate.value
+  && isBedOpsRole && hasPerm('ipd:inpatient:edit'));
+// 出院：医师开单动作（医生 / 急诊医生 / 科主任），护士与管理员都不出现
+const canDischarge = computed(() => !isSystemAdmin
+  && hasAnyRole(currentRole, DISCHARGE_ROLES) && hasPerm('ipd:inpatient:edit'));
+// 收/退预交金：住院收费窗口（住院结算码）+ 护士站代收（入出院写码），与后端 SAVE_PREPAY 同一口径
+const canPrepay = computed(() => !isSystemAdmin
+  && hasAnyRole(currentRole, PREPAY_ROLES)
+  && hasAnyPerm(['ipd:settlement:add', 'ipd:inpatient:add']));
+// 腕带出纸：入出院处办入院、护理单元补打都要用，只认写权限码；内容查看不受此限
+const canPrintWristband = computed(() => hasPerm('ipd:inpatient:edit'));
+// 操作列宽度按实际渲染的按钮算：详情 + 日清单 + 腕带为底，预交金/换床/出院各占一格
+const opColumnWidth = computed(() => {
+  let width = 236;
+  if (canPrepay.value) width += 70;
+  if (canTransfer.value) width += 66;
+  if (canDischarge.value) width += 66;
+  return width;
+});
 // ------------------------------------------------------------------
 // 列表
 // ------------------------------------------------------------------
@@ -498,15 +534,18 @@ const onStatusChange = () => {
   loadList();
 };
 // ------------------------------------------------------------------
-// 费用（预交金 / 日清单）
+// 费用（预交金 / 日清单）：两个独立动作，各自一个按钮
 // ------------------------------------------------------------------
 const prepayVisible = ref(false);
 const dailyBillVisible = ref(false);
 const feeRow = ref(null);
-const onFeeCommand = (cmd, row) => {
+const openPrepay = (row) => {
   feeRow.value = row;
-  if (cmd === 'prepay') prepayVisible.value = true;
-  if (cmd === 'daily') dailyBillVisible.value = true;
+  prepayVisible.value = true;
+};
+const openDailyBill = (row) => {
+  feeRow.value = row;
+  dailyBillVisible.value = true;
 };
 // ------------------------------------------------------------------
 // 详情
@@ -610,6 +649,20 @@ const openDischarge = (row) => {
 const onDischargeSaved = async () => {
   await Promise.all([loadList(), loadStats(), loadWards()]);
 };
+// 归属判定：科主任可代本科室任何患者开出院；其余医师只能是这个患者的主管医师。
+// 老数据没有登记入院医生（doctorId 为空）时判不了归属，放行给后端兜（后端同一口径）。
+const isAttendingDoctor = (row) => {
+  if (currentRole === CHIEF_DOCTOR_ROLE) return true;
+  if (!row?.doctorId) return true;
+  return String(row.doctorId) === myEmployeeId;
+};
+const dischargeBlockReason = (row) => {
+  if (row.admitStatus !== 1) return '已出院';
+  if (!isAttendingDoctor(row)) {
+    return `仅该患者的主管医师（${row.doctorName || '—'}）或科主任可办理出院`;
+  }
+  return '';
+};
 // 病案首页不在这里写：首页（含诊断、手术操作）由主管医生在住院医生站录，科主任审核，
 // 病区护士站只办入出院。护士站能看的是「住院详情 → 病案首页」只读页与列表上的首页状态标签。
 
@@ -621,6 +674,11 @@ const openWristband = (row) => {
   wristbandVisible.value = true;
 };
 const confirmDischargeFromList = (row) => {
+  const blocked = dischargeBlockReason(row);
+  if (blocked) {
+    ElMessage.warning(blocked);
+    return;
+  }
   ElMessageBox.confirm(`确认为「${row.patientName}」办理出院？出院会释放床位并把住院天数、离院方式回写到病案首页。`, '出院确认', {
     type: 'warning',
     confirmButtonText: '去填出院信息',

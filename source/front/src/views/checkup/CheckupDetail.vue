@@ -65,7 +65,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="90">
           <template #default="{ row }">
-            <el-button v-if="rowEditable(row)" v-perm="'checkup:result:save'" link size="small"
+            <el-button :icon="CircleCheck" v-if="rowEditable(row)" v-perm="'checkup:result:save'" link
                        type="primary"
                        @click="saveOne(row)">保存
             </el-button>
@@ -101,6 +101,7 @@ import {checkupResultSave, getCheckupRecord} from '@/api/checkup';
 import {dictLabelText} from '@/lib/utils';
 import {checkupFlagTag as flagTag, checkupStatusTag as statusTag} from '@/lib/checkup';
 import {hasPerm} from '@/lib/perm';
+import {CircleCheck} from '@element-plus/icons-vue'
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

@@ -31,11 +31,10 @@
         <el-table-column label="开立人" prop="doctorName" width="90"/>
         <el-table-column fixed="right" label="操作" width="130">
           <template #default="{ row }">
-            <el-button v-if="row.status === 1" v-perm="'medtech:dialysis:add'" data-testid="hd-pre-edit-btn" link size="small"
+            <el-button :icon="Edit" v-if="row.status === 1" v-perm="'medtech:dialysis:add'" data-testid="hd-pre-edit-btn" link
                        type="primary" @click="openPreEdit(row)">编辑
             </el-button>
-            <el-button v-if="canStopPrescription(row.status)" v-perm="'medtech:dialysis:add'" data-testid="hd-pre-stop-btn" link
-                       size="small"
+            <el-button :icon="CircleClose" v-if="canStopPrescription(row.status)" v-perm="'medtech:dialysis:add'" data-testid="hd-pre-stop-btn" link
                        type="danger" @click="stopPrescription(row)">停用
             </el-button>
           </template>
@@ -88,7 +87,7 @@
 // 处方弹框：列表 + 表单同在本弹框内，preForm.id 为空走新开、有值走修改（后端同一个 upsert）
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Edit, Plus, Refresh} from '@element-plus/icons-vue';
+import {Edit, Plus, Refresh, CircleClose} from '@element-plus/icons-vue';
 import {listDialysisPrescriptions, stopDialysisPrescription, upsertDialysisPrescription} from '@/api/dialysis';
 import {dictLabelText, localDateStr} from '@/lib/utils';
 import {canStopPrescription, canWritePrescription, prescriptionStatusTag} from '@/lib/dialysis';

@@ -26,6 +26,7 @@ import com.his.common.entity.CurrentUser;
 import com.his.common.enums.*;
 import com.his.common.exception.BusinessException;
 import com.his.common.support.SystemOperatorContext;
+import com.his.common.support.DosageCoverage;
 import com.his.common.support.TcmGramUnits;
 import com.his.common.util.DateFormats;
 import com.his.common.util.NumUtil;
@@ -1488,7 +1489,12 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
      * 医生得知道改哪一条。放行后结诊收尾照旧出综合质控单，这些否决项仍然留痕在单上。
      */
     private void assertNoSubmitVeto(BizMedicalRecord bizMedicalRecord) {
-        List<QcIssueVO> vetoIssues = qualityControlService.inspectSubmitVeto(QcSnapshot.ofOutpatient(bizMedicalRecord));
+        QcSnapshot snapshot = QcSnapshot.ofOutpatient(bizMedicalRecord);
+        // 过敏史—处方、项目—性别这两条规则要读本次就诊的处方与检查/检验申请，
+        // 快照本身只有病历字段，这里补一次；查不到就是空列表，规则按"未开单"处理而不是报错
+        snapshot.setPrescriptionDrugs(loadPrescriptionDrugs(bizMedicalRecord.getId()));
+        snapshot.setInspectionItems(loadInspectionItems(bizMedicalRecord.getId()));
+        List<QcIssueVO> vetoIssues = qualityControlService.inspectSubmitVeto(snapshot);
         if (vetoIssues.isEmpty()) {
             return;
         }
@@ -1497,6 +1503,73 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                 .collect(Collectors.joining("；"));
         throw new BusinessException(EmrSubmitConst.QC_CONFIRM_CODE,
                 "病历有 " + vetoIssues.size() + " 项否决项缺陷：" + details + "。修改后可重新结诊。");
+    }
+
+    /**
+     * 本次就诊处方的药品名（商品名 + 通用名）：过敏史比对要认通用名，
+     * 患者记的是「青霉素」，处方上写的可能是「阿莫西林」。
+     */
+    private List<String> loadPrescriptionDrugs(Long recordId) {
+        if (recordId == null) {
+            return List.of();
+        }
+        List<BizPrescription> prescriptions = bizPrescriptionMapper.selectList(new LambdaQueryWrapper<BizPrescription>()
+                .eq(BizPrescription::getRecordId, recordId)
+                .eq(BizPrescription::getDelFlag, 0));
+        if (prescriptions == null || prescriptions.isEmpty()) {
+            return List.of();
+        }
+        List<Long> prescriptionIds = prescriptions.stream().map(BizPrescription::getId).toList();
+        List<BizPrescriptionDetail> details = bizPrescriptionDetailMapper.selectList(
+                new LambdaQueryWrapper<BizPrescriptionDetail>()
+                        .in(BizPrescriptionDetail::getPrescriptionId, prescriptionIds)
+                        .eq(BizPrescriptionDetail::getDelFlag, 0));
+        List<String> names = new ArrayList<>();
+        if (details == null) {
+            return names;
+        }
+        for (BizPrescriptionDetail detail : details) {
+            if (TextUtil.hasText(detail.getDrugName())) {
+                names.add(detail.getDrugName());
+            }
+            if (TextUtil.hasText(detail.getGenericName())) {
+                names.add(detail.getGenericName());
+            }
+        }
+        return names;
+    }
+
+    /**
+     * 本次就诊的检查与检验项目名（项目—性别规则靠项目名关键词判定）。
+     */
+    private List<String> loadInspectionItems(Long recordId) {
+        if (recordId == null) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>();
+        List<BizInspectionApply> inspections = bizInspectionApplyMapper.selectList(
+                new LambdaQueryWrapper<BizInspectionApply>()
+                        .eq(BizInspectionApply::getRecordId, recordId)
+                        .eq(BizInspectionApply::getDelFlag, 0));
+        if (inspections != null) {
+            for (BizInspectionApply apply : inspections) {
+                if (TextUtil.hasText(apply.getInspectionItemName())) {
+                    names.add(apply.getInspectionItemName());
+                }
+            }
+        }
+        List<BizLaboratoryApply> laboratories = bizLaboratoryApplyMapper.selectList(
+                new LambdaQueryWrapper<BizLaboratoryApply>()
+                        .eq(BizLaboratoryApply::getRecordId, recordId)
+                        .eq(BizLaboratoryApply::getDelFlag, 0));
+        if (laboratories != null) {
+            for (BizLaboratoryApply apply : laboratories) {
+                if (TextUtil.hasText(apply.getLaboratoryItemName())) {
+                    names.add(apply.getLaboratoryItemName());
+                }
+            }
+        }
+        return names;
     }
 
     @Override
@@ -1711,11 +1784,13 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                     prescription.setDecoctFlag(decoctFlag);
                 }
                 boolean longRx = Boolean.TRUE.equals(prescriptionDTO.getIsLongPrescription());
+                Integer longRxDays = null;
                 if (longRx) {
                     Integer days = prescriptionDTO.getLongPrescriptionDays();
                     if (days == null || days < 1 || days > 90) {
                         throw new BusinessException("长处方用药天数必须在 1~90 天之间");
                     }
+                    longRxDays = days;
                     // 病种口径：本次诊断必须命中该患者已认定的慢病病种（不是「有任一档案就放行」）。
                     // 命中的病种随处方留痕，审方/发药/点评/统计都按这一列追溯到底开的是哪个病种。
                     ChronicRecordListVO chronicDisease = chronicRecordService.assertLongPrescriptionEligible(
@@ -1767,7 +1842,15 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                         detail.setUsageDosage(detailDTO.getSingleDosage());
                         detail.setFrequency(detailDTO.getFrequency());
                         detail.setRoute(detailDTO.getRoute());
-                        detail.setDuration(detailDTO.getDuration());
+                        // 输液分组与皮试标志是医生开方时定的：输液站凭这两列决定一单几瓶、要不要先皮试，
+                        // 护士端不再手拨开关
+                        detail.setComboGroup(detailDTO.getComboGroup());
+                        detail.setIsSkinTest(detailDTO.getIsSkinTest());
+                        // 长处方：整张方按同一天数给药。医生上一次留下的 7 天疗程若不归一，
+                        // 「处方 90 天 / 明细 7 天」会让发药、统计、审方各算一套，长处方等于只写了个标签。
+                        // 饮片按剂数算疗程，天数不参与，保持原值。
+                        detail.setDuration(longRxDays != null && !tcmDecoctionRx
+                                ? longRxDays : detailDTO.getDuration());
                         detail.setDetailStatus(PrescriptionDetailStatusEnum.NORMAL.getCode());
                         DrugBriefVO drug = drugMasterFacadeService.findDrug(detail.getDrugId());
                         boolean gramDosed = false;
@@ -1795,6 +1878,22 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                                     : drug.getRetailPrice();
                             detail.setPrice(price);
                             detail.setAmount(TcmGramUnits.amountOf(price, detail.getQuantity()));
+                        }
+
+                        // 长处方药量闸：勾了 N 天就得备够 N 天的药，否则患者还是得半个月后再挂一次号，
+                        // 「长处方」在系统里只是处方头上的一行字。按规格串换算，算不出就放过（不拦正常方）。
+                        if (longRxDays != null && !gramDosed) {
+                            // 规格优先取档案：前端只在选药时回传，补记/导入的方可能没带
+                            String spec = TextUtil.hasText(detailDTO.getSpecification())
+                                    ? detailDTO.getSpecification()
+                                    : (drug == null ? null : drug.getSpecification());
+                            Integer covered = DosageCoverage.coveredDays(detail.getQuantity(),
+                                    detailDTO.getSingleDosage(), detailDTO.getFrequency(), spec);
+                            if (covered != null && covered < longRxDays) {
+                                throw new BusinessException("「" + detailDTO.getDrugName() + "」当前数量按规格只够 "
+                                        + covered + " 天，长处方为 " + longRxDays
+                                        + " 天；请增大数量（规格：" + spec + "）");
+                            }
                         }
 
                         this.bizPrescriptionDetailMapper.insert(detail);

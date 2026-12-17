@@ -105,12 +105,11 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
-            <el-button :icon="Document" link size="small" type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="Document" link type="primary" @click="openDetail(row)">详情</el-button>
             <el-button
                 v-if="canPaperVerify(row)"
                 v-perm="'emr:archive:edit'"
                 :data-testid="`arc-paper-verify-${row.id}`" :icon="EditPen" link
-                size="small"
                 type="primary"
                 @click="openPaperVerify(row)"
             >纸质核验
@@ -119,7 +118,6 @@
                 v-if="canArchive(row)"
                 v-perm="'emr:archive:edit'"
                 :data-testid="`arc-archive-${row.id}`" :icon="Box" :loading="actionLoading" link
-                size="small"
                 type="warning"
                 @click="doArchive(row)"
             >归档
@@ -128,7 +126,6 @@
                 v-if="canSeal(row)"
                 v-perm="'emr:archive:edit'"
                 :data-testid="`arc-seal-${row.id}`" :icon="Lock" :loading="actionLoading" link
-                size="small"
                 type="danger"
                 @click="doSeal(row)"
             >封存

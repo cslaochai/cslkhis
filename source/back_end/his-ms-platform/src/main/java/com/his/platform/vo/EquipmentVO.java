@@ -55,6 +55,11 @@ public class EquipmentVO {
     private String model;
 
     /**
+     * 出厂序列号（一机一号；采购验收按它逐台建档，售后与保修凭它认机器）
+     */
+    private String serialNo;
+
+    /**
      * 供应商ID
      */
     @JsonSerialize(using = ToStringSerializer.class)

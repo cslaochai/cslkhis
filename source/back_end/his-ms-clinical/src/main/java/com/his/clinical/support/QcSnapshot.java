@@ -10,6 +10,7 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 质控对象快照 —— 把门诊病历与住院文书归一成同一套被检查字段。
@@ -30,6 +31,11 @@ public class QcSnapshot {
     private Integer gender;
 
     private Integer age;
+
+    /**
+     * 就诊科室ID（用于规则库的排除科室判定；门诊取病历归属科室）
+     */
+    private Long deptId;
 
     private String deptName;
 
@@ -67,6 +73,16 @@ public class QcSnapshot {
     private String diagnosisText;
 
     private String treatmentPlan;
+
+    /**
+     * 本次就诊处方药品名（结诊前按病历ID查，用于过敏史—处方、配伍类规则）
+     */
+    private List<String> prescriptionDrugs;
+
+    /**
+     * 本次就诊检查/检验项目名（结诊前按病历ID查，用于项目—性别/年龄类规则）
+     */
+    private List<String> inspectionItems;
 
     /**
      * 文书正文（仅住院）
@@ -127,6 +143,7 @@ public class QcSnapshot {
         s.patientName = r.getPatientName();
         s.gender = r.getGender();
         s.age = r.getAge();
+        s.deptId = r.getDeptId();
         s.deptName = r.getDeptName();
         s.doctorId = r.getDoctorId();
         s.doctorName = r.getDoctorName();
@@ -167,6 +184,7 @@ public class QcSnapshot {
         s.patientName = r.getPatientName();
         s.gender = r.getGender();
         s.age = r.getAge();
+        s.deptId = r.getDeptId();
         s.deptName = r.getDeptName();
         s.doctorId = r.getDoctorId();
         s.doctorName = r.getDoctorName();

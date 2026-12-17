@@ -56,8 +56,10 @@ export function admitInpatient(data) {
 }
 
 // 换床（限同一科室内部）
-export function transferInpatientBed(data) {
-    return request.post('/patient/inpatient/transfer', data)
+// config 用于跨医疗组二次确认：第一次带 {silent:true} 拿到业务码 409 与差异说明，
+// 操作员同意后再带 changeTeam=true 重发同一体（全局提示会与确认弹框重复，故静默）
+export function transferInpatientBed(data, config) {
+    return request.post('/patient/inpatient/transfer', data, config)
 }
 
 // 出院办理（释放床位并回写病案首页）

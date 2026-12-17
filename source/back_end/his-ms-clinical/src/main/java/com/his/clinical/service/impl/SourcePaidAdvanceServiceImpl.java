@@ -8,6 +8,8 @@ import com.his.common.util.NumUtil;
 import com.his.clinical.entity.*;
 import com.his.clinical.mapper.*;
 import com.his.clinical.service.SourcePaidAdvanceService;
+import com.his.common.enums.TreatmentApplyPayStatusEnum;
+import com.his.common.enums.TreatmentExecStatusEnum;
 import com.his.spi.dto.PendingDispensingCreateDTO;
 import com.his.spi.service.DispensingFacadeService;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +35,8 @@ public class SourcePaidAdvanceServiceImpl implements SourcePaidAdvanceService {
     private final BizInspectionApplyMapper bizInspectionApplyMapper;
     private final BizLaboratoryApplyMapper bizLaboratoryApplyMapper;
     private final DispensingFacadeService dispensingFacadeService;
+    private final BizTreatmentApplyMapper bizTreatmentApplyMapper;
+    private final BizTreatmentRecordMapper bizTreatmentRecordMapper;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -130,6 +134,58 @@ public class SourcePaidAdvanceServiceImpl implements SourcePaidAdvanceService {
         }
         apply.setApplyStatus(ApplyStatusEnum.SUBMITTED.getCode());
         bizLaboratoryApplyMapper.updateById(apply);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void advanceTreatmentRecord(Long recordId) {
+        // 入参是执行流水ID：L1 记账行的 source_id 取的是 recordId（一次一行，才不撞 (来源,sourceId,项目码) 幂等键），
+        // 处置单ID要从流水反查。
+        // 刻意不注入 TreatmentService —— 收费域 → 本类 → 治疗服务 → 记账调用器 → 收费域 会成环，
+        // 端口实现必须停在 mapper 这一层（见 AGENTS.md §5）。
+        BizTreatmentRecord record = bizTreatmentRecordMapper.selectById(recordId);
+        if (record == null) {
+            log.warn("[缴费推进] 门诊治疗流水 {} 已不存在，跳过", recordId);
+            return;
+        }
+        BizTreatmentApply apply = bizTreatmentApplyMapper.selectById(record.getApplyId());
+        if (apply == null) {
+            throw new BusinessException("门诊处置单不存在，无法推进缴费（流水ID：" + recordId + "）");
+        }
+        if (TreatmentExecStatusEnum.CANCELLED.getCode() == NumUtil.orZero(apply.getApplyStatus())) {
+            throw new BusinessException("处置单已取消，不能缴费（单号：" + apply.getApplyNo() + "）");
+        }
+        if (TreatmentApplyPayStatusEnum.PAID.getCode() == NumUtil.orZero(apply.getPayStatus())) {
+            return;
+        }
+        apply.setPayStatus(TreatmentApplyPayStatusEnum.PAID.getCode());
+        bizTreatmentApplyMapper.updateById(apply);
+        log.info("[缴费推进] 门诊处置单已缴费 applyNo={} 第 {} 次", apply.getApplyNo(), record.getExecSeq());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void revertTreatmentRecord(Long recordId) {
+        BizTreatmentRecord record = bizTreatmentRecordMapper.selectById(recordId);
+        if (record == null) {
+            log.warn("[退费推进] 门诊治疗流水 {} 已不存在，跳过", recordId);
+            return;
+        }
+        BizTreatmentApply apply = bizTreatmentApplyMapper.selectById(record.getApplyId());
+        if (apply == null) {
+            return;
+        }
+        // 只有"没做的那一次"退了费才把整单退回待缴费（钱真退回去了，后续次数不能再白做）；
+        // 已经做过的那次退费属于账务纠错，不回退缴费状态，否则已做的历史行会被重新挡住
+        if (!Integer.valueOf(TreatmentExecStatusEnum.PENDING.getCode()).equals(record.getExecStatus())) {
+            return;
+        }
+        if (TreatmentApplyPayStatusEnum.UNPAID.getCode() == NumUtil.orZero(apply.getPayStatus())) {
+            return;
+        }
+        apply.setPayStatus(TreatmentApplyPayStatusEnum.UNPAID.getCode());
+        bizTreatmentApplyMapper.updateById(apply);
+        log.info("[退费推进] 门诊处置单退回待缴费 applyNo={} 第 {} 次", apply.getApplyNo(), record.getExecSeq());
     }
 
     /**

@@ -59,6 +59,7 @@ import {
   submitInpatientRecord,
 } from '@/api/inpatientRecord'
 import {printDischargeRecord} from '@/lib/dischargePrint'
+import {handleEmrSubmitVeto} from '@/lib/emrSubmit'
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue'
 import SignPinDialog from '@/components/his/SignPinDialog.vue'
 
@@ -188,24 +189,46 @@ const saveDraft = async () => {
 
 const saveAndSign = async () => {
   signing.value = true
+  let pin = null
+  let recordId = null
   try {
     const saved = await saveDraft()
     if (!saved?.id)
       return
-    const pin = await pinDialogRef.value.askPin()
-    if (!pin) {
+    recordId = saved.id
+    pin = await pinDialogRef.value.askPin()
+    if (pin == null) {
       ElMessage.info('已取消签名，出院记录仍是草稿')
       return
     }
-    await submitInpatientRecord({ids: [saved.id], pin})
-    const d = await getInpatientRecordDetail(saved.id)
+    await submitInpatientRecord({ids: [recordId], pin}, {silent: true})
+    const d = await getInpatientRecordDetail(recordId)
     detail.value = d.data
     fill(d.data || {})
     ElMessage.success('出院记录已签名，可继续办理出院')
     emit('signed', d.data)
     emit('changed')
   } catch (e) {
-    console.error('签名出院记录失败', e)
+    // 临床规则否决项：与病历文书提交同一交互（去修改 / 仍要签名）
+    const action = await handleEmrSubmitVeto(e)
+    if (action === null) {
+      ElMessage.error(e?.message || '出院记录签名失败')
+      return
+    }
+    if (action !== 'force' || !recordId || pin == null) {
+      return
+    }
+    try {
+      await submitInpatientRecord({ids: [recordId], pin, forceSubmit: true})
+      const d = await getInpatientRecordDetail(recordId)
+      detail.value = d.data
+      fill(d.data || {})
+      ElMessage.success('出院记录已签名（否决项已留痕），可继续办理出院')
+      emit('signed', d.data)
+      emit('changed')
+    } catch (forceError) {
+      console.error('签名出院记录失败', forceError)
+    }
   } finally {
     signing.value = false
   }

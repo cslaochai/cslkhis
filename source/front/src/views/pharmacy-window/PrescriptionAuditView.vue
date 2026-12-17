@@ -101,7 +101,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
             <el-button
                 v-if="!row.auditSignId && row.prescriptionStatus !== 7"
                 v-perm="'pharmacy:prescriptionAudit:edit'"
@@ -156,7 +156,7 @@
 import {onMounted, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {msgDeeplinkOf, pickRowByDeeplink} from '@/lib/msgDeeplink';
-import {Check, CircleClose, Refresh, Search, Stamp, WarningFilled} from '@element-plus/icons-vue';
+import {Check, CircleClose, Refresh, Search, Stamp, WarningFilled, View} from '@element-plus/icons-vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {auditPrescription, getPrescriptionListPage, rationalCheckPrescriptions} from '@/api/doctor';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
@@ -264,6 +264,20 @@ const openDetail = (row) => {
 /** 审方通过：确认后由后端签署药师签名并把处方置为「已审核」 */
 const handleAudit = async (row) => {
   try {
+    // 长处方专项核对（>30 天）：药师是这张 90 天方唯一的责任节点，
+    // 未确认时后端同样会拒（longRxEvalConfirmed），前端先把要核对的东西讲清楚再取签名 PIN。
+    let longRxEvalConfirmed = false;
+    if (Number(row.isLongPrescription) === 1 && Number(row.longPrescriptionDays) > 30) {
+      await ElMessageBox.confirm(
+          `处方 ${row.prescriptionNo}（${row.patientName || ''}）为长处方，用药 ${row.longPrescriptionDays} 天，超过 4 周。\n\n按《长期处方管理规范》，签发前须核对两项：① 首诊评估记录齐全；② 3 个月内有复诊/随访记录。\n\n确认齐全后继续签发，该结论会写入审方流水。`,
+          '长处方专项核对', {
+            confirmButtonText: '已核对，继续签发',
+            cancelButtonText: '取消',
+            type: 'warning',
+            distinguishCancelAndClose: true,
+          });
+      longRxEvalConfirmed = true;
+    }
     const {value} = await ElMessageBox.prompt(`确认为处方 ${row.prescriptionNo} 签署审方意见？签名后内容即锁定，改处方需先作废该签名。`, '处方审核（通过）', {
       confirmButtonText: '确认审方并签名',
       cancelButtonText: '取消',
@@ -273,11 +287,13 @@ const handleAudit = async (row) => {
     });
     // 审方通过要落药师电子签名：先取 PIN，取消则不提交审方
     const pin = await pinDialogRef.value.askPin();
-    if (!pin) {
+    if (pin == null) {
       ElMessage.info('已取消签名，审方未提交');
       return;
     }
-    const res = await auditPrescription({prescriptionId: row.id, auditResult: 1, auditOpinion: value || '', pin});
+    const res = await auditPrescription({
+      prescriptionId: row.id, auditResult: 1, auditOpinion: value || '', pin, longRxEvalConfirmed
+    });
     ElMessage.success(`审方完成，已签署药师签名（${res.data?.auditBy || '当前药师'}）`);
     loadData();
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{

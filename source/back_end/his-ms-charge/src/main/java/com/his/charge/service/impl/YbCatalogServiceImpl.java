@@ -42,8 +42,9 @@ public class YbCatalogServiceImpl extends ServiceImpl<BizYbCatalogMapper, BizYbC
                 .and(TextUtil.hasText(queryDTO.getKeyword()), w -> w
                         .like(BizYbCatalog::getYbCode, queryDTO.getKeyword())
                         .or().like(BizYbCatalog::getYbName, queryDTO.getKeyword()))
-                .orderByAsc(BizYbCatalog::getCatalogType)
-                .orderByAsc(BizYbCatalog::getYbCode);
+                // 有国家码的排前面：目录接真实数据后存在未匹配到品种码的条目（yb_code 空串），
+                // 按 yb_code 升序会把它们顶到第一页，看起来像「编码全是空的」
+                .last("ORDER BY yb_code = '' ASC, catalog_type ASC, yb_code ASC, id ASC");
         IPage<BizYbCatalog> page = bizYbCatalogMapper.selectPage(
                 new Page<>(queryDTO.getPageNum(), queryDTO.getPageSize()), wrapper);
         List<BizYbCatalogVO> voList = page.getRecords().stream().map(this::toVO).toList();

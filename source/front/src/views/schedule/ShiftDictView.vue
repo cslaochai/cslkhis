@@ -76,7 +76,7 @@
         </el-table-column>
         <el-table-column align="center" fixed="right" label="操作" width="80">
           <template #default="{ row }">
-            <el-button v-perm="'shift:dict:edit'" data-testid="shift-edit-btn" link type="primary"
+            <el-button :icon="Edit" v-perm="'shift:dict:edit'" data-testid="shift-edit-btn" link type="primary"
                        @click="handleShiftEdit(row)">编辑
             </el-button>
           </template>
@@ -129,10 +129,10 @@
               <el-table-column label="备注" prop="remark" min-width="130" show-overflow-tooltip/>
               <el-table-column align="center" fixed="right" label="操作" width="150">
                 <template #default="{ row }">
-                  <el-button v-perm="'opd:station:add'" data-testid="station-edit-btn" link type="primary"
+                  <el-button :icon="Edit" v-perm="'opd:station:add'" data-testid="station-edit-btn" link type="primary"
                              @click="handleStationEdit(row)">修改
                   </el-button>
-                  <el-button v-perm="'opd:station:delete'" data-testid="station-delete-btn" link type="danger"
+                  <el-button :icon="Delete" v-perm="'opd:station:delete'" data-testid="station-delete-btn" link type="danger"
                              @click="handleStationDelete(row)">删除
                   </el-button>
                 </template>
@@ -169,7 +169,7 @@
 <script setup>
 import {onMounted, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Delete, Edit} from '@element-plus/icons-vue';
 import {getShiftListPage} from '@/api/appoint';
 import {deleteOpdStation, getOpdStationPage} from '@/api/opdStation';
 import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';

@@ -239,7 +239,7 @@
         </el-table-column>
         <el-table-column align="center" fixed="right" label="操作" width="250">
           <template #default="{ row }">
-            <el-button
+            <el-button :icon="CircleCheck"
                 v-if="row.canApprove"
                 v-perm="'medtech:transfusion:audit'"
                 data-testid="p4-tf-approve"
@@ -249,7 +249,7 @@
             >
               审批
             </el-button>
-            <el-button
+            <el-button :icon="FirstAidKit"
                 v-if="row.canCrossmatch"
                 v-perm="'medtech:transfusion:dispatch'"
                 data-testid="p4-tf-crossmatch"
@@ -259,7 +259,7 @@
             >
               配血
             </el-button>
-            <el-button
+            <el-button :icon="FirstAidKit"
                 v-if="row.canIssue"
                 v-perm="'medtech:transfusion:dispatch'"
                 data-testid="p4-tf-issue"
@@ -269,7 +269,7 @@
             >
               发血
             </el-button>
-            <el-button
+            <el-button :icon="VideoPlay"
                 v-if="row.canStart"
                 v-perm="'medtech:transfusion:execute'"
                 data-testid="p4-tf-start"
@@ -279,7 +279,7 @@
             >
               开始输注
             </el-button>
-            <el-button
+            <el-button :icon="Plus"
                 v-if="row.canFinish"
                 v-perm="'medtech:transfusion:execute'"
                 data-testid="p4-tf-finish"
@@ -289,7 +289,7 @@
             >
               登记完成
             </el-button>
-            <el-button
+            <el-button :icon="CircleCheck"
                 v-if="row.canReportReaction"
                 v-perm="'medtech:transfusion:execute'"
                 data-testid="p4-tf-reaction"
@@ -299,7 +299,7 @@
             >
               上报反应
             </el-button>
-            <el-button
+            <el-button :icon="Edit"
                 v-if="row.canEdit"
                 v-perm="'medtech:transfusion:edit'"
                 data-testid="p4-tf-edit"
@@ -309,7 +309,7 @@
             >
               修改
             </el-button>
-            <el-button
+            <el-button :icon="CircleClose"
                 v-if="row.canCancel"
                 v-perm="'medtech:transfusion:delete'"
                 data-testid="p4-tf-cancel"
@@ -319,7 +319,7 @@
             >
               取消
             </el-button>
-            <el-button data-testid="p4-tf-detail" link type="info" @click="openDetail(row)">详情</el-button>
+            <el-button :icon="View" data-testid="p4-tf-detail" link type="info" @click="openDetail(row)">详情</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -434,7 +434,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Warning} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Warning, View, CircleClose, Edit, CircleCheck, VideoPlay, FirstAidKit} from '@element-plus/icons-vue';
 import {
   cancelTransfusion,
   getBloodComponentList,

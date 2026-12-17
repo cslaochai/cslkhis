@@ -186,8 +186,8 @@
         <el-table-column label="操作" width="150" fixed="right">
           <template #default="{row}">
             <template v-if="row.handledFlag === 0">
-              <el-button link type="primary" @click="handleEvent(row, 1)">处理</el-button>
-              <el-button link type="info" @click="handleEvent(row, 2)">忽略</el-button>
+              <el-button :icon="Tools" link type="primary" @click="handleEvent(row, 1)">处理</el-button>
+              <el-button :icon="CloseBold" link type="info" @click="handleEvent(row, 2)">忽略</el-button>
             </template>
             <span v-else class="text-[12px] text-gray-400">{{ row.handleBy || '' }}</span>
           </template>
@@ -223,6 +223,7 @@ import {equipmentListPage} from '@/api/equipment';
 import {iotDeviceSelectList, iotEventHandle, iotEventListPage, iotLatestList} from '@/api/iot';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
+import {CloseBold, Tools} from '@element-plus/icons-vue'
 
 const STALE_MS = 120_000;
 const MIN_ALARM_LEVEL = 2;

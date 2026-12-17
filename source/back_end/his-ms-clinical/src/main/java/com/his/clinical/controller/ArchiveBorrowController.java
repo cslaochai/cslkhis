@@ -3,7 +3,6 @@ package com.his.clinical.controller;
 import com.his.common.base.PageResult;
 import com.his.common.base.Result;
 import com.his.clinical.dto.ArchiveBorrowApplyDTO;
-import com.his.clinical.dto.ArchiveBorrowAuditDTO;
 import com.his.clinical.dto.ArchiveBorrowPageQueryDTO;
 import com.his.clinical.service.ArchiveBorrowService;
 import com.his.clinical.vo.ArchiveBorrowStatsVO;
@@ -71,15 +70,15 @@ public class ArchiveBorrowController {
     }
 
     /**
-     * 审核借阅/复印申请：通过后按申请用途分别置为已借出或已复印，拒绝则直接终态。
-     * 用于病案室管理员在列表上对一张待审核单据放行或驳回。
+     * 补发审批：给仍停在待审核的单据重新发起审批流程。
+     * 审核/驳回统一在「统一待办」处理，本页只保留补发入口（处理历史上没有流程实例的卡单）。
      */
     @PreAuthorize("hasAuthority('emr:archiveBorrow:edit')")
-    @Operation(summary = "审核（通过：借阅→已借出/复印→已复印；拒绝→已拒绝）")
-    @PostMapping("/audit")
-    public Result<Void> audit(@Valid @RequestBody ArchiveBorrowAuditDTO dto) {
-        archiveBorrowService.audit(dto);
-        return Result.success("审核完成", null);
+    @Operation(summary = "补发审批（重新发起流程）")
+    @PostMapping("/resubmitApproval")
+    public Result<Void> resubmitApproval(@RequestParam Long id) {
+        archiveBorrowService.resubmitApproval(id);
+        return Result.success("已提交审批", null);
     }
 
     /**

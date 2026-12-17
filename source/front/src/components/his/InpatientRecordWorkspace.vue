@@ -133,14 +133,14 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="240">
             <template #default="{ row }">
-              <el-button v-if="row.canEdit" v-perm="'ipd:record:edit'" link size="small" type="primary"
+              <el-button :icon="Edit" v-if="row.canEdit" v-perm="'ipd:record:edit'" link type="primary"
                          @click="openEdit(row)">编辑
               </el-button>
-              <el-button link size="small" type="info" @click="openDetail(row)">要素明细</el-button>
-              <el-button v-if="row.canSubmit" v-perm="'ipd:record:edit'" data-testid="p2-submit-btn" link size="small"
+              <el-button :icon="View" link type="info" @click="openDetail(row)">要素明细</el-button>
+              <el-button :icon="CircleCheck" v-if="row.canSubmit" v-perm="'ipd:record:edit'" data-testid="p2-submit-btn" link
                          type="warning" @click="doSubmit(row)">提交
               </el-button>
-              <el-button v-if="row.canArchive" v-perm="'ipd:record:edit'" data-testid="p2-archive-btn" link size="small"
+              <el-button :icon="CircleCheck" v-if="row.canArchive" v-perm="'ipd:record:edit'" data-testid="p2-archive-btn" link
                          type="success" @click="doArchive(row)">归档
               </el-button>
               <span v-if="!row.canEdit && !row.canSubmit && !row.canArchive"
@@ -530,7 +530,7 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {DataLine, Document, Plus, Refresh, Search, Warning} from '@element-plus/icons-vue';
+import {DataLine, Document, Plus, Refresh, Search, Warning, CircleCheck, View, Edit} from '@element-plus/icons-vue';
 import {getInpatientListPage} from '@/api/inpatient';
 import {
   archiveInpatientRecord,
@@ -547,6 +547,7 @@ import {extractEmrText} from '@/api/ai';
 import {searchIcd10} from '@/api/system';
 import SignPinDialog from '@/components/his/SignPinDialog.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {handleEmrSubmitVeto} from '@/lib/emrSubmit';
 // ---------------- 基础数据 ----------------
 const admissions = ref([]);
 const admissionId = ref('');
@@ -889,16 +890,33 @@ const submitRecord = async () => {
 const doSubmit = async (row) => {
   // 提交要落签名：先取 PIN，取消则不提交
   const pin = await pinDialogRef.value.askPin();
-  if (!pin) {
+  if (pin == null) {
     ElMessage.info('已取消签名，病历未提交');
     return;
   }
   try {
-    const res = await submitInpatientRecord({ids: [row.id], pin});
+    const res = await submitInpatientRecord({ids: [row.id], pin}, {silent: true});
     ElMessage.success(`已提交 ${res.data} 份病历`);
     await reloadAll();
-  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
+  } catch (error) {
+    // 临床规则否决项（完整性/规范性/逻辑性，与门诊结诊同一套规则库）：
+    // 「去修改」回去改文书，「仍要提交」带 forceSubmit 重发，缺陷仍会留痕在质控单上
+    const action = await handleEmrSubmitVeto(error);
+    if (action === null) {
+      // 不是否决项拦截：错误本身要说出来（请求已 silent，全局不会替我们说）
+      ElMessage.error(error?.message || '病历提交失败');
+      return;
+    }
+    if (action !== 'force') {
+      return;
+    }
+    try {
+      const res = await submitInpatientRecord({ids: [row.id], pin, forceSubmit: true});
+      ElMessage.success(`已提交 ${res.data} 份病历（否决项已留痕）`);
+      await reloadAll();
+    } catch (forceError) /* 错误已由全局拦截器统一提示 */ {
 
+    }
   }
 };
 const doArchive = async (row) => {
@@ -914,17 +932,48 @@ const doArchive = async (row) => {
     }
     // 归档要落签名：先取 PIN，取消则不归档
     const pin = await pinDialogRef.value.askPin();
-    if (!pin) {
+    if (pin == null) {
       ElMessage.info('已取消签名，病历未归档');
       return;
     }
-    const res = await archiveInpatientRecord({ids: [row.id], remark: value, pin});
+    const res = await archiveInpatientRecord({ids: [row.id], remark: value, pin}, {silent: true});
     ElMessage.success(`已归档 ${res.data} 份病历`);
     await reloadAll();
   } catch (error) {
     if (error === 'cancel' || error === 'close')
       return;
-
+    // 归档前的临床规则否决项（首页必填项缺失、性别年龄与诊断矛盾）：知情才放行，且留痕
+    const action = await handleEmrSubmitVeto(error);
+    if (action === null) {
+      ElMessage.error(error?.message || '病历归档失败');
+      return;
+    }
+    if (action !== 'force') {
+      return;
+    }
+    try {
+      const {value} = await ElMessageBox.prompt(
+          `已确认「仍要归档 ${row.recordNo}」。请填写知情归档说明（否决项将留痕在质控单）：`,
+          '仍要归档', {
+            inputPlaceholder: '如：首页入院途径待病案室补录，已口头交班',
+            confirmButtonText: '确认归档',
+            cancelButtonText: '取消'
+          });
+      if (!value) {
+        ElMessage.warning('归档说明必填');
+        return;
+      }
+      const pin = await pinDialogRef.value.askPin();
+      if (pin == null) {
+        ElMessage.info('已取消签名，病历未归档');
+        return;
+      }
+      const res = await archiveInpatientRecord({ids: [row.id], remark: value, pin, forceSubmit: true});
+      ElMessage.success(`已归档 ${res.data} 份病历（否决项已留痕）`);
+      await reloadAll();
+    } catch (forceError) {
+      // 取消提示框 / 后端失败都由各自拦截器处理
+    }
   }
 };
 // ---------------- 详情（要素明细） ----------------

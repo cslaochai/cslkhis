@@ -17,6 +17,21 @@ export const ENROLL_STATUS = {
   ABORTED: 3,
 }
 
+/** 入径来源：1医生站 2质控代录 */
+export const ENROLL_SOURCE = {
+  DOCTOR: 1,
+  QC: 2,
+}
+export const enrollSourceLabel = (source) => {
+  const n = Number(source)
+  if (n === ENROLL_SOURCE.DOCTOR) return '医生站'
+  if (n === ENROLL_SOURCE.QC) return '质控代录'
+  return ''
+}
+
+/** 不入径原因类型：1不符合准入标准 2患者拒绝 3合并症/禁忌 4费用/经济原因 5其他（文案走字典） */
+export const NO_ENROLL_OTHER = 5
+
 /** 模板状态 → tag 类型 */
 export const pathwayStatusTag = (status) => {
   switch (Number(status)) {

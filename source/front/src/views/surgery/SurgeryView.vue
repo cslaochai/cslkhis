@@ -186,7 +186,7 @@
             </el-table-column>
             <el-table-column align="center" fixed="right" label="操作" width="340">
               <template #default="{ row }">
-                <el-button
+                <el-button :icon="CircleCheck"
                     v-if="row.canApprove"
                     v-perm="'ipd:surgery:approve'"
                     data-testid="p4-op-approve"
@@ -196,7 +196,7 @@
                 >
                   审核
                 </el-button>
-                <el-button
+                <el-button :icon="Lock"
                     v-if="row.canConfirm"
                     v-perm="'ipd:surgery:confirm'"
                     data-testid="p4-op-confirm"
@@ -206,7 +206,7 @@
                 >
                   定版
                 </el-button>
-                <el-button
+                <el-button :icon="row.operationStatus === 0 ? Calendar : Calendar"
                     v-if="row.canSchedule"
                     v-perm="'ipd:surgery:edit'"
                     data-testid="p4-op-schedule"
@@ -216,7 +216,7 @@
                 >
                   {{ row.operationStatus === 0 ? '排台' : '改期' }}
                 </el-button>
-                <el-button
+                <el-button :icon="CircleCheck"
                     v-if="row.canPreopCheck"
                     v-perm="'ipd:surgery:edit'"
                     data-testid="p4-op-preopcheck"
@@ -226,7 +226,7 @@
                 >
                   术前核对
                 </el-button>
-                <el-button
+                <el-button :icon="Plus"
                     v-if="row.canFinish"
                     v-perm="'ipd:surgery:edit'"
                     data-testid="p4-op-finish"
@@ -236,7 +236,7 @@
                 >
                   登记完成
                 </el-button>
-                <el-button
+                <el-button :icon="Edit"
                     v-if="row.canEdit"
                     v-perm="'ipd:surgery:edit'"
                     data-testid="p4-op-edit"
@@ -246,7 +246,7 @@
                 >
                   修改
                 </el-button>
-                <el-button
+                <el-button :icon="CircleClose"
                     v-if="row.canCancel"
                     v-perm="'ipd:surgery:delete'"
                     data-testid="p4-op-cancel"
@@ -256,7 +256,7 @@
                 >
                   取消
                 </el-button>
-                <el-button
+                <el-button :icon="CircleCheck"
                     v-if="row.operationStatus === 1 || row.operationStatus === 2"
                     v-perm="['ipd:surgery:edit', 'ipd:anesthesia:edit']"
                     data-testid="p134-op-safety"
@@ -266,7 +266,7 @@
                 >
                   三方核查
                 </el-button>
-                <el-button data-testid="p4-op-detail" link type="info" @click="openDetail(row)">详情</el-button>
+                <el-button :icon="View" data-testid="p4-op-detail" link type="info" @click="openDetail(row)">详情</el-button>
               </template>
             </el-table-column>
             <template #empty>
@@ -614,7 +614,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Setting, Warning} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Setting, Warning, View, CircleCheck, CircleClose, Edit, Calendar, Lock} from '@element-plus/icons-vue';
 import {
   cancelOperation,
   confirmOperationSchedule,

@@ -9,7 +9,11 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.spi.vo.SettlementStateVO;
 import com.his.spi.service.ChargeFacadeService;
+import com.his.spi.service.ClinicalVetoService;
+import com.his.spi.dto.ClinicalFactCheckDTO;
+import com.his.spi.vo.ClinicalRuleHitVO;
 import com.his.common.constant.DictTypeConst;
+import com.his.common.constant.InpatientOpsRoleConst;
 import com.his.common.enums.AdmissionOrderStatusEnum;
 import com.his.common.enums.AdmitStatusEnum;
 import com.his.common.enums.BedAllocateStatusEnum;
@@ -20,6 +24,9 @@ import com.his.common.enums.EncounterTypeEnum;
 import com.his.common.enums.InpatientSettleStatusEnum;
 import com.his.common.enums.InsuranceMedTypeEnum;
 import com.his.common.enums.InpatientRecordTypeEnum;
+import com.his.common.enums.QcRuleEncounterEnum;
+import com.his.common.enums.QcRuleStageEnum;
+import com.his.common.enums.QcSeverityEnum;
 import com.his.common.exception.BusinessException;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.util.NumUtil;
@@ -45,6 +52,7 @@ import com.his.inpatient.service.DischargeAssessmentService;
 import com.his.inpatient.service.BedTeamService;
 import com.his.inpatient.service.InpatientService;
 import com.his.inpatient.support.SummaryOperationSeq;
+import com.his.inpatient.support.InpatientTransferConst;
 import com.his.inpatient.vo.*;
 import com.his.spi.vo.BedVO;
 import com.his.spi.vo.WardVO;
@@ -148,6 +156,11 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
      * 住院结算状态与预交金余额端口（实现在 his-charge）
      */
     private final ChargeFacadeService chargeFacadeService;
+
+    /**
+     * 临床规则否决端口（实现在 his-ms-clinical）：出院诊断的性别/年龄/科室/过敏一致性
+     */
+    private final ClinicalVetoService clinicalVetoService;
 
     /**
      * 诊疗科目映射端口（实现在 his-ms-platform）：病案首页上报要的是国家卫健委的科目代码，
@@ -663,12 +676,34 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         Long oldBedId = admission.getBedId();
         Long oldWardId = admission.getWardId();
 
+        // 包床（主任医师责任制）与换床的交叉点：目标床位若挂在另一个医疗组下，
+        // 换完就会出现「病人还挂在原组、床已经算到新组头上」——包床统计、责任划分两头对不上。
+        // 待床转分床（oldBedId 为空）不算：那时主管医师本来就是入院处人工选的，包床配置只是补主诊组长。
+        BedTeamDefaultVO targetTeam = bedTeamService.resolveDefaultTeam(newBed.getBedId());
+        boolean crossTeam = oldBedId != null && oldBedId != 0L && isAcrossTeam(admission, targetTeam);
+        String groupName = targetTeam == null || !TextUtil.hasText(targetTeam.getGroupName())
+                ? "未分组" : targetTeam.getGroupName();
+        if (crossTeam) {
+            assertCanSwitchTeam(groupName);
+            if (!TextUtil.hasText(dto.getReason())) {
+                throw new BusinessException("跨医疗组换床会同步变更主管医师与责任护士，必须填写换床原因");
+            }
+            if (!Boolean.TRUE.equals(dto.getChangeTeam())) {
+                throw new BusinessException(InpatientTransferConst.TEAM_CONFIRM_CODE,
+                        "目标床位属于「" + groupName + "」（主诊 " + safeName(targetTeam.getDoctorName())
+                                + "），与该患者当前主管医师不是同一医疗组。继续换床会同步把主管医师/责任护士改为该组，是否继续？");
+            }
+        }
+
         releaseBed(oldBedId);
         occupyBed(newBed, admission.getPatientId(), newBed.getWardId());
 
         admission.setBedId(newBed.getBedId());
         admission.setWardId(newBed.getWardId());
-        if (TextUtil.hasText(dto.getReason())) {
+        if (crossTeam) {
+            admission.setAdmitDoctorId(targetTeam.getDoctorId());
+            admission.setRemark("换床转组（" + groupName + "）：" + dto.getReason());
+        } else if (TextUtil.hasText(dto.getReason())) {
             admission.setRemark(dto.getReason());
         }
         bizAdmissionMapper.updateById(admission);
@@ -679,8 +714,96 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         // 待床患者这次才分到床：按包床配置带出医护。普通换床不改责任 —— 病人跟组走，换床不换医生
         if (oldBedId == null || oldBedId == 0L) {
             autoBindTeam(admission, newBed, LocalDateTime.now());
+        } else if (crossTeam) {
+            switchTeam(admission, newBed, targetTeam, dto.getReason(), LocalDateTime.now());
         }
-        log.info("换床成功 admissionId={} bedId {} -> {}", dto.getAdmissionId(), oldBedId, dto.getNewBedId());
+        log.info("换床成功 admissionId={} bedId {} -> {} crossTeam={}",
+                dto.getAdmissionId(), oldBedId, dto.getNewBedId(), crossTeam);
+    }
+
+    /**
+     * 目标床位是否属于另一个医疗组（只比主诊医师：包床配置里一个床位只落一个组）。
+     */
+    private boolean isAcrossTeam(BizAdmission admission, BedTeamDefaultVO team) {
+        if (team == null || team.getDoctorId() == null || team.getDoctorId() == 0L) {
+            return false;
+        }
+        Long currentDoctorId = admission.getAdmitDoctorId();
+        if (currentDoctorId == null || currentDoctorId == 0L) {
+            return false;
+        }
+        return !Objects.equals(currentDoctorId, team.getDoctorId());
+    }
+
+    /**
+     * 跨组换床的岗位闸（与 Controller 的 BED_OPS_EXPR 叠加）。
+     * 护士换床可以，替患者改主管医师不行 —— 与 PatientTeamRoles 的管床关系维护岗同一批人。
+     */
+    private void assertCanSwitchTeam(String groupName) {
+        CurrentUser user = UserUtils.getCurrentUser();
+        String role = user == null ? null : user.getCurrentRole();
+        if (role == null || InpatientOpsRoleConst.TEAM_SWITCH_ROLES.contains(role)) {
+            return;
+        }
+        throw new BusinessException("目标床位属于「" + groupName + "」，与该患者当前主管医师不是同一医疗组；"
+                + "换床不能替患者改主管医师，请由医师或护士长在住院详情变更主管医师（转组）后再换床");
+    }
+
+    /**
+     * 换床转组：旧组关系整体让位（留痕），按新组包床配置重建。
+     */
+    private void switchTeam(BizAdmission admission, SysBed bed, BedTeamDefaultVO team,
+                            String reason, LocalDateTime effective) {
+        if (team == null) {
+            return;
+        }
+        try {
+            AdmissionTeamBindDTO bind = new AdmissionTeamBindDTO();
+            bind.setAdmissionId(admission.getAdmissionId());
+            bind.setPatientId(admission.getPatientId());
+            bind.setDeptId(admission.getDeptId());
+            DeptBriefVO dept = admission.getDeptId() == null ? null
+                    : systemFacadeService.findDepartment(admission.getDeptId());
+            bind.setDeptName(dept == null ? "" : dept.getDeptName());
+            bind.setWardId(bed.getWardId());
+            bind.setBedId(bed.getBedId());
+            // 换到该组的床 = 该组主诊医师成为本患者的主管医师（主管与主诊同一人，不重复建一条）
+            bind.setAttendingDoctorId(team.getDoctorId());
+            bind.setChiefDoctorId(team.getDoctorId());
+            bind.setChargeNurseId(team.getNurseId());
+            bind.setEffectiveTime(effective);
+            bind.setRemark("换床转组：" + reason);
+            admissionTeamBindFacadeService.switchTeam(bind);
+        } catch (Exception e) {
+            // 与 autoBindTeam 同口径：配置层/端口出错不把换床整笔回滚，床位已经换完
+            log.warn("[换床转组] 重建管床团队失败 admissionId={}", admission.getAdmissionId(), e);
+        }
+    }
+
+    /**
+     * 出院开单权在临床：Controller 已按医师岗收口，这里再按归属收一道 ——
+     * 主管医师本人可办，科主任可代办，别的医生的病人不能顺手开出院。
+     */
+    private void assertAttendingDoctor(BizAdmission admission) {
+        CurrentUser user = UserUtils.getCurrentUser();
+        if (user == null) {
+            return;
+        }
+        if (InpatientOpsRoleConst.CHIEF_DOCTOR.equals(user.getCurrentRole())) {
+            return;
+        }
+        Long doctorId = admission.getAdmitDoctorId();
+        if (doctorId == null || doctorId == 0L || user.getEmployeeId() == null) {
+            return;
+        }
+        if (!Objects.equals(doctorId, user.getEmployeeId())) {
+            throw new BusinessException(403, "只有该患者的主管医师（或科主任）可以办理出院；"
+                    + "如需代办，请先在住院详情变更主管医师");
+        }
+    }
+
+    private String safeName(String name) {
+        return TextUtil.hasText(name) ? name : "未指定";
     }
 
     /**
@@ -721,6 +844,63 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
 
     // 病案首页
 
+    /**
+     * 出院诊断的临床逻辑闸：出院诊断与患者性别/年龄/科室是否矛盾、出院用药指导与过敏史是否冲突。
+     *
+     * <p>只拦"重要"及以上（提示级不挡出院）：诊断答案错了，后续的结算、首页、DRG 入组全是错的，
+     * 所以放在出院办理这个"一次性定稿"的节点上硬拦，而不是等病案室事后抽查。
+     */
+    private void assertDischargeClinicalFit(BizAdmission admission, InpatientDischargeDTO dto) {
+        PatientMasterVO patient = patientFacadeService.getPatient(admission.getPatientId());
+        if (patient == null) {
+            // 患者主档缺失不是本次出院能修的问题，交给既有闸（出院记录/结算）先暴露
+            return;
+        }
+        ClinicalFactCheckDTO facts = new ClinicalFactCheckDTO();
+        facts.setGender(patient.getGender());
+        facts.setAge(patient.getAge());
+        facts.setBirthDate(patient.getBirthDate());
+        facts.setDeptId(admission.getDeptId());
+        DeptBriefVO dept = admission.getDeptId() == null
+                ? null : systemFacadeService.findDepartment(admission.getDeptId());
+        facts.setDeptName(dept == null ? null : dept.getDeptName());
+        facts.setEncounter(QcRuleEncounterEnum.INPATIENT.getCode());
+        facts.setStage(QcRuleStageEnum.DURING.getCode());
+        facts.setDiagnosisText(dto.getDischargeDiagnosis());
+        facts.setIcdCode(dto.getDischargeDiagnosisCode());
+        facts.setAllergyHistory(patient.getAllergyHistory());
+        // 出院带药在库里是自由文本（用药指导），拆成条目再比 —— 整段丢进去，
+        // 报错文案会把整篇用药指导当"药品名"念出来
+        facts.setDrugs(splitGuideItems(dto.getMedicationGuide()));
+        List<ClinicalRuleHitVO> hits = clinicalVetoService.checkClinicalFacts(facts);
+        List<ClinicalRuleHitVO> blocking = hits.stream()
+                .filter(hit -> hit.getSeverity() != null && hit.getSeverity() >= QcSeverityEnum.MAJOR.getCode())
+                .toList();
+        if (blocking.isEmpty()) {
+            return;
+        }
+        String details = blocking.stream().map(ClinicalRuleHitVO::getMessage).collect(Collectors.joining("；"));
+        throw new BusinessException("出院诊断有 " + blocking.size() + " 项临床逻辑矛盾：" + details
+                + "。请更正出院诊断或出院带药后再办理出院。");
+    }
+
+    /**
+     * 用药指导文本拆条目：按顿号/逗号/分号/换行切，去掉空白项。
+     */
+    private static List<String> splitGuideItems(String guide) {
+        if (!TextUtil.hasText(guide)) {
+            return List.of();
+        }
+        List<String> items = new ArrayList<>();
+        for (String part : guide.split("[、,，;；\\n]")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                items.add(trimmed);
+            }
+        }
+        return items;
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void discharge(InpatientDischargeDTO dto) {
@@ -734,6 +914,8 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         if (bizDischargeMapper.countByAdmission(dto.getAdmissionId()) > 0) {
             throw new BusinessException("该入院已存在出院记录");
         }
+        // 出院是医师开单动作：岗位闸在 Controller，归属闸在这里（主管医师本人 / 科主任代办）
+        assertAttendingDoctor(admission);
 
         LocalDateTime dischargeTime = TimeUtil.toSeconds(dto.getDischargeTime() != null ? dto.getDischargeTime() : LocalDateTime.now());
         // 两边都截到秒再比：库里存的是秒，拿毫秒级的 now() 去比会误报「早于入院时间」
@@ -753,6 +935,10 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         if (deathFlag == 1) {
             deathCertificateService.assertDischargeConsistent(dto.getAdmissionId(), dischargeTime);
         }
+
+        // 出院诊断的临床逻辑闸：性别/年龄/科室/过敏四个维度，与门诊结诊同一套判定（词表与年龄区间
+        // 在 biz_qc_rule 后台维护）。位置放在结算之前 —— 诊断错了先改诊断，别让医生结完账才发现要退。
+        assertDischargeClinicalFit(admission, dto);
 
         // 出院前必须已结算：一次住院没有结算单就出院，财务侧永远追不到这笔账。
         // 欠费结算也算已结算 —— 拦的是"完全没结算"，不是"没交钱"。

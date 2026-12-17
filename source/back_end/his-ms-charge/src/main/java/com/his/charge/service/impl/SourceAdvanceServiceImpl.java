@@ -74,8 +74,13 @@ public class SourceAdvanceServiceImpl extends ServiceImpl<BizPaymentTxnMapper, B
                     medicalTechFacadeService.ensureLaboratoryRecordFromApply(row.getSourceId());
                     advanced++;
                 }
+                case TREATMENT_APPLY -> {
+                    // 门诊处置单收费前置：source_id 是执行流水ID，由临床侧反查处置单后翻 pay_status
+                    emrFacadeService.advanceTreatmentRecord(row.getSourceId());
+                    advanced++;
+                }
                 default -> {
-                    // 挂号 / 治疗 / 耗材 / 住院医嘱 …… 这些单据自己走各自的执行链，不由缴费推进
+                    // 挂号 / 耗材 / 住院医嘱 …… 这些单据自己走各自的执行链，不由缴费推进
                 }
             }
         }
@@ -121,6 +126,11 @@ public class SourceAdvanceServiceImpl extends ServiceImpl<BizPaymentTxnMapper, B
                 case LAB_APPLY -> {
                     medicalTechFacadeService.cancelLaboratoryByApplyId(row.getSourceId(), reason);
                     emrFacadeService.revertLaboratoryApply(row.getSourceId());
+                    reverted++;
+                }
+                case TREATMENT_APPLY -> {
+                    // 处置单退费：未做的某次退费后处置单回到待缴费，后续次数不再可打卡
+                    emrFacadeService.revertTreatmentRecord(row.getSourceId());
                     reverted++;
                 }
                 default -> {

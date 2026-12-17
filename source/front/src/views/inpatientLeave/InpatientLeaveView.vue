@@ -99,29 +99,25 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="300">
           <template #default="{ row }">
-            <el-button size="small" type="primary" @click.stop="showDetail(row)">详情
+            <el-button :icon="View" link type="primary" @click.stop="showDetail(row)">详情
             </el-button>
-            <el-button v-if="Number(row.leaveStatus) === NS.PENDING" v-perm="'ipd:leave:add'" data-testid="lv-btn-edit"
-                       size="small" @click.stop="openForm(row)">编辑
+            <el-button :icon="Edit" link type="primary" v-if="Number(row.leaveStatus) === NS.PENDING" v-perm="'ipd:leave:add'" data-testid="lv-btn-edit" @click.stop="openForm(row)">编辑
             </el-button>
-            <el-button v-if="Number(row.leaveStatus) === NS.PENDING" v-perm="'ipd:leave:edit'" :data-testid="'lv-approve-' + row.leaveNo"
-                       size="small" type="primary" @click.stop="openApprove(row)">审批
+            <el-button :icon="CircleCheck" link v-if="Number(row.leaveStatus) === NS.PENDING" v-perm="'ipd:leave:edit'" :data-testid="'lv-approve-' + row.leaveNo" type="primary" @click.stop="openApprove(row)">审批
             </el-button>
-            <el-button v-if="Number(row.leaveStatus) === NS.APPROVED" v-perm="'ipd:leave:edit'" :data-testid="'lv-leave-' + row.leaveNo"
-                       size="small" type="success" @click.stop="openLeave(row)">登记离院
+            <el-button :icon="Plus" link v-if="Number(row.leaveStatus) === NS.APPROVED" v-perm="'ipd:leave:edit'" :data-testid="'lv-leave-' + row.leaveNo" type="success" @click.stop="openLeave(row)">登记离院
             </el-button>
-            <el-button v-if="Number(row.leaveStatus) === NS.LEFT" v-perm="'ipd:leave:edit'" :data-testid="'lv-back-' + row.leaveNo" size="small"
+            <el-button :icon="CircleCheck" link v-if="Number(row.leaveStatus) === NS.LEFT" v-perm="'ipd:leave:edit'" :data-testid="'lv-back-' + row.leaveNo"
                        type="success" @click.stop="openBack(row)">销假
             </el-button>
-            <el-button v-if="Number(row.leaveStatus) === NS.LEFT && row.overdue" v-perm="'ipd:leave:edit'" :data-testid="'lv-contact-' + row.leaveNo"
-                       size="small" type="danger" @click.stop="openContact(row)">超期处置
+            <el-button :icon="Warning" link v-if="Number(row.leaveStatus) === NS.LEFT && row.overdue" v-perm="'ipd:leave:edit'" :data-testid="'lv-contact-' + row.leaveNo" type="danger" @click.stop="openContact(row)">超期处置
             </el-button>
-            <el-button v-if="[NS.PENDING, NS.APPROVED].includes(Number(row.leaveStatus))" v-perm="'ipd:leave:edit'"
-                       :data-testid="'lv-cancel-' + row.leaveNo" plain size="small" type="danger"
+            <el-button :icon="CircleClose" link v-if="[NS.PENDING, NS.APPROVED].includes(Number(row.leaveStatus))" v-perm="'ipd:leave:edit'"
+                       :data-testid="'lv-cancel-' + row.leaveNo" type="danger"
                        @click.stop="openCancel(row)">取消
             </el-button>
-            <el-button v-if="[NS.LEFT, NS.RETURNED].includes(Number(row.leaveStatus))" v-perm="'ipd:leave:print'"
-                       :data-testid="'lv-print-' + row.leaveNo" :icon="Printer" size="small" @click.stop="onPrint(row)">
+            <el-button link type="primary" v-if="[NS.LEFT, NS.RETURNED].includes(Number(row.leaveStatus))" v-perm="'ipd:leave:print'"
+                       :data-testid="'lv-print-' + row.leaveNo" :icon="Printer" @click.stop="onPrint(row)">
               承诺书
             </el-button>
           </template>
@@ -182,7 +178,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {Plus, Printer, Refresh, Search} from '@element-plus/icons-vue'
+import {Plus, Printer, Refresh, Search, CircleClose, Warning, CircleCheck, Edit, View} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {patientGenderText} from '@/lib/patientGender'

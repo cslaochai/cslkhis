@@ -122,3 +122,8 @@ export function getQcFlowDetail(id) {
 export function getQcFlowActions(flowId) {
     return request.get('/recordQcFlow/listActions', {params: {flowId}})
 }
+
+// 人工补录一条缺陷（机器规则查不出来的问题），与机器缺陷同表混排；终审通过后不允许补
+export function addQcFlowIssue(data) {
+    return request.post('/recordQcFlow/addManualIssue', data)
+}

@@ -91,16 +91,16 @@
       </el-table-column>
       <el-table-column fixed="right" label="操作" width="150">
         <template #default="{ row }">
-          <el-button v-if="row.status === 0" v-perm="'finance:price:edit'" link size="small" type="primary"
+          <el-button :icon="CircleCheck" v-if="row.status === 0" v-perm="'finance:price:edit'" link type="primary"
                      @click="handleSubmit(row)">提交
           </el-button>
-          <el-button v-if="row.status === 1" v-perm="'finance:price:approve'" link size="small" type="primary"
+          <el-button :icon="CircleCheck" v-if="row.status === 1" v-perm="'finance:price:approve'" link type="primary"
                      @click="openAudit(row)">审批
           </el-button>
-          <el-button v-if="row.status === 0 || row.status === 1" v-perm="'finance:price:edit'" link size="small"
+          <el-button :icon="CircleClose" v-if="row.status === 0 || row.status === 1" v-perm="'finance:price:edit'" link
                      type="danger" @click="handleWithdraw(row)">撤回
           </el-button>
-          <el-button link size="small" @click="openAudit(row, true)">详情</el-button>
+          <el-button :icon="View" link type="primary" @click="openAudit(row, true)">详情</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -292,7 +292,7 @@
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Setting} from '@element-plus/icons-vue';
+import {Plus, Refresh, Search, Setting, View, CircleClose, CircleCheck} from '@element-plus/icons-vue';
 import {
   auditPriceFloat,
   getPriceFloatList,

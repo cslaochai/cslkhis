@@ -168,33 +168,33 @@
       </el-table-column>
       <el-table-column label="操作" width="295" fixed="right">
         <template #default="{ row }">
-          <el-button
+          <el-button :icon="View"
             link
             type="primary"
             @click.stop="openDetail(row)">详情</el-button>
-          <el-button
+          <el-button :icon="CircleCheck"
             v-if="row.confirmStatus === 0"
             v-perm="'ipd:diet:confirm'"
             link
             type="success"
             data-testid="btn-accept"
             @click.stop="confirmOne(row)">接收</el-button>
-          <el-button v-perm="'ipd:diet:edit'" link type="primary" data-testid="btn-edit-plan" @click.stop="openForm(row)">修改</el-button>
-          <el-button
+          <el-button :icon="Edit" v-perm="'ipd:diet:edit'" link type="primary" data-testid="btn-edit-plan" @click.stop="openForm(row)">修改</el-button>
+          <el-button :icon="CloseBold"
             v-if="row.planStatus === 1"
             v-perm="'ipd:diet:edit'"
             link
             type="warning"
             data-testid="btn-stop-plan"
             @click.stop="openStop(row)">停餐</el-button>
-          <el-button
+          <el-button :icon="Plus"
             v-if="Number(row.needsMeal) === 1 && row.planStatus === 1"
             v-perm="'ipd:meal:generate'"
             link
             type="primary"
             data-testid="btn-generate-today"
             @click.stop="generateTodayMeal(row)">补今日餐</el-button>
-          <el-button v-if="Number(row.needsMeal) === 1" link type="info" data-testid="btn-meal-of-plan" @click.stop="goMeal(row)">订餐</el-button>
+          <el-button :icon="Plus" v-if="Number(row.needsMeal) === 1" link type="info" data-testid="btn-meal-of-plan" @click.stop="goMeal(row)">订餐</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -251,6 +251,7 @@ import DietPlanEdit from './DietPlanEdit.vue'
 import DietPlanReject from './DietPlanReject.vue'
 import DietPlanStop from './DietPlanStop.vue'
 import DietPlanDetail from './DietPlanDetail.vue'
+import {CircleCheck, CloseBold, Edit, Plus, View} from '@element-plus/icons-vue'
 
 /** 医嘱派生时文本解析不出饮食类型会落这个占位档，必须先改成真实饮食才允许接收 */
 const TO_DETERMINE_CODE = 'TO_DETERMINE'

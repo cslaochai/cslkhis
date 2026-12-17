@@ -11,6 +11,12 @@
             statusText(tplView.status)
           }}</el-tag></span>
         <span>适用病种：{{ tplView.diagnosis || '' }}</span>
+        <span>准入ICD-10：<b class="text-slate-800">{{ tplView.icd10Prefix || '—' }}</b></span>
+      </div>
+      <div v-if="tplView.enrollCriteria || tplView.excludeCriteria"
+           class="grid grid-cols-2 gap-3 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+        <div><span class="font-semibold text-slate-700">准入标准：</span>{{ tplView.enrollCriteria || '—' }}</div>
+        <div><span class="font-semibold text-slate-700">排除标准：</span>{{ tplView.excludeCriteria || '—' }}</div>
       </div>
       <el-table :data="tplView.steps || []" border max-height="420" size="small">
         <el-table-column align="center" label="路径日" prop="dayNo" width="80"/>

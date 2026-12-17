@@ -33,13 +33,13 @@
       <el-table-column fixed="right" label="操作" width="200">
         <template #default="{ row }">
           <div class="flex items-center gap-2">
-            <el-button v-perm="PERM_EDIT" data-testid="ns-attend-adjust" link size="small" type="primary"
+            <el-button :icon="Edit" v-perm="PERM_EDIT" data-testid="ns-attend-adjust" link type="primary"
                        @click="doAdjust(row)">补登工时
             </el-button>
-            <el-button v-perm="PERM_EDIT" data-testid="ns-attend-absent" link size="small" type="danger"
+            <el-button :icon="CircleCheck" v-perm="PERM_EDIT" data-testid="ns-attend-absent" link type="danger"
                        @click="doMarkAbsent(row)">确认缺勤
             </el-button>
-            <el-button v-if="row.attendId" v-perm="PERM_EDIT" link size="small" type="info"
+            <el-button :icon="CircleClose" v-if="row.attendId" v-perm="PERM_EDIT" link type="info"
                        @click="doRemoveAttend(row)">撤销
             </el-button>
           </div>
@@ -67,6 +67,7 @@ import {
   removeAttendance,
 } from '@/api/staffAttendance';
 import {PERM_EDIT} from '@/lib/nurseSchedule';
+import {CircleCheck, CircleClose, Edit} from '@element-plus/icons-vue'
 
 const props = defineProps({
   // v-model 控制显隐

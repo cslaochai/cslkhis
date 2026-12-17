@@ -10,8 +10,11 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.enums.*;
+import com.his.common.constant.SubmitVetoConst;
 import com.his.common.exception.BusinessException;
 import com.his.spi.service.RedisSequenceService;
+import com.his.spi.service.ClinicalVetoService;
+import com.his.spi.vo.ClinicalRuleHitVO;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.inpatient.dto.*;
@@ -53,6 +56,7 @@ import java.time.LocalDateTime;
 import java.time.Period;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 住院病历文书服务实现（P2）。
@@ -63,6 +67,11 @@ import java.util.*;
 public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMapper, BizInpatientRecord> implements InpatientRecordService {
 
     private final PatientFacadeService patientFacadeService;
+
+    /**
+     * 临床规则否决端口（实现在 his-ms-clinical）：文书提交前跑全量质控规则
+     */
+    private final ClinicalVetoService clinicalVetoService;
     private final RedisSequenceService redisSequenceService;
     private final DeptScopeService deptScopeService;
     /**
@@ -574,6 +583,16 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
                         + "」，只有「草稿」可以提交");
             }
         }
+        // 临床规则否决闸：与门诊结诊同一套规则（完整性/规范性/逻辑性），命中否决项就让医生先改。
+        // 按「一份文书一份清单」分别报 —— 批量提交时医生要知道是哪份文书、哪几条。
+        if (!Boolean.TRUE.equals(dto.getForceSubmit())) {
+            for (BizInpatientRecord r : records) {
+                assertNoClinicalVeto(r);
+            }
+        } else {
+            log.warn("[病历提交] 操作者选择「仍要提交」，跳过临床规则否决闸：{}",
+                    records.stream().map(BizInpatientRecord::getRecordNo).toList());
+        }
         LocalDateTime now = TimeUtil.nowSeconds();
         Long empId = operatorUser.getEmployeeId();
         String name = operatorUser.getRealName();
@@ -633,6 +652,16 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
                         + "」，只有「已提交」可以归档（草稿请先提交）");
             }
         }
+        // 归档是单向门：首页必填项缺失（F10-F13）、性别年龄与诊断矛盾（L01/L07）在归档前必须拦一次。
+        // 提交闸拦过的那批规则这里会再跑一遍 —— 两者之间文书可能被改过，归档看的是最终版本。
+        if (!Boolean.TRUE.equals(dto.getForceSubmit())) {
+            for (BizInpatientRecord r : records) {
+                assertNoClinicalVeto(r);
+            }
+        } else {
+            log.warn("[病历归档] 操作者选择「仍要归档」，跳过临床规则否决闸：{}",
+                    records.stream().map(BizInpatientRecord::getRecordNo).toList());
+        }
         LocalDateTime now = TimeUtil.nowSeconds();
         Long empId = operatorUser.getEmployeeId();
         String name = operatorUser.getRealName();
@@ -680,6 +709,25 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
                 .eq(BizDischarge::getAdmissionId, r.getAdmissionId())
                 .isNull(BizDischarge::getDischargeRecordId)
                 .set(BizDischarge::getDischargeRecordId, r.getId()));
+    }
+
+    /**
+     * 住院文书提交前的临床规则否决闸：把"即将提交"的文书交给临床模块的质控引擎挑一遍否决项。
+     *
+     * <p>报错文案就是给医生看的那份清单（逐条问题描述），不许缩成一句「质控不通过」——
+     * 医生得知道改哪一条。放行（forceSubmit）后质控单照旧生成，这些项仍然留痕。
+     */
+    private void assertNoClinicalVeto(BizInpatientRecord record) {
+        List<ClinicalRuleHitVO> hits = clinicalVetoService.inspectInpatientRecord(record.getId());
+        if (hits.isEmpty()) {
+            return;
+        }
+        String details = hits.stream()
+                .map(ClinicalRuleHitVO::getMessage)
+                .collect(Collectors.joining("；"));
+        throw new BusinessException(SubmitVetoConst.QC_CONFIRM_CODE,
+                "文书 " + record.getRecordNo() + " 有 " + hits.size() + " 项否决项缺陷：" + details
+                        + "。修改后可重新提交。");
     }
 
     /**

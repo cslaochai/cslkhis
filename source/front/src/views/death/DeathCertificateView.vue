@@ -50,12 +50,11 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="160">
             <template #default="{ row }">
-              <el-button v-perm="'ipd:deathCertificate:add'" :data-testid="'pending-issue-' + row.admissionNo" size="small"
+              <el-button :icon="Plus" link v-perm="'ipd:deathCertificate:add'" :data-testid="'pending-issue-' + row.admissionNo"
                          type="primary"
                          @click.stop="openCertFormByAdmission(row.admissionId)">开证
               </el-button>
-              <el-button v-perm="'ipd:deathRegister:add'" :data-testid="'pending-register-' + row.admissionNo"
-                         size="small"
+              <el-button :icon="Plus" link type="primary" v-perm="'ipd:deathRegister:add'" :data-testid="'pending-register-' + row.admissionNo"
                          @click.stop="onOpenRegisterCreate(row.admissionId)">登记
               </el-button>
             </template>
@@ -145,29 +144,24 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="300">
             <template #default="{ row }">
-              <el-button v-if="certEditable(row)" v-perm="'ipd:deathCertificate:add'" :data-testid="'cert-edit-' + row.certNo"
-                         size="small" @click.stop="openCertEdit(row.id)">修改
+              <el-button :icon="Edit" link type="primary" v-if="certEditable(row)" v-perm="'ipd:deathCertificate:add'" :data-testid="'cert-edit-' + row.certNo" @click.stop="openCertEdit(row.id)">修改
               </el-button>
-              <el-button v-if="Number(row.certStatus) === CS.DRAFT" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-audit-' + row.certNo"
-                         size="small" type="primary" @click.stop="onAudit(row)">审核
+              <el-button :icon="CircleCheck" link v-if="Number(row.certStatus) === CS.DRAFT" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-audit-' + row.certNo" type="primary" @click.stop="onAudit(row)">审核
               </el-button>
-              <el-button v-if="Number(row.certStatus) === CS.AUDITED" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-issue-' + row.certNo"
-                         size="small" type="success" @click.stop="onIssue(row)">签发
+              <el-button :icon="EditPen" link v-if="Number(row.certStatus) === CS.AUDITED" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-issue-' + row.certNo" type="success" @click.stop="onIssue(row)">签发
               </el-button>
-              <el-button v-if="Number(row.certStatus) === CS.ISSUED" v-perm="'ipd:deathCertificate:print'" :data-testid="'cert-print-' + row.certNo"
-                         :icon="Printer" size="small" @click.stop="onPrint(row)">四联
+              <el-button link type="primary" v-if="Number(row.certStatus) === CS.ISSUED" v-perm="'ipd:deathCertificate:print'" :data-testid="'cert-print-' + row.certNo"
+                         :icon="Printer" @click.stop="onPrint(row)">四联
               </el-button>
-              <el-button v-if="Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2"
-                         v-perm="'ipd:deathCertificate:report'" :data-testid="'cert-report-' + row.certNo" :icon="Promotion" size="small"
+              <el-button link v-if="Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2"
+                         v-perm="'ipd:deathCertificate:report'" :data-testid="'cert-report-' + row.certNo" :icon="Promotion"
                          type="warning" @click.stop="onReport(row)">上报
               </el-button>
-              <el-button v-if="Number(row.certStatus) !== CS.VOID" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-void-' + row.certNo"
-                         plain size="small" type="danger" @click.stop="onVoidCert(row)">作废
+              <el-button :icon="CircleClose" link v-if="Number(row.certStatus) !== CS.VOID" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-void-' + row.certNo" type="danger" @click.stop="onVoidCert(row)">作废
               </el-button>
-              <el-button v-if="Number(row.certStatus) === CS.VOID" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-reissue-' + row.certNo"
-                         size="small" @click.stop="onReissue(row)">重开
+              <el-button :icon="RefreshRight" link type="primary" v-if="Number(row.certStatus) === CS.VOID" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-reissue-' + row.certNo" @click.stop="onReissue(row)">重开
               </el-button>
-              <el-button :data-testid="'cert-detail-' + row.certNo" size="small" @click.stop="showCertDetail(row)">
+              <el-button :icon="View" link type="primary" :data-testid="'cert-detail-' + row.certNo" @click.stop="showCertDetail(row)">
                 详情
               </el-button>
             </template>
@@ -257,18 +251,15 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="230">
             <template #default="{ row }">
-              <el-button v-if="Number(row.registerStatus) === RS.DRAFT" v-perm="'ipd:deathRegister:add'" :data-testid="'reg-edit-' + row.registerNo"
-                         size="small" @click.stop="openRegisterEdit(row)">修改
+              <el-button :icon="Edit" link type="primary" v-if="Number(row.registerStatus) === RS.DRAFT" v-perm="'ipd:deathRegister:add'" :data-testid="'reg-edit-' + row.registerNo" @click.stop="openRegisterEdit(row)">修改
               </el-button>
-              <el-button v-if="Number(row.registerStatus) === RS.DRAFT" v-perm="'ipd:deathRegister:edit'" :data-testid="'reg-confirm-' + row.registerNo"
-                         size="small" type="success"
+              <el-button :icon="Plus" link v-if="Number(row.registerStatus) === RS.DRAFT" v-perm="'ipd:deathRegister:edit'" :data-testid="'reg-confirm-' + row.registerNo" type="success"
                          @click.stop="onConfirmRegister(row)">确认登记
               </el-button>
-              <el-button v-if="Number(row.registerStatus) !== RS.VOID" v-perm="'ipd:deathRegister:edit'" :data-testid="'reg-void-' + row.registerNo"
-                         plain size="small" type="danger"
+              <el-button :icon="CircleClose" link v-if="Number(row.registerStatus) !== RS.VOID" v-perm="'ipd:deathRegister:edit'" :data-testid="'reg-void-' + row.registerNo" type="danger"
                          @click.stop="onVoidRegister(row)">作废
               </el-button>
-              <el-button :data-testid="'reg-detail-' + row.registerNo" size="small"
+              <el-button :icon="View" link type="primary" :data-testid="'reg-detail-' + row.registerNo"
                          @click.stop="showRegisterDetail(row)">详情
               </el-button>
             </template>
@@ -333,11 +324,11 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="180">
             <template #default="{ row }">
-              <el-button v-if="Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2"
-                         v-perm="'ipd:deathCertificate:report'" :data-testid="'rep-report-' + row.certNo" size="small"
+              <el-button :icon="CircleCheck" link v-if="Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2"
+                         v-perm="'ipd:deathCertificate:report'" :data-testid="'rep-report-' + row.certNo"
                          type="warning" @click.stop="onReport(row)">上报
               </el-button>
-              <el-button :data-testid="'rep-detail-' + row.certNo" size="small" @click.stop="showCertDetail(row)">
+              <el-button :icon="View" link type="primary" :data-testid="'rep-detail-' + row.certNo" @click.stop="showCertDetail(row)">
                 报文详情
               </el-button>
             </template>
@@ -462,7 +453,7 @@
             </el-table-column>
             <el-table-column label="操作" width="80">
               <template #default="{ $index }">
-                <el-button :data-testid="'cf-del-other-' + $index" :icon="Delete" plain size="small" type="danger"
+                <el-button link :data-testid="'cf-del-other-' + $index" :icon="Delete" type="danger"
                            @click="delOtherCause($index)"/>
               </template>
             </el-table-column>
@@ -664,7 +655,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Plus, Printer, Promotion, Refresh, Search, Warning} from '@element-plus/icons-vue'
+import {Delete, Plus, Printer, Promotion, Refresh, Search, Warning, View, CircleCheck, CircleClose, Edit, RefreshRight, EditPen} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {patientGenderText} from '@/lib/patientGender'

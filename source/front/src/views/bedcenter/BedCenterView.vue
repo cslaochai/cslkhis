@@ -132,20 +132,15 @@
               </el-table-column>
               <el-table-column fixed="right" label="操作" width="230">
                 <template #default="{ row }">
-                  <el-button v-if="row.canAssign" v-perm="'ipd:bedCenter:assign'" data-testid="bc-row-assign" link
-                             size="small" type="primary" @click="openAssign(row)">安排床位
+                  <el-button :icon="Location" v-if="row.canAssign" v-perm="'ipd:bedCenter:assign'" data-testid="bc-row-assign" link type="primary" @click="openAssign(row)">安排床位
                   </el-button>
-                  <el-button v-if="row.canRelease" v-perm="'ipd:bedCenter:release'" data-testid="bc-row-release" link
-                             size="small" type="warning" @click="openRelease(row)">退回
+                  <el-button :icon="CircleClose" v-if="row.canRelease" v-perm="'ipd:bedCenter:release'" data-testid="bc-row-release" link type="warning" @click="openRelease(row)">退回
                   </el-button>
-                  <el-button v-if="row.canAdmit" v-perm="'ipd:bedCenter:admit'" data-testid="bc-row-admit" link
-                             size="small" type="success" @click="openAdmit(row)">办理入院
+                  <el-button :icon="Plus" v-if="row.canAdmit" v-perm="'ipd:bedCenter:admit'" data-testid="bc-row-admit" link type="success" @click="openAdmit(row)">办理入院
                   </el-button>
-                  <el-button v-if="row.canCancel" v-perm="'ipd:bedCenter:cancel'" data-testid="bc-row-cancel" link
-                             size="small" type="danger" @click="openCancel(row)">取消
+                  <el-button :icon="CircleClose" v-if="row.canCancel" v-perm="'ipd:bedCenter:cancel'" data-testid="bc-row-cancel" link type="danger" @click="openCancel(row)">取消
                   </el-button>
-                  <el-button v-if="row.waitStatus === 0" v-perm="'ipd:bedCenter:add'" data-testid="bc-row-edit" link
-                             size="small" type="info" @click="openEdit(row)">改需求
+                  <el-button :icon="Edit" v-if="row.waitStatus === 0" v-perm="'ipd:bedCenter:add'" data-testid="bc-row-edit" link type="info" @click="openEdit(row)">改需求
                   </el-button>
                 </template>
               </el-table-column>
@@ -379,6 +374,7 @@ import {
   matchBeds,
   releaseBed,
 } from '@/api/bedCenter';
+import {CircleClose, Edit, Location, Plus} from '@element-plus/icons-vue'
 
 const tab = ref('queue');
 const loading = ref(false);

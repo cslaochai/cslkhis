@@ -198,5 +198,9 @@ public class InfusionRoomDTO {
          * 患者姓名/单号模糊
          */
         private String keyword;
+        /**
+         * 只看未分配座位的单：1-是（分配座位选患者用），空/0-全部
+         */
+        private Integer seatlessOnly;
     }
 }

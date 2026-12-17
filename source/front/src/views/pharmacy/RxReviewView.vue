@@ -94,14 +94,14 @@
               <el-table-column prop="createTime" label="创建时间" width="170" />
               <el-table-column label="操作" width="220" fixed="right">
                 <template #default="{ row }">
-                  <el-button link type="primary" @click="enterBatch(row)">进入点评</el-button>
-                  <el-button
+                  <el-button :icon="CircleCheck" link type="primary" @click="enterBatch(row)">进入点评</el-button>
+                  <el-button :icon="CircleCheck"
                     v-if="row.status === 1"
                     v-perm="'pharmacy:rxReview:add'"
                     link
                     type="warning"
                     @click="doCompleteBatch(row)">完成批次</el-button>
-                  <el-button v-perm="'pharmacy:rxReview:delete'" link type="danger" @click="doDeleteBatch(row)">删除</el-button>
+                  <el-button :icon="Delete" v-perm="'pharmacy:rxReview:delete'" link type="danger" @click="doDeleteBatch(row)">删除</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -193,13 +193,13 @@
               <el-table-column prop="reviewerName" label="点评人" width="100" />
               <el-table-column label="操作" width="130" fixed="right">
                 <template #default="{ row }">
-                  <el-button
+                  <el-button :icon="CircleCheck"
                     v-perm="'pharmacy:rxReview:add'"
                     link
                     type="primary"
                     :disabled="row.publicityStatus === 1"
                     @click="openReviewDialog(row)">点评</el-button>
-                  <el-button
+                  <el-button :icon="Promotion"
                     v-if="canPublicity(row)"
                     v-perm="'pharmacy:rxReview:publicity'"
                     link
@@ -270,25 +270,25 @@
               </el-table-column>
               <el-table-column label="操作" width="220" fixed="right">
                 <template #default="{ row }">
-                  <el-button
+                  <el-button :icon="Edit"
                     v-if="row.doctorConfirm !== 1"
                     v-perm="'pharmacy:rxReview:talk'"
                     link
                     type="primary"
                     @click="openTalkDialog(row)">编辑</el-button>
-                  <el-button
+                  <el-button :icon="CircleCheck"
                     v-if="row.doctorConfirm !== 1"
                     v-perm="'pharmacy:rxReview:talk'"
                     link
                     type="success"
                     @click="doConfirmTalk(row)">医师签字确认</el-button>
-                  <el-button
+                  <el-button :icon="Delete"
                     v-if="row.doctorConfirm !== 1"
                     v-perm="'pharmacy:rxReview:delete'"
                     link
                     type="danger"
                     @click="doDeleteTalk(row)">删除</el-button>
-                  <el-button link type="info" @click="showTalkDetail(row)">详情</el-button>
+                  <el-button :icon="View" link type="info" @click="showTalkDetail(row)">详情</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -361,6 +361,7 @@ import {
   listRxTalkPage,
   publicityRxItems
 } from '@/api/pharmacy'
+import {CircleCheck, Delete, Edit, Promotion, View} from '@element-plus/icons-vue'
 
 const activeTab = ref('batch')
 

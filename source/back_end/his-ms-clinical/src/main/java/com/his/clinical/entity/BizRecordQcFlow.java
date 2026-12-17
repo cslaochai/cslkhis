@@ -86,6 +86,31 @@ public class BizRecordQcFlow extends BaseEntity {
     private LocalDate returnDeadline;
 
     /**
+     * 发起时快照的机器质控单ID：人审在机器结果上评审，不从零填
+     */
+    private Long baseQcId;
+
+    /**
+     * 机器质控得分（终审评分的基线，只允许往下调）
+     */
+    private Integer baseScore;
+
+    /**
+     * 机器质控缺陷数
+     */
+    private Integer baseErrorCount;
+
+    /**
+     * 机器质控最高严重度（0-无问题 1-提示 2-重要 3-否决）
+     */
+    private Integer baseSeverityMax;
+
+    /**
+     * 机器质控缺陷摘要（按扣分降序前几条规则名）
+     */
+    private String baseSummary;
+
+    /**
      * 终审定级（1-甲级 2-乙级 3-丙级）
      */
     private Integer grade;

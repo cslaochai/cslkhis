@@ -62,11 +62,11 @@
         <el-table-column fixed="right" label="操作" width="170">
           <template #default="{ row }">
             <template v-if="row.dispenseStatus === 1">
-              <el-button v-perm="'inpatient:dischargeDrug:edit'" link size="small" type="primary"
+              <el-button :icon="Edit" v-perm="'inpatient:dischargeDrug:edit'" link type="primary"
                          @click="openEdit(row)">编辑
               </el-button>
-              <el-button link size="small" type="success" @click="dispense(row)">发药</el-button>
-              <el-button v-perm="'inpatient:dischargeDrug:delete'" link size="small" type="danger" @click="remove(row)">
+              <el-button :icon="Box" link type="success" @click="dispense(row)">发药</el-button>
+              <el-button :icon="Delete" v-perm="'inpatient:dischargeDrug:delete'" link type="danger" @click="remove(row)">
                 删除
               </el-button>
             </template>
@@ -94,7 +94,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Refresh, Search} from '@element-plus/icons-vue';
+import {Refresh, Search, Delete, Box, Edit} from '@element-plus/icons-vue';
 import {
   dischargeDrugDelete,
   dischargeDrugDispense,

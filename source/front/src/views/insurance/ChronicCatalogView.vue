@@ -60,15 +60,13 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="240">
           <template #default="{row}">
-            <el-button :data-testid="`catalog-drill-${row.diseaseCode}`" plain size="small"
+            <el-button :icon="View" link type="primary" :data-testid="`catalog-drill-${row.diseaseCode}`"
                        @click="drillRegsOfCatalog(row)">看备案
             </el-button>
-            <el-button v-perm="'finance:insuranceChronic:add'" :data-testid="`catalog-edit-${row.diseaseCode}`" :icon="Edit" plain size="small"
+            <el-button link v-perm="'finance:insuranceChronic:add'" :data-testid="`catalog-edit-${row.diseaseCode}`" :icon="Edit"
                        type="primary" @click="openCatEdit(row)">编辑
             </el-button>
-            <el-button v-perm="'finance:insuranceChronic:add'" :data-testid="`catalog-toggle-${row.diseaseCode}`" :type="row.status === 1 ? 'danger' : 'success'"
-                       plain
-                       size="small" @click="toggleCatStatus(row)">
+            <el-button :icon="row.status === 1 ? CircleClose : CircleCheck" link v-perm="'finance:insuranceChronic:add'" :data-testid="`catalog-toggle-${row.diseaseCode}`" :type="row.status === 1 ? 'danger' : 'success'" @click="toggleCatStatus(row)">
               {{ row.status === 1 ? '停用' : '启用' }}
             </el-button>
           </template>
@@ -91,7 +89,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Edit, Plus, Refresh, Search} from '@element-plus/icons-vue';
+import {Edit, Plus, Refresh, Search, CircleClose, CircleCheck, View} from '@element-plus/icons-vue';
 import {useRouter} from 'vue-router';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
