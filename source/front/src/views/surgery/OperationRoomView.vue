@@ -57,15 +57,14 @@
             >
               {{ row.status === 1 ? '停用' : '启用' }}
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="hasPerm('ipd:surgery:delete')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                <el-dropdown-item
+                <el-dropdown-item v-if="hasPerm('ipd:surgery:delete')"
                     :icon="Delete"
-                    v-perm="'ipd:surgery:delete'"
                     @click="removeRoom(row)"
                     divided
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>

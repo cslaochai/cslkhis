@@ -94,8 +94,7 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="[1, 2].includes(Number(row.status))"
-                    v-perm="'emr:correction:apply'"
+                    v-if="([1, 2].includes(Number(row.status))) && hasPerm('emr:correction:apply')"
                     @click.stop="revoke(row)"
                     divided
                 ><span style="color: var(--el-color-danger)">撤回</span></el-dropdown-item>
@@ -226,6 +225,7 @@ import {
   revokeCorrection,
 } from '@/api/emrCorrection';
 import EmrCorrectionOpinionDialog from './EmrCorrectionOpinionDialog.vue';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
 const list = ref([]);

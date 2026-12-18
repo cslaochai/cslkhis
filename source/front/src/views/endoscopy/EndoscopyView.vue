@@ -104,33 +104,28 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="Promotion"
-                    v-if="[2, 3].includes(Number(row.status)) && !row.pathologyOrderNo"
-                    v-perm="'medtech:endoscopy:exec'"
+                    v-if="([2, 3].includes(Number(row.status)) && !row.pathologyOrderNo) && hasPerm('medtech:endoscopy:exec')"
                     @click="sendBiopsy(row)"
                     divided
                 >送病理</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Document"
-                    v-if="Number(row.status) === 3"
-                    v-perm="'medtech:endoscopy:write'"
+                    v-if="(Number(row.status) === 3) && hasPerm('medtech:endoscopy:write')"
                     @click="openReport(row)"
                 >出报告</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleCheck"
-                    v-if="Number(row.status) === 4"
-                    v-perm="'medtech:endoscopy:audit'"
+                    v-if="(Number(row.status) === 4) && hasPerm('medtech:endoscopy:audit')"
                     @click="doAudit(row)"
                 >审核</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Promotion"
-                    v-if="Number(row.status) === 5"
-                    v-perm="'medtech:endoscopy:publish'"
+                    v-if="(Number(row.status) === 5) && hasPerm('medtech:endoscopy:publish')"
                     @click="doPublish(row)"
                 >发布</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="![6, 7].includes(Number(row.status))"
-                    v-perm="'medtech:endoscopy:delete'"
+                    v-if="(![6, 7].includes(Number(row.status))) && hasPerm('medtech:endoscopy:delete')"
                     @click="cancel(row)"
                 ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -190,6 +185,7 @@ import EndoscopyDetail from './EndoscopyDetail.vue';
 import EndoscopyEdit from './EndoscopyEdit.vue';
 import EndoscopyExecEdit from './EndoscopyExecEdit.vue';
 import EndoscopyReportEdit from './EndoscopyReportEdit.vue';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(true);
 const rows = ref([]);

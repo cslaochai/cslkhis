@@ -99,21 +99,18 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="row.canCancel"
-                    v-perm="'ipd:teleconsult:edit'"
+                    v-if="(row.canCancel) && hasPerm('ipd:teleconsult:edit')"
                     @click.stop="openTeleAct(row, 'cancel')"
                     divided
                 >取消</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Edit"
-                    v-if="row.canEdit"
-                    v-perm="'ipd:teleconsult:add'"
+                    v-if="(row.canEdit) && hasPerm('ipd:teleconsult:add')"
                     @click.stop="openTeleEdit(row)"
                 >编辑</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Delete"
-                    v-if="row.canDelete"
-                    v-perm="'ipd:teleconsult:add'"
+                    v-if="(row.canDelete) && hasPerm('ipd:teleconsult:add')"
                     @click.stop="removeTele(row)"
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -181,6 +178,7 @@ import TeleConsultEdit from './TeleConsultEdit.vue';
 import TeleConsultArrangeEdit from './TeleConsultArrangeEdit.vue';
 import TeleConsultActEdit from './TeleConsultActEdit.vue';
 import TeleConsultDetail from './TeleConsultDetail.vue';
+import {hasPerm} from '@/lib/perm';
 
 const stats = reactive({
   teleTotal: 0, telePending: 0, teleArranged: 0, teleDone: 0, teleCanceled: 0,

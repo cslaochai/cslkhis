@@ -97,15 +97,13 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="row.canReject"
-                    v-perm="'ipd:teleconsult:edit'"
+                    v-if="(row.canReject) && hasPerm('ipd:teleconsult:edit')"
                     @click.stop="openReject(row)"
                     divided
                 >退诊</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Delete"
-                    v-if="row.canDelete"
-                    v-perm="'ipd:teleconsult:add'"
+                    v-if="(row.canDelete) && hasPerm('ipd:teleconsult:add')"
                     @click.stop="remove(row)"
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -178,6 +176,7 @@ import OnlineConsultAdd from './OnlineConsultAdd.vue';
 import OnlineConsultReplyEdit from './OnlineConsultReplyEdit.vue';
 import OnlineConsultRejectEdit from './OnlineConsultRejectEdit.vue';
 import OnlineConsultDetail from './OnlineConsultDetail.vue';
+import {hasPerm} from '@/lib/perm';
 
 const stats = reactive({
   onlineTotal: 0, onlineWaiting: 0, onlineAccepted: 0, onlineDone: 0, onlineRejected: 0,

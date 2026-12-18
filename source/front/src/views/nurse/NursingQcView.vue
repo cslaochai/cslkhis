@@ -217,13 +217,13 @@
                 <el-button :icon="CircleClose" v-else v-perm="PERM_EDIT" data-testid="qc-ck-back" link type="warning"
                            @click.stop="changeStatus(row, 1)">退回
                 </el-button>
-                <el-dropdown trigger="click">
+                <el-dropdown v-if="hasPerm(PERM_DELETE)" trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
-                      <el-dropdown-item :icon="Delete" v-perm="PERM_DELETE" data-testid="qc-ck-del"
+                      <el-dropdown-item v-if="hasPerm(PERM_DELETE)" :icon="Delete" data-testid="qc-ck-del"
                                         @click.stop="removeCheck(row)">
                         <span style="color: var(--el-color-danger)">删除</span>
                       </el-dropdown-item>
@@ -479,6 +479,7 @@ import {DICT_TYPE, loadDictDataList} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

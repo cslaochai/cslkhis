@@ -90,3 +90,18 @@ export function getEmergencyReevalList(emergencyId) {
 export function updateEmergencyGreenChannel(data) {
   return request.post('/emergency/updateGreenChannel', data)
 }
+
+/** 候诊超时升级补跑：催负责医生接诊，返回本次发出的待办条数（与定时任务同一入口） */
+export function escalateEmergencyOverdue() {
+  return request.post('/emergency/escalateOverdue')
+}
+
+/** 留观超时限催办补跑：返回本次发出的待办条数 */
+export function escalateEmergencyObservation() {
+  return request.post('/emergency/escalateObservation')
+}
+
+/** 复评到期提醒补跑：催分诊台复评，返回待办条数 */
+export function escalateEmergencyReeval() {
+  return request.post('/emergency/escalateReeval')
+}

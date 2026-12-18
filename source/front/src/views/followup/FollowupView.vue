@@ -133,33 +133,33 @@
                   <template #dropdown>
                     <el-dropdown-menu>
                       <template v-if="row.followupStatus === 1">
-                        <el-dropdown-item :icon="Edit" v-perm="'inpatient:followup:edit'"
+                        <el-dropdown-item v-if="hasPerm('inpatient:followup:edit')" :icon="Edit"
                                           @click.stop="openEdit(row)">编辑
                         </el-dropdown-item>
-                        <el-dropdown-item :icon="Edit" v-if="row.callStatus === 1" v-perm="'inpatient:followup:edit'"
+                        <el-dropdown-item :icon="Edit" v-if="(row.callStatus === 1) && hasPerm('inpatient:followup:edit')"
                                           @click.stop="openCallResume(row)">回填外呼结果
                         </el-dropdown-item>
-                        <el-dropdown-item :icon="Phone" v-else v-perm="'inpatient:followup:edit'"
+                        <el-dropdown-item :icon="Phone" v-else-if="hasPerm('inpatient:followup:edit')"
                                           @click.stop="openCall(row)">电话外呼
                         </el-dropdown-item>
                         <el-dropdown-item :icon="VideoPlay" @click.stop="start(row)">开始</el-dropdown-item>
-                        <el-dropdown-item :icon="CircleClose" v-perm="'inpatient:followup:delete'"
+                        <el-dropdown-item v-if="hasPerm('inpatient:followup:delete')" :icon="CircleClose"
                                           @click.stop="cancel(row)">
                           <span style="color: var(--el-color-danger)">取消</span>
                         </el-dropdown-item>
                       </template>
                       <template v-else-if="row.followupStatus === 2">
-                        <el-dropdown-item :icon="Edit" v-if="row.callStatus === 1" v-perm="'inpatient:followup:edit'"
+                        <el-dropdown-item :icon="Edit" v-if="(row.callStatus === 1) && hasPerm('inpatient:followup:edit')"
                                           @click.stop="openCallResume(row)">回填外呼结果
                         </el-dropdown-item>
-                        <el-dropdown-item :icon="Phone" v-else v-perm="'inpatient:followup:edit'"
+                        <el-dropdown-item :icon="Phone" v-else-if="hasPerm('inpatient:followup:edit')"
                                           @click.stop="openCall(row)">电话外呼
                         </el-dropdown-item>
                         <el-dropdown-item :icon="CircleCheck" @click.stop="openComplete(row)">完成随访
                         </el-dropdown-item>
                       </template>
                       <!-- 补发问卷：完成随访时没有启用模板会被后端跳过，这里给一条人工兜底 -->
-                      <el-dropdown-item v-else-if="row.followupStatus === 3" :icon="Promotion" v-perm="'qc:survey:add'"
+                      <el-dropdown-item v-else-if="(row.followupStatus === 3) && hasPerm('qc:survey:add')" :icon="Promotion"
                                         @click.stop="openIssue(row)">补发问卷
                       </el-dropdown-item>
                     </el-dropdown-menu>
@@ -293,6 +293,7 @@ import FollowupSurveyIssue from './FollowupSurveyIssue.vue';
 import RevisitAppointDialog from '@/components/his/RevisitAppointDialog.vue';
 import {REVISIT_SOURCE} from '@/lib/revisitPolicy';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

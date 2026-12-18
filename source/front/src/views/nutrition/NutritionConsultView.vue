@@ -161,16 +161,14 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="row.canCancel"
-                    v-perm="'ipd:nutrition:consultEdit'"
+                    v-if="(row.canCancel) && hasPerm('ipd:nutrition:consultEdit')"
                     data-testid="btn-cancel"
                     @click.stop="doCancel(row)"
                     divided
                 ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
                 <el-dropdown-item
                     :icon="Edit"
-                    v-if="row.canEdit"
-                    v-perm="'ipd:nutrition:consultApply'"
+                    v-if="(row.canEdit) && hasPerm('ipd:nutrition:consultApply')"
                     data-testid="btn-edit-consult"
                     @click.stop="openForm(row)"
                 >修改</el-dropdown-item>
@@ -229,6 +227,7 @@ import {
   MoreFilled,
   ArrowDown
 } from '@element-plus/icons-vue'
+import {hasPerm} from '@/lib/perm'
 
 const STATUS_TAG = {0: 'warning', 3: 'primary', 1: 'success', 2: 'info'}
 

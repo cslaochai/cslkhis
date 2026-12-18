@@ -104,12 +104,14 @@ public class IcuServiceImpl extends ServiceImpl<BizIcuStayMapper, BizIcuStay> im
     }
 
     @Override
-    public List<IcuVO.AdmissionVO> admissionsForIcu(String keyword, Integer limit) {
+    public List<IcuVO.AdmissionVO> admissionsForIcu(String keyword, Long deptId, Integer limit) {
         int size = limit == null || limit <= 0 || limit > 200 ? 50 : limit;
         // 候选患者必须全院可见：ICU 收治来自急诊、手术室、各普通/专科病区，若按岗位科室收口，
         // 护士长/ICU 医生的数据范围只有本科室，下拉会一条候选都看不到（入不了科）。
         // 写入侧仍由 stayUpsert 对目标 ICU 床位做科室数据权限校验，不会越权写到别科。
-        return bizIcuStayMapper.selectAdmissionCandidates(TextUtil.trimToNull(keyword), null, size);
+        // deptId 不是权限收口而是业务筛选：ICU 分床只需要「已转入本科室、等床」的队列。
+        return bizIcuStayMapper.selectAdmissionCandidates(TextUtil.trimToNull(keyword),
+                deptId == null ? null : List.of(deptId), size);
     }
 
     @Override

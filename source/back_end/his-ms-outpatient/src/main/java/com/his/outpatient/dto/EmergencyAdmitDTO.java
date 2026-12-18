@@ -1,8 +1,12 @@
 package com.his.outpatient.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
+
+import java.io.Serializable;
+import java.time.LocalDateTime;
 
 /**
  * 急诊转住院入参：一次动作完成「入院登记（途径=急诊）+ 急诊记录终态」
@@ -41,4 +45,14 @@ public class EmergencyAdmitDTO {
      * 入院诊断（不传取急诊初步诊断）
      */
     private String diagnosis;
+
+    /**
+     * 入院时间（不传取当前时间）。
+     *
+     * <p>急诊转住院时，患者往往已经在抢救室/留观区处置过一段时间才办登记；
+     * 另外仿真与补录场景需要把入院时间回填到真实时点，否则住院天数、床日费全从「登记这一刻」算起。
+     * 只接受不晚于当前时间的值。
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime admitTime;
 }

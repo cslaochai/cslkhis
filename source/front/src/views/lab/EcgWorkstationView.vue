@@ -91,15 +91,13 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleCheck"
-                    v-if="row.reportStatus === 1"
-                    v-perm="'medtech:ecg:audit'"
+                    v-if="(row.reportStatus === 1) && hasPerm('medtech:ecg:audit')"
                     @click="openAudit(row)"
                     divided
                 >审核</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Promotion"
-                    v-if="row.reportStatus === 3"
-                    v-perm="'medtech:ecg:publish'"
+                    v-if="(row.reportStatus === 3) && hasPerm('medtech:ecg:publish')"
                     @click="doPublish(row)"
                 >发布</el-dropdown-item>
                 </el-dropdown-menu>

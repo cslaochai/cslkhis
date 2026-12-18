@@ -109,8 +109,7 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleCheck"
-                    v-if="hasAction(row, 'audit')"
-                    v-perm="'emr:codeTask:edit'"
+                    v-if="(hasAction(row, 'audit')) && hasPerm('emr:codeTask:edit')"
                     @click="openAudit(row)"
                     divided
                 >审核</el-dropdown-item>
@@ -223,6 +222,7 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import {staffOptionLabel} from '@/lib/staffLabel';
 import CodingTaskSubmitEdit from './CodingTaskSubmitEdit.vue';
 import CodingTaskDetail from './CodingTaskDetail.vue';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(true);
 const rows = ref([]);

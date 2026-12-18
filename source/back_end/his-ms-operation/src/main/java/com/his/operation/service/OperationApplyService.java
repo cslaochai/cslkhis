@@ -3,6 +3,7 @@ package com.his.operation.service;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.operation.dto.*;
 import com.his.operation.vo.OperationApplyVO;
+import com.his.operation.vo.OperationMyCaseVO;
 import com.his.operation.vo.OperationScheduleCandidatesVO;
 import com.his.operation.vo.OperationScheduleMatrixVO;
 import com.his.operation.vo.AiSuggestResultVO;
@@ -19,6 +20,13 @@ public interface OperationApplyService {
      * 手术申请分页
      */
     IPage<OperationApplyVO> listPage(OperationApplyPageQueryDTO query);
+
+    /**
+     * 我的手术台次（主刀 / 助手 / 麻醉 / 巡回 / 洗手五身份合一，按当前登录人自匹配）
+     *
+     * @param date yyyy-MM-dd，空按今天
+     */
+    List<OperationMyCaseVO> listMyCases(String date);
 
     /**
      * 手术申请详情

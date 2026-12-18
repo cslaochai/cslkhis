@@ -56,11 +56,11 @@
           <!-- 固定 6 列等宽：点位少的区域右边留白，不再把单张卡拉成一条横幅 -->
           <div class="grid grid-cols-1 md:grid-cols-3 2xl:grid-cols-6 gap-1.5 2xl:gap-2 px-1.5 pt-0.5 2xl:pt-1">
             <div v-for="box in sec.boxes" :key="box.deviceNo"
-                 class="rounded-lg border bg-white overflow-hidden"
-                 :class="box.borderClass"
+                 class="rounded-lg border overflow-hidden"
+                 :class="[box.borderClass, box.cardClass]"
                  :title="`${box.deviceNo} · ${levelText(box)} · 更新 ${box.lastSeen || '—'}`">
               <div class="flex items-center gap-1 px-2 py-0 2xl:py-1 border-b" :class="box.headerClass">
-                <span class="text-[13px] font-semibold text-gray-800 truncate">{{ box.deviceName || box.deviceNo }}</span>
+                <span class="text-[13px] font-semibold truncate" :class="box.offline ? 'text-gray-400' : 'text-gray-800'">{{ box.deviceName || box.deviceNo }}</span>
                 <span v-if="box.telemetry" class="ml-auto shrink-0 text-[11px] text-[#1269B5] cursor-pointer"
                       @click="openTrend(box)">趋势</span>
                 <el-tag size="small" class="shrink-0" :class="box.telemetry ? '' : 'ml-auto'"
@@ -75,7 +75,7 @@
                   <div v-for="gas in box.gases" :key="gas.key" :title="`${gas.label} 正常 ${gas.rangeText}`">
                     <div class="text-[10px] leading-3 text-gray-500 truncate">{{ gas.label }}</div>
                     <div class="leading-4">
-                      <span class="text-[16px] 2xl:text-[17px] font-bold" :class="gas.abnormal ? 'text-red-600' : 'text-[#1269B5]'">
+                      <span class="text-[16px] 2xl:text-[17px] font-bold" :class="gasValueClass(box, gas)">
                         {{ gas.value == null ? '—' : gas.value }}
                       </span>
                       <span class="text-[9px] text-gray-400 ml-0.5">kPa</span>
@@ -86,9 +86,9 @@
                 <!-- 覆盖范围 + 流量并一行：区域报警点覆盖多间，停用间照样列（管路仍带压，气体不能停监测） -->
                 <div class="text-[11px] flex items-center gap-1">
                   <span class="text-gray-400 truncate">{{ coverageText(box) }}</span>
-                  <span class="ml-auto shrink-0 text-gray-500">流量 <b class="text-gray-700">{{ box.flow == null ? '' : box.flow }}</b></span>
+                  <span class="ml-auto shrink-0 text-gray-500">流量 <b :class="box.offline ? 'text-gray-400' : 'text-gray-700'">{{ box.flow == null ? '' : box.flow }}</b></span>
                   <span v-if="!box.telemetry" class="text-gray-400 shrink-0">未上报</span>
-                  <span v-else-if="box.flow > 0" class="text-[#0E9488] shrink-0">用气</span>
+                  <span v-else-if="box.flow > 0" class="shrink-0" :class="box.offline ? 'text-gray-400' : 'text-[#0E9488]'">用气</span>
                   <span v-else class="text-gray-400 shrink-0">未用</span>
                 </div>
 
@@ -246,21 +246,31 @@ const boxes = computed(() => devices.value.map(dev => {
   });
   const abnormalGas = gases.filter(g => g.abnormal);
   const flow = num(metricValue(telemetry, 'flowLpm'));
-  const alarm = abnormalGas.length > 0;
+  // 离线（超过 2 分钟没上报，含从未上报）整块压灰：灰卡、灰字、灰读数。
+  // 离线不再用红色喊人——2 分钟前的读数不是"当前压力异常"，该设备的最后一次异常早已进「设备告警中心」，
+  // 红块只留给有实时读数的越界，屏上「压力异常 N」与能看到的红块因此永远对得上。
+  const offline = !online;
+  const alarm = !offline && abnormalGas.length > 0;
+  const tone = alarm ? 'alarm' : offline ? 'offline' : 'online';
   return {
     ...dev,
     telemetry,
     gases,
     flow,
     online,
+    offline,
+    tone,
     alarm,
     coveredRooms: coveredRoomsOf(dev),
     // 台账有、从未上报 = 传感器未接入（设备科整改口径），与"离线"分开：离线是接过又断了
     statusText: alarm ? '压力异常' : !telemetry ? '未接入' : !online ? '离线' : '正常',
-    badgeType: alarm ? 'danger' : !telemetry ? 'info' : !online ? 'warning' : 'success',
-    headerClass: alarm ? 'bg-red-50 border-red-100' : telemetry ? 'bg-[#F2F7FC] border-gray-100' : 'bg-gray-50 border-gray-100',
-    borderClass: alarm ? 'border-red-200' : telemetry ? 'border-gray-100' : 'border-dashed border-gray-200',
-    alarmText: abnormalGas.map(g => `${g.label} ${g.value}${g.unit} ${g.min == null ? '欠压，应优于 -' + (-g.max) : '超出 ' + g.min + '~' + g.max}`).join('；'),
+    badgeType: alarm ? 'danger' : !online ? 'info' : 'success',
+    cardClass: tone === 'offline' ? 'bg-gray-50' : 'bg-white',
+    headerClass: tone === 'alarm' ? 'bg-red-50 border-red-100'
+        : tone === 'offline' ? 'bg-gray-100 border-gray-200' : 'bg-[#F2F7FC] border-gray-100',
+    borderClass: tone === 'alarm' ? 'border-red-200'
+        : tone === 'offline' ? (telemetry ? 'border-gray-200' : 'border-dashed border-gray-200') : 'border-gray-100',
+    alarmText: alarm ? abnormalGas.map(g => `${g.label} ${g.value}${g.unit} ${g.min == null ? '欠压，应优于 -' + (-g.max) : '超出 ' + g.min + '~' + g.max}`).join('；') : '',
     lastSeen: telemetry?.ts ? String(telemetry.ts).slice(11, 19) : '',
   };
 }).sort((a, b) => (b.alarm - a.alarm) || ((a.online ? 1 : 0) - (b.online ? 1 : 0))
@@ -299,6 +309,9 @@ const wardStat = computed(() => ({
 const wardTip = (b) => `${b.deviceName || b.deviceNo} ${b.statusText}`
     + (b.telemetry ? ` O2 ${b.gases[0].value ?? '—'} VAC ${b.gases[1].value ?? '—'} AIR ${b.gases[2].value ?? '—'} kPa` : '');
 const wardCellClass = (b) => (b.alarm ? 'bg-red-500' : b.online ? 'bg-emerald-500/80' : 'bg-gray-300');
+/** 读数配色跟磁贴同一口径：越界红、在线蓝、离线灰（离线留下的旧读数不能按"当前压力"读） */
+const gasValueClass = (box, gas) => (box.tone === 'alarm' && gas.abnormal ? 'text-red-600'
+    : box.tone === 'online' || box.tone === 'alarm' ? 'text-[#1269B5]' : 'text-gray-400');
 
 /** 区域名（与 GasAreaTypeEnum 同码值；气源站是 12） */
 const AREA_NAME = {1: '手术部', 2: '重症医学科', 3: '抢救室', 4: '麻醉恢复室', 5: '内镜中心', 6: '产房', 7: '新生儿科', 12: '气源站'};

@@ -19,8 +19,9 @@ export function deviceRentalCreate(data) {
   return request.post('/iot/deviceRental/create', data)
 }
 
-export function deviceRentalApprove(data) {
-  return request.post('/iot/deviceRental/approve', data)
+// 审批改走工作流引擎（统一待办处理），页面只保留待审批单的补发入口
+export function deviceRentalResubmitApproval(id) {
+  return request.post('/iot/deviceRental/resubmitApproval', null, {params: {id}})
 }
 
 export function deviceRentalIssue(data) {

@@ -26,8 +26,10 @@ public interface IcuService {
 
     /**
      * 可入科候选（在院且无在科记录）
+     *
+     * @param deptId 按当前所在科室收口：传 ICU 科室即「已转入 ICU 病区、等床待入科」的队列
      */
-    List<IcuVO.AdmissionVO> admissionsForIcu(String keyword, Integer limit);
+    List<IcuVO.AdmissionVO> admissionsForIcu(String keyword, Long deptId, Integer limit);
 
     /**
      * 入科登记 / 在科期间修改（床位、监护等级、入科时间）

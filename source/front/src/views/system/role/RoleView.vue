@@ -67,8 +67,7 @@
               <template #dropdown>
                 <el-dropdown-menu>
                 <el-dropdown-item
-                    v-if="row.roleType !== 1"
-                    v-perm="'system:role:delete'"
+                    v-if="(row.roleType !== 1) && hasPerm('system:role:delete')"
                     :icon="Delete"
                     @click="handleDelete(row)"
                     divided
@@ -126,6 +125,7 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import RoleEdit from '@/views/system/role/RoleEdit.vue'
 import RoleMenuEdit from '@/views/system/role/RoleMenuEdit.vue'
 import RoleWorkbenchEdit from '@/views/system/role/RoleWorkbenchEdit.vue'
+import {hasPerm} from '@/lib/perm'
 
 const loading = ref(false)
 const searchForm = ref({

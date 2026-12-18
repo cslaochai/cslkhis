@@ -55,16 +55,14 @@
             <template #dropdown>
               <el-dropdown-menu>
               <el-dropdown-item
-                  v-if="Number(row.noticeStatus) === NS.ISSUED && Number(row.signStatus) === 1 && Number(row.seniorSignStatus) !== 1"
-                  v-perm="'ipd:criticalNotice:edit'"
+                  v-if="(Number(row.noticeStatus) === NS.ISSUED && Number(row.signStatus) === 1 && Number(row.seniorSignStatus) !== 1) && hasPerm('ipd:criticalNotice:edit')"
                   :icon="Stamp"
                   :data-testid="'cn-panel-senior-' + row.noticeNo"
                   @click.stop="onSeniorReview(row)"
                   divided
               >上级审签</el-dropdown-item>
               <el-dropdown-item
-                  v-if="Number(row.noticeStatus) === NS.ISSUED"
-                  v-perm="'ipd:criticalNotice:edit'"
+                  v-if="(Number(row.noticeStatus) === NS.ISSUED) && hasPerm('ipd:criticalNotice:edit')"
                   :disabled="Number(row.signStatus) !== 1 || Number(row.seniorSignStatus) !== 1"
                   :icon="CircleCheck"
                   :title="Number(row.seniorSignStatus) === 1 ? '' : '须先由主治及以上上级医师完成电子审签，才能由家属签收'"
@@ -72,15 +70,13 @@
                   @click.stop="openAck(row)"
               >签收</el-dropdown-item>
               <el-dropdown-item
-                  v-if="Number(row.noticeStatus) === NS.ACKED"
-                  v-perm="'ipd:criticalNotice:print'"
+                  v-if="(Number(row.noticeStatus) === NS.ACKED) && hasPerm('ipd:criticalNotice:print')"
                   :icon="Printer"
                   :data-testid="'cn-panel-print-' + row.noticeNo"
                   @click.stop="onPrint(row)"
               >回执</el-dropdown-item>
               <el-dropdown-item
-                  v-if="[NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))"
-                  v-perm="'ipd:criticalNotice:edit'"
+                  v-if="([NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))) && hasPerm('ipd:criticalNotice:edit')"
                   :icon="CircleClose"
                   :data-testid="'cn-panel-void-' + row.noticeNo"
                   @click.stop="openVoid(row)"
@@ -152,6 +148,7 @@ import {
   noticeSeniorReview,
   noticeVoid,
 } from '@/api/criticalNotice'
+import {hasPerm} from '@/lib/perm'
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

@@ -168,15 +168,13 @@
                     <el-dropdown-menu>
                     <el-dropdown-item
                         :icon="Calendar"
-                        v-if="isMutable(row.status)"
-                        v-perm="'medtech:examAppoint:edit'"
+                        v-if="(isMutable(row.status)) && hasPerm('medtech:examAppoint:edit')"
                         @click="openReschedule(row)"
                         divided
                     >改约</el-dropdown-item>
                     <el-dropdown-item
                         :icon="CircleClose"
-                        v-if="isMutable(row.status)"
-                        v-perm="'medtech:examAppoint:delete'"
+                        v-if="(isMutable(row.status)) && hasPerm('medtech:examAppoint:delete')"
                         @click="doCancel(row)"
                     ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
                     </el-dropdown-menu>
@@ -230,6 +228,7 @@ import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import ExamAppointmentEdit from './ExamAppointmentEdit.vue';
 import ExamAppointmentDetail from './ExamAppointmentDetail.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

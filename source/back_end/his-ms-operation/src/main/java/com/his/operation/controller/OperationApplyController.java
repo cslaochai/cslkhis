@@ -5,6 +5,7 @@ import com.his.common.base.Result;
 import com.his.operation.dto.*;
 import com.his.operation.service.OperationApplyService;
 import com.his.operation.vo.OperationApplyVO;
+import com.his.operation.vo.OperationMyCaseVO;
 import com.his.operation.vo.OperationScheduleCandidatesVO;
 import com.his.operation.vo.OperationScheduleMatrixVO;
 import com.his.operation.vo.AiSuggestResultVO;
@@ -34,6 +35,17 @@ public class OperationApplyController {
     @GetMapping("/listPage")
     public Result<IPage<OperationApplyVO>> listPage(@Valid OperationApplyPageQueryDTO query) {
         return Result.success(operationApplyService.listPage(query));
+    }
+
+    /**
+     * 我的台次：主刀 / 助手 / 麻醉 / 巡回 / 洗手五类身份按当前登录人自匹配，不分角色。
+     * 方法级权限覆盖类级的「手术排期可见」，护士只需这枚码就能看自己今天站哪台。
+     */
+    @PreAuthorize("hasAuthority('ipd:surgery:myList')")
+    @Operation(summary = "我的手术台次（五类身份合一；date 空按今天，含上一台/下一台交接人）")
+    @GetMapping("/listMyCases")
+    public Result<List<OperationMyCaseVO>> listMyCases(@RequestParam(required = false) String date) {
+        return Result.success(operationApplyService.listMyCases(date));
     }
 
     @PreAuthorize("hasAuthority('ipd:surgery:detail')")
@@ -125,6 +137,7 @@ public class OperationApplyController {
         return Result.success(operationApplyService.countUnfinished(admissionId));
     }
 
+    @PreAuthorize("hasAuthority('ipd:surgery:matrix')")
     @Operation(summary = "排台总表（某天 × 手术间矩阵；date 为空按今天）")
     @GetMapping("/scheduleMatrix")
     public Result<OperationScheduleMatrixVO> scheduleMatrix(
@@ -132,6 +145,7 @@ public class OperationApplyController {
         return Result.success(operationApplyService.scheduleMatrix(date));
     }
 
+    @PreAuthorize("hasAuthority('ipd:surgery:utilization')")
     @Operation(summary = "手术间利用率（区间内各启用手术间台数/急诊/占用/利用率，末行全院合计；from/to 为空按今天）")
     @GetMapping("/roomUtilization")
     public Result<List<RoomUtilizationVO>> roomUtilization(

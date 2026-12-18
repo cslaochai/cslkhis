@@ -49,10 +49,10 @@
       </div>
 
       <el-table v-loading="loading" :data="filteredRows" :height="tableMaxHeight" stripe
-                data-testid="iot-device-table" row-key="deviceNo" @row-click="openHistory">
+                data-testid="iot-device-table" row-key="deviceNo" :row-class-name="rowClass" @row-click="openHistory">
         <el-table-column label="设备" min-width="180">
           <template #default="{ row }">
-            <div class="text-[13px] font-medium text-gray-800 truncate">{{ row.deviceName || row.deviceNo }}</div>
+            <div class="text-[13px] font-medium truncate" :class="isOnline(row) ? 'text-gray-800' : 'text-gray-400'">{{ row.deviceName || row.deviceNo }}</div>
             <div class="text-[12px] text-gray-400">{{ row.deviceNo }}</div>
           </template>
         </el-table-column>
@@ -80,7 +80,7 @@
                 电量 {{ metricText(row, 'battery', '%') }} · 载重 {{ robotLoadText(row) }}
               </div>
             </template>
-            <span v-else-if="primaryMetric(row)" class="text-[13px]" :class="isAlarmRow(row) ? 'text-red-600' : 'text-gray-700'">
+            <span v-else-if="primaryMetric(row)" class="text-[13px]" :class="isAlarmRow(row) ? 'text-red-600' : isOnline(row) ? 'text-gray-700' : 'text-gray-400'">
               {{ primaryMetric(row).label }} {{ primaryMetric(row).value }}{{ primaryMetric(row).unit }}
             </span>
             <span v-else class="text-[12px] text-gray-400">—</span>
@@ -106,7 +106,7 @@
         </el-table-column>
         <el-table-column label="最近上报" width="150">
           <template #default="{ row }">
-            <span :class="isOnline(row) ? '' : 'text-red-500'">{{ fmtTime(row.ts) }}</span>
+            <span :class="isOnline(row) ? '' : 'text-gray-400'">{{ fmtTime(row.ts) }}</span>
             <span class="text-gray-400 ml-1">{{ ago(row.ts) }}</span>
           </template>
         </el-table-column>
@@ -171,6 +171,9 @@ const isOnline = (row) => {
   const t = new Date(String(row.ts).replace(' ', 'T')).getTime();
   return Number.isFinite(t) && clock.value - t <= ONLINE_WINDOW_MS;
 };
+
+/** 离线设备整行压灰：数值还在（最后一次上报），但不能按实时读数看 */
+const rowClass = ({row}) => (isOnline(row) ? '' : 'row-offline');
 
 // ============ 告警状态 ============
 // 告警以事件中心为准：后端在 latestList 上回传 alarmLevel（2-警告 3-严重，null=无未处理告警）。
@@ -504,6 +507,12 @@ onUnmounted(() => {
 .dot-red { background: #F56C6C; }
 .dot-warning { background: #E6A23C; }
 .dot-gray { background: #C0C4CC; }
+
+/* 离线行整行压灰（含斑马纹行）：与气体/冷链/资产大屏同一口径 */
+:deep(.el-table .row-offline > td.el-table__cell) {
+  background-color: #F9FAFB;
+  color: #9CA3AF;
+}
 
 /* 卡片内边距对齐日志审计：body 20px，页签/工具栏/表格统一内缩（不套 table-card 的 0 内边距） */
 .table-card :deep(.el-card__body) {

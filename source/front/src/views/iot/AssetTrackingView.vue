@@ -30,16 +30,16 @@
           <span class="text-[12px] font-semibold text-gray-800">{{ zone.area }}</span>
           <span class="text-[12px] text-gray-400">{{ zone.items.length }} 台</span>
           <span v-if="zone.outCount" class="text-[12px] text-red-600">{{ zone.outCount }} 离位</span>
-          <span v-if="zone.offlineCount" class="text-[12px] text-red-600">{{ zone.offlineCount }} 离线</span>
+          <span v-if="zone.offlineCount" class="text-[12px] text-gray-500">{{ zone.offlineCount }} 离线</span>
           <span v-if="zone.weakCount" class="text-[12px] text-orange-600">{{ zone.weakCount }} 信号弱</span>
           <span v-if="zone.maintainCount" class="text-[12px] text-orange-600">{{ zone.maintainCount }} 待保养</span>
         </div>
 
         <div class="grid gap-2 [grid-template-columns:repeat(auto-fill,minmax(200px,1fr))]">
           <div v-for="box in zone.items" :key="box.deviceNo"
-               class="rounded border overflow-hidden bg-white h-[100px] flex flex-col" :class="box.abnormal ? 'border-red-300' : 'border-gray-100'">
-            <div class="px-2 py-1 flex items-center gap-1" :class="box.abnormal ? 'bg-red-50' : 'bg-[#F2F7FC]'">
-              <span class="text-[13px] font-semibold text-gray-800 truncate" :title="box.equipmentName">{{ box.equipmentName }}</span>
+               class="rounded border overflow-hidden h-[100px] flex flex-col" :class="[box.borderClass, box.cardClass]">
+            <div class="px-2 py-1 flex items-center gap-1" :class="box.headerClass">
+              <span class="text-[13px] font-semibold truncate" :class="box.offline ? 'text-gray-400' : 'text-gray-800'" :title="box.equipmentName">{{ box.equipmentName }}</span>
               <el-tag class="ml-auto shrink-0" size="small" :type="box.badgeType" effect="dark">{{ box.statusText }}</el-tag>
             </div>
 
@@ -50,17 +50,17 @@
               </div>
 
               <div class="flex items-center gap-1 text-[12px] leading-[16px] whitespace-nowrap">
-                <span :class="box.battery != null && box.battery < 20 ? 'text-red-600 font-semibold' : 'text-gray-700'">
+                <span :class="!box.offline && box.battery != null && box.battery < 20 ? 'text-red-600 font-semibold' : box.offline ? 'text-gray-400' : 'text-gray-700'">
                   {{ box.battery == null ? '—' : box.battery + '%' }}
                 </span>
                 <span class="text-gray-300">|</span>
-                <span :class="box.weak ? 'text-orange-600' : 'text-gray-700'">{{ box.signalText || '—' }}</span>
+                <span :class="box.offline ? 'text-gray-400' : box.weak ? 'text-orange-600' : 'text-gray-700'">{{ box.signalText || '—' }}</span>
                 <span class="text-gray-300">|</span>
-                <span class="truncate" :class="box.maintain.cls" :title="box.maintain.text">维保{{ box.maintain.text }}</span>
+                <span class="truncate" :class="box.offline ? 'text-gray-400' : box.maintain.cls" :title="box.maintain.text">维保{{ box.maintain.text }}</span>
               </div>
 
               <!-- 正常卡不再重复写授权区（上面分区名就是），只有异常才占这一行，把屏宽留给设备数 -->
-              <div v-if="box.abnormal" class="text-[11px] leading-[15px] truncate" :class="box.out || !box.online ? 'text-red-600' : 'text-orange-600'"
+              <div v-if="box.abnormal" class="text-[11px] leading-[15px] truncate" :class="box.offlineTextClass"
                    :title="box.abnormalText">{{ box.abnormalText }}</div>
             </div>
           </div>
@@ -127,6 +127,9 @@ const boxes = computed(() => devices.value.map(dev => {
   const out = online && !!area && !!homeArea && area !== homeArea;
   const areaKnown = !!area;
   const weak = online && rssi != null && rssi < SIGNAL_WEAK;
+  // 离线（标签超 2 分钟没上报，含从未上报）整卡压灰：灰底灰字，状态标签走 info。
+  // 离线不再当红色异常喊——没数据说明"看不到它"，不是"它离位了"；离位/信号弱仍按橙红分级。
+  const offline = !online;
   const abnormal = !online || !areaKnown || out || weak;
   const abnormalText = !online ? '离线' : !areaKnown ? '无位置上报' : out ? `离位 · ${area}` : weak ? '信号弱' : '';
   return {
@@ -139,13 +142,19 @@ const boxes = computed(() => devices.value.map(dev => {
     battery,
     rssi,
     online,
+    offline,
     out,
     weak,
     areaKnown,
     abnormal,
     abnormalText,
+    // 离线：灰；离位：红；无位置/信号弱：橙
+    offlineTextClass: offline ? 'text-gray-400' : out ? 'text-red-600' : 'text-orange-600',
     statusText: !t ? '未上报' : !online ? '离线' : !areaKnown ? '无位置' : out ? '离位' : weak ? '信号弱' : '在区',
     badgeType: !online ? 'info' : !areaKnown ? 'warning' : out ? 'danger' : weak || (battery != null && battery < LOW_BATTERY) ? 'warning' : 'success',
+    cardClass: offline ? 'bg-gray-50' : 'bg-white',
+    headerClass: offline ? 'bg-gray-100' : abnormal ? 'bg-red-50' : 'bg-[#F2F7FC]',
+    borderClass: offline ? 'border-gray-200' : abnormal ? 'border-red-300' : 'border-gray-100',
     signalText: rssi == null ? '' : (rssi > -60 ? '强' : rssi > -75 ? '中' : '弱'),
     maintain: maintainState(eq),
     lastSeen: t?.ts ? String(t.ts).replace('T', ' ').slice(11, 16) : '',
@@ -213,7 +222,7 @@ const statItems = computed(() => {
   return [
     {label: '标签', value: s.total, cls: 'text-[#1269B5]'},
     {label: '在线', value: s.online, cls: 'text-gray-800'},
-    {label: '离线', value: s.offline, cls: 'text-red-600'},
+    {label: '离线', value: s.offline, cls: 'text-gray-500'},
     {label: '离位', value: s.out, cls: 'text-red-600'},
     {label: '信号弱', value: s.weakSignal, cls: 'text-orange-600'},
     {label: '低电', value: s.lowBattery, cls: 'text-orange-600'},

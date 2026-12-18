@@ -178,44 +178,38 @@
                 </el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                  <el-dropdown-item
-                      v-perm="'staff:schedule:delete'"
+                  <el-dropdown-item v-if="hasPerm('staff:schedule:delete')"
                       :icon="Delete"
                       :title="clinicBound(row) ? '已挂门诊号源，删除归门诊排班管理：请到门诊排班页处理' : ''"
                       @click="handleDelete(row)"
                       divided
                   ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                   <el-dropdown-item
-                      v-if="canSubmitPublish(row)"
-                      v-perm="'staff:schedule:add'"
+                      v-if="(canSubmitPublish(row)) && hasPerm('staff:schedule:add')"
                       :icon="Promotion"
                       data-testid="staff-schedule-submit"
                       @click="handleSubmitPublish(row)"
                   >提交审核</el-dropdown-item>
                   <el-dropdown-item
-                      v-if="canAuditPublish(row)"
-                      v-perm="PERM_SCHEDULE_AUDIT"
+                      v-if="(canAuditPublish(row)) && hasPerm(PERM_SCHEDULE_AUDIT)"
                       :icon="CircleCheck"
                       data-testid="staff-schedule-audit"
                       @click="handleAuditPublish(row)"
                   >审核发布</el-dropdown-item>
                   <el-dropdown-item
-                      v-if="canAuditPublish(row)"
-                      v-perm="PERM_SCHEDULE_AUDIT"
+                      v-if="(canAuditPublish(row)) && hasPerm(PERM_SCHEDULE_AUDIT)"
                       :icon="CloseBold"
                       data-testid="staff-schedule-reject"
                       @click="handleReject(row)"
                   ><span style="color: var(--el-color-danger)">驳回</span></el-dropdown-item>
                   <el-dropdown-item
-                      v-if="canRecallPublish(row) && Number(row.publishStatus) !== 0"
-                      v-perm="'staff:schedule:edit'"
+                      v-if="(canRecallPublish(row) && Number(row.publishStatus) !== 0) && hasPerm('staff:schedule:edit')"
                       :icon="RefreshLeft"
                       data-testid="staff-schedule-recall"
                       @click="handleRecall(row)"
                   >撤回</el-dropdown-item>
                   <el-dropdown-item
-                      v-if="canAdjustPublish(row)"
-                      v-perm="'staff:schedule:edit'"
+                      v-if="(canAdjustPublish(row)) && hasPerm('staff:schedule:edit')"
                       :icon="Switch"
                       data-testid="staff-schedule-adjust"
                       @click="handleAdjustStart(row)"
@@ -459,6 +453,7 @@ import StaffScheduleEdit from './StaffScheduleEdit.vue'
 import StaffScheduleSwapEdit from './StaffScheduleSwapEdit.vue'
 import StaffScheduleCopyEdit from './StaffScheduleCopyEdit.vue'
 import ScheduleChangeLogDialog from './ScheduleChangeLogDialog.vue'
+import {hasPerm} from '@/lib/perm'
 
 const loading = ref(false)
 const tableData = ref([])

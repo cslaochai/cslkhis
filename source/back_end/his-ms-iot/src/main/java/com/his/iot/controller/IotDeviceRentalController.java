@@ -57,11 +57,11 @@ public class IotDeviceRentalController {
         return Result.success(String.valueOf(rentalService.create(dto)));
     }
 
-    @Operation(summary = "审批申请")
-    @PreAuthorize("hasAuthority('asset:deviceRental:approve')")
-    @PostMapping("/approve")
-    public Result<Void> approve(@Valid @RequestBody DeviceRentalApproveDTO dto) {
-        rentalService.approve(dto);
+    @Operation(summary = "待审批单补发审批")
+    @PreAuthorize("hasAuthority('asset:deviceRental:apply')")
+    @PostMapping("/resubmitApproval")
+    public Result<Void> resubmitApproval(@RequestParam Long id) {
+        rentalService.resubmitApproval(id);
         return Result.success();
     }
 

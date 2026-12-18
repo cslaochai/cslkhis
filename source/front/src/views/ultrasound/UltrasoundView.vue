@@ -93,33 +93,28 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="DataLine"
-                    v-if="[3].includes(Number(row.status))"
-                    v-perm="'medtech:ultrasound:exec'"
+                    v-if="([3].includes(Number(row.status))) && hasPerm('medtech:ultrasound:exec')"
                     @click="openMeasures(row)"
                     divided
                 >测量值</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Document"
-                    v-if="Number(row.status) === 3"
-                    v-perm="'medtech:ultrasound:write'"
+                    v-if="(Number(row.status) === 3) && hasPerm('medtech:ultrasound:write')"
                     @click="openReport(row)"
                 >出报告</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleCheck"
-                    v-if="Number(row.status) === 4"
-                    v-perm="'medtech:ultrasound:audit'"
+                    v-if="(Number(row.status) === 4) && hasPerm('medtech:ultrasound:audit')"
                     @click="doAudit(row)"
                 >审核</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Promotion"
-                    v-if="Number(row.status) === 5"
-                    v-perm="'medtech:ultrasound:publish'"
+                    v-if="(Number(row.status) === 5) && hasPerm('medtech:ultrasound:publish')"
                     @click="doPublish(row)"
                 >发布</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="![6, 7].includes(Number(row.status))"
-                    v-perm="'medtech:ultrasound:delete'"
+                    v-if="(![6, 7].includes(Number(row.status))) && hasPerm('medtech:ultrasound:delete')"
                     @click="cancel(row)"
                 ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -219,6 +214,7 @@ import {DICT_TYPE} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(true);
 const rows = ref([]);

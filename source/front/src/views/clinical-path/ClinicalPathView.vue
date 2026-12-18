@@ -67,8 +67,7 @@
                     <el-dropdown-menu>
                     <el-dropdown-item
                         :icon="CircleClose"
-                        v-if="canDeprecate(row.status)"
-                        v-perm="'qc:clinicalPath:add'"
+                        v-if="(canDeprecate(row.status)) && hasPerm('qc:clinicalPath:add')"
                         data-testid="cp-tpl-deprecate-btn"
                         @click="onDeprecate(row)"
                         divided
@@ -439,6 +438,7 @@ import ClinicalPathNoEnrollEdit from './ClinicalPathNoEnrollEdit.vue';
 import ClinicalPathTplDetail from './ClinicalPathTplDetail.vue';
 import ClinicalPathTplEdit from './ClinicalPathTplEdit.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

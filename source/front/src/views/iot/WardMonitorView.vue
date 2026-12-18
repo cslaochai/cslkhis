@@ -126,16 +126,16 @@
                 <div class="mt-1 flex items-end justify-between">
                   <div class="flex items-end gap-4">
                     <div>
-                      <span class="text-[16px] font-bold text-[#1269B5] leading-5">{{ metric(p.telemetry, 'rate') }}</span>
+                      <span class="text-[16px] font-bold leading-5" :class="p.online ? 'text-[#1269B5]' : 'text-gray-400'">{{ metric(p.telemetry, 'rate') }}</span>
                       <span class="text-[11px] text-gray-500 ml-0.5">滴/分</span>
                     </div>
                     <div>
-                      <span class="text-[16px] font-bold text-gray-700 leading-5">{{ metric(p.telemetry, 'remainingMl') }}</span>
+                      <span class="text-[16px] font-bold leading-5" :class="p.online ? 'text-gray-700' : 'text-gray-400'">{{ metric(p.telemetry, 'remainingMl') }}</span>
                       <span class="text-[11px] text-gray-500 ml-0.5">ml</span>
                     </div>
                     <div>
                       <span class="text-[16px] font-bold leading-5"
-                            :class="lowBattery(p.telemetry) ? 'text-red-600' : 'text-gray-700'">
+                            :class="!p.online ? 'text-gray-400' : lowBattery(p.telemetry) ? 'text-red-600' : 'text-gray-700'">
                         {{ metric(p.telemetry, 'battery') }}</span>
                       <span class="text-[11px] text-gray-500 ml-0.5">%</span>
                     </div>
@@ -161,14 +161,14 @@
                 <div>
                   <div class="text-[11px] text-gray-400">心率</div>
                   <div class="text-[16px] font-bold leading-5"
-                       :class="bedSensorOf(bed).hrBad ? 'text-red-600' : 'text-gray-800'">
+                       :class="!bedSensorOf(bed).online ? 'text-gray-400' : bedSensorOf(bed).hrBad ? 'text-red-600' : 'text-gray-800'">
                     {{ bedSensorOf(bed).inBed && bedSensorOf(bed).hr ? bedSensorOf(bed).hr : '' }}<span class="text-[10px] text-gray-400 ml-0.5">bpm</span>
                   </div>
                 </div>
                 <div>
                   <div class="text-[11px] text-gray-400">呼吸</div>
                   <div class="text-[16px] font-bold leading-5"
-                       :class="bedSensorOf(bed).rrBad ? 'text-red-600' : 'text-gray-800'">
+                       :class="!bedSensorOf(bed).online ? 'text-gray-400' : bedSensorOf(bed).rrBad ? 'text-red-600' : 'text-gray-800'">
                     {{ bedSensorOf(bed).inBed && bedSensorOf(bed).rr ? bedSensorOf(bed).rr : '' }}<span class="text-[10px] text-gray-400 ml-0.5">次/分</span>
                   </div>
                 </div>
@@ -196,39 +196,40 @@
                   {{ monitorOf(bed).online ? '在线' : '离线' }}
                 </span>
               </div>
+              <!-- 离线监护仪的读数是最后上报的旧值，统一压灰：不按"当前生命体征"读 -->
               <div class="mt-1 grid grid-cols-5 gap-1 text-center">
                 <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">心率</div>
                   <div class="whitespace-nowrap text-[16px] font-bold leading-5"
-                       :class="monitorOf(bed).hrBad ? 'text-red-600' : 'text-gray-800'">
+                       :class="!monitorOf(bed).online ? 'text-gray-400' : monitorOf(bed).hrBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).hr ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">bpm</span>
                   </div>
                 </div>
                 <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">血氧</div>
                   <div class="whitespace-nowrap text-[16px] font-bold leading-5"
-                       :class="monitorOf(bed).spo2Bad ? 'text-red-600' : 'text-gray-800'">
+                       :class="!monitorOf(bed).online ? 'text-gray-400' : monitorOf(bed).spo2Bad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).spo2 ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">%</span>
                   </div>
                 </div>
                 <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">血压</div>
                   <div class="whitespace-nowrap text-[16px] font-bold leading-5"
-                       :class="monitorOf(bed).bpBad ? 'text-red-600' : 'text-gray-800'">
+                       :class="!monitorOf(bed).online ? 'text-gray-400' : monitorOf(bed).bpBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).sbp ?? '—' }}/{{ monitorOf(bed).dbp ?? '—' }}
                   </div>
                 </div>
                 <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">呼吸</div>
                   <div class="whitespace-nowrap text-[16px] font-bold leading-5"
-                       :class="monitorOf(bed).rrBad ? 'text-red-600' : 'text-gray-800'">
+                       :class="!monitorOf(bed).online ? 'text-gray-400' : monitorOf(bed).rrBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).rr ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">次/分</span>
                   </div>
                 </div>
                 <div class="min-w-0">
                   <div class="text-[11px] text-gray-400">体温</div>
                   <div class="whitespace-nowrap text-[16px] font-bold leading-5"
-                       :class="monitorOf(bed).tempBad ? 'text-red-600' : 'text-gray-800'">
+                       :class="!monitorOf(bed).online ? 'text-gray-400' : monitorOf(bed).tempBad ? 'text-red-600' : 'text-gray-800'">
                     {{ monitorOf(bed).temp ?? '' }}<span class="text-[10px] text-gray-400 ml-0.5">℃</span>
                   </div>
                 </div>

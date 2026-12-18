@@ -137,30 +137,26 @@
                     <el-dropdown-menu>
                     <el-dropdown-item
                         :icon="CircleCheck"
-                        v-if="row.canSubmit"
-                        v-perm="'ipd:anesthesia:edit'"
+                        v-if="(row.canSubmit) && hasPerm('ipd:anesthesia:edit')"
                         data-testid="g15-record-submit"
                         @click="handleSubmit(row)"
                         divided
                     >提交</el-dropdown-item>
                     <el-dropdown-item
                         :icon="CircleCheck"
-                        v-if="row.canAudit"
-                        v-perm="'ipd:anesthesia:edit'"
+                        v-if="(row.canAudit) && hasPerm('ipd:anesthesia:edit')"
                         data-testid="g15-record-audit"
                         @click="handleAudit(row)"
                     >审核</el-dropdown-item>
                     <el-dropdown-item
                         :icon="Money"
-                        v-if="row.canCharge && row.chargeStatus !== 1"
-                        v-perm="'ipd:anesthesia:edit'"
+                        v-if="(row.canCharge && row.chargeStatus !== 1) && hasPerm('ipd:anesthesia:edit')"
                         data-testid="g15-record-charge"
                         @click="handleCharge(row)"
                     >计费</el-dropdown-item>
                     <el-dropdown-item
                         :icon="Phone"
-                        v-if="row.recordStatus === 1 || row.recordStatus === 2"
-                        v-perm="'ipd:anesthesia:add'"
+                        v-if="(row.recordStatus === 1 || row.recordStatus === 2) && hasPerm('ipd:anesthesia:add')"
                         data-testid="p134-record-followup"
                         @click="openFollowup(undefined, { id: String(row.id), recordNo: row.recordNo, patientName: row.patientName, anesthesiaEndTime: row.anesthesiaEndTime })"
                     >随访</el-dropdown-item>
@@ -534,6 +530,7 @@ import {chargeTagType, fmt, statusTagType, text} from '@/lib/anesthesia';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {OPERATION_ANESTHETIST_ROLE_CODE} from '@/lib/operationSchedule';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

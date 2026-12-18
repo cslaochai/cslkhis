@@ -102,8 +102,7 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="Number(row.reviewStatus) === 1"
-                    v-perm="'checkup:package:submit'"
+                    v-if="(Number(row.reviewStatus) === 1) && hasPerm('checkup:package:submit')"
                     @click.stop="withdrawReview(row)"
                     divided
                 >撤回</el-dropdown-item>
@@ -156,6 +155,7 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import CheckupPackageDetail from './CheckupPackageDetail.vue';
 import CheckupPackageEdit from './CheckupPackageEdit.vue';
+import {hasPerm} from '@/lib/perm';
 
 const genderText = (v) => ({0: '不限', 1: '男', 2: '女'}[Number(v)] || '不限');
 // 定价审核状态：与后端 CheckupPackageReviewStatusEnum 码值一一对应

@@ -224,50 +224,43 @@
                     <el-dropdown-menu>
                     <el-dropdown-item
                         :icon="CircleCheck"
-                        v-if="row.canPreopCheck"
-                        v-perm="'ipd:surgery:preopCheck'"
+                        v-if="(row.canPreopCheck) && hasPerm('ipd:surgery:preopCheck')"
                         data-testid="p4-op-preopcheck"
                         @click="openPreopCheck(row)"
                         divided
                     >术前核对</el-dropdown-item>
                     <el-dropdown-item
                         :icon="Plus"
-                        v-if="row.canFinish"
-                        v-perm="'ipd:surgery:finish'"
+                        v-if="(row.canFinish) && hasPerm('ipd:surgery:finish')"
                         data-testid="p4-op-finish"
                         @click="openFinish(row)"
                     >登记完成</el-dropdown-item>
                     <el-dropdown-item
                         :icon="Edit"
-                        v-if="row.canEdit"
-                        v-perm="'ipd:surgery:edit'"
+                        v-if="(row.canEdit) && hasPerm('ipd:surgery:edit')"
                         data-testid="p4-op-edit"
                         @click="openApply(row)"
                     >修改</el-dropdown-item>
                     <el-dropdown-item
                         :icon="CircleClose"
-                        v-if="row.canCancel"
-                        v-perm="'ipd:surgery:delete'"
+                        v-if="(row.canCancel) && hasPerm('ipd:surgery:delete')"
                         data-testid="p4-op-cancel"
                         @click="handleCancel(row)"
                     ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
                     <el-dropdown-item
                         :icon="CircleCheck"
-                        v-if="row.operationStatus === 1 || row.operationStatus === 2"
-                        v-perm="['ipd:surgery:preopCheck', 'ipd:anesthesia:edit']"
+                        v-if="(row.operationStatus === 1 || row.operationStatus === 2) && hasAnyPerm(['ipd:surgery:preopCheck', 'ipd:anesthesia:edit'])"
                         data-testid="p134-op-safety"
                         @click="openSafety(row)"
                     >三方核查</el-dropdown-item>
                     <el-dropdown-item
                         :icon="List"
-                        v-if="(row.operationStatus === 1 || row.operationStatus === 2) && Number(row.operationLevel || 1) >= 2"
-                        v-perm="'ipd:operationCount:list'"
+                        v-if="((row.operationStatus === 1 || row.operationStatus === 2) && Number(row.operationLevel || 1) >= 2) && hasPerm('ipd:operationCount:list')"
                         data-testid="p4-op-count"
                         @click="goCount(row)"
                     >器械清点</el-dropdown-item>
-                    <el-dropdown-item
+                    <el-dropdown-item v-if="hasPerm('ipd:surgery:detail')"
                         :icon="View"
-                        v-perm="'ipd:surgery:detail'"
                         data-testid="p4-op-detail"
                         @click="openDetail(row)"
                     >详情</el-dropdown-item>
@@ -297,7 +290,7 @@
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="排台总表" name="matrix">
+      <el-tab-pane v-if="hasPerm('ipd:surgery:matrix')" label="排台总表" name="matrix">
         <div class="mb-4 flex flex-wrap items-center gap-3">
           <el-date-picker
               v-model="matrixDate"
@@ -473,7 +466,7 @@
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="利用率" name="utilization">
+      <el-tab-pane v-if="hasPerm('ipd:surgery:utilization')" label="利用率" name="utilization">
         <div class="query-grid-wrap" style="margin-bottom: 12px;">
           <div class="query-grid">
             <el-form-item label="统计区间">
@@ -664,6 +657,7 @@ import SurgeryRoomAssign from './SurgeryRoomAssign.vue';
 import SurgerySafetyCheck from './SurgerySafetyCheck.vue';
 import OperationCountDialog from './OperationCountDialog.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm, hasAnyPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

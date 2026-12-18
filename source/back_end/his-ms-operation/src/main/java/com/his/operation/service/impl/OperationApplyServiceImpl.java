@@ -34,6 +34,7 @@ import com.his.operation.support.OperationIndicationRule;
 import com.his.operation.support.OperationRoleConst;
 import com.his.operation.support.SafetyCheckItems;
 import com.his.operation.vo.OperationApplyVO;
+import com.his.operation.vo.OperationMyCaseVO;
 import com.his.operation.vo.OperationChargeSummaryVO;
 import com.his.operation.vo.OperationScheduleCandidatesVO;
 import com.his.operation.vo.OperationStaffOptionVO;
@@ -78,6 +79,7 @@ import java.time.format.DateTimeParseException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 住院手术闭环服务实现
@@ -224,6 +226,128 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     }
 
     // 一、申请（待排期）
+
+    @Override
+    public List<OperationMyCaseVO> listMyCases(String date) {
+        CurrentUser operator = UserUtils.getCurrentUser();
+        Long employeeId = operator == null ? null : operator.getEmployeeId();
+        if (employeeId == null) {
+            throw new BusinessException("未取到当前登录人，无法列出我的台次");
+        }
+        LocalDate day = resolveDay(date);
+        LocalDateTime dayStart = TimeUtil.dayStart(day);
+        LocalDateTime dayEnd = TimeUtil.dayStart(day.plusDays(1));
+
+        List<OperationMyCaseVO> mine = bizOperationApplyMapper.selectMyCases(employeeId, dayStart, dayEnd);
+        if (mine.isEmpty()) {
+            return mine;
+        }
+        // 接台提示：同手术间当天全部台次在内存里排（一天一间 5~8 台，比窗口函数可解释）
+        Map<String, List<OperationMyCaseVO>> byRoom = bizOperationApplyMapper.selectRoomDayCases(dayStart, dayEnd)
+                .stream()
+                .filter(v -> TextUtil.hasText(v.getOperationRoom()))
+                .collect(Collectors.groupingBy(OperationMyCaseVO::getOperationRoom));
+
+        for (OperationMyCaseVO vo : mine) {
+            decorateMine(vo, employeeId);
+            List<OperationMyCaseVO> room = TextUtil.hasText(vo.getOperationRoom()) ? byRoom.get(vo.getOperationRoom()) : null;
+            if (room == null || room.size() < 2) {
+                continue;
+            }
+            int idx = -1;
+            for (int i = 0; i < room.size(); i++) {
+                if (Objects.equals(room.get(i).getId(), vo.getId())) {
+                    idx = i;
+                    break;
+                }
+            }
+            if (idx > 0) {
+                vo.setPrevHandoverText(handoverText("接上一台", room.get(idx - 1)));
+            }
+            if (idx >= 0 && idx < room.size() - 1) {
+                vo.setNextHandoverText(handoverText("交给下一台", room.get(idx + 1)));
+            }
+        }
+        return mine;
+    }
+
+    /**
+     * 日期口径：只在「我的台次」上宽进——空按今天，带时分只取日期段；格式错明确报，不兜成今天。
+     */
+    private static LocalDate resolveDay(String raw) {
+        if (!TextUtil.hasText(raw)) {
+            return LocalDate.now();
+        }
+        String s = raw.trim();
+        try {
+            return LocalDate.parse(s.length() > 10 ? s.substring(0, 10) : s);
+        } catch (DateTimeParseException e) {
+            throw new BusinessException("日期格式不正确：" + raw + "（应为 yyyy-MM-dd）");
+        }
+    }
+
+    /**
+     * 接台条：只说清「谁」——同一台次里巡回与洗手是接班时要找的人。
+     */
+    private static String handoverText(String label, OperationMyCaseVO adjacent) {
+        String time = adjacent.getPlannedStartTime() == null ? ""
+                : adjacent.getPlannedStartTime().format(DateFormats.TIME_MINUTE);
+        return label + " " + time + " " + TextUtil.blankToDefault(adjacent.getPatientName(), "")
+                + "：巡 " + TextUtil.blankToDefault(adjacent.getCirculatingNurseName(), "未定")
+                + " · 洗 " + TextUtil.blankToDefault(adjacent.getScrubNurseName(), "未定");
+    }
+
+    /**
+     * 我的台次的文本装填 + 我在这一台的身份（一人可能同时是助手又被顶去巡回）。
+     */
+    private void decorateMine(OperationMyCaseVO vo, Long employeeId) {
+        vo.setOperationStatusText(OperationApplyStatusEnum.getLabel(vo.getOperationStatus()));
+        vo.setOperationLevelText(dictCacheService.getDicDataLabel(DictTypeConst.OPERATION_LEVEL, vo.getOperationLevel()));
+        vo.setAnesthesiaTypeText(OperationAnesthesiaMethodEnum.getLabel(vo.getAnesthesiaType()));
+        vo.setGenderText(SysGenderEnum.getLabel(vo.getGender()));
+        vo.setPreopCheckItemsText(OperationCheckItems.summaryText(vo.getPreopCheckItems()));
+
+        if (vo.getPlannedStartTime() != null) {
+            vo.setPlannedTimeText(vo.getPlannedEndTime() == null
+                    ? vo.getPlannedStartTime().format(DateFormats.TIME_MINUTE)
+                    : vo.getPlannedStartTime().format(DateFormats.TIME_MINUTE) + "~"
+                    + vo.getPlannedEndTime().format(DateFormats.TIME_MINUTE));
+        }
+
+        List<String> roles = new ArrayList<>(2);
+        if (Objects.equals(employeeId, vo.getSurgeonId())) {
+            roles.add("主刀");
+        }
+        if (TextUtil.hasText(vo.getAssistantIds()) && splitIds(vo.getAssistantIds()).contains(employeeId)) {
+            roles.add("助手");
+        }
+        if (Objects.equals(employeeId, vo.getAnesthetistId())) {
+            roles.add("麻醉");
+        }
+        if (Objects.equals(employeeId, vo.getCirculatingNurseId())) {
+            roles.add("巡回");
+        }
+        if (Objects.equals(employeeId, vo.getScrubNurseId())) {
+            roles.add("洗手");
+        }
+        vo.setMyRoles(roles);
+    }
+
+    private static Set<Long> splitIds(String raw) {
+        Set<Long> ids = new HashSet<>();
+        for (String part : raw.split(",")) {
+            String s = part.trim();
+            if (s.isEmpty()) {
+                continue;
+            }
+            try {
+                ids.add(Long.valueOf(s));
+            } catch (NumberFormatException ignore) {
+                // 历史数据里 assistant_ids 可能还是姓名文本，跳过而不是整条报错
+            }
+        }
+        return ids;
+    }
 
     @Override
     public List<OperationApplyVO> listByAdmission(Long admissionId) {

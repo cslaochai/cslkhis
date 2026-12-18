@@ -157,31 +157,27 @@
                 <template #dropdown>
                   <el-dropdown-menu>
                   <el-dropdown-item
-                      v-if="Number(row.certStatus) === CS.ISSUED"
-                      v-perm="'ipd:deathCertificate:print'"
+                      v-if="(Number(row.certStatus) === CS.ISSUED) && hasPerm('ipd:deathCertificate:print')"
                       :data-testid="'cert-print-' + row.certNo"
                       :icon="Printer"
                       @click.stop="onPrint(row)"
                       divided
                   >四联</el-dropdown-item>
                   <el-dropdown-item
-                      v-if="Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2"
-                      v-perm="'ipd:deathCertificate:report'"
+                      v-if="(Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2) && hasPerm('ipd:deathCertificate:report')"
                       :data-testid="'cert-report-' + row.certNo"
                       :icon="Promotion"
                       @click.stop="onReport(row)"
                   >上报</el-dropdown-item>
                   <el-dropdown-item
                       :icon="CircleClose"
-                      v-if="Number(row.certStatus) !== CS.VOID"
-                      v-perm="'ipd:deathCertificate:edit'"
+                      v-if="(Number(row.certStatus) !== CS.VOID) && hasPerm('ipd:deathCertificate:edit')"
                       :data-testid="'cert-void-' + row.certNo"
                       @click.stop="onVoidCert(row)"
                   ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
                   <el-dropdown-item
                       :icon="RefreshRight"
-                      v-if="Number(row.certStatus) === CS.VOID"
-                      v-perm="'ipd:deathCertificate:edit'"
+                      v-if="(Number(row.certStatus) === CS.VOID) && hasPerm('ipd:deathCertificate:edit')"
                       :data-testid="'cert-reissue-' + row.certNo"
                       @click.stop="onReissue(row)"
                   >重开</el-dropdown-item>
@@ -742,6 +738,7 @@ import {
   registerVoid,
 } from '@/api/death'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

@@ -37,21 +37,22 @@
     <!-- 车队状态 -->
     <div class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
       <div v-for="r in fleet" :key="r.robotNo"
-           class="bg-white rounded-lg shadow-sm px-4 py-3 space-y-2">
+           class="rounded-lg px-4 py-3 space-y-2"
+           :class="isRobotOffline(r) ? 'bg-gray-50 border border-gray-200' : 'bg-white shadow-sm'">
         <div class="flex items-center justify-between">
           <div>
-            <div class="text-[14px] font-semibold text-gray-800">{{ r.deviceName || r.robotNo }}</div>
+            <div class="text-[14px] font-semibold" :class="isRobotOffline(r) ? 'text-gray-400' : 'text-gray-800'">{{ r.deviceName || r.robotNo }}</div>
             <div class="text-[12px] text-gray-400 font-mono">{{ r.robotNo }}</div>
           </div>
           <el-tag :type="stateTagType(r.state)" size="small">{{ r.stateLabel || '离线' }}</el-tag>
         </div>
-        <div class="flex items-center gap-2 text-[12px] text-gray-500">
+        <div class="flex items-center gap-2 text-[12px]" :class="isRobotOffline(r) ? 'text-gray-400' : 'text-gray-500'">
           <span>电量</span>
           <el-progress :percentage="Math.max(0, Math.min(100, Math.round(r.battery ?? 0)))"
-                       :stroke-width="8" :color="batteryColor(r.battery)" class="flex-1"/>
+                       :stroke-width="8" :color="isRobotOffline(r) ? '#C0C4CC' : batteryColor(r.battery)" class="flex-1"/>
           <span class="font-mono w-9 text-right">{{ r.battery ?? '—' }}%</span>
         </div>
-        <div class="text-[12px] text-gray-500 truncate">
+        <div class="text-[12px] truncate" :class="isRobotOffline(r) ? 'text-gray-400' : 'text-gray-500'">
           {{ r.currentOrderNo ? `执行 ${r.currentOrderNo}` : (r.locationText || r.location || '待命') }}
         </div>
         <div class="text-[12px] text-gray-400 truncate">
@@ -212,6 +213,8 @@ const priorityTagType = (p) => (p === 3 ? 'danger' : p === 2 ? 'warning' : 'info
 const stateTagType = (s) => (s === 'IDLE' ? 'success' : ['DELIVERING', 'LOADING', 'SIGNING', 'WAITING_ELEVATOR', 'RETURNING'].includes(s)
     ? 'primary' : s === 'CHARGING' ? 'warning' : s === 'ALARM' ? 'danger' : 'info');
 const batteryColor = (b) => (b == null ? '#C0C4CC' : b < 20 ? '#F56C6C' : b < 50 ? '#E6A23C' : '#0E9488');
+/** 离线车整卡压灰：车队里"联系不上的车"不该和待命车抢注意力，灰色也说明它没有实时电量/位置 */
+const isRobotOffline = (r) => r.state === 'OFFLINE' || !r.state;
 const shortTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '—');
 /** 楼层文本：-1 → B1（地下层），12 → 12F；空值给 — */
 const floorText = (n) => (n == null ? '—' : n < 0 ? `B${Math.abs(n)}` : `${n}F`);

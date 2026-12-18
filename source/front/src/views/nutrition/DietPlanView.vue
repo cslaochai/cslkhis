@@ -188,16 +188,14 @@
               <el-dropdown-menu>
               <el-dropdown-item
                   :icon="CloseBold"
-                  v-if="row.planStatus === 1"
-                  v-perm="'ipd:diet:edit'"
+                  v-if="(row.planStatus === 1) && hasPerm('ipd:diet:edit')"
                   data-testid="btn-stop-plan"
                   @click.stop="openStop(row)"
                   divided
               >停餐</el-dropdown-item>
               <el-dropdown-item
                   :icon="Plus"
-                  v-if="Number(row.needsMeal) === 1 && row.planStatus === 1"
-                  v-perm="'ipd:meal:generate'"
+                  v-if="(Number(row.needsMeal) === 1 && row.planStatus === 1) && hasPerm('ipd:meal:generate')"
                   data-testid="btn-generate-today"
                   @click.stop="generateTodayMeal(row)"
               >补今日餐</el-dropdown-item>
@@ -275,6 +273,7 @@ import {
   MoreFilled,
   ArrowDown
 } from '@element-plus/icons-vue'
+import {hasPerm} from '@/lib/perm'
 
 /** 医嘱派生时文本解析不出饮食类型会落这个占位档，必须先改成真实饮食才允许接收 */
 const TO_DETERMINE_CODE = 'TO_DETERMINE'

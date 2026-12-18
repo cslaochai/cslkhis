@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.operation.dto.OperationApplyPageQueryDTO;
 import com.his.operation.entity.BizOperationApply;
 import com.his.operation.vo.OperationApplyVO;
+import com.his.operation.vo.OperationMyCaseVO;
 import com.his.operation.vo.RoomUtilizationStatVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -288,6 +289,48 @@ public interface BizOperationApplyMapper extends BaseMapper<BizOperationApply> {
             ORDER BY operation_room
             """)
     List<String> selectRoomList();
+
+    /**
+     * 某员工某天的全部台次：五类身份命中任一即算我的台。
+     *
+     * <p>助手是逗号分隔的多值列，用 FIND_IN_SET 精确匹配（不做 LIKE，避免 12 命中 123）。
+     * 已取消（4）的单不是「要上的台」，不进我的台次。
+     */
+    @Select("""
+            SELECT c.*
+            FROM biz_operation_apply c
+            WHERE c.del_flag = 0
+              AND c.operation_status <> 4
+              AND c.planned_start_time >= #{dayStart} AND c.planned_start_time < #{dayEnd}
+              AND (c.surgeon_id = #{employeeId}
+                   OR c.anesthetist_id = #{employeeId}
+                   OR c.circulating_nurse_id = #{employeeId}
+                   OR c.scrub_nurse_id = #{employeeId}
+                   OR FIND_IN_SET(#{employeeId}, c.assistant_ids))
+            ORDER BY c.planned_start_time ASC, c.id ASC
+            """)
+    List<OperationMyCaseVO> selectMyCases(@Param("employeeId") Long employeeId,
+                                          @Param("dayStart") LocalDateTime dayStart,
+                                          @Param("dayEnd") LocalDateTime dayEnd);
+
+    /**
+     * 某天全部已排台次（接台提示用）：service 按手术间分组后取相邻台，算「上一台谁交给我、我交给谁」。
+     *
+     * <p>一天一间 5~8 台，全量取回在内存里排，不做窗口函数（MySQL 5.7 兼容 + 可解释）。
+     */
+    @Select("""
+            SELECT c.id, c.operation_room, c.planned_start_time, c.planned_end_time,
+                   c.patient_name, c.apply_no, c.surgeon_name,
+                   c.circulating_nurse_name, c.scrub_nurse_name, c.operation_status
+            FROM biz_operation_apply c
+            WHERE c.del_flag = 0
+              AND c.operation_status <> 4
+              AND c.planned_start_time >= #{dayStart} AND c.planned_start_time < #{dayEnd}
+              AND c.operation_room IS NOT NULL AND c.operation_room <> ''
+            ORDER BY c.operation_room ASC, c.planned_start_time ASC, c.id ASC
+            """)
+    List<OperationMyCaseVO> selectRoomDayCases(@Param("dayStart") LocalDateTime dayStart,
+                                               @Param("dayEnd") LocalDateTime dayEnd);
 
     /**
      * 科室名（取不到返回 null，由调用方渲染「未知科室(ID=x)」，绝不编一个名字）

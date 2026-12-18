@@ -247,6 +247,12 @@ const routes = [
             },
             {path: 'surgery', name: 'Surgery', component: () => import('@/views/surgery/SurgeryView.vue')},
             {
+                path: 'surgery-my-cases',
+                name: 'SurgeryMyCases',
+                component: () => import('@/views/surgery/SurgeryMyCases.vue'),
+                meta: {title: '我的台次'}
+            },
+            {
                 path: 'anesthesia',
                 name: 'Anesthesia',
                 component: () => import('@/views/anesthesia/AnesthesiaView.vue'),
@@ -969,7 +975,9 @@ const routes = [
                 path: 'device-rental',
                 name: 'DeviceRental',
                 component: () => import('@/views/equipment/DeviceRentalView.vue'),
-                meta: {title: '设备共享调配'}
+                // 菜单行 3800000000000000101 为隐藏菜单（is_visible=0），从统一待办「单据」/补发审批直达；
+                // 路由守卫放行，读写权限仍由接口 @PreAuthorize + 菜单按钮码收口
+                meta: {title: '设备共享调配', standalone: true}
             },
             {
                 path: 'equipment-maintain-plan',

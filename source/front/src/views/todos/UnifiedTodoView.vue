@@ -515,6 +515,7 @@ const FLOW_BIZ_ROUTE = {
   REFUND_APPLY: '/refund',
   ARCHIVE_BORROW: '/archive-center',
   CHECKUP_PACKAGE_PRICE: '/checkup-package',
+  DEVICE_RENTAL: '/device-rental',
 }
 const router = useRouter()
 const bizRouteOf = (task) => (task?.businessId ? FLOW_BIZ_ROUTE[task.flowCode] || '' : '')

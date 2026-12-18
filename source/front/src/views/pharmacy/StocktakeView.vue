@@ -102,15 +102,13 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="canAudit(row)"
-                    v-perm="'pharmacy:stocktake:edit'"
+                    v-if="(canAudit(row)) && hasPerm('pharmacy:stocktake:edit')"
                     @click="doAudit(row, false)"
                     divided
                 >退回</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Delete"
-                    v-if="canCount(row)"
-                    v-perm="'pharmacy:stocktake:delete'"
+                    v-if="(canCount(row)) && hasPerm('pharmacy:stocktake:delete')"
                     @click="doDelete(row)"
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -175,6 +173,7 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import StocktakeEdit from './StocktakeEdit.vue';
 import StocktakeDetail from './StocktakeDetail.vue';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
 const rows = ref([]);

@@ -116,45 +116,38 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleCheck"
-                    v-if="row.canFinish"
-                    v-perm="'ipd:daySurgery:finish'"
+                    v-if="(row.canFinish) && hasPerm('ipd:daySurgery:finish')"
                     @click.stop="doFinish(row)"
                     divided
                 >完成手术</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Right"
-                    v-if="row.canDischarge"
-                    v-perm="'ipd:daySurgery:discharge'"
+                    v-if="(row.canDischarge) && hasPerm('ipd:daySurgery:discharge')"
                     @click.stop="openDischarge(row)"
                 >离院</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Switch"
-                    v-if="row.canTransfer"
-                    v-perm="'ipd:daySurgery:transfer'"
+                    v-if="(row.canTransfer) && hasPerm('ipd:daySurgery:transfer')"
                     @click.stop="openTransfer(row)"
                 >转住院</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Phone"
-                    v-if="row.canFollow"
-                    v-perm="'ipd:daySurgery:follow'"
+                    v-if="(row.canFollow) && hasPerm('ipd:daySurgery:follow')"
                     @click.stop="openFollow(row)"
                 >随访</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="row.canCancel"
-                    v-perm="'ipd:daySurgery:cancel'"
+                    v-if="(row.canCancel) && hasPerm('ipd:daySurgery:cancel')"
                     @click.stop="openCancel(row)"
                 >取消</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Edit"
-                    v-if="row.canEdit"
-                    v-perm="'ipd:daySurgery:add'"
+                    v-if="(row.canEdit) && hasPerm('ipd:daySurgery:add')"
                     @click.stop="openApplyEdit(row)"
                 >编辑</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Delete"
-                    v-if="row.canDelete"
-                    v-perm="'ipd:daySurgery:add'"
+                    v-if="(row.canDelete) && hasPerm('ipd:daySurgery:add')"
                     @click.stop="remove(row)"
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -247,6 +240,7 @@ import DaySurgeryTransfer from './DaySurgeryTransfer.vue';
 import DaySurgeryFollow from './DaySurgeryFollow.vue';
 import DaySurgeryCancel from './DaySurgeryCancel.vue';
 import DaySurgeryDetail from './DaySurgeryDetail.vue';
+import {hasPerm} from '@/lib/perm';
 
 const stats = reactive({
   total: 0, observingCount: 0, dischargedCount: 0, canceledCount: 0, transferredCount: 0,

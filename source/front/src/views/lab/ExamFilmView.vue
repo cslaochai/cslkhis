@@ -126,8 +126,7 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="row.filmStatus !== 4 && row.filmStatus !== 3"
-                    v-perm="'medtech:examFilm:delete'"
+                    v-if="(row.filmStatus !== 4 && row.filmStatus !== 3) && hasPerm('medtech:examFilm:delete')"
                     @click="doDelete(row)"
                     divided
                 ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>

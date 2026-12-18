@@ -108,21 +108,19 @@
                 <el-button :icon="CopyDocument" v-perm="PERM_ADD" link type="primary" @click="openApply(row)">套用</el-button>
                 <el-button :icon="View" link type="primary" @click="viewTemplate(row)">明细</el-button>
                 <el-button :icon="Edit" v-perm="PERM_EDIT" link type="primary" @click="openTemplateEdit(row)">编辑</el-button>
-                <el-dropdown trigger="click">
+                <el-dropdown v-if="(hasPerm(PERM_EDIT) || hasPerm(PERM_DELETE))" trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
-                    <el-dropdown-item
+                    <el-dropdown-item v-if="hasPerm(PERM_EDIT)"
                         :icon="row.status === 1 ? CircleClose : CircleCheck"
-                        v-perm="PERM_EDIT"
                         @click="toggleStatus(row)"
                         divided
                     >{{ row.status === 1 ? '停用' : '启用' }}</el-dropdown-item>
-                    <el-dropdown-item
+                    <el-dropdown-item v-if="hasPerm(PERM_DELETE)"
                         :icon="Delete"
-                        v-perm="PERM_DELETE"
                         @click="removeTemplate(row)"
                     ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                     </el-dropdown-menu>
@@ -419,6 +417,7 @@ import {
 } from '@/api/nurseScheduleTemplate'
 import {getNurseSelectList} from '@/api/nurseSchedule'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

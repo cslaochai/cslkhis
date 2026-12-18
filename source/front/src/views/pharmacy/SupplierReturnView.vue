@@ -105,15 +105,13 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="canCancelReturn(row)"
-                    v-perm="'pharmacy:supplierReturn:edit'"
+                    v-if="(canCancelReturn(row)) && hasPerm('pharmacy:supplierReturn:edit')"
                     @click="doCancel(row)"
                     divided
                 >作废</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Delete"
-                    v-if="canDeleteReturn(row)"
-                    v-perm="'pharmacy:supplierReturn:delete'"
+                    v-if="(canDeleteReturn(row)) && hasPerm('pharmacy:supplierReturn:delete')"
                     @click="doDelete(row)"
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -193,6 +191,7 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import SupplierReturnEdit from './SupplierReturnEdit.vue';
 import SupplierReturnDetail from './SupplierReturnDetail.vue';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
 const rows = ref([]);

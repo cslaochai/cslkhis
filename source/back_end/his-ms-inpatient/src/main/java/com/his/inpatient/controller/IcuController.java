@@ -59,8 +59,9 @@ public class IcuController {
     @Operation(summary = "可入科候选（在院且无在科记录）")
     @GetMapping("/stay/admissions")
     public Result<List<IcuVO.AdmissionVO>> admissionsForIcu(@RequestParam(required = false) String keyword,
+                                                            @RequestParam(required = false) Long deptId,
                                                             @RequestParam(required = false) Integer limit) {
-        return Result.success(icuService.admissionsForIcu(keyword, limit));
+        return Result.success(icuService.admissionsForIcu(keyword, deptId, limit));
     }
 
     /**

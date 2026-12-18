@@ -143,14 +143,12 @@
                 >结案</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Edit"
-                    v-if="canEdit(row)"
-                    v-perm="'emr:adverseEvent:edit'"
+                    v-if="(canEdit(row)) && hasPerm('emr:adverseEvent:edit')"
                     @click="openEdit(row)"
                 >编辑</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Delete"
-                    v-if="canDelete(row)"
-                    v-perm="'emr:adverseEvent:delete'"
+                    v-if="(canDelete(row)) && hasPerm('emr:adverseEvent:delete')"
                     @click="remove(row)"
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -225,6 +223,7 @@ import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import AdverseEventEdit from './AdverseEventEdit.vue';
 import AdverseEventDetail from './AdverseEventDetail.vue';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(true);
 const rows = ref([]);

@@ -120,8 +120,7 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="Edit"
-                    v-if="[1, 4].includes(Number(row.reportStatus))"
-                    v-perm="'emr:infectiousReport:edit'"
+                    v-if="([1, 4].includes(Number(row.reportStatus))) && hasPerm('emr:infectiousReport:edit')"
                     :data-testid="'edit-' + row.reportNo"
                     @click="onEdit(row)"
                     divided
@@ -231,6 +230,7 @@ import {
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import InfectiousReportDetail from './InfectiousReportDetail.vue'
+import {hasPerm} from '@/lib/perm'
 
 const ST = {PENDING: 1, AUDITED: 2, DIRECT: 3, RETURNED: 4}
 const statusTag = (s) => (Number(s) === ST.PENDING ? 'warning' : Number(s) === ST.AUDITED ? 'primary'

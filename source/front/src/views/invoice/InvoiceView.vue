@@ -80,8 +80,7 @@
               <template #dropdown>
                 <el-dropdown-menu>
                 <el-dropdown-item
-                    v-if="row.invoiceStatus === 3 && row.billId"
-                    v-perm="'finance:invoice:add'"
+                    v-if="(row.invoiceStatus === 3 && row.billId) && hasPerm('finance:invoice:add')"
                     :icon="Refresh"
                     @click="handleReissue(row)"
                     divided
@@ -122,6 +121,7 @@ import {formatMoney} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import InvoiceDetail from './InvoiceDetail.vue';
+import {hasPerm} from '@/lib/perm';
 // 「加载中 ≠ 没有」：初值 true，未加载完不显示「暂无数据」
 const loading = ref(true);
 const rows = ref([]);

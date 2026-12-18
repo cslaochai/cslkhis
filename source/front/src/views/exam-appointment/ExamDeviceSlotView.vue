@@ -81,15 +81,14 @@
             <el-button :icon="Edit" v-perm="'medtech:examAppoint:edit'" link type="primary" @click="openDevice(row)">
               编辑
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="hasPerm('medtech:examAppoint:delete')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                <el-dropdown-item
+                <el-dropdown-item v-if="hasPerm('medtech:examAppoint:delete')"
                     :icon="Delete"
-                    v-perm="'medtech:examAppoint:delete'"
                     @click="removeDevice(row)"
                     divided
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
@@ -237,6 +236,7 @@ import {dictLabelText} from '@/lib/utils';
 import {deviceStatusTag, SLOT_STATUS, slotCellState} from '@/lib/examAppointment';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const today = (() => {
   const d = new Date();

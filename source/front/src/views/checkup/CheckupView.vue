@@ -92,21 +92,18 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="row.reportStatus === 3 ? Operation : Operation"
-                    v-if="row.recordStatus === 3 && row.reportStatus !== 1"
-                    v-perm="'checkup:record:conclude'"
+                    v-if="(row.recordStatus === 3 && row.reportStatus !== 1) && hasPerm('checkup:record:conclude')"
                     @click="openConclude(row)"
                     divided
                 >{{ row.reportStatus === 3 ? '重新总检' : '总检' }}</el-dropdown-item>
                 <el-dropdown-item
                     :icon="EditPen"
-                    v-if="row.recordStatus === 3 && row.reportStatus === 1"
-                    v-perm="'checkup:report:audit'"
+                    v-if="(row.recordStatus === 3 && row.reportStatus === 1) && hasPerm('checkup:report:audit')"
                     @click="openAudit(row)"
                 >终审签发</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Delete"
-                    v-if="row.recordStatus === 1"
-                    v-perm="'checkup:record:delete'"
+                    v-if="(row.recordStatus === 1) && hasPerm('checkup:record:delete')"
                     @click="deleteOne(row)"
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                 </el-dropdown-menu>

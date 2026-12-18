@@ -109,8 +109,7 @@
                 >录入</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleCheck"
-                    v-if="row.statusCode === 4"
-                    v-perm="'medtech:inspectionWorkstation:audit'"
+                    v-if="(row.statusCode === 4) && hasPerm('medtech:inspectionWorkstation:audit')"
                     @click="handleAudit(row)"
                 >审核</el-dropdown-item>
                 </el-dropdown-menu>
@@ -292,6 +291,7 @@ import SignPinDialog from '@/components/his/SignPinDialog.vue';
 import InspectionDetail from './InspectionDetail.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const searchTerm = ref('');
 const statusFilter = ref('all');

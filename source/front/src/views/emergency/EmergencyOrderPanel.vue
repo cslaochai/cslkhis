@@ -199,7 +199,7 @@
                   title="需先「转住院」" description="手术申请须挂在一次住院上，请先通过上方「转住院」生成住院号后再发起。"/>
         <template v-else>
           <div class="mb-2">
-            <el-button :icon="Plus" size="small" type="primary" :disabled="!editable" v-perm="'opd:emergencyDoctor:edit'"
+            <el-button :icon="Plus" size="small" type="primary" :disabled="!editable" v-perm="'ipd:surgery:add'"
                        data-testid="emg-order-surgery-btn" @click="surgeryVisible = true">申请手术</el-button>
           </div>
         </template>

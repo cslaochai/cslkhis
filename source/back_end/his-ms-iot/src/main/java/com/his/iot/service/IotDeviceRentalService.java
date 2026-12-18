@@ -30,9 +30,9 @@ public interface IotDeviceRentalService {
     Long create(DeviceRentalCreateDTO dto);
 
     /**
-     * 审批：通过进入待发放，驳回进入已驳回。
+     * 补发审批：仅待审批单可调，重开一轮工作流（审批在统一待办处理，页面不再直接改审批状态）。
      */
-    void approve(DeviceRentalApproveDTO dto);
+    void resubmitApproval(Long id);
 
     /**
      * 设备科发放：分配具体设备；IoT 泵同时绑定患者。

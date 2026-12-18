@@ -304,8 +304,7 @@
                     <el-dropdown-menu>
                     <el-dropdown-item
                         :icon="Delete"
-                        v-if="!Number(row.doneTimes) && Number(row.payStatus) !== 1"
-                        v-perm="'opd:treatmentStation:delete'"
+                        v-if="(!Number(row.doneTimes) && Number(row.payStatus) !== 1) && hasPerm('opd:treatmentStation:delete')"
                         data-testid="btn-apply-delete"
                         @click="doApplyDelete(row)"
                         divided
@@ -461,6 +460,7 @@ import {
 } from '@/api/treatment';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

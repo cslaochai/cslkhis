@@ -142,14 +142,14 @@
                 <template #dropdown>
                   <el-dropdown-menu>
                     <!-- 只在「断了的单」上放重提：提交失败补送、驳回/撤销换新单；审核中与从未申请一律不出现 -->
-                    <el-dropdown-item :icon="Refresh" v-if="canRetryCa(row)" v-perm="'sign:cert:edit'"
+                    <el-dropdown-item :icon="Refresh" v-if="(canRetryCa(row)) && hasPerm('sign:cert:edit')"
                                       :data-testid="`p5-sign-cert-retry-${row.certNo}`"
                                       :disabled="caOffline"
                                       :title="caOffline ? caOfflineTip : ''"
                                       @click="retryCa(row)">{{ retryLabel(row) }}
                     </el-dropdown-item>
                     <!-- 临期=到期换发，过期/吊销=重新签发：同一个动作（给同一人开新证），文案跟着处境走 -->
-                    <el-dropdown-item :icon="RefreshRight" v-if="canReissue(row)" v-perm="'sign:cert:edit'"
+                    <el-dropdown-item :icon="RefreshRight" v-if="(canReissue(row)) && hasPerm('sign:cert:edit')"
                                       :data-testid="`p5-sign-cert-reissue-${row.certNo}`"
                                       @click="openReissue(row)">{{ reissueLabel(row) }}
                     </el-dropdown-item>

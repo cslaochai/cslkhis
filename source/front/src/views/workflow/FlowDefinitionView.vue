@@ -58,14 +58,13 @@
                 @click="handlePublish(row)"
             >发布
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="hasPerm('workflow:definition:config')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                <el-dropdown-item
-                    v-perm="'workflow:definition:config'"
+                <el-dropdown-item v-if="hasPerm('workflow:definition:config')"
                     :icon="Delete"
                     @click="handleDelete(row)"
                     divided
@@ -117,6 +116,7 @@ import {
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import FlowDefinitionDetail from '@/views/workflow/FlowDefinitionDetail.vue'
+import {hasPerm} from '@/lib/perm'
 
 const router = useRouter()
 const loading = ref(false)

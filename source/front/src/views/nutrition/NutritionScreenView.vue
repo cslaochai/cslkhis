@@ -169,15 +169,14 @@
                 type="primary"
                 @click.stop="openConsult(row)">发起营养会诊
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="hasPerm('ipd:nutrition:screenDelete')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                <el-dropdown-item
+                <el-dropdown-item v-if="hasPerm('ipd:nutrition:screenDelete')"
                     :icon="Delete"
-                    v-perm="'ipd:nutrition:screenDelete'"
                     data-testid="btn-delete-screen"
                     @click.stop="doDelete(row)"
                     divided
@@ -238,6 +237,7 @@ import {
   MoreFilled,
   ArrowDown
 } from '@element-plus/icons-vue'
+import {hasPerm} from '@/lib/perm'
 
 const overview = ref({})
 const rows = ref([])

@@ -119,21 +119,18 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleCheck"
-                    v-if="canAcceptEquipment(row)"
-                    v-perm="'asset:equipment:add'"
+                    v-if="(canAcceptEquipment(row)) && hasPerm('asset:equipment:add')"
                     @click="openAccept(row)"
                     divided
                 >验收</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Box"
-                    v-if="!isEquipmentOrder(row) && canGenerateInbound(row)"
-                    v-perm="'pharmacy:purchase:edit'"
+                    v-if="(!isEquipmentOrder(row) && canGenerateInbound(row)) && hasPerm('pharmacy:purchase:edit')"
                     @click="genInbound(row)"
                 >生成入库单</el-dropdown-item>
                 <el-dropdown-item
-                    v-if="canDeleteOrder(row)"
+                    v-if="(canDeleteOrder(row)) && hasPerm(deletePerm)"
                     :icon="Delete"
-                    v-perm="deletePerm"
                     @click="remove(row)"
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                 </el-dropdown-menu>

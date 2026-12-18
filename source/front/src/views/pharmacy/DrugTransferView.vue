@@ -111,21 +111,18 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="View"
-                    v-if="canEditTransfer(row)"
-                    v-perm="'pharmacy:drugTransfer:add'"
+                    v-if="(canEditTransfer(row)) && hasPerm('pharmacy:drugTransfer:add')"
                     @click="openModify(row)"
                     divided
                 >改明细</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="canCancelTransfer(row)"
-                    v-perm="'pharmacy:drugTransfer:edit'"
+                    v-if="(canCancelTransfer(row)) && hasPerm('pharmacy:drugTransfer:edit')"
                     @click="doCancel(row)"
                 >作废</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Delete"
-                    v-if="canDeleteTransfer(row)"
-                    v-perm="'pharmacy:drugTransfer:delete'"
+                    v-if="(canDeleteTransfer(row)) && hasPerm('pharmacy:drugTransfer:delete')"
                     @click="doDelete(row)"
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -198,6 +195,7 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import DrugTransferEdit from './DrugTransferEdit.vue';
 import DrugTransferDetail from './DrugTransferDetail.vue';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
 const rows = ref([]);

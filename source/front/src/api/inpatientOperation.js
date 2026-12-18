@@ -26,6 +26,12 @@ export function getOperationApplyListPage(params) {
     return request.get('/patient/inpatient/operationApply/listPage', {params})
 }
 
+// 我的台次：主刀 / 助手 / 麻醉 / 巡回 / 洗手五类身份由后端按当前登录人自匹配，
+// 前端不传 employeeId。date 传 yyyy-MM-dd，不传按今天。
+export function getMyOperationCases(date) {
+    return request.get('/patient/inpatient/operationApply/listMyCases', {params: {date}})
+}
+
 // 手术申请详情
 export function getOperationApplyDetail(applyId) {
     return request.get('/patient/inpatient/operationApply/getDetailById', {params: {applyId}})

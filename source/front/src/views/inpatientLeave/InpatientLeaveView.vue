@@ -111,15 +111,13 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="[NS.PENDING, NS.APPROVED].includes(Number(row.leaveStatus))"
-                    v-perm="'ipd:leave:edit'"
+                    v-if="([NS.PENDING, NS.APPROVED].includes(Number(row.leaveStatus))) && hasPerm('ipd:leave:edit')"
                     :data-testid="'lv-cancel-' + row.leaveNo"
                     @click.stop="openCancel(row)"
                     divided
                 ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
                 <el-dropdown-item
-                    v-if="Number(row.leaveStatus) === NS.APPROVED"
-                    v-perm="'ipd:leave:print'"
+                    v-if="(Number(row.leaveStatus) === NS.APPROVED) && hasPerm('ipd:leave:print')"
                     :data-testid="'lv-print-' + row.leaveNo"
                     :icon="Printer"
                     @click.stop="onPrint(row)"
@@ -200,6 +198,7 @@ import {
   leaveCancel,
   leavePrint,
 } from '@/api/inpatientLeave'
+import {hasPerm} from '@/lib/perm'
 
 const NS = {PENDING: 1, APPROVED: 2, REJECTED: 5, CANCELLED: 6}
 

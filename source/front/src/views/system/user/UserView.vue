@@ -96,8 +96,7 @@
               <template #dropdown>
                 <el-dropdown-menu>
                 <el-dropdown-item
-                    v-if="row.userName !== 'admin' && canManage(row)"
-                    v-perm="'system:user:delete'"
+                    v-if="(row.userName !== 'admin' && canManage(row)) && hasPerm('system:user:delete')"
                     :icon="Delete"
                     @click.stop="handleDelete(row)"
                     divided
@@ -147,6 +146,7 @@ import {getDictLabel, USER_STATUS} from '@/lib/dict'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import UserEdit from './UserEdit.vue'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
+import {hasPerm} from '@/lib/perm'
 
 const loading = ref(false)
 const searchForm = reactive({

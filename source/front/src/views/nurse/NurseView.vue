@@ -27,7 +27,7 @@
       </el-radio-button>
       <!-- 床旁结算已提为住院管理下的独立菜单（/bedside-settlement，sys_menu 29608），不再嵌在护士工作站页签里 -->
       <!-- 消毒供应：科室发起器械包回收申请 / 签收 / 医废登记，按 asset:cssd:apply 收口 -->
-      <el-radio-button v-perm="'asset:cssd:apply'" value="cssd">
+      <el-radio-button v-if="hasPerm('asset:cssd:apply')" value="cssd">
         <el-icon class="mr-1">
           <Box/>
         </el-icon>
@@ -64,6 +64,7 @@ import NursingRecordWorkspace from '@/components/his/NursingRecordWorkspace.vue'
 import BedMapWorkspace from '@/components/his/BedMapWorkspace.vue';
 import NursingHandoverWorkspace from '@/components/his/NursingHandoverWorkspace.vue';
 import CssdWorkspace from '@/views/nurse/CssdWorkspace.vue';
+import {hasPerm} from '@/lib/perm';
 
 const view = ref('order');
 </script>

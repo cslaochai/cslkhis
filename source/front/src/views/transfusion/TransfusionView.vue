@@ -277,37 +277,32 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="VideoPlay"
-                    v-if="row.canStart"
-                    v-perm="'medtech:transfusion:execute'"
+                    v-if="(row.canStart) && hasPerm('medtech:transfusion:execute')"
                     data-testid="p4-tf-start"
                     @click="openStart(row)"
                     divided
                 >开始输注</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Plus"
-                    v-if="row.canFinish"
-                    v-perm="'medtech:transfusion:execute'"
+                    v-if="(row.canFinish) && hasPerm('medtech:transfusion:execute')"
                     data-testid="p4-tf-finish"
                     @click="openFinish(row)"
                 >登记完成</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleCheck"
-                    v-if="row.canReportReaction"
-                    v-perm="'medtech:transfusion:execute'"
+                    v-if="(row.canReportReaction) && hasPerm('medtech:transfusion:execute')"
                     data-testid="p4-tf-reaction"
                     @click="openReaction(row)"
                 ><span style="color: var(--el-color-danger)">上报反应</span></el-dropdown-item>
                 <el-dropdown-item
                     :icon="Edit"
-                    v-if="row.canEdit"
-                    v-perm="'medtech:transfusion:edit'"
+                    v-if="(row.canEdit) && hasPerm('medtech:transfusion:edit')"
                     data-testid="p4-tf-edit"
                     @click="openApply(row)"
                 >修改</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="row.canCancel"
-                    v-perm="'medtech:transfusion:delete'"
+                    v-if="(row.canCancel) && hasPerm('medtech:transfusion:delete')"
                     data-testid="p4-tf-cancel"
                     @click="handleCancel(row)"
                 ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
@@ -451,6 +446,7 @@ import TransfusionIssue from './TransfusionIssue.vue';
 import TransfusionReaction from './TransfusionReaction.vue';
 import TransfusionStart from './TransfusionStart.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

@@ -144,7 +144,7 @@
                 <el-dropdown-menu>
                   <el-dropdown-item :icon="Switch" command="post">岗位调配</el-dropdown-item>
                   <el-dropdown-item :icon="Postcard" command="cert">数字证书</el-dropdown-item>
-                  <el-dropdown-item v-if="row.employmentStatus === 1" v-perm="'org:employee:add'" :icon="Right"
+                  <el-dropdown-item v-if="(row.employmentStatus === 1) && hasPerm('org:employee:add')" :icon="Right"
                                     command="leave" divided>
                     <span style="color: var(--el-color-danger)">办理离职</span>
                   </el-dropdown-item>
@@ -219,6 +219,7 @@ import {getDictLabelByValue} from '@/lib/employeeDict'
 import {deleteEmployee, getEmployeeListPage} from '@/api/system'
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
+import {hasPerm} from '@/lib/perm'
 
 const loading = ref(false)
 const searchForm = reactive({

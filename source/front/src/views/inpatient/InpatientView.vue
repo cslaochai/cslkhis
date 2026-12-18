@@ -298,16 +298,14 @@
               <template #dropdown>
                 <el-dropdown-menu>
                 <el-dropdown-item
-                    v-if="canTransfer"
-                    v-perm="'ipd:inpatient:edit'"
+                    v-if="(canTransfer) && hasPerm('ipd:inpatient:edit')"
                     :disabled="row.admitStatus !== 1"
                     :icon="Warning"
                     @click="openTransfer(row)"
                     divided
                 >换床</el-dropdown-item>
                 <el-dropdown-item
-                    v-if="canDischarge"
-                    v-perm="'ipd:inpatient:edit'"
+                    v-if="(canDischarge) && hasPerm('ipd:inpatient:edit')"
                     :disabled="!!dischargeBlockReason(row)"
                     :icon="Check"
                     :title="dischargeBlockReason(row)"

@@ -134,33 +134,28 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleCheck"
-                    v-if="row.canClose"
-                    v-perm="'qc:dispute:edit'"
+                    v-if="(row.canClose) && hasPerm('qc:dispute:edit')"
                     @click.stop="openClose(row)"
                     divided
                 >结案</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Lock"
-                    v-if="row.canSeal"
-                    v-perm="'qc:dispute:edit'"
+                    v-if="(row.canSeal) && hasPerm('qc:dispute:edit')"
                     @click.stop="doSeal(row)"
                 >补封存</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="row.canRevoke"
-                    v-perm="'qc:dispute:edit'"
+                    v-if="(row.canRevoke) && hasPerm('qc:dispute:edit')"
                     @click.stop="openAct(row, 'revoke')"
                 >撤销</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Edit"
-                    v-if="row.canEdit"
-                    v-perm="'qc:dispute:add'"
+                    v-if="(row.canEdit) && hasPerm('qc:dispute:add')"
                     @click.stop="openEdit(row)"
                 >编辑</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Delete"
-                    v-if="row.canDelete"
-                    v-perm="'qc:dispute:add'"
+                    v-if="(row.canDelete) && hasPerm('qc:dispute:add')"
                     @click.stop="remove(row)"
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -220,6 +215,7 @@ import DisputeEdit from './DisputeEdit.vue';
 import DisputeDetail from './DisputeDetail.vue';
 import DisputeAct from './DisputeAct.vue';
 import DisputeClose from './DisputeClose.vue';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
 const rows = ref([]);

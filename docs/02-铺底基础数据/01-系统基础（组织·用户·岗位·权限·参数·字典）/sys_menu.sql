@@ -410,7 +410,7 @@ VALUES
 (2508, '药品追溯码-上传', 514, 3, 3, NULL, NULL, 'pharmacy.drugTrace.export', NULL, 'pharmacy:drugTrace:export', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2509, '药品追溯码-删除', 514, 4, 3, NULL, NULL, 'pharmacy.drugTrace.delete', NULL, 'pharmacy:drugTrace:delete', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2510, '日志审计-导出', 1108, 1, 3, NULL, NULL, 'system.log.export', NULL, 'system:log:export', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
-(2601, '急诊工作站-交班清零', 205, 3, 3, '', '', 'opd.emergency:handover', '', 'opd:emergency:handover', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
+(2601, '急诊医生工作站-交班', 29606, 3, 13, '', '', 'opd.emergency:handover', '', 'opd:emergency:handover', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2602, '处方点评-建批/补录/点评', 515, 1, 3, NULL, NULL, 'pharmacy.rxReview.add', NULL, 'pharmacy:rxReview:add', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2603, '处方点评-公示', 515, 2, 3, NULL, NULL, 'pharmacy.rxReview.publicity', NULL, 'pharmacy:rxReview:publicity', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2604, '处方点评-删除', 515, 3, 3, NULL, NULL, 'pharmacy.rxReview.delete', NULL, 'pharmacy:rxReview:delete', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),

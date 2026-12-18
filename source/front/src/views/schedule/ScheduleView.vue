@@ -486,14 +486,13 @@
                              @click="handleTplEdit(row)">
                     编辑
                   </el-button>
-                  <el-dropdown trigger="click">
+                  <el-dropdown v-if="hasPerm('outpatient:schedule:delete')" trigger="click">
                     <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                       更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                     </el-button>
                     <template #dropdown>
                       <el-dropdown-menu>
-                      <el-dropdown-item
-                          v-perm="'outpatient:schedule:delete'"
+                      <el-dropdown-item v-if="hasPerm('outpatient:schedule:delete')"
                           :icon="Delete"
                           @click="handleTplDelete(row)"
                           divided
@@ -783,6 +782,7 @@ import ScheduleEdit from './ScheduleEdit.vue';
 import ScheduleRestEdit from './ScheduleRestEdit.vue';
 import ScheduleTplEdit from './ScheduleTplEdit.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

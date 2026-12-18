@@ -12,7 +12,10 @@ import com.his.common.enums.DeviceRentalUrgencyEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.common.utils.UserUtils;
+import com.his.iot.constant.IotFlowConst;
 import com.his.iot.dto.*;
+import com.his.spi.dto.FlowStartRequestDTO;
+import com.his.spi.service.FlowFacadeService;
 import com.his.iot.entity.IotDevice;
 import com.his.iot.entity.IotDeviceRentalItem;
 import com.his.iot.entity.IotDeviceRentalOrder;
@@ -59,6 +62,7 @@ public class IotDeviceRentalServiceImpl extends ServiceImpl<IotDeviceRentalOrder
     private final EquipmentRentalCatalogService equipmentRentalCatalogService;
     private final AdmissionQueryFacadeService admissionQueryFacadeService;
     private final RedisSequenceService redisSequenceService;
+    private final FlowFacadeService flowFacadeService;
 
     @Override
     public List<DeviceRentalCatalogVO> listCatalog(String keyword) {
@@ -181,25 +185,36 @@ public class IotDeviceRentalServiceImpl extends ServiceImpl<IotDeviceRentalOrder
             item.setStatus(DeviceRentalItemStatusEnum.PENDING_ISSUE.getCode());
             itemMapper.insert(item);
         }
+        // 提交即进流程：审批动作统一在「统一待办」处理，设备共享调配页不再直接改审批状态
+        submitApprovalFlow(order.getId(), order.getApplicantId(), order.getApplicantName());
         return order.getId();
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void approve(DeviceRentalApproveDTO dto) {
+    public void resubmitApproval(Long id) {
         CurrentUser user = requireUser();
-        IotDeviceRentalOrder order = requireOrder(dto.getId());
+        IotDeviceRentalOrder order = requireOrder(id);
         if (!Objects.equals(order.getStatus(), DeviceRentalOrderStatusEnum.PENDING_APPROVE.getCode())) {
-            throw new BusinessException(400, "申请单不在待审批状态");
+            throw new BusinessException(400, "只有待审批的申请单可以补发审批，当前状态："
+                    + DeviceRentalOrderStatusEnum.getLabel(order.getStatus(), "—"));
         }
-        order.setStatus(dto.getApproved()
-                ? DeviceRentalOrderStatusEnum.PENDING_ISSUE.getCode()
-                : DeviceRentalOrderStatusEnum.REJECTED.getCode());
-        order.setApproveBy(user.getRealName());
-        order.setApproveById(user.getEmployeeId());
-        order.setApproveTime(LocalDateTime.now());
-        order.setApproveRemark(TextUtil.trim(dto.getRemark()));
-        baseMapper.updateById(order);
+        // 引擎侧 startForBusiness 会先终止同一单在跑的旧实例，重复点=重开一轮，不会挂两条待办
+        submitApprovalFlow(id, user.getEmployeeId(), user.getRealName());
+    }
+
+    /**
+     * 提交设备租借审批：走工作流引擎（设备与供应室管理员 role:10049 或签）。
+     * <p>发起人取实际提交这个动作的登录人；引擎禁止发起人审批自己发起的实例。
+     */
+    private void submitApprovalFlow(Long orderId, Long starterId, String starterName) {
+        FlowStartRequestDTO request = new FlowStartRequestDTO();
+        request.setFlowCode(IotFlowConst.DEVICE_RENTAL);
+        request.setBizType(IotFlowConst.DEVICE_RENTAL);
+        request.setBusinessId(String.valueOf(orderId));
+        request.setStartedByUserId(starterId);
+        request.setStartedByName(starterName);
+        flowFacadeService.startForBusiness(request);
     }
 
     @Override

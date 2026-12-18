@@ -152,8 +152,7 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="canCancelReg(row)"
-                    v-perm="'finance:insuranceChronic:cancel'"
+                    v-if="(canCancelReg(row)) && hasPerm('finance:insuranceChronic:cancel')"
                     :data-testid="`chronic-cancel-${row.regNo}`"
                     @click.stop="terminalReg(row, 'cancel')"
                     divided
@@ -210,6 +209,7 @@ import {
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import InsuranceChronicEdit from './InsuranceChronicEdit.vue';
 import InsuranceChronicDetail from './InsuranceChronicDetail.vue';
+import {hasPerm} from '@/lib/perm';
 
 const route = useRoute();
 // 库里只有三态，4-已过期 是服务端现算的展示态，只用于标签配色与筛选提示

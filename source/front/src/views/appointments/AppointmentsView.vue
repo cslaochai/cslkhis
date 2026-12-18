@@ -573,15 +573,13 @@
                       <el-dropdown-menu>
                       <el-dropdown-item
                           :icon="CircleClose"
-                          v-if="canCancelRegist(row)"
-                          v-perm="'opd:appointments:delete'"
+                          v-if="(canCancelRegist(row)) && hasPerm('opd:appointments:delete')"
                           @click="handleCancel(row)"
                           divided
                       ><span style="color: var(--el-color-danger)">退号</span></el-dropdown-item>
                       <el-dropdown-item
                           :icon="RefreshLeft"
-                          v-if="canApplyRefund(row)"
-                          v-perm="'finance:refund:add'"
+                          v-if="(canApplyRefund(row)) && hasPerm('finance:refund:add')"
                           data-testid="apply-refund"
                           @click="handleApplyRefund(row)"
                       >申请退费</el-dropdown-item>
@@ -686,6 +684,7 @@ import AppointmentsRescheduleEdit from './AppointmentsRescheduleEdit.vue';
 import AppointmentsRefundEdit from './AppointmentsRefundEdit.vue';
 import AppointmentsCellDetail from './AppointmentsCellDetail.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

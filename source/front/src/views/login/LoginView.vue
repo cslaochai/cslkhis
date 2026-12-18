@@ -99,13 +99,30 @@
         top="5vh"
     >
       <div class="cred-body">
-        <el-input
-            v-model="credKeyword"
-            class="cred-filter"
-            clearable
-            placeholder="按角色 / 科室 / 姓名 / 姓名首拼（如 xs=许霜）/ 账号 / 能做什么筛选（模糊匹配）"
-            prefix-icon="Search"
-        />
+        <div class="cred-filter-bar">
+          <!-- 角色下拉：值是角色名，不限用哨兵 'ALL'（EP 的 el-option 不收 null/undefined） -->
+          <el-select
+              v-model="credRole"
+              class="cred-role-select"
+              filterable
+              placeholder="全部角色"
+          >
+            <el-option label="全部角色" value="ALL"/>
+            <el-option
+                v-for="opt in credRoleOptions"
+                :key="opt.role"
+                :label="`${opt.role}（${opt.count}）`"
+                :value="opt.role"
+            />
+          </el-select>
+          <el-input
+              v-model="credKeyword"
+              class="cred-filter"
+              clearable
+              placeholder="按科室 / 姓名 / 姓名首拼（如 xs=许霜）/ 账号 / 能做什么筛选（模糊匹配）"
+              prefix-icon="Search"
+          />
+        </div>
         <el-table
             class="cred-table"
             :data="sortedCredRows"
@@ -119,14 +136,16 @@
           <el-table-column label="科室" min-width="110" prop="dept"/>
           <el-table-column label="账号（姓名）" min-width="250">
             <template #default="{row}">
-              <div v-for="item in row.accounts" :key="item" class="cred-account">
-                <span class="cred-account-text">{{ formatAccount(item) }}</span>
-                <button class="copy-btn" title="复制账号" type="button" @click="handleCopyAccount(item)">
-                  <CopyDocument class="copy-icon"/>
-                </button>
-                <button class="quick-btn" title="用该账号直接登录（密码 123456）" type="button" @click="handleQuickLogin(item)">
-                  一键登录
-                </button>
+              <div class="cred-accounts-box">
+                <div v-for="item in row.accounts" :key="item" class="cred-account">
+                  <span class="cred-account-text">{{ formatAccount(item) }}</span>
+                  <button class="copy-btn" title="复制账号" type="button" @click="handleCopyAccount(item)">
+                    <CopyDocument class="copy-icon"/>
+                  </button>
+                  <button class="quick-btn" title="用该账号直接登录（密码 123456）" type="button" @click="handleQuickLogin(item)">
+                    一键登录
+                  </button>
+                </div>
               </div>
               <!-- 账号级说明（兼岗 / 落点科室 / 动态岗）：挂在账号列末尾一行，科室列只写科室名 -->
               <p v-if="row.note" class="cred-note">{{ row.note }}</p>
@@ -169,8 +188,8 @@ const credVisible = ref(false)
 
 // 三类治疗科室共用的能力描述（文档中的「同上」按岗位角色还原）
 const DOCTOR_ABILITY = '门诊看诊开方、检查检验申请、住院医嘱与病历、手术排期/会诊/转科、床位与病危重通知、死亡证明填写、患者360（限本科室）'
-const NURSE_ABILITY = '护士站医嘱执行与校对、入出院、转科、床位、ICU监护、出院带药、VTE防控、器械清点（限本科室，不能排班）'
-const HEAD_NURSE_ABILITY = '护士全部操作 + 护理排班、门诊排班、员工排班、排班总览、护理质控、不良事件上报、死亡证明审核签发（限本科室）'
+const NURSE_ABILITY = '住院护士站医嘱执行与校对、在院患者换床与腕带、护理记录、输血执行、膳食医嘱执行、医废与消毒供应登记、设备共享、日间离院随访（限所在病区；门诊输液/治疗室、分诊、排班、医师病历不在本岗）'
+const HEAD_NURSE_ABILITY = '住院护士全部操作 + 护理排班、门诊排班、员工排班、排班总览、护理质控、不良事件上报、死亡证明审核签发（限本科室）'
 
 const PHARM_ABILITY = '药房发药、住院摆药、静配、药房盘点、中药代煎、麻精专册、库存/采购/入库/调拨/供应商退货、追溯码、抗菌药物处方权（限本科室）'
 const MEDTECH_ABILITY = '检查/检验工作站、标本与报告、输血与血库、病理/内镜/超声/放射/心电、血液净化、检验质控与室间质评、危急值（限本科室）'
@@ -186,7 +205,7 @@ const NURSING_DISPATCH_ABILITY = '护理人力调配（全院）：改护士岗�
 const ROLE_ABILITY = {
   '系统管理员': '全部业务页面 + 系统管理（用户/角色/菜单/字典/参数/日志审计）',
   '医生': DOCTOR_ABILITY,
-  '护士': NURSE_ABILITY,
+  '住院护士': NURSE_ABILITY,
   '护士长': HEAD_NURSE_ABILITY,
   '收费员': '窗口收费、退费申请、发票管理、财务日结、费用记账、账单与支付流水查询（全院，可跨科室结账单）、住院结算（办出院结算——自费与医保同一入口）',
   '药剂师': PHARM_ABILITY,
@@ -220,6 +239,12 @@ const ROLE_ABILITY = {
   '科护士长': SCHEDULE_NURSING_AREA_AUDITOR_ABILITY,
   '麻醉医师': '麻醉访视与术前评估、麻醉记录（生命体征时间轴）、PACU 复苏、术后随访、三方核查签名',
   '手术室护士': '器械清点（术前 → 关体前 → 关体后三轮）、三方核查签名、手术间与排台查看',
+  '手术室调度': '手术排台与改期、手术间护理人力安排、排台定版（不审批、不写病历；排台之外的护理执行归手术室护士）',
+  '门诊输液护士': '门诊输液站：座位维护、入座/皮试/输注操作与巡视（按所在科室收口；不接触患者中心与住院业务）',
+  '门诊治疗室护士': '门诊治疗室：处置单登记代录、疗程排期、今日治疗台打卡执行、治疗项目维护（按所在科室收口）',
+  '药库管理员': '药品采购与供应商、入库验收、调拨与供应商退货、盘点、追溯码（麻精药品按专册管理）',
+  '物资库管员': '物资耗材入库出库、库存盘点、科室领用、耗材字典维护（不含设备与消毒供应）',
+  '财务科负责人': '体检套餐等市场调节价项目的定价初审（不做建价与修改，超阈值转院领导审定）',
   '信息科管理员': '签名证书台账与办理（生成密钥对 / CA 在线申请 / 状态刷新 / 证书回填 / CA 通道自检）、用户/角色/菜单/字典/参数/日志审计；吊销不在本岗（医务科处置，分权）',
   '护理调配员': NURSING_DISPATCH_ABILITY,
   '医务调配员': '医师岗位归属调整（可填生效/失效日期，不改编制）+ 跨科室排门诊号源/急诊值班 + 排班总览，只排不自批',
@@ -243,7 +268,7 @@ const credRows = [
   {accounts: ['linzhenqing ( 林珍晴  )'], role: '门诊分诊护士', dept: '心血管内科', note: '默认诊区=心血管内科（演示用）'},
   // 动态岗演示对象：仅在心内科病区在册，无排班权限；改岗位归属/有效期验证名册与排班边界
   // 心血管内科岗 2026-11-25 已失效 —— 别再写「能切岗」，现在只剩神经内科一条，切不过去
-  {accounts: ['shijingling ( 时静玲 )'], role: '护士', dept: '神经内科', note: '动态岗演示：转科前后在册名册与排班边界（本身不能排班）；心血管内科岗 2026-11-25 已失效，现只在神经内科在册'},
+  {accounts: ['shijingling ( 时静玲 )'], role: '住院护士', dept: '神经内科', note: '动态岗演示：转科前后在册名册与排班边界（本身不能排班）；心血管内科岗 2026-11-25 已失效，现只在神经内科在册'},
   {accounts: ['caoyaxia ( 曹亚霞  )', 'qiulifeng ( 邱立峰  )'], role: '护士长', dept: '心血管内科'},
   // 动态岗对照组：神经内科是心内科的接收科室，两边名册互斥（转科生效日当天换边）
   {accounts: ['xusue ( 徐素娥 )'], role: '护士长', dept: '神经内科', note: '病区护理排班：编制 / 改格 / 删除 / 整周提交（神经内科病区）；无审核权（审核在内科系统科护士长）'},
@@ -264,13 +289,19 @@ const credRows = [
   {accounts: ['liuguifeng ( 刘桂凤 )', 'jiangxiajing ( 江夏静 )', 'chengui ( 陈贵 )'], role: '麻醉医师', dept: '麻醉科'},
   {accounts: ['yuanfengzhi ( 袁凤芝 )'], role: '医生', dept: '重症医学科(ICU)', note: '袁凤芝兼岗：麻醉医师（麻醉科），能力见麻醉医师一栏'},
   // 手术室没有独立科室节点，「手术室护士」岗位落在本人现科室；该角色 data_scope=1（全院），手术/清点数据不受落点科室收口
+  // 四名主岗手术室护士×麻醉科走批量行；高淑敏另兼「手术室调度」，兼岗是个人事实，note 点名
+  {accounts: ['dengxuemei ( 邓雪梅 )', 'gaoshumin ( 高淑敏 )', 'sunliqun ( 孙立群 )', 'xujiahao ( 徐嘉豪 )'], role: '手术室护士', dept: '麻醉科', note: '高淑敏兼岗：手术室调度（麻醉科）= 手术排台与改期、手术间护理人力安排、排台定版（不审批、不写病历）'},
   {accounts: ['mengyuni ( 孟雨妮  )'], role: '护士长', dept: '呼吸内科', note: '孟雨妮兼岗：手术室护士（呼吸内科）= 器械清点（术前 → 关体前 → 关体后三轮）、三方核查签名、手术间与排台查看'},
-  // 该行现有 8 名麻醉科护士（温晟岩 + 7 名新开账号），兼岗是温晟岩个人的事，note 必须点名，不能挂成整行
-  {accounts: ['wenchengyan ( 温晟岩 )'], role: '护士', dept: '麻醉科', note: '温晟岩兼岗：手术室护士（麻醉科）= 器械清点（术前 → 关体前 → 关体后三轮）、三方核查签名、手术间与排台查看'},
+  // 该行现有 9 名麻醉科护士（温晟岩 + 8 名新开账号），兼岗是温晟岩个人的事，note 必须点名，不能挂成整行
+  {accounts: ['wenchengyan ( 温晟岩 )'], role: '住院护士', dept: '麻醉科', note: '温晟岩兼岗：手术室护士（麻醉科）= 器械清点（术前 → 关体前 → 关体后三轮）、三方核查签名、手术间与排台查看'},
+  // 门诊输液站：两名心内科住院护士在门诊部兼「门诊输液护士」，演示输液站入座/皮试/输注与巡视
+  {accounts: ['luweibin ( 陆伟斌 )', 'kangqindan ( 康琴丹 )'], role: '住院护士', dept: '心血管内科', note: '陆伟斌、康琴丹兼岗：门诊输液护士（门诊部）= 输液座位维护、入座/皮试/输注操作与巡视；康琴丹另兼门诊分诊护士（心血管内科）'},
   {accounts: ['fengxuejing ( 冯雪晶  )', 'yuanhaibang ( 袁海邦  )'], role: '收费员', dept: '财务科'},
   {accounts: ['hannaying ( 韩娜颖  )'], role: '收费员', dept: '财务科', note: '韩娜颖兼岗：医保结算员（医保科）= 医保结算清单、医保政策配置、医保目录对照、扣款飞检、慢特病备案、合规审核台账、医保付费结算报盘、DRG/DIP 付费分析'},
   // 定价岗：财务科物价员，只有价格与体检套餐两块；报表 / BI / DRG 不在本岗
   {accounts: ['lvzhikang ( 吕志康  )'], role: '物价员', dept: '财务科'},
+  // 定价审批链：财务科负责人做体检套餐初审，超阈值转院领导（流程 CHECKUP_PACKAGE_PRICE）
+  {accounts: ['sufengping ( 苏凤萍  )'], role: '审计统计员', dept: '财务科', note: '苏凤萍兼岗：财务科负责人（财务科）= 体检套餐定价初审（新套餐或让利 >100 元转院领导审定）'},
   {accounts: ['dengrongdong ( 邓荣东  )'], role: '药剂师', dept: '门诊中药房'},
   {accounts: ['dongxiaxia ( 董夏霞  )'], role: '药剂师', dept: '住院药房'},
   {accounts: ['jiangleijie ( 江蕾洁  )'], role: '药剂师', dept: '静脉配液中心'},
@@ -294,7 +325,7 @@ const credRows = [
   {accounts: ['qiqihang ( 齐启航  )'], role: '检查技师', dept: '放射科'},
   {accounts: ['kangqinwen ( 康琴雯  )'], role: '病案编码员', dept: '病案室', note: '康琴雯兼岗：统计上报员（病案室）= 病案统计上报（生成报文 / 报出 / 作废）+ 上报科室代码对照（只读）'},
   {accounts: ['hanyandan ( 韩艳丹  )'], role: '营养师', dept: '营养科'},
-  {accounts: ['gaofangjuan ( 高芳娟  )'], role: '行政人员', dept: '总务科'},
+  {accounts: ['gaofangjuan ( 高芳娟  )'], role: '行政人员', dept: '总务科', note: '贺蕾琪兼岗：物资库管员（总务科）= 物资耗材出入库、库存盘点、科室领用、耗材字典（不含设备与消毒供应）'},
   {accounts: ['longjianlin ( 龙建林  )'], role: '行政人员', dept: '保卫科'},
   {accounts: ['liyuying ( 李玉莹  )'], role: '客服专员', dept: '客户服务中心'},
 ]
@@ -354,8 +385,10 @@ const allCredRows = [...credRows, ...generatedCredRows].map((row) => ({
   note: row.note || '',
 }))
 
-// 凭据关键词筛选（纯前端）：角色 / 科室 / 账号列（含姓名与登录名）/ 姓名首拼（xs=许霜）/ 能做什么 模糊匹配，不查后端
+// 凭据筛选（纯前端）：角色下拉（精确）+ 关键词（角色/科室/账号/姓名与首拼/能做什么，模糊），两者是「与」关系
 const credKeyword = ref('')
+const CRED_ROLE_ALL = 'ALL'
+const credRole = ref(CRED_ROLE_ALL)
 
 // 账号文案「账号 ( 姓名 )」→ 姓名；首拼与全拼都按姓名算，账号与姓名口径不一致时（手工演示行）也筛得到
 const nameOf = (item) => {
@@ -380,13 +413,16 @@ const searchOf = (row) => {
 }
 
 const filteredCredRows = computed(() => {
+  const byRole = credRole.value === CRED_ROLE_ALL
+      ? allCredRows
+      : allCredRows.filter((row) => row.role === credRole.value)
   const kw = credKeyword.value.trim().toLowerCase()
   if (!kw) {
-    return allCredRows
+    return byRole
   }
   // 空格分词、逐词命中（「心内科 护士长」这类组合也能筛）：每个词都出现在同一行即算命中
   const tokens = kw.split(/\s+/).filter(Boolean)
-  return allCredRows.filter((row) => {
+  return byRole.filter((row) => {
     const hay = searchOf(row)
     return tokens.every((token) => hay.text.includes(token)
         || hay.initials.some((item) => item.startsWith(token)))
@@ -409,6 +445,24 @@ credRows.forEach((row, i) => {
 })
 const roleSortKey = (row) => (manualRoleRank.has(row.role) ? [manualRoleRank.get(row.role), ''] : [manualRoleRank.size, row.role])
 const deptSortRank = (row) => (manualDeptRank.has(`${row.role}|${row.dept}`) ? manualDeptRank.get(`${row.role}|${row.dept}`) : Infinity)
+
+// 角色下拉的选项：与表格同序（手工演示角色在前，其余中文序），括号里给账号数，方便直接挑「人多的那块」
+const credRoleOptions = computed(() => {
+  const counter = new Map()
+  allCredRows.forEach((row) => {
+    const hit = counter.get(row.role)
+    if (hit) {
+      hit.count += row.accounts.length
+    } else {
+      counter.set(row.role, {role: row.role, count: row.accounts.length})
+    }
+  })
+  return [...counter.values()].sort((a, b) => {
+    const [ra, na] = roleSortKey(a)
+    const [rb, nb] = roleSortKey(b)
+    return ra - rb || String(na).localeCompare(String(nb), 'zh-Hans-CN')
+  })
+})
 
 const sortedCredRows = computed(() => {
   const [roleRank, roleName] = [0, 1]
@@ -740,9 +794,21 @@ const handleLogin = async () => {
   padding-right: 4px;
 }
 
-/* 滚动条收进表格体内（el-table max-height + 固定表头），外层不再整体滚动 */
-.cred-filter {
+/* 角色下拉（精确）+ 关键词（模糊）：下拉固定宽，关键词占满剩余 */
+.cred-filter-bar {
+  display: flex;
+  gap: 8px;
   margin-bottom: 10px;
+}
+
+.cred-role-select {
+  flex: none;
+  width: 200px;
+}
+
+.cred-filter {
+  flex: 1;
+  min-width: 0;
 }
 
 /* 账号多到需要滚：竖向滚动条常显。
@@ -787,6 +853,12 @@ const handleLogin = async () => {
   font-size: 12px;
   line-height: 1.5;
   color: #8CA0B4;
+}
+
+/* 一个角色块动辄二三十人（住院护士最多 60 人），账号列内部滚动，避免单行撑到 1500px 把表格变成双层滚动 */
+.cred-accounts-box {
+  max-height: 156px;
+  overflow-y: auto;
 }
 
 .cred-account {

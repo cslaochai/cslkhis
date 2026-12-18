@@ -136,29 +136,25 @@
                     <el-dropdown-menu>
                     <el-dropdown-item
                         :icon="CircleCheck"
-                        v-if="canConfirm(row)"
-                        v-perm="'finance:insuranceDeduct:edit'"
+                        v-if="(canConfirm(row)) && hasPerm('finance:insuranceDeduct:edit')"
                         :data-testid="`deduct-confirm-${row.deductNo}`"
                         @click.stop="openConfirm(row)"
                         divided
                     >确认追责</el-dropdown-item>
                     <el-dropdown-item
-                        v-if="canPayback(row)"
-                        v-perm="'finance:insuranceDeduct:edit'"
+                        v-if="(canPayback(row)) && hasPerm('finance:insuranceDeduct:edit')"
                         :data-testid="`deduct-payback-${row.deductNo}`"
                         :icon="Money"
                         @click.stop="openPayback(row)"
                     >缴回</el-dropdown-item>
                     <el-dropdown-item
-                        v-if="canEditNotice(row)"
-                        v-perm="'finance:insuranceDeduct:add'"
+                        v-if="(canEditNotice(row)) && hasPerm('finance:insuranceDeduct:add')"
                         :data-testid="`deduct-edit-${row.deductNo}`"
                         :icon="Edit"
                         @click.stop="openNoticeEdit(row)"
                     >编辑</el-dropdown-item>
                     <el-dropdown-item
-                        v-if="canCancelNotice(row)"
-                        v-perm="'finance:insuranceDeduct:edit'"
+                        v-if="(canCancelNotice(row)) && hasPerm('finance:insuranceDeduct:edit')"
                         :data-testid="`deduct-cancel-${row.deductNo}`"
                         :icon="Delete"
                         @click.stop="cancelDeductRow(row)"
@@ -254,8 +250,7 @@
                   <template #dropdown>
                     <el-dropdown-menu>
                     <el-dropdown-item
-                        v-if="row.status === INSPECT_RUNNING"
-                        v-perm="'finance:insuranceDeduct:edit'"
+                        v-if="(row.status === INSPECT_RUNNING) && hasPerm('finance:insuranceDeduct:edit')"
                         :data-testid="`inspect-cancel-${row.inspectNo}`"
                         :icon="Delete"
                         @click="cancelInspectRow(row)"
@@ -334,6 +329,7 @@ import {
   getYbInspectionSelectList
 } from '@/api/insuranceDeduct';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 // 状态码只用来判定按钮显隐与标签配色，文字一律从字典翻译（字典权威在 sql/163）

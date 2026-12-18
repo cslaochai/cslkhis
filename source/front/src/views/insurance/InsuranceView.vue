@@ -143,8 +143,7 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="RefreshLeft"
-                    v-if="row.settlementStatus === 3"
-                    v-perm="'finance:insurance:delete'"
+                    v-if="(row.settlementStatus === 3) && hasPerm('finance:insurance:delete')"
                     :disabled="acting"
                     data-testid="cancel-btn"
                     @click="handleCancelUpload(row)"
@@ -837,6 +836,7 @@ import {patientGenderText} from '@/lib/patientGender';
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

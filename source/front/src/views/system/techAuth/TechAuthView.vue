@@ -85,15 +85,13 @@
                   <template #dropdown>
                     <el-dropdown-menu>
                     <el-dropdown-item
-                        v-if="row.canRevoke"
-                        v-perm="'org:techAuth:edit'"
+                        v-if="(row.canRevoke) && hasPerm('org:techAuth:edit')"
                         :icon="CircleClose"
                         @click="handleRevoke(row)"
                         divided
                     ><span style="color: var(--el-color-danger)">收回</span></el-dropdown-item>
                     <el-dropdown-item
-                        v-if="row.canEdit"
-                        v-perm="'org:techAuth:delete'"
+                        v-if="(row.canEdit) && hasPerm('org:techAuth:delete')"
                         :icon="Delete"
                         @click="handleDelete(row)"
                     ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
@@ -239,6 +237,7 @@ import {loadDictDataMap} from '@/lib/dict-cache';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import TechAuthEdit from './TechAuthEdit.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

@@ -117,6 +117,25 @@
         <div class="flex-1"></div>
         <!-- 写动作：等权限集合到手再渲染，避免集合未到时闪一下按钮（v-perm 在集合未就绪时放行） -->
         <template v-if="canWrite">
+          <!-- 班次巡检：三条扫描是分诊台的班内职责（催接诊/催留观处置/催复评），与定时任务同一后端入口 -->
+          <el-dropdown trigger="click" @command="runPatrol">
+            <el-button plain :icon="AlarmClock" :loading="patrolling" data-testid="emg-btn-patrol">
+              班次巡检<el-icon class="ml-1"><ArrowDown/></el-icon>
+            </el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-if="hasPerm('opd:emergency:edit')" command="overdue"
+                                  data-testid="emg-patrol-overdue">候诊超时升级
+                </el-dropdown-item>
+                <el-dropdown-item v-if="hasPerm('opd:emergency:edit')" command="observation"
+                                  data-testid="emg-patrol-observation">留观超时催办
+                </el-dropdown-item>
+                <el-dropdown-item v-if="hasPerm('opd:emergency:reeval')" command="reeval"
+                                  data-testid="emg-patrol-reeval">复评到期提醒
+                </el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
           <el-button v-perm="'opd:emergency:add'" :icon="Plus" type="danger" @click="handleAdd">分诊登记</el-button>
           <el-button v-perm="'opd:emergency:add'" :icon="CopyDocument" type="warning" data-testid="emg-btn-batch-add"
                      @click="openBatch">批量登记
@@ -365,20 +384,18 @@
                 <el-button :icon="Switch" v-perm="'opd:emergency:edit'" link type="success"
                            @click="openAdmit(row)">转住院
                 </el-button>
-                <el-dropdown trigger="click">
+                <el-dropdown v-if="(hasPerm('opd:emergency:edit') || hasPerm('patient:tag:mark:add'))" trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
-                    <el-dropdown-item
+                    <el-dropdown-item v-if="hasPerm('opd:emergency:edit')"
                         :icon="Switch"
-                        v-perm="'opd:emergency:edit'"
                         @click="openTransfer(row)"
                         divided
                     >转归</el-dropdown-item>
-                    <el-dropdown-item
-                        v-perm="'patient:tag:mark:add'"
+                    <el-dropdown-item v-if="hasPerm('patient:tag:mark:add')"
                         data-testid="emg-btn-obs-tag"
                         @click.stop="openTagDialog(row)"
                     >标签</el-dropdown-item>
@@ -463,10 +480,14 @@ import {
   Search,
   Switch,
   MoreFilled,
-  ArrowDown
+  ArrowDown,
+  AlarmClock
 } from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
+  escalateEmergencyObservation,
+  escalateEmergencyOverdue,
+  escalateEmergencyReeval,
   getEmergencyBoard,
   getEmergencyList,
   getEmergencyPendingTriage,
@@ -954,6 +975,28 @@ let clock = null;
 // 权限集合是异步的：先等它到手再渲染写动作，避免「管理员看到操作按钮」的闪屏
 const permsReady = ref(false);
 const canWrite = computed(() => permsReady.value && (hasPerm('opd:emergency:add') || hasPerm('opd:emergency:edit')));
+
+// 班次巡检：三条扫描与定时任务同源，返回的是「本次真正发出去的待办条数」，不是页面自造数字
+const patrolling = ref(false);
+const PATROL_LABEL = {overdue: '候诊超时升级', observation: '留观超时催办', reeval: '复评到期提醒'};
+const runPatrol = async (cmd) => {
+  if (patrolling.value)
+    return;
+  patrolling.value = true;
+  try {
+    const api = {overdue: escalateEmergencyOverdue, observation: escalateEmergencyObservation, reeval: escalateEmergencyReeval}[cmd];
+    const res = await api();
+    const count = Number(res.data ?? 0);
+    ElMessage.success(count > 0 ? `${PATROL_LABEL[cmd]}：已发 ${count} 条待办` : `${PATROL_LABEL[cmd]}：无到期记录`);
+    // 待办发完，看板上的超时/待复评标记可能已变，重拉统计与在科看板
+    loadStats();
+    loadBoard();
+  } catch (error) /* 错误已由全局拦截器统一提示 */ {
+
+  } finally {
+    patrolling.value = false;
+  }
+};
 
 onMounted(() => {
   ensurePerms().finally(() => {

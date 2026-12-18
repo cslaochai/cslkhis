@@ -80,14 +80,13 @@
             <el-button :icon="CircleClose" v-if="canCancel(row)" v-perm="'pharmacy:tcmDecoct:cancel'" data-testid="tcm-decoct-cancel" link
                        type="danger" @click.stop="doCancel(row)">作废
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="hasPerm('pharmacy:tcmDecoct:print')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                <el-dropdown-item
-                    v-perm="'pharmacy:tcmDecoct:print'"
+                <el-dropdown-item v-if="hasPerm('pharmacy:tcmDecoct:print')"
                     :icon="Printer"
                     data-testid="tcm-decoct-print"
                     @click.stop="doPrint(row)"
@@ -151,6 +150,7 @@ import {
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import TcmDecoctDetail from './TcmDecoctDetail.vue';
+import {hasPerm} from '@/lib/perm';
 
 const STATUS_PENDING = 1;
 const STATUS_DECOCTED = 2;

@@ -234,23 +234,20 @@
                     <el-dropdown-menu>
                     <el-dropdown-item
                         :icon="Warning"
-                        v-if="canRecordAdverse(row.status)"
-                        v-perm="'medtech:dialysis:edit'"
+                        v-if="(canRecordAdverse(row.status)) && hasPerm('medtech:dialysis:edit')"
                         data-testid="hd-se-adverse-btn"
                         @click="openAction('adverse', row)"
                         divided
                     >反应</el-dropdown-item>
                     <el-dropdown-item
                         :icon="Calendar"
-                        v-if="canReschedule(row.status)"
-                        v-perm="'medtech:dialysis:edit'"
+                        v-if="(canReschedule(row.status)) && hasPerm('medtech:dialysis:edit')"
                         data-testid="hd-se-resch-btn"
                         @click="openAction('reschedule', row)"
                     >改期</el-dropdown-item>
                     <el-dropdown-item
                         :icon="CircleClose"
-                        v-if="canCancel(row.status)"
-                        v-perm="'medtech:dialysis:edit'"
+                        v-if="(canCancel(row.status)) && hasPerm('medtech:dialysis:edit')"
                         data-testid="hd-se-cancel-btn"
                         @click="openAction('cancel', row)"
                     ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
@@ -411,6 +408,7 @@ import {
   sessionStatusTag,
 } from '@/lib/dialysis';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

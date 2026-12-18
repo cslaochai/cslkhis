@@ -129,8 +129,7 @@
               <template #dropdown>
                 <el-dropdown-menu>
                 <el-dropdown-item
-                    v-if="canSeal(row)"
-                    v-perm="'emr:archive:edit'"
+                    v-if="(canSeal(row)) && hasPerm('emr:archive:edit')"
                     :data-testid="`arc-seal-${row.id}`"
                     :icon="Lock"
                     @click="doSeal(row)"
@@ -187,6 +186,7 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import MedicalRecordArchiveDetail from './MedicalRecordArchiveDetail.vue';
 import MedicalRecordArchivePaperVerifyEdit from './MedicalRecordArchivePaperVerifyEdit.vue';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
 const rows = ref([]);

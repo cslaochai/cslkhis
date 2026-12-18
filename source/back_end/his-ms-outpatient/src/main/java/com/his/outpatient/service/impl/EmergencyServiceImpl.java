@@ -869,6 +869,16 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         inpatient.setBedId(admitDTO.getBedId());
         inpatient.setAdmitDoctorId(admitDoctorId);
         inpatient.setAdmitWay(2); // 入院途径：2-急诊（病案首页口径）
+        // 入院时间：急诊转住院常已在抢救室/留观处置过一段时间才办登记，允许登记时回填真实入院时点；
+        // 不传按 HIS 默认（当前时间）。只挡未来时间，避免住院天数算出负数。
+        // 注意：留观超过零点才收住院的单，入院时点可能早于本次急诊挂号（前一天留观、今天转住院），
+        // 这是真实口径，不能拿挂号时间卡住。
+        if (admitDTO.getAdmitTime() != null) {
+            if (admitDTO.getAdmitTime().isAfter(LocalDateTime.now())) {
+                throw new BusinessException(400, "入院时间不能晚于当前时间");
+            }
+            inpatient.setAdmitTime(admitDTO.getAdmitTime());
+        }
         inpatient.setRegistId(appoint == null ? null : appoint.getId());
         inpatient.setRegistNo(appoint == null ? null : appoint.getRegistNo());
         // 急诊初步诊断既进 diagnosis（门诊/急诊诊断留痕），也要落 admitDiagnosisName：

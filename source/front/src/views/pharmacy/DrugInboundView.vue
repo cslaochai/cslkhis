@@ -102,15 +102,13 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="canCancelInbound(row)"
-                    v-perm="'pharmacy:inbound:delete'"
+                    v-if="(canCancelInbound(row)) && hasPerm('pharmacy:inbound:delete')"
                     @click="doCancel(row)"
                     divided
                 >取消</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Delete"
-                    v-if="canDeleteInbound(row)"
-                    v-perm="'pharmacy:inbound:delete'"
+                    v-if="(canDeleteInbound(row)) && hasPerm('pharmacy:inbound:delete')"
                     @click="doDelete(row)"
                 ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -179,6 +177,7 @@ import {
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import DrugInboundDetail from './DrugInboundDetail.vue';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
 const rows = ref([]);

@@ -130,8 +130,8 @@
             </el-table-column>
             <el-table-column label="操作" width="230" fixed="right">
               <template #default="{row}">
-                <el-button :icon="CircleCheck" v-if="row.status === 1" v-perm="'asset:deviceRental:approve'" link type="primary" @click="approve(row, true)">通过</el-button>
-                <el-button :icon="CircleClose" v-if="row.status === 1" v-perm="'asset:deviceRental:approve'" link type="danger" @click="approve(row, false)">驳回</el-button>
+                <!-- 审批动作已收口到「统一待办」；这里只给待审批单留补发入口（历史单/补发） -->
+                <el-button :icon="RefreshRight" v-if="row.status === 1 && hasPerm('asset:deviceRental:apply')" link type="primary" @click.stop="resubmit(row)">补发审批</el-button>
                 <el-button :icon="Box" v-if="row.status === 2" v-perm="'asset:deviceRental:issue'" link type="primary" @click="issue(row)">发放</el-button>
                 <!-- 归还同样由临床发起；临床入口建成前暂留此处，入口上线后跟着搬走 -->
                 <el-dropdown trigger="click">
@@ -142,15 +142,13 @@
                     <el-dropdown-menu>
                     <el-dropdown-item
                         :icon="RefreshLeft"
-                        v-if="row.status === 3"
-                        v-perm="'asset:deviceRental:return'"
+                        v-if="(row.status === 3) && hasPerm('asset:deviceRental:return')"
                         @click="markReturn(row)"
                         divided
                     >归还</el-dropdown-item>
                     <el-dropdown-item
                         :icon="CircleCheck"
-                        v-if="row.status === 4"
-                        v-perm="'asset:deviceRental:accept'"
+                        v-if="(row.status === 4) && hasPerm('asset:deviceRental:accept')"
                         @click="accept(row)"
                     >验收</el-dropdown-item>
                     <el-dropdown-item
@@ -242,26 +240,29 @@
  * 本页不做的事：**不发申请**（设备科没有发起权），申请单在这里是待办队列 + 审计流水。
  */
 import {onMounted, onUnmounted, reactive, ref} from 'vue';
+import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
-  deviceRentalApprove,
   deviceRentalCatalog,
   deviceRentalAccept,
+  deviceRentalDetail,
   deviceRentalIssue,
   deviceRentalListPage,
+  deviceRentalResubmitApproval,
   deviceRentalReturn,
 } from '@/api/deviceRental';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {
   Box,
   CircleCheck,
-  CircleClose,
   RefreshLeft,
+  RefreshRight,
   View,
   MoreFilled,
   ArrowDown
 } from '@element-plus/icons-vue'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
@@ -366,26 +367,42 @@ const openDetail = (row) => {
   detailVisible.value = true;
 };
 
-const approve = async (row, approved) => {
-  let remark = '';
+const route = useRoute();
+
+/** 统一待办「单据」跳进来：/device-rental?bizId=xxx 自动开详情 */
+const openFromFlow = async () => {
+  const bizId = route.query.bizId;
+  if (!bizId) return;
   try {
-    const r = await ElMessageBox.prompt(
-        approved ? `通过 ${row.orderNo} 的借用申请？` : `驳回 ${row.orderNo} 的借用申请？`,
-        approved ? '审批通过' : '审批驳回',
-        {inputValue: approved ? '同意借用，按共享池发放' : '', confirmButtonText: approved ? '通过' : '驳回',
-          cancelButtonText: '取消', inputPlaceholder: '审批意见（可空）'},
+    const res = await deviceRentalDetail(bizId);
+    if (res.data) {
+      detailRow.value = res.data;
+      detailVisible.value = true;
+    }
+  } catch (e) {
+    console.error('打开流程单据失败', e);
+    ElMessage.error(e?.response?.data?.message || '单据加载失败');
+  }
+};
+
+/** 待审批单补发审批：审批动作只在统一待办，页面不再直接改状态 */
+const resubmit = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+        `重新提交 ${row.orderNo} 的审批？会顶掉旧流程实例，设备科仍需在统一待办处理。`,
+        '补发审批',
+        {confirmButtonText: '确认补发', cancelButtonText: '取消', type: 'warning'},
     );
-    remark = r.value || '';
   } catch (e) {
     return;
   }
   try {
-    await deviceRentalApprove({id: row.id, approved, remark});
-    ElMessage.success(approved ? '已通过，进入待发放' : '已驳回');
+    await deviceRentalResubmitApproval(row.id);
+    ElMessage.success('已补发审批，请到统一待办处理');
     await refreshAll();
   } catch (e) {
-    console.error('审批设备借用失败', e);
-    ElMessage.error(e?.response?.data?.message || '审批失败');
+    console.error('补发审批失败', e);
+    ElMessage.error(e?.response?.data?.message || '补发审批失败');
   }
 };
 
@@ -452,6 +469,7 @@ const accept = async (row) => {
 let timer = null;
 onMounted(async () => {
   await refreshAll();
+  await openFromFlow();
   timer = setInterval(() => {
     if (!document.hidden) refreshAll();
   }, 15_000);

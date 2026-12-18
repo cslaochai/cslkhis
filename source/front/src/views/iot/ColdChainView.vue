@@ -57,9 +57,9 @@
         <div class="grid gap-3 p-3 grid-cols-[repeat(auto-fill,minmax(340px,390px))]">
           <div v-for="box in group.items" :key="box.deviceNo"
                class="rounded-lg border overflow-hidden transition hover:shadow-md"
-               :class="box.borderClass">
+               :class="[box.borderClass, box.cardClass]">
             <div class="flex items-center gap-2 px-3 py-1.5 border-b" :class="box.headerClass">
-              <span class="text-[14px] font-semibold truncate">{{ box.deviceName || box.deviceNo }}</span>
+              <span class="text-[14px] font-semibold truncate" :class="box.offline ? 'text-gray-400' : 'text-gray-800'">{{ box.deviceName || box.deviceNo }}</span>
               <span class="text-[11px] text-gray-500">{{ box.deviceNo }}</span>
               <el-tag size="small" class="ml-auto" :type="box.badgeType" :effect="box.alarm ? 'dark' : 'plain'">
                 {{ box.statusText }}
@@ -70,17 +70,17 @@
               <div class="flex items-end gap-2">
                 <div class="shrink-0">
                   <span class="text-[28px] font-bold leading-8"
-                        :class="box.alarm ? 'text-red-600' : 'text-[#1269B5]'">{{ box.temp == null ? '' : box.temp }}</span>
+                        :class="box.alarm ? 'text-red-600' : box.offline ? 'text-gray-400' : 'text-[#1269B5]'">{{ box.temp == null ? '' : box.temp }}</span>
                   <span class="text-[12px] text-gray-500 ml-0.5">℃</span>
                 </div>
                 <div class="text-[11px] text-gray-400 pb-1 leading-tight">冷藏药品<br>2~8℃</div>
                 <div class="ml-auto text-right pb-1 leading-tight">
                   <div class="text-[12px] text-gray-500">湿度
-                    <b :class="box.humidityAlarm ? 'text-red-600' : 'text-gray-700'">{{ box.humidity == null ? '' : box.humidity + '%' }}</b>
+                    <b :class="box.humidityAlarm ? 'text-red-600' : box.offline ? 'text-gray-400' : 'text-gray-700'">{{ box.humidity == null ? '' : box.humidity + '%' }}</b>
                   </div>
                   <div class="text-[11px] text-gray-400">参考 35~75%</div>
                   <div class="text-[12px] mt-0.5"
-                       :class="box.doorOpen ? 'text-orange-600' : 'text-gray-500'">
+                       :class="box.offline ? 'text-gray-400' : box.doorOpen ? 'text-orange-600' : 'text-gray-500'">
                     柜门 <b>{{ box.doorOpen ? '开启' : (box.door == null ? '未上报' : '关闭') }}</b>
                   </div>
                 </div>
@@ -91,17 +91,18 @@
                 <span class="text-gray-400 ml-auto shrink-0">更新 {{ box.lastSeen || '' }}</span>
               </div>
 
-              <div class="mt-0.5 text-[11px] truncate" :class="box.summaryAlarm ? 'text-orange-600' : 'text-gray-500'">
+              <div class="mt-0.5 text-[11px] truncate"
+                   :class="box.offline ? 'text-gray-400' : box.summaryAlarm ? 'text-orange-600' : 'text-gray-500'">
                 近24h {{ box.summaryText }}<span v-if="box.summaryAlarm">（曾超限）</span>
               </div>
 
               <div v-if="box.alarmText" class="mt-1 text-[12px] text-red-600 truncate" :title="box.alarmText">{{ box.alarmText }}</div>
-              <div v-else-if="!box.online" class="mt-1 text-[12px] text-red-500 truncate">超过 2 分钟未上报，先查网络/网关</div>
+              <div v-else-if="box.offline" class="mt-1 text-[12px] text-gray-400 truncate">超过 2 分钟未上报，先查网络/网关</div>
               <div v-else-if="box.doorOpen" class="mt-1 text-[12px] text-orange-600 truncate">柜门开启中，温度可能短时抬头</div>
 
               <div class="mt-2 flex items-center justify-between text-[11px]">
-                <span class="text-gray-400" :class="box.power === '否' ? 'text-red-500' : ''">电源 {{ powerText(box) }}</span>
-                <span v-if="box.telemetry" class="text-[#1269B5] cursor-pointer" @click="openTrend(box)">温度趋势</span>
+                <span class="text-gray-400" :class="!box.offline && box.power === '否' ? 'text-red-500' : ''">电源 {{ powerText(box) }}</span>
+                <span v-if="box.telemetry" class="cursor-pointer" :class="box.offline ? 'text-gray-400' : 'text-[#1269B5]'" @click="openTrend(box)">温度趋势</span>
               </div>
             </div>
           </div>
@@ -182,7 +183,10 @@ const boxes = computed(() => {
     const humidityAlarm = humidity != null && (humidity < HUM_MIN || humidity > HUM_MAX);
     // 设备平台 door 上报是「是/否」，历史协议里也有 OPEN/CLOSE，两种都认
     const doorOpen = door === '是' || door === 'OPEN';
-    const alarm = over || under || humidityAlarm;
+    // 离线（含从未上报）整卡压灰，且不再按旧读数报超温——2 分钟前的温度不是"当前柜温"，
+    // 越限事实在「设备告警中心」/GSP 导出里，屏上红块只给有实时读数的柜子。
+    const offline = !online;
+    const alarm = !offline && (over || under || humidityAlarm);
     const summaryText = summary
         ? `${fmtNum(summary.minTemp)}~${fmtNum(summary.maxTemp)}℃ · ${summary.windowCount ?? 0} 个窗口`
         : '暂无归档记录';
@@ -197,6 +201,7 @@ const boxes = computed(() => {
       door,
       power,
       online,
+      offline,
       doorOpen,
       humidityAlarm,
       summaryText,
@@ -205,8 +210,10 @@ const boxes = computed(() => {
       statusText: !telemetry ? '未上报' : !online ? '离线'
           : over ? '超温' : under ? '低温' : humidityAlarm ? '湿度异常' : '正常',
       badgeType: alarm ? 'danger' : !online ? 'info' : doorOpen ? 'warning' : 'success',
-      headerClass: alarm ? 'bg-red-50 border-red-100' : 'bg-[#F2F7FC] border-gray-100',
-      borderClass: alarm ? 'border-red-200' : 'border-gray-100',
+      cardClass: offline ? 'bg-gray-50' : 'bg-white',
+      headerClass: alarm ? 'bg-red-50 border-red-100'
+          : offline ? 'bg-gray-100 border-gray-200' : 'bg-[#F2F7FC] border-gray-100',
+      borderClass: alarm ? 'border-red-200' : offline ? 'border-gray-200' : 'border-gray-100',
       alarmText: [
         over ? `柜温 ${temp}℃ 超过 ${TEMP_MAX}℃ 上限` : '',
         under ? `柜温 ${temp}℃ 低于 ${TEMP_MIN}℃ 下限` : '',

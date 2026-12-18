@@ -99,8 +99,7 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="CircleCheck"
-                    v-if="row.statusCode === 4 || row.statusCode === 5"
-                    v-perm="'medtech:laboratoryWorkstation:audit'"
+                    v-if="(row.statusCode === 4 || row.statusCode === 5) && hasPerm('medtech:laboratoryWorkstation:audit')"
                     @click="handleAudit(row)"
                     divided
                 >审核</el-dropdown-item>
@@ -309,6 +308,7 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import LaboratoryDetail from './LaboratoryDetail.vue';
 import SignPinDialog from '@/components/his/SignPinDialog.vue';
+import {hasPerm} from '@/lib/perm';
 
 const searchTerm = ref('');
 const statusFilter = ref('all');

@@ -168,8 +168,7 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="Delete"
-                    v-if="row.deliverStatus < 2"
-                    v-perm="'ipd:meal:status'"
+                    v-if="(row.deliverStatus < 2) && hasPerm('ipd:meal:status')"
                     data-testid="btn-delete-meal"
                     @click.stop="doDelete(row)"
                     divided
@@ -228,6 +227,7 @@ import {
   MoreFilled,
   ArrowDown
 } from '@element-plus/icons-vue'
+import {hasPerm} from '@/lib/perm'
 
 const route = useRoute()
 

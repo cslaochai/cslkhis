@@ -123,21 +123,19 @@
             <el-button :icon="Plus" v-perm="'asset:equipment:maintain'" link type="primary" @click="openMaintain(row)">
               维保登记
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="(hasPerm('asset:equipment:add') || hasPerm('asset:equipment:maintain'))" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                <el-dropdown-item
+                <el-dropdown-item v-if="hasPerm('asset:equipment:add')"
                     :icon="Plus"
-                    v-perm="'asset:equipment:add'"
                     @click="openMetering(row)"
                     divided
                 >计量登记</el-dropdown-item>
-                <el-dropdown-item
+                <el-dropdown-item v-if="hasPerm('asset:equipment:maintain')"
                     :icon="Document"
-                    v-perm="'asset:equipment:maintain'"
                     @click="openDetail(row)"
                 >记录</el-dropdown-item>
                 </el-dropdown-menu>
@@ -204,6 +202,7 @@ import {dictLabelText} from '@/lib/utils';
 import {fmtDate} from '@/lib/equipment';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 // ---------------- 字典 ----------------
 const statusDict = ref([]);

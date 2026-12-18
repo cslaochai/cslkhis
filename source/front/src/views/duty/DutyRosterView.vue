@@ -144,21 +144,21 @@
                 </el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item v-perm="'org:duty:substitute'" command="substitute" :icon="Switch">
+                    <el-dropdown-item v-if="hasPerm('org:duty:substitute')" command="substitute" :icon="Switch">
                       临时换班
                     </el-dropdown-item>
-                    <el-dropdown-item v-if="row.substituted === 1" v-perm="'org:duty:substitute'"
+                    <el-dropdown-item v-if="(row.substituted === 1) && hasPerm('org:duty:substitute')"
                                       command="cancelSubstitute">
                       撤回换班
                     </el-dropdown-item>
-                    <el-dropdown-item v-if="isPublishEffective(row.publishStatus)" v-perm="'org:duty:edit'"
+                    <el-dropdown-item v-if="(isPublishEffective(row.publishStatus)) && hasPerm('org:duty:edit')"
                                       command="adjust">
                       进入调班
                     </el-dropdown-item>
-                    <el-dropdown-item v-perm="'org:duty:edit'" command="recall">
+                    <el-dropdown-item v-if="hasPerm('org:duty:edit')" command="recall">
                       撤回发布态
                     </el-dropdown-item>
-                    <el-dropdown-item v-perm="'org:duty:delete'" command="delete" :icon="Delete" divided>
+                    <el-dropdown-item v-if="hasPerm('org:duty:delete')" command="delete" :icon="Delete" divided>
                       <span style="color: var(--el-color-danger)">删除</span>
                     </el-dropdown-item>
                   </el-dropdown-menu>
@@ -296,6 +296,7 @@ import {PUBLISH_DRAFT, PUBLISH_PENDING, isPublishEffective, publishStatusTagType
 import DutyOfficerBar from '@/components/his/DutyOfficerBar.vue'
 import DutyRosterEdit from './DutyRosterEdit.vue'
 import DutyRosterSubstituteEdit from './DutyRosterSubstituteEdit.vue'
+import {hasPerm} from '@/lib/perm'
 
 // 值班日志（交班本）原为本页第二个 Tab，已于 2026-09-28 拆成独立菜单「总值班日志（交班本）」
 // （菜单 2920 / 路由 /duty-log，见 sql/176）：排班是院办按周编，交班本当班的人每班都要记与签收，

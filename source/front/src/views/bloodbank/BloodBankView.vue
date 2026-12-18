@@ -114,17 +114,17 @@
                              @click="cancelReserve(row)">取消预留
                   </el-button>
                 </template>
-                <el-dropdown v-if="[1, 2].includes(Number(row.status))" trigger="click">
+                <el-dropdown v-if="([1, 2].includes(Number(row.status))) && hasPerm('medtech:bloodBank:delete')" trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>
                   <template #dropdown>
                     <el-dropdown-menu>
-                      <el-dropdown-item :icon="Delete" v-perm="'medtech:bloodBank:delete'"
+                      <el-dropdown-item v-if="hasPerm('medtech:bloodBank:delete')" :icon="Delete"
                                         @click="scrap(row)">
                         <span style="color: var(--el-color-danger)">报废</span>
                       </el-dropdown-item>
-                      <el-dropdown-item :icon="CircleClose" v-perm="'medtech:bloodBank:delete'"
+                      <el-dropdown-item v-if="hasPerm('medtech:bloodBank:delete')" :icon="CircleClose"
                                         @click="returnBag(row)">退回
                       </el-dropdown-item>
                     </el-dropdown-menu>
@@ -299,6 +299,7 @@ import BloodBankInboundAdd from './BloodBankInboundAdd.vue';
 import BloodBankCrossmatchAdd from './BloodBankCrossmatchAdd.vue';
 import BloodBankCrossmatchExecuteEdit from './BloodBankCrossmatchExecuteEdit.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 

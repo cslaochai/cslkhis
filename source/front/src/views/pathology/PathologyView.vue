@@ -97,27 +97,23 @@
                 <el-dropdown-menu>
                 <el-dropdown-item
                     :icon="Document"
-                    v-if="[4, 3].includes(Number(row.status)) || (Number(row.isFrozen) === 1 && [2, 3].includes(Number(row.status)))"
-                    v-perm="'medtech:pathology:edit'"
+                    v-if="([4, 3].includes(Number(row.status)) || (Number(row.isFrozen) === 1 && [2, 3].includes(Number(row.status)))) && hasPerm('medtech:pathology:edit')"
                     @click="openReport(row)"
                     divided
                 >初诊</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleCheck"
-                    v-if="Number(row.status) === 5"
-                    v-perm="'medtech:pathology:edit'"
+                    v-if="(Number(row.status) === 5) && hasPerm('medtech:pathology:edit')"
                     @click="doAudit(row)"
                 >审核</el-dropdown-item>
                 <el-dropdown-item
                     :icon="Promotion"
-                    v-if="Number(row.status) === 6"
-                    v-perm="'medtech:pathology:edit'"
+                    v-if="(Number(row.status) === 6) && hasPerm('medtech:pathology:edit')"
                     @click="doPublish(row)"
                 >发布</el-dropdown-item>
                 <el-dropdown-item
                     :icon="CircleClose"
-                    v-if="Number(row.status) !== 7 && Number(row.status) !== 8"
-                    v-perm="'medtech:pathology:delete'"
+                    v-if="(Number(row.status) !== 7 && Number(row.status) !== 8) && hasPerm('medtech:pathology:delete')"
                     @click="cancel(row)"
                 ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
                 </el-dropdown-menu>
@@ -174,6 +170,7 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import PathologyDetail from './PathologyDetail.vue';
 import PathologyEdit from './PathologyEdit.vue';
 import PathologyReportAdd from './PathologyReportAdd.vue';
+import {hasPerm} from '@/lib/perm';
 
 const loading = ref(true);
 const rows = ref([]);
