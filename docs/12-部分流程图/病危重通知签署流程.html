@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>病危 / 病重通知 签署流程</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px 44px 34px; background: #fff; color: #1f2937;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; width: 1180px; }
+  h1 { font-size: 22px; margin: 0 0 6px; color: #0f172a; letter-spacing: .5px; }
+  .sub { font-size: 12px; color: #64748b; margin-bottom: 26px; line-height: 1.7; }
+  .step { display: flex; position: relative; }
+  .rail { width: 54px; flex: 0 0 54px; display: flex; flex-direction: column; align-items: center; }
+  .dot { width: 30px; height: 30px; border-radius: 50%; background: #1269b5; color: #fff;
+    font-size: 13px; display: flex; align-items: center; justify-content: center; font-weight: 700;
+    flex: 0 0 30px; z-index: 1; }
+  .dot.idle { background: #fff; color: #94a3b8; border: 1px solid #cbd5e1; }
+  .line { flex: 1 1 auto; width: 1px; background: #cbd5e1; margin: 2px 0; }
+  .card { flex: 1 1 auto; border: 1px solid #dbe3ec; border-left: 3px solid #1269b5; border-radius: 5px;
+    padding: 14px 18px; margin: 0 0 16px 8px; display: flex; gap: 22px; background: #fff; }
+  .card.sig { border-left-color: #0e9488; }
+  .card.void { border-left-color: #cbd5e1; border-style: dashed; border-top-style: solid;
+    border-right-style: solid; border-bottom-style: solid; background: #fcfcfd; }
+  .main { flex: 1 1 auto; min-width: 0; }
+  .title { font-size: 15px; font-weight: 700; color: #0f172a; }
+  .chip { display: inline-block; font-size: 11px; font-weight: 400; color: #475569; background: #f1f5f9;
+    border: 1px solid #e2e8f0; border-radius: 3px; padding: 1px 6px; margin-left: 8px;
+    font-family: Consolas, monospace; vertical-align: 2px; }
+  .desc { font-size: 12.5px; color: #334155; line-height: 1.75; margin-top: 6px; }
+  .desc em { font-style: normal; color: #1269b5; }
+  .gate { flex: 0 0 372px; border-left: 1px dashed #e2e8f0; padding-left: 18px;
+    font-size: 11.5px; color: #92400e; line-height: 1.8; }
+  .gate .h { color: #94a3b8; font-size: 10.5px; letter-spacing: 1px; margin-bottom: 3px; }
+  .gate .ok { color: #0e9488; }
+  .note { margin-top: 22px; border: 1px solid #e2e8f0; border-radius: 6px; padding: 16px 20px;
+    background: #fcfdfe; font-size: 12px; line-height: 1.95; color: #475569; }
+  .note b { color: #0f172a; }
+  .note .no { color: #b91c1c; }
+</style>
+</head>
+<body>
+  <h1>病危 / 病重通知 签署流程</h1>
+  <div class="sub">临床告知文书 · 不走行政审批流（sys_flow_*），走「业务状态机 + 签名域两级电子签名」 · 主表 biz_critical_notice</div>
+
+  <div class="step">
+    <div class="rail"><div class="dot">1</div><div class="line"></div></div>
+    <div class="card">
+      <div class="main">
+        <div class="title">开单填写<span class="chip">草稿 notice_status=1</span></div>
+        <div class="desc">医师在住院医生站 / 住院病历的患者上下文里新建：类别（病危 / 病重）、神志、目前诊断、病情及危险因素、预警事项、医方措施、告知时间、见证医师。<em>告知医师 = 当前登录账号自动落库</em>，不可代选。</div>
+      </div>
+      <div class="gate"><div class="h">门禁</div>写操作限医师岗 10013 / 10019 / 10037<br>草稿仅填写医师本人可改，他人改 → 拒绝并回显填写人</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="rail"><div class="dot">2</div><div class="line"></div></div>
+    <div class="card">
+      <div class="main">
+        <div class="title">告知医师签发<span class="chip">已签发 notice_status=2 · sign_status=1</span></div>
+        <div class="desc">本人电子签名（签名域 bizType=9），<em>签名锚定告知内容</em>；此后内容锁定，只有「作废 → 重开」一条路。签发即产生告知事实，家属此时还不能签收。</div>
+      </div>
+      <div class="gate"><div class="h">门禁</div>状态须为草稿；签名须本人 PIN（30 分钟免输窗口内直接提交）<br>作废签名 → 连带清空上级审签标记</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="rail"><div class="dot">3</div><div class="line"></div></div>
+    <div class="card sig">
+      <div class="main">
+        <div class="title">主治及以上上级医师审签<span class="chip">senior_sign_status=1 · scene=14</span></div>
+        <div class="desc">复签是<em>电子病历的上级医师审签</em>（SignSceneEnum.NOTICE_SENIOR_REVIEW），落在 biz_emr_signature，与告知签名是两条独立流水、各自锚点。</div>
+      </div>
+      <div class="gate"><div class="h">门禁</div><span class="ok">✓ 职称 201 主治 / 301 副主任 / 401 主任</span><br><span class="ok">✓ 同科室数据范围</span><br><span class="ok">✗ 不能是告知医师本人　✗ 不能重复签名</span><br>重新签发 → 清空原审签，须重审</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="rail"><div class="dot">4</div><div class="line"></div></div>
+    <div class="card sig">
+      <div class="main">
+        <div class="title">家属签收<span class="chip">已签收 notice_status=3</span></div>
+        <div class="desc">家属在画板手写签名（PNG），登记姓名、与患者关系、证件号、联系电话；<em>证件与电话在回执上打码显示</em>。签收后状态机到达终态，<em class="no">不允许作废</em>——它承载的是患方签字的告知事实。</div>
+      </div>
+      <div class="gate"><div class="h">门禁</div>须 sign_status=1 且 senior_sign_status=1，缺一即拒<br>关系走码值白名单（DTO @AllowedValues）<br>手写必须是画板生成的 PNG</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="rail"><div class="dot">5</div><div class="line"></div></div>
+    <div class="card sig">
+      <div class="main">
+        <div class="title">回执打印归档<span class="chip">print_count++ · last_print_time</span></div>
+        <div class="desc">两联：<em>病历联（第 1 联，随病历存档）</em> / <em>患方联（第 2 联，交家属）</em>。回执印两级医师与两段时间、签收人信息、两条签名流水号与内容摘要哈希。</div>
+      </div>
+      <div class="gate"><div class="h">门禁</div>权限码 ipd:criticalNotice:print<br>每次打印累计次数，可追溯补打</div>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="rail"><div class="dot idle">×</div></div>
+    <div class="card void">
+      <div class="main">
+        <div class="title" style="color:#64748b;">作废（旁支）<span class="chip">notice_status=4</span></div>
+        <div class="desc">仅「草稿 / 已签发」可作废，须填原因；签名同步置作废，单号保留可追溯。已签收的单据<b>不提供作废入口</b>。</div>
+      </div>
+      <div class="gate"><div class="h">门禁</div>医师岗；已签收 → 明确拒绝并说明原因</div>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>为什么不进 sys_flow_definition：</b>病危通知是「已发生事实的告知」，签署即生效，压一道审批就延误告知时机。系统现有 10 条审批流全部是资金 / 权限类（退费、采购、调价、借阅、租借、入库、套餐定价、备案复核、病历内涵复核、咨询分流），没有一条是临床告知。<br>
+    <b>因此它没有的东西：</b>待办、时限、催办、流转图（FlowRouteBar 那套属于审批流）。若要上级审签变成「有待办提醒」，正解是发统一待办消息（BizTypeEnum），而不是新开一条审批流。<br>
+    <b>未做的：</b>签名验签未接，回执仍印「验签：未校验」；上级审签按钮目前按权限码显示，住院医师点进去才被职称门禁拦下。
+  </div>
+</body>
+</html>
