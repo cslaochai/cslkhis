@@ -91,7 +91,9 @@
                 link type="warning"
                 @click="handleResultEntry(row)">录入
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(row.statusCode === 4 || row.statusCode === 5) && hasPerm('medtech:laboratoryWorkstation:audit')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

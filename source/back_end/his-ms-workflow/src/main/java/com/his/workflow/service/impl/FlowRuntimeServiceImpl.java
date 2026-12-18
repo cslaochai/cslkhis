@@ -805,18 +805,29 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         }
         Page<FlowHisTask> page = hisTaskMapper.selectPage(
                 new Page<>(query.getPageNum(), query.getPageSize()), wrapper);
-        // 流程名按页内实例一次捞齐（每行 selectById 是 N+1）；实例已清理时退回流程编码，避免整列空标题
+        // 流程名按页内实例一次捞齐（每行 selectById 是 N+1）；实例已清理时退回流程定义名，再退回流程编码
         Set<Long> instanceIds = page.getRecords().stream()
                 .map(FlowHisTask::getInstanceId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, String> flowNameOf = instanceIds.isEmpty() ? Map.of()
                 : instanceMapper.selectBatchIds(instanceIds).stream()
                         .collect(Collectors.toMap(FlowInstance::getId, FlowInstance::getFlowName, (a, b) -> a));
+        Set<String> flowCodes = page.getRecords().stream()
+                .map(FlowHisTask::getFlowCode).filter(TextUtil::hasText).collect(Collectors.toSet());
+        Map<String, String> defNameOf = flowCodes.isEmpty() ? Map.of()
+                : definitionMapper.selectList(new LambdaQueryWrapper<FlowDefinition>()
+                        .in(FlowDefinition::getFlowCode, flowCodes))
+                        .stream().collect(Collectors.toMap(FlowDefinition::getFlowCode,
+                                FlowDefinition::getFlowName, (a, b) -> a));
         List<FlowTaskVO> rows = page.getRecords().stream().map(his -> {
             FlowTaskVO vo = new FlowTaskVO();
             vo.setTaskId(his.getTaskId());
             vo.setInstanceId(his.getInstanceId());
             vo.setFlowCode(his.getFlowCode());
-            String flowName = flowNameOf.get(his.getInstanceId());
+            // 定义名优先：实例上的 flow_name 是建单时快照，历史/补数实例可能只存了编码
+            String flowName = defNameOf.get(his.getFlowCode());
+            if (!TextUtil.hasText(flowName)) {
+                flowName = flowNameOf.get(his.getInstanceId());
+            }
             vo.setFlowName(TextUtil.hasText(flowName) ? flowName : his.getFlowCode());
             vo.setBusinessId(his.getBusinessId());
             vo.setNodeCode(his.getNodeCode());
@@ -825,6 +836,8 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
             vo.setTaskStatus(his.getAction());
             vo.setStatusLabel(FlowTaskStatusEnum.getLabel(his.getAction()));
             vo.setAssigneeName(his.getApproverName());
+            // 已办行的“收到时间”没有单独列，createTime 直接给处理时间，列表时间列才不会空
+            vo.setCreateTime(his.getCreateTime());
             vo.setHandleTime(his.getCreateTime());
             vo.setHandleMessage(his.getMessage());
             return vo;

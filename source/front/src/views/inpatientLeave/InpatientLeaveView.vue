@@ -103,7 +103,10 @@
             </el-button>
             <el-button :icon="CircleCheck" link v-if="Number(row.leaveStatus) === NS.PENDING" v-perm="'ipd:leave:edit'" :data-testid="'lv-approve-' + row.leaveNo" type="primary" @click.stop="openApprove(row)">审批
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="([NS.PENDING, NS.APPROVED].includes(Number(row.leaveStatus))) && hasPerm('ipd:leave:edit')
+                      || (Number(row.leaveStatus) === NS.APPROVED) && hasPerm('ipd:leave:print')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

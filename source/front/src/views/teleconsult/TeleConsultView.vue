@@ -91,7 +91,11 @@
             <el-button :icon="CircleCheck" v-if="row.canComplete" v-perm="'ipd:teleconsult:edit'" link type="success"
                        @click.stop="openTeleAct(row, 'complete')">出意见完成
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(row.canCancel) && hasPerm('ipd:teleconsult:edit')
+                      || (row.canEdit) && hasPerm('ipd:teleconsult:add')
+                      || (row.canDelete) && hasPerm('ipd:teleconsult:add')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

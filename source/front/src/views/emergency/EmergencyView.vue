@@ -384,7 +384,7 @@
                 <el-button :icon="Switch" v-perm="'opd:emergency:edit'" link type="success"
                            @click="openAdmit(row)">转住院
                 </el-button>
-                <el-dropdown v-if="(hasPerm('opd:emergency:edit') || hasPerm('patient:tag:mark:add'))" trigger="click">
+                <el-dropdown v-if="hasPerm('opd:emergency:edit') || hasPerm('patient:tag:mark:add')" trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>

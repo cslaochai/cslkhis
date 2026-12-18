@@ -101,7 +101,7 @@
             <el-button :icon="CircleCheck" v-if="hasAction(row, 'submit')" v-perm="'emr:codeTask:edit'" link type="success"
                        @click="openSubmit(row)">提交编码
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="(hasAction(row, 'audit')) && hasPerm('emr:codeTask:edit')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

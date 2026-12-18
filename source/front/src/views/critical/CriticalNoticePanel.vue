@@ -48,7 +48,12 @@
           <el-button v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:edit'" :icon="EditPen"
                      :data-testid="'cn-panel-issue-' + row.noticeNo" link type="primary" @click.stop="onIssue(row)">签发
           </el-button>
-          <el-dropdown trigger="click">
+          <el-dropdown
+              v-if="(Number(row.noticeStatus) === NS.ISSUED && Number(row.signStatus) === 1 && Number(row.seniorSignStatus) !== 1) && hasPerm('ipd:criticalNotice:edit')
+                    || (Number(row.noticeStatus) === NS.ISSUED) && hasPerm('ipd:criticalNotice:edit')
+                    || (Number(row.noticeStatus) === NS.ACKED) && hasPerm('ipd:criticalNotice:print')
+                    || ([NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))) && hasPerm('ipd:criticalNotice:edit')"
+              trigger="click">
             <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
               更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
             </el-button>

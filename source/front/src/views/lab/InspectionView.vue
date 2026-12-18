@@ -90,7 +90,11 @@
               开始检查
             </el-button>
             <!-- sql/138 分岗：放射项目（item_type=1）技师只做「拍片完成」，诊断结论归放射诊断工作站 -->
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(row.statusCode === 3 && row.itemType === 1)
+                      || (row.statusCode === 3 && row.itemType !== 1)
+                      || (row.statusCode === 4) && hasPerm('medtech:inspectionWorkstation:audit')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

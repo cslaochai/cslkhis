@@ -160,7 +160,10 @@
                 </el-button>
                 <el-button :icon="CircleCheck" v-if="Number(row.status) === APPT_STATUS.ARRIVED" v-perm="'medtech:examAppoint:edit'" link type="success" @click="doFinish(row)">完成
                 </el-button>
-                <el-dropdown trigger="click">
+                <el-dropdown
+                    v-if="(isMutable(row.status)) && hasPerm('medtech:examAppoint:edit')
+                          || (isMutable(row.status)) && hasPerm('medtech:examAppoint:delete')"
+                    trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>

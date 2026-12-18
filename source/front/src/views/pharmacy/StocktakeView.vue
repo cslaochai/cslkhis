@@ -94,7 +94,10 @@
             <el-button :icon="Money" v-if="canAudit(row)" v-perm="'pharmacy:stocktake:edit'" data-testid="stocktake-audit-pass-btn" link
                        type="success" @click="doAudit(row, true)">过账
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(canAudit(row)) && hasPerm('pharmacy:stocktake:edit')
+                      || (canCount(row)) && hasPerm('pharmacy:stocktake:delete')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

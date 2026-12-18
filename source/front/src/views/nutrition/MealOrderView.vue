@@ -160,7 +160,7 @@
                 data-testid="btn-cancel-meal"
                 @click.stop="openAdvance([row], 4)">退订
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="(row.deliverStatus < 2) && hasPerm('ipd:meal:status')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

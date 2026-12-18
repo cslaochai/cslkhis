@@ -94,7 +94,10 @@
             <el-button :icon="Box" v-if="canStockIn(row)" v-perm="'pharmacy:inbound:edit'" data-testid="inbound-stockin-btn" link
                        type="warning" @click="doStockIn(row)">入库
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(canCancelInbound(row)) && hasPerm('pharmacy:inbound:delete')
+                      || (canDeleteInbound(row)) && hasPerm('pharmacy:inbound:delete')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

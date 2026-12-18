@@ -172,7 +172,14 @@
                 换班
               </el-button>
               <el-button type="primary" v-perm="'staff:schedule:list'" :icon="Clock" link @click="openChangeLog(row)">留痕</el-button>
-              <el-dropdown trigger="click">
+              <el-dropdown
+                  v-if="(hasPerm('staff:schedule:delete'))
+                        || (canSubmitPublish(row)) && hasPerm('staff:schedule:add')
+                        || (canAuditPublish(row)) && hasPerm(PERM_SCHEDULE_AUDIT)
+                        || (canAuditPublish(row)) && hasPerm(PERM_SCHEDULE_AUDIT)
+                        || (canRecallPublish(row) && Number(row.publishStatus) !== 0) && hasPerm('staff:schedule:edit')
+                        || (canAdjustPublish(row)) && hasPerm('staff:schedule:edit')"
+                  trigger="click">
                 <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                   更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                 </el-button>

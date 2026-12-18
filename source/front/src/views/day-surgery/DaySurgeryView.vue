@@ -108,7 +108,15 @@
             <el-button :icon="Calendar" v-if="row.canArrange" v-perm="'ipd:daySurgery:arrange'" link type="primary"
                        @click.stop="openArrange(row)">安排
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(row.canFinish) && hasPerm('ipd:daySurgery:finish')
+                      || (row.canDischarge) && hasPerm('ipd:daySurgery:discharge')
+                      || (row.canTransfer) && hasPerm('ipd:daySurgery:transfer')
+                      || (row.canFollow) && hasPerm('ipd:daySurgery:follow')
+                      || (row.canCancel) && hasPerm('ipd:daySurgery:cancel')
+                      || (row.canEdit) && hasPerm('ipd:daySurgery:add')
+                      || (row.canDelete) && hasPerm('ipd:daySurgery:add')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

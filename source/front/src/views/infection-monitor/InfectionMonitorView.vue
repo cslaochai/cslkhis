@@ -216,7 +216,7 @@
               <el-button :icon="CircleCheck" v-if="Number(row.infectionFlag) !== 1" data-testid="monitor-infect" link
                          type="danger" @click="onConfirmInfection(row)">感染确认
               </el-button>
-              <el-dropdown trigger="click">
+              <el-dropdown v-if="Number(row.status) === 1" trigger="click">
                 <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                   更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                 </el-button>

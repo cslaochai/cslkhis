@@ -138,7 +138,10 @@
                   </el-button>
                   <el-button :icon="Plus" v-if="row.canAdmit" v-perm="'ipd:bedCenter:admit'" data-testid="bc-row-admit" link type="success" @click="openAdmit(row)">办理入院
                   </el-button>
-                  <el-dropdown trigger="click">
+                  <el-dropdown
+                      v-if="(row.canCancel) && hasPerm('ipd:bedCenter:cancel')
+                            || (row.waitStatus === 0) && hasPerm('ipd:bedCenter:add')"
+                      trigger="click">
                     <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                       更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                     </el-button>

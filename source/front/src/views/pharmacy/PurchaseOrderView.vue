@@ -111,7 +111,11 @@
                        v-perm="isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:edit'"
                        @click="resubmit(row)">重新提交审批
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(canAcceptEquipment(row)) && hasPerm('asset:equipment:add')
+                      || (!isEquipmentOrder(row) && canGenerateInbound(row)) && hasPerm('pharmacy:purchase:edit')
+                      || (canDeleteOrder(row)) && hasPerm(deletePerm)"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

@@ -103,7 +103,11 @@
             <el-button :icon="CircleCheck" v-if="canTransferIn(row)" v-perm="'pharmacy:drugTransfer:edit'" data-testid="transfer-in-btn" link
                        type="success" @click="doIn(row)">接收
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(canEditTransfer(row)) && hasPerm('pharmacy:drugTransfer:add')
+                      || (canCancelTransfer(row)) && hasPerm('pharmacy:drugTransfer:edit')
+                      || (canDeleteTransfer(row)) && hasPerm('pharmacy:drugTransfer:delete')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

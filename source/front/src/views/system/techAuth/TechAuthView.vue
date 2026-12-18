@@ -78,7 +78,10 @@
                 <el-button v-if="row.canApprove" v-perm="'org:techAuth:edit'" :icon="Close" link type="warning"
                            @click="handleApprove(row, false)">驳回
                 </el-button>
-                <el-dropdown trigger="click">
+                <el-dropdown
+                    v-if="(row.canRevoke) && hasPerm('org:techAuth:edit')
+                          || (row.canEdit) && hasPerm('org:techAuth:delete')"
+                    trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>

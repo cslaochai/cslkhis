@@ -226,7 +226,11 @@
                 <el-button :icon="VideoPause" v-if="canFinish(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-finish-btn" link
                            type="success" @click="openAction('finish', row)">下机
                 </el-button>
-                <el-dropdown trigger="click">
+                <el-dropdown
+                    v-if="(canRecordAdverse(row.status)) && hasPerm('medtech:dialysis:edit')
+                          || (canReschedule(row.status)) && hasPerm('medtech:dialysis:edit')
+                          || (canCancel(row.status)) && hasPerm('medtech:dialysis:edit')"
+                    trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>

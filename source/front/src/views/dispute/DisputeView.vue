@@ -126,7 +126,13 @@
             <el-button :icon="View" v-if="row.canFollow" v-perm="'qc:dispute:edit'" link type="primary"
                        @click.stop="openAct(row, 'follow')">处理跟踪
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(row.canClose) && hasPerm('qc:dispute:edit')
+                      || (row.canSeal) && hasPerm('qc:dispute:edit')
+                      || (row.canRevoke) && hasPerm('qc:dispute:edit')
+                      || (row.canEdit) && hasPerm('qc:dispute:add')
+                      || (row.canDelete) && hasPerm('qc:dispute:add')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

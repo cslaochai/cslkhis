@@ -130,8 +130,9 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="320">
           <template #default="{ row }">
-            <el-button :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-button :icon="EditPen" link type="primary" @click="handleSignImage(row)">签名笔迹</el-button>
+            <!-- 档案编辑/签名笔迹的保存走 org:employee:add；调配员只有 org:employee:post（岗位调配），不该看到档案写入口 -->
+            <el-button v-perm="'org:employee:add'" :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
+            <el-button v-perm="'org:employee:add'" :icon="EditPen" link type="primary" @click="handleSignImage(row)">签名笔迹</el-button>
             <el-button v-perm="'org:employee:delete'" :icon="Delete" link type="danger" @click="handleDelete(row)">
               删除
             </el-button>
@@ -142,7 +143,8 @@
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item :icon="Switch" command="post">岗位调配</el-dropdown-item>
+                  <!-- 结构型节点用 hasPerm+v-if：v-perm 是删 DOM，下拉项被删后 ElDropdown 的子项索引会错位 -->
+                  <el-dropdown-item v-if="hasPerm('org:employee:post')" :icon="Switch" command="post">岗位调配</el-dropdown-item>
                   <el-dropdown-item :icon="Postcard" command="cert">数字证书</el-dropdown-item>
                   <el-dropdown-item v-if="(row.employmentStatus === 1) && hasPerm('org:employee:add')" :icon="Right"
                                     command="leave" divided>

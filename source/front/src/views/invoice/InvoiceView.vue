@@ -73,7 +73,9 @@
               作废
             </el-button>
             <!-- 收款即出票后，收费台不再手工出票；作废票重开（含历史已支付未出票账单的补票）只在这里 -->
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(row.invoiceStatus === 3 && row.billId) && hasPerm('finance:invoice:add')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

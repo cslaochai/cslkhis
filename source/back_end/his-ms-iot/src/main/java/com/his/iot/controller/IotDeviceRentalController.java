@@ -77,6 +77,14 @@ public class IotDeviceRentalController {
         return Result.success();
     }
 
+    @Operation(summary = "某患者在用设备")
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/listInUseByAdmission")
+    public Result<List<DeviceRentalOrderVO>> listInUseByAdmission(@RequestParam Long admissionId) {
+        // 护士在自己患者的医嘱执行页看"这台泵还在用"并直接还机：只读本人患者数据，门槛在 return
+        return Result.success(rentalService.listInUseByAdmission(admissionId));
+    }
+
     @Operation(summary = "临床申请归还")
     @PreAuthorize("hasAuthority('asset:deviceRental:return')")
     @PostMapping("/return")

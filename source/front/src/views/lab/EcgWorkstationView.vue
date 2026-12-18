@@ -83,7 +83,10 @@
                        @click="openWrite(row)">
               {{ row.reportId ? '查看/修改' : '写报告' }}
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(row.reportStatus === 1) && hasPerm('medtech:ecg:audit')
+                      || (row.reportStatus === 3) && hasPerm('medtech:ecg:publish')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

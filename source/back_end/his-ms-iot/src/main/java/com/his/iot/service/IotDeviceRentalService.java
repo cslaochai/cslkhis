@@ -40,6 +40,12 @@ public interface IotDeviceRentalService {
     void issue(DeviceRentalActionDTO dto);
 
     /**
+     * 某患者在用的借用单（护士在医嘱执行页还机用，带明细设备号）。
+     * 只取「使用中」：待验收及以后已经还过了，不该再出现在还机入口。
+     */
+    List<DeviceRentalOrderVO> listInUseByAdmission(Long admissionId);
+
+    /**
      * 临床申请归还：设备进入待验收。
      */
     void markReturn(DeviceRentalReturnDTO dto);

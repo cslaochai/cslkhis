@@ -291,7 +291,10 @@
             >腕带
             </el-button>
             <!-- 出院只给医师岗，并且只给这个患者的主管医师（科主任可代办）：别的医生的病人按钮灰掉 -->
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(canTransfer) && hasPerm('ipd:inpatient:edit')
+                      || (canDischarge) && hasPerm('ipd:inpatient:edit')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

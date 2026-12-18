@@ -84,7 +84,11 @@
             <el-button :icon="VideoPlay" v-if="row.recordStatus === 1" v-perm="'checkup:record:edit'" link type="warning"
                        @click="startOne(row)">开始体检
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(row.recordStatus === 3 && row.reportStatus !== 1) && hasPerm('checkup:record:conclude')
+                      || (row.recordStatus === 3 && row.reportStatus === 1) && hasPerm('checkup:report:audit')
+                      || (row.recordStatus === 1) && hasPerm('checkup:record:delete')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

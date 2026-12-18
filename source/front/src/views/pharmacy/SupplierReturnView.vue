@@ -97,7 +97,10 @@
             <el-button :icon="View" type="primary" v-if="canEditReturn(row)" v-perm="'pharmacy:supplierReturn:add'" link @click="openModify(row)">
               改明细
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(canCancelReturn(row)) && hasPerm('pharmacy:supplierReturn:edit')
+                      || (canDeleteReturn(row)) && hasPerm('pharmacy:supplierReturn:delete')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

@@ -518,7 +518,7 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
     }
 
     /**
-     * 调配员可见类别收口（仅名册分页）：护理调配员只见护理岗，医务调配员见医生/医技/药学。
+     * 调配岗可见类别收口（仅名册分页）：护理部干事只见护理岗，医务调配员见医生/医技/药学。
      *
      * <p>口径与 {@link #applyStaffTypeFilter} 同一张岗位表、同一套岗位有效期；按当前生效角色判定，
      * 不是调配员角色不注入条件。角色自身 staff_type 是行政其他，不能反推主管类别，映射见

@@ -8,7 +8,7 @@ import java.util.Set;
  *
  * <p>映射口径（按当前生效角色 {@code currentRole} 取）：
  * <ul>
- *   <li>护理调配员（10044）→ 只看护理岗（staff_type=2）；</li>
+ *   <li>护理部干事（10044，原「护理调配员」）→ 只看护理岗（staff_type=2）；</li>
  *   <li>医务调配员（10045）→ 看医生（1）+ 医技（3）+ 药学（4）。</li>
  * </ul>
  * 调度角色自身在 {@code sys_role.staff_type} 上挂的是行政其他（6），不能用角色自身类别反推主管类别，
@@ -16,7 +16,7 @@ import java.util.Set;
  */
 public final class EmployeeDispatchScope {
 
-    /** 护理调配员角色编码 */
+    /** 护理部干事角色编码（584 由「护理调配员」更名，码值不变） */
     public static final String ROLE_NURSE_DISPATCH = "10044";
     /** 医务调配员角色编码 */
     public static final String ROLE_MEDICAL_DISPATCH = "10045";

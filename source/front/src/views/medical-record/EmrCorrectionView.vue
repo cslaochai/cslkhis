@@ -86,7 +86,9 @@
             >
               医务审批
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="([1, 2].includes(Number(row.status))) && hasPerm('emr:correction:apply')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

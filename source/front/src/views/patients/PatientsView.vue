@@ -146,7 +146,7 @@
             <!-- 患者标签是窗口/护士的运营标记（VIP、欠费、注意事项）：超级管理员的工作对象是配置不是患者，入口不给 -->
             <el-button :icon="CollectionTag" v-if="!isSystemAdmin" link type="primary" @click.stop="openTagDialog(row)">标签</el-button>
             <el-button :icon="Edit" v-perm="'patient:edit'" link type="primary" @click.stop="openEdit(row)">编辑</el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="hasPerm('patient:edit')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

@@ -89,7 +89,12 @@
             <el-button :icon="Plus" v-if="[2, 3].includes(Number(row.status))" v-perm="'medtech:pathology:add'" link type="primary"
                        @click="addBlock(row)">加蜡块
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="([4, 3].includes(Number(row.status)) || (Number(row.isFrozen) === 1 && [2, 3].includes(Number(row.status)))) && hasPerm('medtech:pathology:edit')
+                      || (Number(row.status) === 5) && hasPerm('medtech:pathology:edit')
+                      || (Number(row.status) === 6) && hasPerm('medtech:pathology:edit')
+                      || (Number(row.status) !== 7 && Number(row.status) !== 8) && hasPerm('medtech:pathology:delete')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

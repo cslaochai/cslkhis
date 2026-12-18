@@ -94,7 +94,7 @@
             </el-button>
             
             <!-- 通过/驳回在工作流「统一待办」处理（流程 CHECKUP_PACKAGE_PRICE），本页不摆审批按钮 -->
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="(Number(row.reviewStatus) === 1) && hasPerm('checkup:package:submit')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

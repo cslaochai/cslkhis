@@ -433,6 +433,12 @@ public enum XxxEnum {
   业务页菜单本身从审批角色授权里整片删掉（578 号增量 SQL）。这样侧栏不会因「要看单」长出壳目录——菜单即权限，
   待办按钮 `router.push` 到业务页的准入由 `router/guard.js` 按菜单树判定，授一个页面还得授父目录。
   新流程接审批前先问一句：审批人是否真需要在该模块里干活？否则只给 `workflow:biz:read` + 待办内详情弹框。
+- **审批完必须能回看，不许「处理完就从系统里消失」**：统一待办有「已办」页签（`scope=DONE`），数据源是
+  `GET /workflow/runtime/listMyHandled`——取 `biz_flow_his_task` 里 `approver_id=当前人` 且 `action∈(PASS,REJECT)` 的轨迹
+  （**不要**改读 `biz_flow_task`：那里的行还挂着别人的候选、撤回会翻 CANCELED，且终态只留一行）。流程名按页内实例
+  `selectBatchIds` 一次捞齐、实例已清理时退回 `sys_flow_definition.flow_name`（定义名优先，实例上的 `flow_name` 是建单快照，
+  历史补数数据可能只存了编码），再退回 `flowCode`；已办行只给「单据」不给通过/驳回，时间列取 `handleTime`、表头写「处理时间」。
+  为审批裁菜单时，这一条是配套项：菜单撤了、待办清了，没有已办就等于把审批痕迹一起删了。
 - **按钮级权限用 `v-perm`**（数据源 `src/lib/perm.js` ← `/auth/info` 的 permissions = `sys_menu.menu_type=3` 按钮码）：
   `v-perm="'opd:appointments:add'"` 或数组任一命中；tab/区块级显隐用 `v-if="hasPerm(...)"`（指令移除节点对 el-tabs 不友好）。
     - **码必须逐字取自 `sys_menu`**：库里没有的码 = 任何角色拿不到 = 按钮永久消失。接线前跑对齐核对（前端引用的码 100% 在

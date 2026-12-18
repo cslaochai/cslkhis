@@ -82,6 +82,7 @@
  * （equipReceivedQty / equipTotalQty）。语义判定单点 lib/purchase.js。
  */
 import { computed, ref, watch } from 'vue';
+import { ElMessage } from 'element-plus';
 import { getPurchaseOrderDetail } from '@/api/purchase';
 import { flowByBusinessId, flowHistory } from '@/api/workflow';
 import { dictLabelText, formatMoney } from '@/lib/utils';
@@ -134,9 +135,11 @@ const loadHistory = async (orderId) => {
 const load = async (orderId) => {
   try {
     const res = await getPurchaseOrderDetail(orderId);
-    if (res.code === 200) {
+    if (res.code === 200 && res.data && typeof res.data === 'object') {
       detail.value = res.data;
       detail.value.bizTypeText = isEquipmentOrder(res.data) ? '设备采购' : '药品采购';
+    } else if (res.code === 200) {
+      ElMessage.warning('单据已不存在（可能已作废或已被清理）');
     }
   } catch (e) {
     console.error(e);

@@ -85,7 +85,13 @@
             <el-button :icon="VideoPlay" v-if="[2, 3].includes(Number(row.status))" v-perm="'medtech:ultrasound:exec'" link type="primary"
                        @click="openExecute(row)">执行
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="([3].includes(Number(row.status))) && hasPerm('medtech:ultrasound:exec')
+                      || (Number(row.status) === 3) && hasPerm('medtech:ultrasound:write')
+                      || (Number(row.status) === 4) && hasPerm('medtech:ultrasound:audit')
+                      || (Number(row.status) === 5) && hasPerm('medtech:ultrasound:publish')
+                      || (![6, 7].includes(Number(row.status))) && hasPerm('medtech:ultrasound:delete')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

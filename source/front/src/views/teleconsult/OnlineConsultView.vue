@@ -89,7 +89,10 @@
             <el-button :icon="ChatDotRound" v-if="row.canReply" v-perm="'ipd:teleconsult:edit'" link type="success"
                        @click.stop="openReply(row)">回复并结束
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(row.canReject) && hasPerm('ipd:teleconsult:edit')
+                      || (row.canDelete) && hasPerm('ipd:teleconsult:add')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

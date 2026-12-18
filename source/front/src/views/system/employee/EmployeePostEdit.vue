@@ -9,7 +9,7 @@
   >
     <EmployeePostTable v-model="postRows" :dept-list="deptList" :role-list="roleList"/>
     <template #footer>
-      <el-button v-perm="'org:employee:add'" :loading="submitLoading" type="primary" @click="handleSubmit">
+      <el-button v-perm="'org:employee:post'" :loading="submitLoading" type="primary" @click="handleSubmit">
         确定
       </el-button>
       <el-button @click="visible = false">取消</el-button>

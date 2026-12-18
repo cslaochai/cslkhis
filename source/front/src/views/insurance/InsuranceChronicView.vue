@@ -144,7 +144,7 @@
             <el-button :icon="CircleClose" link v-if="canRejectReg(row)" v-perm="'finance:insuranceChronic:cancel'" :data-testid="`chronic-reject-${row.regNo}`"
                        type="warning" @click.stop="terminalReg(row, 'reject')">驳回
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="(canCancelReg(row)) && hasPerm('finance:insuranceChronic:cancel')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

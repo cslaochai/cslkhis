@@ -138,7 +138,13 @@
               >
                 审核发布
               </el-button>
-              <el-dropdown trigger="click" @command="(cmd) => handleRowCommand(cmd, row)">
+              <el-dropdown
+                  v-if="(hasPerm('org:duty:substitute'))
+                        || (row.substituted === 1) && hasPerm('org:duty:substitute')
+                        || (isPublishEffective(row.publishStatus)) && hasPerm('org:duty:edit')
+                        || (hasPerm('org:duty:edit'))
+                        || (hasPerm('org:duty:delete'))"
+                  trigger="click" @command="(cmd) => handleRowCommand(cmd, row)">
                 <el-button :icon="MoreFilled" link type="info" style="margin-left: 8px">
                   更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                 </el-button>

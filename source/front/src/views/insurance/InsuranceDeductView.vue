@@ -128,7 +128,12 @@
                 <el-button :icon="Edit" link v-if="canAppealResult(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-result-${row.deductNo}`"
                            type="primary" @click.stop="openAppealResult(row)">录结果
                 </el-button>
-                <el-dropdown trigger="click">
+                <el-dropdown
+                    v-if="(canConfirm(row)) && hasPerm('finance:insuranceDeduct:edit')
+                          || (canPayback(row)) && hasPerm('finance:insuranceDeduct:edit')
+                          || (canEditNotice(row)) && hasPerm('finance:insuranceDeduct:add')
+                          || (canCancelNotice(row)) && hasPerm('finance:insuranceDeduct:edit')"
+                    trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>
@@ -243,7 +248,9 @@
                 <el-button :icon="CircleCheck" link v-if="row.status === INSPECT_RUNNING" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`inspect-conclude-${row.inspectNo}`"
                            type="success" @click="openConclude(row)">结项
                 </el-button>
-                <el-dropdown trigger="click">
+                <el-dropdown
+                    v-if="(row.status === INSPECT_RUNNING) && hasPerm('finance:insuranceDeduct:edit')"
+                    trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>

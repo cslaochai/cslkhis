@@ -170,6 +170,14 @@
                 data-testid="p1-critical-notice"
                 @click="noticePanelVisible = true"
             >病危通知</el-button>
+            <!-- 床旁泵还机：护士拔泵就还，不必等设备科来收（到点没还的由后端定时任务自动回收） -->
+            <el-button
+                v-if="isNurse && currentAdmission"
+                v-perm="'asset:deviceRental:return'"
+                :icon="RefreshLeft"
+                data-testid="p1-device-return"
+                @click="openDeviceReturn"
+            >归还设备</el-button>
             <el-button :icon="Refresh" @click="refreshAll">刷新</el-button>
           </div>
         </div>
@@ -836,6 +844,8 @@
       <!-- ============== 检验报告详情（只读：结果明细 + 判定文案来自后端） ============== -->
       <!-- 临床侧设备借用申请（患者 + 医嘱带入），提交后进设备科统一待办审批 -->
     <DeviceRentalApplyDialog v-model="deviceRentalVisible" :preset="deviceRentalPreset"/>
+    <!-- 临床侧设备归还（列该患者在用借用单），归还后设备科验收解绑 -->
+    <DeviceRentalReturnDialog v-model="deviceReturnVisible" :preset="deviceReturnPreset"/>
 
     <el-dialog v-model="labDetailDialog" title="检验报告" top="6vh" width="860px">
         <div v-loading="labDetailLoading" class="min-h-[10rem]">
@@ -1414,12 +1424,13 @@
 <script setup>
 import {computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {CircleCheck, Collection, Delete, Document, Plus, Refresh, Search, Select, Tickets, Warning, CopyDocument, Operation, View, FirstAidKit, DArrowRight, VideoPlay, CircleClose, VideoPause, Edit} from '@element-plus/icons-vue';
+import {CircleCheck, Collection, Delete, Document, Plus, Refresh, RefreshLeft, Search, Select, Tickets, Warning, CopyDocument, Operation, View, FirstAidKit, DArrowRight, VideoPlay, CircleClose, VideoPause, Edit} from '@element-plus/icons-vue';
 import {getInpatientListPage, getMyDeptInpatientListPage} from '@/api/inpatient';
 import {getPatientFullDetail} from '@/api/patient';
 import {getInspectionRecordListPage, getLaboratoryDetail, getLaboratoryRecordListPage} from '@/api/medicaltech';
 import PatientDetailDialog from '@/components/his/PatientDetailDialog.vue';
 import DeviceRentalApplyDialog from '@/components/his/DeviceRentalApplyDialog.vue';
+import DeviceRentalReturnDialog from '@/components/his/DeviceRentalReturnDialog.vue';
 import InpatientDischargeEdit from '@/views/inpatient/InpatientDischargeEdit.vue';
 import InpatientSummaryEdit from '@/views/inpatient/InpatientSummaryEdit.vue';
 import CriticalNoticePanel from '@/views/critical/CriticalNoticePanel.vue';
@@ -2619,6 +2630,22 @@ const openDeviceRental = (row) => {
     urgency: row?.isUrgent === 1 ? 3 : 1,
   };
   deviceRentalVisible.value = true;
+};
+/**
+ * 设备归还：按当前患者查「使用中」的借用单，逐张还。
+ * 归还只是把单推进到待验收（设备仍绑着），设备科验收才解绑回共享池。
+ */
+const deviceReturnVisible = ref(false);
+const deviceReturnPreset = ref({});
+const openDeviceReturn = () => {
+  const a = currentAdmission.value || {};
+  deviceReturnPreset.value = {
+    admissionId: a.admissionId ? String(a.admissionId) : '',
+    patientName: a.patientName || '',
+    bedNo: a.bedNo || '',
+    wardName: a.wardName || '',
+  };
+  deviceReturnVisible.value = true;
 };
 const infusionDialog = ref(false);
 const infusionLoading = ref(false);

@@ -99,7 +99,8 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="提交时间" prop="time" width="175"/>
+        <!-- 已办行的 time 是处理时刻，表头跟着换，别让「提交时间」挂着处理时间 -->
+        <el-table-column :label="isDone ? '处理时间' : '提交时间'" prop="time" width="175"/>
         <!-- 不变「截止时间」空列，改成「时限」：待办看剩余/超时，已办回看原时间，没有时限写「无时限」 -->
         <el-table-column label="时限" width="150">
           <template #default="{ row }">

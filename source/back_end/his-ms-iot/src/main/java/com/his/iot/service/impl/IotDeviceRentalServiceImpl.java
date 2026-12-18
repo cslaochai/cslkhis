@@ -298,6 +298,22 @@ public class IotDeviceRentalServiceImpl extends ServiceImpl<IotDeviceRentalOrder
     }
 
     @Override
+    public List<DeviceRentalOrderVO> listInUseByAdmission(Long admissionId) {
+        List<IotDeviceRentalOrder> orders = baseMapper.selectList(new LambdaQueryWrapper<IotDeviceRentalOrder>()
+                .eq(IotDeviceRentalOrder::getAdmissionId, admissionId)
+                .eq(IotDeviceRentalOrder::getStatus, DeviceRentalOrderStatusEnum.IN_USE.getCode())
+                .orderByDesc(IotDeviceRentalOrder::getIssueTime));
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<IotDeviceRentalItem>> itemsByOrder =
+                itemsOf(orders.stream().map(IotDeviceRentalOrder::getId).toList());
+        return orders.stream()
+                .map(o -> toOrderVo(o, itemsByOrder.getOrDefault(o.getId(), List.of())))
+                .toList();
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public void markReturn(DeviceRentalReturnDTO dto) {
         CurrentUser user = requireUser();

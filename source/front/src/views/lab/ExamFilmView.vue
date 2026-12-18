@@ -118,7 +118,9 @@
             <el-button :icon="Box" v-if="row.filmStatus === 2" v-perm="'medtech:examFilm:deliver'" link type="success"
                        @click="doDeliver(row)">发放
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(row.filmStatus !== 4 && row.filmStatus !== 3) && hasPerm('medtech:examFilm:delete')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

@@ -123,7 +123,7 @@
             <el-button :icon="Plus" v-perm="'asset:equipment:maintain'" link type="primary" @click="openMaintain(row)">
               维保登记
             </el-button>
-            <el-dropdown v-if="(hasPerm('asset:equipment:add') || hasPerm('asset:equipment:maintain'))" trigger="click">
+            <el-dropdown v-if="hasPerm('asset:equipment:add') || hasPerm('asset:equipment:maintain')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

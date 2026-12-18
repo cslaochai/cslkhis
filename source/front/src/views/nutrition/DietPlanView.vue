@@ -180,7 +180,11 @@
             data-testid="btn-accept"
             @click.stop="confirmOne(row)">接收</el-button>
           <el-button :icon="Edit" v-perm="'ipd:diet:edit'" link type="primary" data-testid="btn-edit-plan" @click.stop="openForm(row)">修改</el-button>
-          <el-dropdown trigger="click">
+          <el-dropdown
+              v-if="(row.planStatus === 1) && hasPerm('ipd:diet:edit')
+                    || (Number(row.needsMeal) === 1 && row.planStatus === 1) && hasPerm('ipd:meal:generate')
+                    || (Number(row.needsMeal) === 1)"
+              trigger="click">
             <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
               更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
             </el-button>

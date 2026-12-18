@@ -60,7 +60,7 @@
                        @click="handleConfigWorkbench(row)">工作台配置
             </el-button>
             <el-button :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown v-if="(row.roleType !== 1) && hasPerm('system:role:delete')" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>

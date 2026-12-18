@@ -59,7 +59,7 @@
                 <el-button :icon="Promotion" v-if="canPublish(row.status)" v-perm="'qc:clinicalPath:add'" data-testid="cp-tpl-publish-btn" link
                            type="success" @click="onPublish(row)">发布
                 </el-button>
-                <el-dropdown trigger="click">
+                <el-dropdown v-if="(canDeprecate(row.status)) && hasPerm('qc:clinicalPath:add')" trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>

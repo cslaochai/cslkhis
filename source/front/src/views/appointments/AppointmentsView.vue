@@ -565,7 +565,10 @@
                   
                   <!-- 就诊日一过，退号入口消失，但「人昨天没来、今天要退钱」的诉求还在。
                        这条出口走退费申请（挂号状态不动，钱由收费处审核执行），见脚本区同名注释。 -->
-                  <el-dropdown trigger="click">
+                  <el-dropdown
+                      v-if="(canCancelRegist(row)) && hasPerm('opd:appointments:delete')
+                            || (canApplyRefund(row)) && hasPerm('finance:refund:add')"
+                      trigger="click">
                     <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                       更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                     </el-button>

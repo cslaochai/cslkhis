@@ -32,6 +32,11 @@ export function deviceRentalReturn(data) {
   return request.post('/iot/deviceRental/return', data)
 }
 
+// 护士在医嘱执行页看患者身上还挂着哪些泵（只取使用中），归还入口用
+export function deviceRentalInUseByAdmission(admissionId) {
+  return request.get('/iot/deviceRental/listInUseByAdmission', { params: { admissionId } })
+}
+
 export function deviceRentalAccept(data) {
   return request.post('/iot/deviceRental/accept', data)
 }

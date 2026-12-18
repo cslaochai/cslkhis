@@ -216,7 +216,15 @@
                 >
                   {{ row.operationStatus === 0 ? '排台' : '改期' }}
                 </el-button>
-                <el-dropdown trigger="click">
+                <el-dropdown
+                    v-if="(row.canPreopCheck) && hasPerm('ipd:surgery:preopCheck')
+                          || (row.canFinish) && hasPerm('ipd:surgery:finish')
+                          || (row.canEdit) && hasPerm('ipd:surgery:edit')
+                          || (row.canCancel) && hasPerm('ipd:surgery:delete')
+                          || (row.operationStatus === 1 || row.operationStatus === 2) && hasAnyPerm(['ipd:surgery:preopCheck', 'ipd:anesthesia:edit'])
+                          || ((row.operationStatus === 1 || row.operationStatus === 2) && Number(row.operationLevel || 1) >= 2) && hasPerm('ipd:operationCount:list')
+                          || (hasPerm('ipd:surgery:detail'))"
+                    trigger="click">
                   <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                     更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
                   </el-button>

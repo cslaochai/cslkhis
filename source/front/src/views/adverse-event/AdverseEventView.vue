@@ -129,7 +129,11 @@
             </el-button>
             <el-button :icon="EditPen" v-if="canAct(row, 'rectify')" link type="success" @click="openAction(row, 'rectify')">整改
             </el-button>
-            <el-dropdown trigger="click">
+            <el-dropdown
+                v-if="(canAct(row, 'close'))
+                      || (canEdit(row)) && hasPerm('emr:adverseEvent:edit')
+                      || (canDelete(row)) && hasPerm('emr:adverseEvent:delete')"
+                trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>
