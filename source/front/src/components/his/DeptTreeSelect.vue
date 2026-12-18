@@ -47,7 +47,7 @@
   >
     <template #default="{ data }">
       <span :title="data.disabledReason || data.deptName">
-        {{ data.deptName }}{{ deptNodeTypeSuffix(data.nodeType) }}
+        {{ data.displayName || data.deptName }}{{ deptNodeTypeSuffix(data.nodeType) }}
         <span v-if="stats" class="text-xs font-normal text-slate-400">（{{ data._occupied ?? 0 }}/{{ data._total ?? 0 }}）</span>
       </span>
     </template>
@@ -165,3 +165,4 @@ const onClear = () => {
 
 onMounted(load)
 </script>
+

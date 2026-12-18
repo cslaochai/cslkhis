@@ -130,11 +130,14 @@ public class SysDepartmentServiceImpl extends ServiceImpl<SysDepartmentMapper, S
         vo.setId(dept.getId());
         vo.setDeptCode(dept.getDeptCode());
         vo.setDeptName(dept.getDeptName());
+        // 对外显示名：门诊科室带「门诊」后缀，挂号/导诊按它展示；库内为空则回退科室名
+        String displayName = TextUtil.hasText(dept.getDisplayName()) ? dept.getDisplayName() : dept.getDeptName();
+        vo.setDisplayName(displayName);
         vo.setDeptType(dept.getDeptType());
         vo.setNodeType(dept.getNodeType());
         vo.setNodeTypeText(DeptNodeTypeEnum.getLabel(dept.getNodeType()));
         vo.setParentId(dept.getParentId());
-        String fullPath = TextUtil.hasText(parentPath) ? parentPath + " / " + dept.getDeptName() : dept.getDeptName();
+        String fullPath = TextUtil.hasText(parentPath) ? parentPath + " / " + displayName : displayName;
         vo.setFullPath(fullPath);
 
         String disabledReason = resolveDisabledReason(dept, mode, parentIds);

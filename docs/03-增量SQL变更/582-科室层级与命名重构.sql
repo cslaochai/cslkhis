@@ -228,3 +228,5 @@ WHERE display_name IS NULL;
 
 -- 补正：营养科无独立诊疗科目（原误填 03-内科）
 UPDATE sys_department SET subject_code=NULL WHERE dept_name='营养科';
+-- 补正：ICU 不出门诊，显示名不带「门诊」后缀
+UPDATE sys_department SET display_name='重症医学科' WHERE dept_name LIKE '重症医学科%';

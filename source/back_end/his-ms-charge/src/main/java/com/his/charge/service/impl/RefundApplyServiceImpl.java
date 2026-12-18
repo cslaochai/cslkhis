@@ -310,7 +310,7 @@ public class RefundApplyServiceImpl extends ServiceImpl<BizRefundApplyMapper, Bi
             row.setApplyId(apply.getId());
             bizRefundApplyItemMapper.insert(row);
         }
-        // 提交即进审批：收费处复核（大额加院领导）在「统一待办」处理，通过后单据才是 2-审核通过
+        // 提交即进审批：收费处复核 → 财务科审批（单笔 ≥5 万加院领导）在「统一待办」处理，通过后单据才是 2-审核通过
         submitApprovalFlow(apply.getId(), apply.getRefundAmount());
         BizRefundApplyVO vo = new BizRefundApplyVO();
         BeanUtils.copyProperties(apply, vo);
@@ -327,7 +327,7 @@ public class RefundApplyServiceImpl extends ServiceImpl<BizRefundApplyMapper, Bi
         request.setFlowCode(ChargeFlowConst.REFUND_APPLY);
         request.setBizType(ChargeFlowConst.REFUND_APPLY);
         request.setBusinessId(String.valueOf(applyId));
-        // 金额是网关分档的唯一依据（≤1000 收费处复核即过，>1000 加院领导）
+        // 金额是网关分档的唯一依据（收费处复核 → 财务科审批为止，单笔 ≥5 万才加院领导）
         request.setVariableJson("{\"refundAmount\":" + NumUtil.orZero(refundAmount).toPlainString() + "}");
         request.setStartedByUserId(user.getEmployeeId() != null ? user.getEmployeeId() : user.getUserId());
         request.setStartedByName(user.getRealName());

@@ -51,6 +51,14 @@ public class FlowTask {
 
     private String assigneeName;
 
+    /** 要求处理完成时间（建待办时按节点 timeout_hours 落库），供待办列表显示时限与超时标红 */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime dueTime;
+
+    /** 最近一次超时提醒/手动催办时间，定时催办按它做 24 小时重发判重 */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime remindTime;
+
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;
 

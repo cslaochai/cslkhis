@@ -56,7 +56,7 @@ export function flattenDeptTree(tree) {
   const walk = (list, parentName) => {
     for (const d of list || []) {
       if (!d.disabled) {
-        out.push({ id: d.id, deptName: d.deptName, fullPath: d.fullPath || d.deptName, deptType: d.deptType, nodeType: d.nodeType, parentId: d.parentId, parentDeptName: parentName || '' })
+        out.push({ id: d.id, deptName: d.deptName, displayName: d.displayName || d.deptName, fullPath: d.fullPath || d.displayName || d.deptName, deptType: d.deptType, nodeType: d.nodeType, parentId: d.parentId, parentDeptName: parentName || '' })
       }
       if (d.children && d.children.length) walk(d.children, d.deptName)
     }
@@ -69,3 +69,4 @@ export function flattenDeptTree(tree) {
 export function invalidateDeptOptions() {
   treeCache.clear()
 }
+

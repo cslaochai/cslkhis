@@ -58,6 +58,15 @@ public class FlowRuntimeController {
         return Result.success(flowRuntimeService.listMyHandled(query));
     }
 
+    /**
+     * 催办：审批单挂在某个节点上不动，发起人/当前待办人推一条提醒到审批人收件箱。
+     */
+    @PostMapping("/urge")
+    @PreAuthorize("hasAuthority('workflow:task:handle')")
+    public Result<Integer> urge(@RequestBody @Valid FlowTaskHandleDTO dto) {
+        return Result.success(flowRuntimeService.urge(dto.getTaskId()));
+    }
+
     @PostMapping("/approve")
     @PreAuthorize("hasAuthority('workflow:task:handle')")
     public Result<Void> approve(@RequestBody @Valid FlowTaskHandleDTO dto) {

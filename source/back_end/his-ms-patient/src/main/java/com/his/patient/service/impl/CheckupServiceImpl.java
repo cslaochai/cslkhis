@@ -282,7 +282,7 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
                 .set(SysCheckupPackage::getApproveTime, null)
                 .set(SysCheckupPackage::getApproveOpinion, null)
                 .set(SysCheckupPackage::getUpdateBy, p.getUpdateBy()));
-        // 进工作流：物价审核（财务科负责人 role:10058）→ 网关（新套餐 或 让利额>100 加院领导 role:10029）→ 结束
+        // 进工作流：物价审核（财务科负责人 role:10058）→ 网关（新套餐 或 让利额>2000 加院领导 role:10029）→ 结束
         // 审批动作在统一待办，流程终态由 CheckupPackageFlowResultHandler 回写 review_status / 审批痕迹
         FlowStartRequestDTO request = new FlowStartRequestDTO();
         request.setFlowCode(CheckupFlowConst.CHECKUP_PACKAGE_PRICE);

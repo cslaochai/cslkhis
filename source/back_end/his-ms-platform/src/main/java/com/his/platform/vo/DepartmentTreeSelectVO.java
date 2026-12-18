@@ -29,6 +29,11 @@ public class DepartmentTreeSelectVO {
     private String deptName;
 
     /**
+     * 对外显示名（挂号/导诊口径，门诊科室带「门诊」后缀；恒有值，为空时已回退成 deptName）
+     */
+    private String displayName;
+
+    /**
      * 科室类型（1-门诊科室 2-医技科室 3-药房 4-住院科室 5-其他），多个类型逗号分隔
      */
     private String deptType;

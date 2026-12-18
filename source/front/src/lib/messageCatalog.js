@@ -151,6 +151,14 @@ const CATALOG = {
         severity: 'urgent', kind: 'task',
         owner: '三线值班医生 / 总值班', permissions: ['portal:messages:view'],
     },
+    // 接通发送方（FlowRuntimeServiceImpl.urge / remindOverdueTasks）：审批待办催办。
+    // 收件人是该节点候选人解析出的在职员工（手动催办 4 小时判重、超时自动催办 24 小时一次）。
+    // 通知型：真正的待办条目在统一待办里，这条只是「这张单卡了多久」的提醒，已读即闭环。
+    'flow-task': {
+        label: '待办催办', tagClass: 'bg-amber-100 text-amber-700',
+        severity: 'urgent', kind: 'notify',
+        owner: '当前节点审批人', permissions: ['portal:messages:view'],
+    },
     // admit 当前发送方语义是「患者已收治入院 → 通知开证医生」（InpatientServiceImpl.notifyAdmitted），
     // 医生知道收进哪张床即可，无需动作 → 通知型。若日后接「待收治待办」再拆码值，别复用这个。
     admit: {

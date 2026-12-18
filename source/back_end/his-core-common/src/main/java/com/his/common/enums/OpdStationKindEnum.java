@@ -25,6 +25,8 @@ public enum OpdStationKindEnum {
     DISPENSE(6, "发药窗口"),
     /** 门诊治疗室：换药/拆线/导管维护/雾化/导尿等门诊处置在岗护理 */
     TREATMENT(7, "治疗室"),
+    /** 门诊挂号收费窗口：建卡/挂号/缴费/发票，收费员在岗（原 8 空缺，此处补位） */
+    REGISTER_CASHIER(8, "挂号收费窗口"),
     /** 其他公共工位 */
     OTHER(9, "其他");
 

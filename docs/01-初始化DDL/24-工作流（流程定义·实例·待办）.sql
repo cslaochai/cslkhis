@@ -67,6 +67,8 @@ CREATE TABLE `biz_flow_task` (
   `assignee_expr` varchar(255) COMMENT '候选人表达式快照',
   `assignee_user_id` bigint COMMENT '实际处理人ID',
   `assignee_name` varchar(64) COMMENT '实际处理人姓名',
+  `due_time` datetime COMMENT '要求处理完成时间',
+  `remind_time` datetime COMMENT '最近一次超时提醒时间',
   `create_time` datetime COMMENT '创建时间',
   `update_time` datetime COMMENT '更新时间',
   PRIMARY KEY (`id`),
@@ -112,6 +114,7 @@ CREATE TABLE `sys_flow_node` (
   `ai_input_json` text COMMENT '节点固定输入 JSON',
   `coordinate` varchar(64) COMMENT '画布坐标',
   `sort_no` int COMMENT '展示顺序',
+  `timeout_hours` int COMMENT '节点处理时限（小时），NULL-不限时',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_def_node` (`definition_id`,`node_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='流程节点';

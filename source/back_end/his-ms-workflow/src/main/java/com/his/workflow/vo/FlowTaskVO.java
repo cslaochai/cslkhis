@@ -54,4 +54,16 @@ public class FlowTaskVO implements Serializable {
      * 处理意见（已办页签用）：驳回理由/通过批注，待办状态为 null。
      */
     private String handleMessage;
+
+    /**
+     * 要求处理完成时间（待办页签「时限」列）：由节点处理时限算出，null 表示该节点不限时。
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime dueTime;
+
+    /**
+     * 最近一次催办时间：非空即说明这张单已经被催过，前端据此禁止重复催办。
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime remindTime;
 }

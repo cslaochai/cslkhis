@@ -34,6 +34,21 @@ public interface FlowRuntimeService {
      */
     PageResult<FlowTaskVO> listMyHandled(FlowTaskPageQueryDTO query);
 
+    /**
+     * 催办：把待办推送提醒给当前节点的审批人（站内信 urgent），
+     * 仅流程发起人或当前待办人可催，同一人同一待办 4 小时内不重发。
+     *
+     * @return 实际送达人数
+     */
+    int urge(Long taskId);
+
+    /**
+     * 超时催办：扫描已过 due_time 且 24 小时内未提醒的待办，逐条推送提醒。定时任务调用。
+     *
+     * @return 本轮实际送达条数
+     */
+    int remindOverdueTasks();
+
     void approve(FlowTaskHandleDTO dto);
 
     void reject(FlowTaskHandleDTO dto);

@@ -429,10 +429,28 @@ public enum XxxEnum {
   不需要「拥有这个模块」。做法：待办行点「单据」→ 弹框内嵌**只读详情**（`UnifiedTodoView` 的 `FLOW_BIZ_DETAIL` 映射跳到
   `views/refund/RefundDetail`、`views/pharmacy/PurchaseOrderDetail`、`views/checkup/CheckupPackageDetail`、
   `views/price/PriceChangeDetail`），单据详情接口用 `@PreAuthorize("hasAnyAuthority('<清单码>','workflow:biz:read')")`
-  放行，`workflow:biz:read` 是仅授审批角色（role 18 院领导）的**隐藏按钮码**（menu id `5780000000000000001`，`is_visible=0`），
+  放行，`workflow:biz:read` 是给审批节点的**隐藏按钮码**（menu id `5780000000000000001`，`is_visible=0`；授给
+  `sys_flow_node.permission_flag` 里出现的全部岗位，579 已补齐 4/5/13/15/18/27/39/48），
   业务页菜单本身从审批角色授权里整片删掉（578 号增量 SQL）。这样侧栏不会因「要看单」长出壳目录——菜单即权限，
   待办按钮 `router.push` 到业务页的准入由 `router/guard.js` 按菜单树判定，授一个页面还得授父目录。
   新流程接审批前先问一句：审批人是否真需要在该模块里干活？否则只给 `workflow:biz:read` + 待办内详情弹框。
+- **审批层级按「金额/风险」分档，别把日常小单压到院领导**（579 号，580 号再收口）：院领导只签**大额资金与全院口径**，业务科室与财务科
+  在自己的环节终审即完。现行矩阵——退款**只到财务科**（收费处复核 → 财务科审批 → 结束，无金额分档、不到院领导；退费是账务动作
+  不是战略决策，单笔多大都不上）、采购 `totalAmount > 50000`（科主任 → 院领导）、调价 `approvalLevel > 1`（超 5% 幅度，
+  财务科初审 → 院领导）、体检套餐 `isNew == 1 或 discountAmount > 2000`（财务科审核 → 院领导）；病案借阅、设备租借、
+  药品入库、病历内涵复核**一律不到院领导**。谁终审按岗位真实归口定：钱的事到财务科为止是默认答案，院领导只在
+  「这笔钱要院级背书」时才进流程。`sys_flow_skip.condition_expr` 只能写
+  `变量 运算符 字面量`（不支持 `&&`/`||`，多条件拆成多行 COND 按 `sort_no` 取首个命中），改阈值**只改条件串，别加节点**。
+- **审批节点必须有时限与催办，否则「时限」那列永远是「无时限」**（580 号）：`sys_flow_node.timeout_hours` 定节点处理时限
+  （审批节点默认 24 小时），`createTasks` 按它写 `biz_flow_task.due_time`，统一待办「时限」列据此显示「剩 X / 超时 X」并标红。
+  催办两条路都走站内信 `BizTypeEnum.FLOW_TASK`（**通知型**：`handle_status=NULL`，真正待办在统一待办里，别发第二份待办型消息）：
+  ① `POST /workflow/runtime/urge` 手动催办，仅**流程发起人或当前待办人**可点，同一人同一待办 4 小时判重；
+  ② `FlowTaskOverdueRemindTrigger` 每 5 分钟扫一次超时待办，**按「收件人 + 流程 + 节点」归组成一条**（12 张入库单给同一药师
+  只发 1 条），每张单 24 小时最多提醒一次，只有真发出去才盖 `remind_time`。清 `/todos` 那 21 条积压前先想清楚：
+  这是「每人一条」的正常提醒，不是把 21 张单乘 18 个候选人的刷屏。
+  判重键取**组内首张单的 id**，所以组必须先按「due_time 升序、同刻按 id」排死——排序不稳会让同一组每轮换一个首张单，
+  判重键跟着漂移，13:10 发过、13:25 又发一遍（实测踩过，两条只差 biz_id）。payload 里 `count`/`overdueHours` 的值**自带单位**
+  （`"6 张单"`/`"20 小时"`），因为收件箱摘要只渲染值不渲染键，光给数字读不出是什么。
 - **审批完必须能回看，不许「处理完就从系统里消失」**：统一待办有「已办」页签（`scope=DONE`），数据源是
   `GET /workflow/runtime/listMyHandled`——取 `biz_flow_his_task` 里 `approver_id=当前人` 且 `action∈(PASS,REJECT)` 的轨迹
   （**不要**改读 `biz_flow_task`：那里的行还挂着别人的候选、撤回会翻 CANCELED，且终态只留一行）。流程名按页内实例
@@ -864,3 +882,4 @@ grep -E "(//|\*+ ).*\b(biz|sys)_[a-z_]{3,}" --include=*.java -rn source/back_end
 - 造测试数据必须引用主数据真实主键（曾自造短 ID，科室收口后工作台恒空）。
 - 前端 `catch` 里必须留 `console.error`；TDZ 类错误会被整段吞掉。
 - 项目结构改造（1900+ 文件挪包、his-system 拆成 his-ms-*）只认 `clean package` + 真启动，增量编译会留旧 class。
+

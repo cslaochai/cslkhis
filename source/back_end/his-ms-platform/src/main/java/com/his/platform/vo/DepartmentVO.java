@@ -63,6 +63,22 @@ public class DepartmentVO {
     private String deptName;
 
     /**
+     * 对外显示名（门诊科室带「门诊」后缀；为空表示与 deptName 一致）
+     */
+    private String displayName;
+
+    /**
+     * 诊疗科目编码（《医疗机构诊疗科目名录》）
+     */
+    private String subjectCode;
+
+    /**
+     * 归属科室ID（附属单元挂到主科室）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long belongDeptId;
+
+    /**
      * 科室类型（1-门诊科室 2-医技科室 3-药房 4-住院科室 5-其他），多个类型逗号分隔
      */
     private String deptType;

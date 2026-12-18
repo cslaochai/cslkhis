@@ -50,6 +50,11 @@ export function flowApprove(data) {
     return request.post('/workflow/runtime/approve', data)
 }
 
+/** 催办：给当前节点审批人推站内信，同一人同一待办 4 小时内不重发 */
+export function flowUrge(data) {
+    return request.post('/workflow/runtime/urge', data)
+}
+
 export function flowReject(data) {
     return request.post('/workflow/runtime/reject', data)
 }

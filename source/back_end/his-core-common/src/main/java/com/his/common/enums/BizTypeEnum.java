@@ -92,7 +92,10 @@ public enum BizTypeEnum {
     // duty-call-esc：听班呼叫到岗超时 → 升级给上一层级（三线/科主任/总值班）。
     // 与 duty-call 分码：升级是给「更高级别的人」的，原被叫人仍要看到自己那条呼叫，
     // 混成一条码会让收件箱里原被叫人的待办被升级通知顶掉。
-    DUTY_CALL_ESC("duty-call-esc", "听班呼叫超时升级");
+    DUTY_CALL_ESC("duty-call-esc", "听班呼叫超时升级"),
+    // flow-task：工作流待办催办（手动催办 + 节点超时自动催办）。bizId 是 biz_flow_task.id，
+    // 收件人是该节点候选人里解析出的在职员工，不是科室、不是角色编码。
+    FLOW_TASK("flow-task", "流程待办催办");
 
     private final String type;
     private final String desc;

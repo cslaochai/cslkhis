@@ -52,4 +52,7 @@ public class FlowNode {
 
     /** 展示顺序 */
     private Integer sortNo;
+
+    /** 节点处理时限（小时），NULL-不限时；审批节点建待办时按它算到期时间 */
+    private Integer timeoutHours;
 }

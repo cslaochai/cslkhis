@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.his.common.base.PageResult;
 import com.his.common.entity.CurrentUser;
+import com.his.common.enums.BizTypeEnum;
 import com.his.common.enums.FlowAiActionEnum;
 import com.his.common.enums.FlowDefinitionStatusEnum;
 import com.his.common.enums.FlowInstanceStatusEnum;
@@ -22,6 +23,9 @@ import com.his.spi.dto.FlowIntentOptionDTO;
 import com.his.spi.dto.FlowIntentRouteRequestDTO;
 import com.his.spi.service.FlowAiGatewayService;
 import com.his.spi.service.FlowResultHandler;
+import com.his.spi.service.SysMessageService;
+import com.his.spi.service.SystemFacadeService;
+import com.his.spi.vo.EmployeeBriefVO;
 import com.his.spi.vo.FlowAiNodeResultVO;
 import com.his.spi.vo.FlowIntentRouteResultVO;
 import com.his.workflow.dto.FlowDispatchDTO;
@@ -51,9 +55,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -93,6 +100,26 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
+    /**
+     * 催办紧急度：只跟催办类消息做重发判重，别把同单的通知型消息算进来
+     */
+    private static final String URGE_SEVERITY = "urgent";
+
+    /**
+     * 手动催办判重时窗（小时）：同一张单同一审批人 4 小时内只提醒一次
+     */
+    private static final int URGE_DEDUP_HOURS = 4;
+
+    /**
+     * 定时催办对同一张单的重发间隔（小时）：超时后每 24 小时提醒一次，不会只催一次就永远沉默
+     */
+    private static final int OVERDUE_REMIND_INTERVAL_HOURS = 24;
+
+    /**
+     * 单轮定时扫描上限：积压再多也不把一次任务拖成几分钟
+     */
+    private static final int OVERDUE_SCAN_LIMIT = 200;
+
     private final FlowDefinitionMapper definitionMapper;
 
     private final FlowNodeMapper nodeMapper;
@@ -115,6 +142,16 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
      * 方向为「工作流 → 业务」，实现方只依赖本模块 mapper，不构成 Bean 环。
      */
     private final List<FlowResultHandler> flowResultHandlers;
+
+    /**
+     * 站内信端口：催办要落到人的收件箱，不是只弹个 toast
+     */
+    private final SysMessageService sysMessageService;
+
+    /**
+     * 角色 → 在职员工：审批待办是按 role: 表达式建的，催办得先解析出「这一岗现在有谁」
+     */
+    private final SystemFacadeService systemFacadeService;
 
     // ---------------------------------------------------------------- 启动与分发
 
@@ -513,6 +550,10 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
             task.setNodeType(node.getNodeType());
             task.setTaskStatus(FlowTaskStatusEnum.PENDING.getCode());
             task.setAssigneeExpr(assignee);
+            // 时限：节点配了 timeout_hours 才有到期时间；没配的节点继续显示「无时限」
+            if (node.getTimeoutHours() != null && node.getTimeoutHours() > 0) {
+                task.setDueTime(LocalDateTime.now().plusHours(node.getTimeoutHours()));
+            }
             task.setCreateTime(LocalDateTime.now());
             task.setUpdateTime(LocalDateTime.now());
             taskMapper.insert(task);
@@ -845,6 +886,254 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), rows);
     }
 
+    // ---------------------------------------------------------------- 催办
+
+    @Override
+    public int urge(Long taskId) {
+        if (taskId == null) {
+            throw new BusinessException("待办ID不能为空");
+        }
+        FlowTask task = mustPendingTask(taskId);
+        CurrentUser user = requireUser();
+        FlowInstance instance = mustRunningInstance(task.getInstanceId());
+        Long me = operatorId(user);
+        boolean starter = Objects.equals(instance.getStartedByUserId(), me);
+        if (!starter && !canHandle(task.getAssigneeExpr(), user)) {
+            throw new BusinessException("只有流程发起人或当前待办人可以催办");
+        }
+        List<EmployeeBriefVO> receivers = receiversOf(task.getAssigneeExpr());
+        if (receivers.isEmpty()) {
+            throw new BusinessException("该审批节点未找到在职审批人，无法催办");
+        }
+        List<EmployeeBriefVO> others = receivers.stream()
+                .filter(r -> !Objects.equals(r.getId(), me))
+                .toList();
+        if (others.isEmpty()) {
+            throw new BusinessException("该待办只有你自己，无需催办");
+        }
+        int pushed = pushUrge(task, others, operatorName(user), URGE_DEDUP_HOURS);
+        if (pushed == 0) {
+            throw new BusinessException("已催办过，同一审批人 " + URGE_DEDUP_HOURS + " 小时内不重复提醒");
+        }
+        markReminded(task.getId());
+        return pushed;
+    }
+
+    /**
+     * 超时催办：只催「已过到期时间」且 24 小时内没提醒过的待办，每次扫描有上限。
+     * <p>不清扫就不催是旧毛病：待办列表那列写着「无时限」，单据挂 44 小时也没人知道。
+     * <p>按「收件人 + 流程 + 节点」归组：一个药师名下 12 张入库单只收 1 条提醒。
+     * 按单条发过一次就把 18 个人的收件箱刷成 200 条同样的话，催办立刻变成噪音。
+     */
+    @Override
+    public int remindOverdueTasks() {
+        LocalDateTime now = LocalDateTime.now();
+        List<FlowTask> overdue = taskMapper.selectList(new LambdaQueryWrapper<FlowTask>()
+                .eq(FlowTask::getTaskStatus, FlowTaskStatusEnum.PENDING.getCode())
+                .isNotNull(FlowTask::getDueTime)
+                .lt(FlowTask::getDueTime, now)
+                .and(w -> w.isNull(FlowTask::getRemindTime)
+                        .or().lt(FlowTask::getRemindTime, now.minusHours(OVERDUE_REMIND_INTERVAL_HOURS)))
+                .orderByAsc(FlowTask::getDueTime)
+                .last("LIMIT " + OVERDUE_SCAN_LIMIT));
+        Map<String, List<FlowTask>> groupOf = new LinkedHashMap<>();
+        Map<String, EmployeeBriefVO> receiverOf = new LinkedHashMap<>();
+        for (FlowTask task : overdue) {
+            try {
+                FlowInstance instance = instanceMapper.selectById(task.getInstanceId());
+                if (instance == null
+                        || !Objects.equals(FlowInstanceStatusEnum.RUNNING.getCode(), instance.getFlowStatus())) {
+                    // 实例已结束/撤回，待办行没来得及关：不催，也不回头改它的状态
+                    continue;
+                }
+                for (EmployeeBriefVO receiver : receiversOf(task.getAssigneeExpr())) {
+                    if (receiver.getId() == null) {
+                        continue;
+                    }
+                    String key = receiver.getId() + "|" + task.getFlowCode() + "|" + task.getNodeName();
+                    groupOf.computeIfAbsent(key, k -> new ArrayList<>()).add(task);
+                    receiverOf.put(key, receiver);
+                }
+            } catch (Exception e) {
+                log.error("[流程催办] 待办 {} 超时提醒失败：{}", task.getId(), e.getMessage(), e);
+            }
+        }
+        int pushed = 0;
+        Set<Long> reminded = new HashSet<>();
+        for (Map.Entry<String, List<FlowTask>> entry : groupOf.entrySet()) {
+            try {
+                if (pushUrgeBatch(entry.getValue(), receiverOf.get(entry.getKey()))) {
+                    pushed++;
+                    // 只有真发出去才盖提醒时间：被 24 小时判重挡下时，上一轮那条才代表事实
+                    entry.getValue().forEach(task -> reminded.add(task.getId()));
+                }
+            } catch (Exception e) {
+                log.error("[流程催办] 归组提醒失败 {}：{}", entry.getKey(), e.getMessage(), e);
+            }
+        }
+        reminded.forEach(this::markReminded);
+        return pushed;
+    }
+
+    /**
+     * 归组提醒：同一收件人同一节点下超时的多张单合成一条，24 小时内不重发。
+     *
+     * @return 是否真的发出
+     */
+    private boolean pushUrgeBatch(List<FlowTask> tasks, EmployeeBriefVO receiver) {
+        if (receiver == null || receiver.getId() == null || tasks.isEmpty()) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        // 归组顺序必须稳定：判重键取组内首张单的 id，首张随扫描顺序漂移就会把「同一组」认成两条，
+        // 24 小时节流形同虚设（13:10、13:25 各发一遍）。按「due_time 早的在前，同刻按 id」排死。
+        List<FlowTask> sorted = new ArrayList<>(tasks);
+        sorted.sort(Comparator.comparing(FlowTask::getDueTime, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(FlowTask::getId));
+        FlowTask first = sorted.get(0);
+        long maxOverdue = sorted.stream()
+                .filter(t -> t.getDueTime() != null)
+                .mapToLong(t -> Math.max(0, Duration.between(t.getDueTime(), now).toHours()))
+                .max().orElse(0);
+        String flowName = TextUtil.hasText(first.getFlowName()) ? first.getFlowName() : first.getNodeName();
+        String title = "待办催办：" + flowName;
+        String content = sorted.size() == 1
+                ? "「" + first.getNodeName() + "」已等待 "
+                    + (first.getCreateTime() == null ? 0 : Duration.between(first.getCreateTime(), now).toHours())
+                    + " 小时，已超时 " + maxOverdue + " 小时。单据：" + first.getBusinessId() + "。请在统一待办处理。"
+                : "「" + first.getNodeName() + "」有 " + sorted.size() + " 张单超时未处理（最长 " + maxOverdue
+                    + " 小时，最早单号 " + first.getBusinessId() + "）。请在统一待办处理。";
+        String payload = batchPayload(sorted, maxOverdue);
+        return sendUrge(receiver, first.getId(), title, content, payload,
+                OVERDUE_REMIND_INTERVAL_HOURS);
+    }
+
+    private String batchPayload(List<FlowTask> tasks, long maxOverdue) {
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("flowCode", tasks.get(0).getFlowCode());
+            payload.put("nodeName", tasks.get(0).getNodeName());
+            // 值自带单位：收件箱摘要只渲染值不渲染键，光给「6」「20」读不出是什么
+            payload.put("count", tasks.size() + " 张单");
+            payload.put("overdueHours", maxOverdue + " 小时");
+            payload.put("taskIds", tasks.stream().map(t -> t.getId().toString()).toList());
+            return MAPPER.writeValueAsString(payload);
+        } catch (Exception e) {
+            log.warn("[流程催办] 归组负载序列化失败：{}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 把待办推给候选人：每人一条 urgent 消息，dedupHours 内对同一人同一待办不重发。
+     */
+    private int pushUrge(FlowTask task, List<EmployeeBriefVO> receivers, String urgeByName, int dedupHours) {
+        LocalDateTime now = LocalDateTime.now();
+        long waitedHours = task.getCreateTime() == null ? 0
+                : Duration.between(task.getCreateTime(), now).toHours();
+        Long overdueHours = task.getDueTime() == null ? null
+                : Math.max(0, Duration.between(task.getDueTime(), now).toHours());
+        String flowName = TextUtil.hasText(task.getFlowName()) ? task.getFlowName() : task.getNodeName();
+        String title = "待办催办：" + flowName;
+        StringBuilder content = new StringBuilder()
+                .append("「").append(task.getNodeName()).append("」已等待 ").append(waitedHours).append(" 小时");
+        if (overdueHours != null) {
+            content.append("，已超时 ").append(overdueHours).append(" 小时");
+        }
+        content.append("。单据：").append(task.getBusinessId())
+                .append("。催办人：").append(urgeByName)
+                .append("。请在统一待办处理。");
+        String payload = urgePayload(task, overdueHours);
+        int pushed = 0;
+        for (EmployeeBriefVO receiver : receivers) {
+            if (sendUrge(receiver, task.getId(), title, content.toString(), payload, dedupHours)) {
+                pushed++;
+            }
+        }
+        return pushed;
+    }
+
+    /**
+     * 单条投递：判重 + 落站内信。
+     * <p>通知型（handleStatus=null）：真正的待办条目在统一待办里，催办只是把「卡了多久」推给审批人，
+     * 收件人已读即闭环；再发一条待办型消息只会让同一件事在收件箱里挂两份。
+     */
+    private boolean sendUrge(EmployeeBriefVO receiver, Long dedupBizId, String title, String content,
+                             String payload, int dedupHours) {
+        if (receiver == null || receiver.getId() == null || dedupBizId == null) {
+            return false;
+        }
+        if (sysMessageService.sentWithinHours(BizTypeEnum.FLOW_TASK.getType(), dedupBizId,
+                receiver.getId(), URGE_SEVERITY, dedupHours)) {
+            return false;
+        }
+        return sysMessageService.sendSystemMessage(receiver.getId(), receiver.getEmpName(), title,
+                content, BizTypeEnum.FLOW_TASK.getType(), dedupBizId, URGE_SEVERITY, payload, null);
+    }
+
+    private String urgePayload(FlowTask task, Long overdueHours) {
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("taskId", task.getId() == null ? null : task.getId().toString());
+            payload.put("instanceId", task.getInstanceId() == null ? null : task.getInstanceId().toString());
+            payload.put("flowCode", task.getFlowCode());
+            payload.put("nodeName", task.getNodeName());
+            payload.put("businessId", task.getBusinessId());
+            payload.put("overdueHours", overdueHours);
+            return MAPPER.writeValueAsString(payload);
+        } catch (Exception e) {
+            log.warn("[流程催办] 待办 {} 负载序列化失败：{}", task.getId(), e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 催办记录时间：定时扫描与前端「已催办」标记都看它。
+     */
+    private void markReminded(Long taskId) {
+        LocalDateTime now = LocalDateTime.now();
+        taskMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<FlowTask>()
+                .eq(FlowTask::getId, taskId)
+                .set(FlowTask::getRemindTime, now)
+                .set(FlowTask::getUpdateTime, now));
+    }
+
+    /**
+     * 审批人表达式 → 在职收件人。role 取该角色全部在职员工；user 侧值按员工ID解析
+     * （库里 permission_flag 的 user: 段写的是员工ID，与 canHandle 两个都认的口径不同，这里只认员工ID）。
+     */
+    private List<EmployeeBriefVO> receiversOf(String assigneeExpr) {
+        if (!TextUtil.hasText(assigneeExpr)) {
+            return List.of();
+        }
+        Map<Long, EmployeeBriefVO> byId = new LinkedHashMap<>();
+        for (String entry : assigneeExpr.split("@@")) {
+            String item = entry.trim();
+            try {
+                if (item.startsWith("role:")) {
+                    for (EmployeeBriefVO employee : systemFacadeService.listActiveEmployeesByPost(
+                            null, null, item.substring(5).trim())) {
+                        if (employee.getId() != null) {
+                            byId.putIfAbsent(employee.getId(), employee);
+                        }
+                    }
+                } else if (item.startsWith("user:")) {
+                    Long employeeId = parseLong(item.substring(5));
+                    if (employeeId != null) {
+                        for (EmployeeBriefVO employee : systemFacadeService.listEmployeesByIds(List.of(employeeId))) {
+                            if (employee.getId() != null) {
+                                byId.putIfAbsent(employee.getId(), employee);
+                            }
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("[流程催办] 审批人解析失败 {}：{}", item, e.getMessage());
+            }
+        }
+        return new ArrayList<>(byId.values());
+    }
+
     // ---------------------------------------------------------------- 公共
 
     private CurrentUser requireUser() {
@@ -857,6 +1146,19 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
 
     private Long operatorId(CurrentUser user) {
         return user.getEmployeeId() != null ? user.getEmployeeId() : user.getUserId();
+    }
+
+    /**
+     * 显示名：员工姓名优先（落库「操作人」口径），没有员工档案时才退账号真名/账号
+     */
+    private String operatorName(CurrentUser user) {
+        if (user == null) {
+            return "系统";
+        }
+        if (TextUtil.hasText(user.getEmployeeName())) {
+            return user.getEmployeeName();
+        }
+        return TextUtil.hasText(user.getRealName()) ? user.getRealName() : user.getUsername();
     }
 
     private int parseInt(String text) {
@@ -933,6 +1235,8 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         vo.setTaskStatus(task.getTaskStatus());
         vo.setStatusLabel(FlowTaskStatusEnum.getLabel(task.getTaskStatus()));
         vo.setCreateTime(task.getCreateTime());
+        vo.setDueTime(task.getDueTime());
+        vo.setRemindTime(task.getRemindTime());
         return vo;
     }
 

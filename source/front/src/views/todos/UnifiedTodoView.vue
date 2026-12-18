@@ -108,15 +108,17 @@
             <span v-else class="text-xs text-slate-400">无时限</span>
           </template>
         </el-table-column>
-        <el-table-column align="center" fixed="right" label="操作" width="170">
+        <el-table-column align="center" fixed="right" label="操作" width="250">
           <template #default="{ row }">
-            <!-- 流程：单据 / 通过 / 驳回（FlowTaskHandleEdit）。
+            <!-- 流程：单据 / 催办 / 通过 / 驳回（FlowTaskHandleEdit）。
                  审批人得先能看单才知道批不批，所以「单据」放在通过/驳回前面。
                  看单不再跳业务页：审批人（如院领导）没有业务菜单，跳页会被路由守卫弹回工作台。
                  已办行只留「单据」：签过字的不再给通过/驳回。 -->
             <template v-if="row.source === 'FLOW'">
               <el-button :icon="Document" v-if="canOpenBiz(row.raw)" link type="primary" @click.stop="openBiz(row.raw)">单据</el-button>
               <template v-if="!isDone">
+                <el-button :icon="Bell" :disabled="row.reminded" :title="row.reminded ? '已催办，4 小时内不重复提醒' : '提醒当前审批人'"
+                           link type="warning" @click.stop="urgeFlow(row.raw)">催办</el-button>
                 <el-button :icon="CircleCheck" link type="success" @click.stop="openFlow(row.raw, 'PASS')">通过</el-button>
                 <el-button :icon="CircleClose" link type="danger" @click.stop="openFlow(row.raw, 'REJECT')">驳回</el-button>
               </template>
@@ -174,9 +176,10 @@
 <script lang="js" setup>
 import {computed, onMounted, reactive, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
-import {Refresh, Search, View, CircleClose, CircleCheck, Document} from '@element-plus/icons-vue'
+import {Refresh, Search, View, CircleClose, CircleCheck, Document, Bell} from '@element-plus/icons-vue'
+import {ElMessage} from 'element-plus'
 import {getMessageList, readMessage} from '@/api/system'
-import {flowMyHandled, flowMyTasks} from '@/api/workflow'
+import {flowMyHandled, flowMyTasks, flowUrge} from '@/api/workflow'
 import {hasAnyPermission, hasPermission, loadPermissions} from '@/lib/permission'
 import {
   MESSAGE_TYPE_OPTIONS,
@@ -357,6 +360,8 @@ const normalizeFlow = (t) => ({
   overdue: isOverdue(t.dueTime, 0),
   deadlineText: deadlineTextOf(t.dueTime, 0),
   deadlineClass: deadlineClassOf(t.dueTime, 0),
+  // 已催办（含定时超时提醒）后按钮置灰：前端拦一道，后端还有 4 小时判重兜底
+  reminded: Boolean(t.remindTime),
   raw: t,
   sortTime: t.createTime || '',
 })
@@ -586,6 +591,17 @@ const openFlow = (task, mode) => {
   handleTask.value = task
   handleMode.value = mode
   handleVisible.value = true
+}
+
+/** 催办：只推站内信给当前节点审批人，不动单据状态；4 小时内重复点由后端拦（后端已提示，这里不再弹） */
+const urgeFlow = async (task) => {
+  try {
+    const res = await flowUrge({taskId: task.taskId})
+    ElMessage.success(`已催办，送达 ${res.data ?? 0} 人`)
+    await loadTodo()
+  } catch (e) {
+    console.error('催办失败', e)
+  }
 }
 
 /**

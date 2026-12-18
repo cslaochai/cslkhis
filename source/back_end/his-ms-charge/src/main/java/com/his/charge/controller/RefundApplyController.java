@@ -49,7 +49,7 @@ public class RefundApplyController {
     /**
      * 单条退费申请的取数：申请金额、原账单与执行后的退款去向一并回显。
      * 用于「退费管理」台账行点开的只读详情弹框。
-     * <p>workflow:biz:read 是「审批人看单」码：院领导只在统一待办里审 1000 元以上的退费，
+     * <p>workflow:biz:read 是「审批人看单」码：院领导只在统一待办里审单笔 5 万元以上的退费，
      * 不持有收费与结算菜单，详情接口不能只认收费岗的 list 码。</p>
      */
     @PreAuthorize("hasAnyAuthority('finance:refund:list','workflow:biz:read')")
