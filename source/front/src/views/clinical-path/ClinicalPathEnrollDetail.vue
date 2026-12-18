@@ -34,6 +34,42 @@
       </div>
       <div v-if="detail.diagnosis" class="text-xs text-slate-500">入院诊断：{{ detail.diagnosis }}（入径依据）</div>
 
+      <!-- 出院标准：条目来自出院评估的病种标准，达标状态只读展示，判定与签名在出院评估里做 -->
+      <div class="rounded border border-slate-200 px-3 py-2">
+        <div class="mb-1 flex items-center gap-3 text-xs">
+          <span class="font-semibold text-slate-700">出院标准</span>
+          <span v-if="criteriaLoading" class="text-slate-400">加载中…</span>
+          <span v-else-if="!criteriaRows.length" class="text-slate-400">该诊断未配置出院标准项，走通用出院评估</span>
+          <span v-else class="text-slate-500">
+            必需 {{ requiredCount }} 项，已达标 {{ metCount }} 项
+            <template v-if="pendingCount">，待确认 {{ pendingCount }} 项</template>
+          </span>
+        </div>
+        <el-table v-if="criteriaRows.length" :data="criteriaRows" border data-testid="cp-discharge-criteria" max-height="220"
+                  size="small">
+          <el-table-column label="标准项" min-width="220" prop="criteriaName"/>
+          <el-table-column align="center" label="要求" width="68">
+            <template #default="{ row }">
+              <el-tag :type="row.isRequired === 1 ? 'danger' : 'info'" effect="plain" size="small">
+                {{ row.isRequired === 1 ? '必需' : '参考' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column align="center" label="结果" width="96">
+            <template #default="{ row }">
+              <el-tag v-if="row.met === true" size="small" type="success">达标</el-tag>
+              <el-tag v-else-if="row.met === false" size="small" type="danger">未达标</el-tag>
+              <el-tag v-else effect="plain" size="small" type="info">待确认</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="系统取值 / 依据" min-width="230">
+            <template #default="{ row }">
+              <span class="text-xs text-slate-500">{{ row.value || row.evidence || '尚未生成出院评估' }}</span>
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
       <el-table :data="detail.steps || []" :row-class-name="({ row }) => (detail.status === ENROLL_STATUS.ENROLLED && row.dayNo === detail.currentDay ? 'bg-amber-50' : '')" border data-testid="cp-detail-steps" max-height="320"
                 size="small">
         <el-table-column align="center" label="路径日" prop="dayNo" width="80"/>
@@ -84,7 +120,7 @@
 import {computed, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {CircleClose, Plus} from '@element-plus/icons-vue';
-import {abortEnroll, finishEnroll, getEnrollDetail} from '@/api/pathway';
+import {abortEnroll, finishEnroll, getDischargeCriteriaStatus, getEnrollDetail} from '@/api/pathway';
 import {dictLabelText} from '@/lib/utils';
 import {
   canAbort,
@@ -119,13 +155,37 @@ const detailLoading = ref(false);
 const actLoading = ref(false);
 const detail = ref(null);
 
+// ---- 出院标准（只读；达标结果取自已签的出院评估单） ----
+const criteriaLoading = ref(false);
+const criteriaRows = ref([]);
+const requiredCount = computed(() => criteriaRows.value.filter((r) => r.isRequired === 1).length);
+const metCount = computed(() => criteriaRows.value.filter((r) => r.isRequired === 1 && r.met === true).length);
+const pendingCount = computed(() => criteriaRows.value.filter((r) => r.met == null).length);
+
+const loadCriteria = async (admissionId) => {
+  if (!admissionId) {
+    criteriaRows.value = [];
+    return;
+  }
+  criteriaLoading.value = true;
+  try {
+    const res = await getDischargeCriteriaStatus(admissionId);
+    if (res.code === 200)
+      criteriaRows.value = res.data || [];
+  } catch (e) {
+    console.error(e);
+  } finally {
+    criteriaLoading.value = false;
+  }
+};
+
 const loadDetail = async () => {
   detailLoading.value = true;
   try {
     const res = await getEnrollDetail(props.id);
     if (res.code === 200)
       detail.value = res.data;
-    
+    await loadCriteria(detail.value?.admissionId);
   } catch (e) {
     console.error(e);
     

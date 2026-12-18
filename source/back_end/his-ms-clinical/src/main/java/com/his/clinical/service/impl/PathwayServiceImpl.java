@@ -28,7 +28,9 @@ import com.his.clinical.mapper.BizPathwayVarianceMapper;
 import com.his.clinical.service.PathwayService;
 import com.his.clinical.vo.*;
 import com.his.spi.service.DeptScopeService;
+import com.his.spi.service.DischargeCriteriaFacadeService;
 import com.his.spi.service.RedisSequenceService;
+import com.his.spi.vo.DischargeCriteriaBriefVO;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -43,8 +45,10 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -71,6 +75,8 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
     private final BizPathwayVarianceMapper bizPathwayVarianceMapper;
     private final BizPathwayNoEnrollMapper bizPathwayNoEnrollMapper;
     private final RedisSequenceService redisSequenceService;
+    /** 出院标准只读端口（宿主住院域；路径页不自算达标，只展示住院域算好的结果） */
+    private final DischargeCriteriaFacadeService dischargeCriteriaFacadeService;
 
     // 模板
 
@@ -181,7 +187,14 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
             throw new BusinessException("路径模板不存在或已删除");
         }
         vo.setSteps(bizPathwayStepMapper.selectStepsByPathwayId(id));
+        // 出院标准可核对项按路径 ICD 前缀从住院域取（与出院评估同一份标准，不复制）
+        vo.setDischargeCriteria(dischargeCriteriaFacadeService.listByIcd(vo.getIcd10Prefix()));
         return vo;
+    }
+
+    @Override
+    public List<DischargeCriteriaBriefVO> dischargeCriteriaStatus(Long admissionId) {
+        return dischargeCriteriaFacadeService.listByAdmission(admissionId);
     }
 
     @Override
@@ -211,6 +224,7 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
         entity.setIcd10Prefix(TextUtil.trimToNull(dto.getIcd10Prefix()));
         entity.setEnrollCriteria(TextUtil.trimToNull(dto.getEnrollCriteria()));
         entity.setExcludeCriteria(TextUtil.trimToNull(dto.getExcludeCriteria()));
+        entity.setDischargeCriteriaText(TextUtil.trimToNull(dto.getDischargeCriteriaText()));
         entity.setVersion(TextUtil.hasText(dto.getVersion()) ? dto.getVersion().trim() : "V1");
         entity.setRemark(dto.getRemark());
         // updateById 跳过 null 字段：科室只支持改值，不支持清空
@@ -225,6 +239,15 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
         }
 
         // 步骤整组替换（逻辑删旧行再插新行），草稿同步回算总日数供预览
+        // 出院标准挂在末节点 criteria_code 上（598/599 数据），编辑页不提交该字段：
+        // 先按「路径日|节点名」记住旧值，重建时回填，否则保存一次就把挂接抹掉
+        Map<String, String> carriedCriteria = new HashMap<>();
+        for (BizPathwayStep old : bizPathwayStepMapper.selectList(new LambdaQueryWrapper<BizPathwayStep>()
+                .eq(BizPathwayStep::getPathwayId, entity.getId()))) {
+            if (TextUtil.hasText(old.getCriteriaCode())) {
+                carriedCriteria.putIfAbsent(old.getDayNo() + "|" + old.getItemName(), old.getCriteriaCode());
+            }
+        }
         bizPathwayStepMapper.delete(new LambdaQueryWrapper<BizPathwayStep>()
                 .eq(BizPathwayStep::getPathwayId, entity.getId()));
         if (dto.getSteps() != null) {
@@ -238,6 +261,7 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
                 step.setItemCode(TextUtil.trimToNull(s.getItemCode()));
                 step.setContent(TextUtil.trimToNull(s.getContent()));
                 step.setSortNo(s.getSortNo() != null ? s.getSortNo() : ++sort);
+                step.setCriteriaCode(carriedCriteria.get(s.getDayNo() + "|" + s.getItemName().trim()));
                 bizPathwayStepMapper.insert(step);
             }
         }

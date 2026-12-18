@@ -3,6 +3,7 @@ package com.his.clinical.vo;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
+import com.his.spi.vo.DischargeCriteriaBriefVO;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -61,6 +62,16 @@ public class PathwayVO implements Serializable {
      * 排除标准
      */
     private String excludeCriteria;
+
+    /**
+     * 出院标准（文本）
+     */
+    private String dischargeCriteriaText;
+
+    /**
+     * 出院标准可核对项（按路径 ICD 前缀从住院域取，仅详情回填；met 为空表示路径页只看要求）
+     */
+    private List<DischargeCriteriaBriefVO> dischargeCriteria;
 
     /**
      * 版本号

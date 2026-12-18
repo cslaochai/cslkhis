@@ -65,6 +65,12 @@ public class PathwayUpsertDTO implements Serializable {
     private String excludeCriteria;
 
     /**
+     * 出院标准（文本，逐条列出可核对条件；可核对项在出院评估的病种标准里维护）
+     */
+    @Size(max = 2000, message = "出院标准最长 2000")
+    private String dischargeCriteriaText;
+
+    /**
      * 版本号
      */
     @Size(max = 16, message = "版本号最长 16")

@@ -1609,11 +1609,11 @@ const handleLogout = async () => {
 }
 
 /* ---------- 设备告警提示条 ----------
-   屏幕正中间堆叠，每条 5 秒自动消失，右上角 × 可手动移除（不等倒计时）。
-   整条可点：cursor: pointer + hover 轻微上浮，点进去是对应设备页面。 */
+   靠顶、水平居中，多条向下堆叠；每条 5 秒自动消失，右上角 × 可手动移除（不等倒计时）。
+   整条可点：cursor: pointer + hover 轻微上浮，点进去是监控大屏对应那块屏。 */
 .iot-alarm-stack {
   position: fixed;
-  top: 50%;
+  top: 72px;
   left: 50%;
   z-index: 3000;
   display: flex;
@@ -1623,7 +1623,7 @@ const handleLogout = async () => {
   width: min(460px, calc(100vw - 40px));
   /* 空白区不拦点击：提示条只在卡片本身上响应 */
   pointer-events: none;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
 }
 
 .iot-alarm-toast {

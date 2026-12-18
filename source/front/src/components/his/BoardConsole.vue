@@ -23,13 +23,6 @@
           <span>监控大屏</span>
           <span class="board-console-sub">{{ activeBoard.name }}</span>
         </div>
-        <div class="flex items-center gap-2">
-          <!-- 不在弹框顶部放刷新：每块屏页眉本来就带自己的刷新，两个刷新并排只会让人点错 -->
-          <button class="board-console-tool" title="关闭（Esc）" @click="close">
-            <Close class="h-3.5 w-3.5"/>
-            <span>关闭</span>
-          </button>
-        </div>
       </div>
     </template>
 
@@ -55,6 +48,16 @@
         </div>
       </section>
     </div>
+
+    <!-- 关闭放右下角：顶部角落的按钮在看屏时容易被当成屏内控件忽略 -->
+    <template #footer>
+      <div class="board-console-foot">
+        <button class="board-console-tool" title="关闭（Esc）" @click="close">
+          <Close class="h-3.5 w-3.5"/>
+          <span>关闭</span>
+        </button>
+      </div>
+    </template>
   </el-dialog>
 </template>
 
@@ -250,6 +253,11 @@ watch(() => route.fullPath, () => {
 .board-console-tool:hover {
   color: #0f172a;
   background: #e2e8f0;
+}
+
+.board-console-foot {
+  display: flex;
+  justify-content: flex-end;
 }
 
 /* 弹框内分栏：左清单固定 196，右侧内容自己滚（大屏页多为整页布局，允许纵向滚动） */

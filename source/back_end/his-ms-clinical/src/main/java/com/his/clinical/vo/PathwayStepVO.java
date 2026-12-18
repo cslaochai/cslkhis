@@ -50,6 +50,11 @@ public class PathwayStepVO implements Serializable {
     private String content;
 
     /**
+     * 关联出院标准病种码（仅出院日节点有值，如 SD-I50；空=该节点不对应标准项）
+     */
+    private String criteriaCode;
+
+    /**
      * 同日内的顺序
      */
     private Integer sortNo;

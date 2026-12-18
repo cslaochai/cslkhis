@@ -62,13 +62,16 @@
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="cn-table" stripe>
         <el-table-column label="单号" min-width="140" prop="noticeNo"/>
-        <el-table-column label="患者" min-width="100">
-          <template #default="{ row }">{{ row.patientName }}（{{ row.admissionNo || '' }}）</template>
+        <el-table-column label="患者" min-width="130">
+          <template #default="{ row }">
+            <div>{{ row.patientName }}</div>
+            <div class="text-slate-400">{{ row.admissionNo }}</div>
+          </template>
         </el-table-column>
-        <el-table-column label="科室/病区/床位" min-width="160">
-          <template #default="{ row }">{{ row.deptName || '' }} / {{ row.wardName || '' }} / {{
-              row.bedNo || ''
-            }}
+        <el-table-column label="科室/病区/床位" min-width="150">
+          <template #default="{ row }">
+            <div>{{ row.deptName }}</div>
+            <div class="text-slate-400">{{ row.wardName }} {{ row.bedNo }}</div>
           </template>
         </el-table-column>
         <el-table-column label="类别" width="80">
@@ -79,31 +82,33 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="目前诊断" min-width="180" prop="clinicalDiagnosis" show-overflow-tooltip/>
-        <el-table-column label="告知时间" min-width="150">
-          <template #default="{ row }">{{ fmt(row.notifyTime) }}</template>
+        <el-table-column label="告知时间" min-width="112">
+          <template #default="{ row }">
+            <div>{{ fmt(row.notifyTime).slice(0, 10) }}</div>
+            <div class="text-slate-400">{{ fmt(row.notifyTime).slice(11, 19) }}</div>
+          </template>
         </el-table-column>
-        <el-table-column label="告知医师" prop="doctorName" width="100"/>
-        <el-table-column label="上级审签" min-width="130">
+        <el-table-column label="告知医师" prop="doctorName" width="95"/>
+        <el-table-column label="上级审签" min-width="120">
           <template #default="{ row }">
             <div v-if="row.seniorDoctorName">{{ row.seniorDoctorName }}</div>
             <div v-if="row.seniorDoctorName" class="text-slate-400">{{ signTagText(row.seniorSignStatus) }}</div>
             <el-tag v-else-if="Number(row.noticeStatus) === NS.ISSUED" size="small" type="warning">待上级审签</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="签收人" min-width="120">
-          <template #default="{ row }">{{
-              row.signerName || ''
-            }}{{ row.signerName ? `（${relationText(row.signerRelation)}）` : '' }}
+        <el-table-column label="签收人" min-width="112">
+          <template #default="{ row }">
+            <div>{{ row.signerName || '' }}</div>
+            <div v-if="row.signerName" class="text-slate-400">{{ relationText(row.signerRelation) }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="状态" width="110">
+        <el-table-column label="状态" width="105">
           <template #default="{ row }">
             <el-tag :type="statusTag(Number(row.noticeStatus))" size="small">{{ statusText(row.noticeStatus) }}</el-tag>
             <div class="text-slate-400">{{ signTagText(row.signStatus) }}</div>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="340">
+        <el-table-column fixed="right" label="操作" width="270">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click.stop="showDetail(row)">详情</el-button>
             <el-button :icon="Edit" link type="primary" v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:add'" data-testid="cn-btn-edit" @click.stop="openForm(row)">编辑

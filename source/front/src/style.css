@@ -1153,6 +1153,13 @@ main p, main span, main div {
     padding: 0;
 }
 
+/* 关闭按钮在右下角：页脚常驻、只占 48px，别让 body 抢高度 */
+.board-console-dialog .el-dialog__footer {
+    flex: none;
+    padding: 8px 16px;
+    border-top: 1px solid #e5e7eb;
+}
+
 /* 墙屏页（门诊/急诊/手术室）按「视口 - 顶栏 - 外边距」算高度，弹框里视口还是弹框外那个，
    直接用 100% 填满内容区，别再按 100vh 撑出去 */
 .board-console-dialog .board-console-body .board {

@@ -21,8 +21,11 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="告知时间" width="140">
-        <template #default="{ row }">{{ fmt(row.notifyTime) }}</template>
+      <el-table-column label="告知时间" width="112">
+        <template #default="{ row }">
+          <div>{{ fmt(row.notifyTime).slice(0, 10) }}</div>
+          <div class="text-slate-400">{{ fmt(row.notifyTime).slice(11, 19) }}</div>
+        </template>
       </el-table-column>
       <el-table-column label="告知医师" prop="doctorName" width="92"/>
       <el-table-column label="上级审签" min-width="120">

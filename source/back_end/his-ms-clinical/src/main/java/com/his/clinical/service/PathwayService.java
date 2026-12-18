@@ -27,6 +27,12 @@ public interface PathwayService {
     List<PathwayVO> activeSelectList(Long deptId);
 
     /**
+     * 按住院取该患者的出院标准项与达标记结果（只读，判定口径在住院域出院评估）。
+     * <p>用于入径详情/医生站看「这个患者出院还差哪几项」；未评估时 met 为空。
+     */
+    List<com.his.spi.vo.DischargeCriteriaBriefVO> dischargeCriteriaStatus(Long admissionId);
+
+    /**
      * 新增/修改草稿（步骤整组替换；使用中/已停用锁定不可编辑）
      */
     PathwayVO pathwayUpsert(PathwayUpsertDTO dto);

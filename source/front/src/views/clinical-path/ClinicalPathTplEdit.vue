@@ -33,6 +33,12 @@
           <el-input v-model="tplForm.excludeCriteria" :rows="2" maxlength="500" placeholder="存在哪些情况不得入径"
                     type="textarea"/>
         </el-form-item>
+        <el-form-item class="col-span-2" label="出院标准">
+          <el-input v-model="tplForm.dischargeCriteriaText" :rows="3" data-testid="cp-tpl-discharge"
+                    maxlength="2000" show-word-limit
+                    placeholder="逐条写出院可核对条件（对应路径文本「出院标准」一节）；逐项达标判定在出院评估里做"
+                    type="textarea"/>
+        </el-form-item>
       </el-form>
 
       <div class="flex items-center justify-between">
@@ -123,6 +129,7 @@ const tplForm = reactive({
   icd10Prefix: '',
   enrollCriteria: '',
   excludeCriteria: '',
+  dischargeCriteriaText: '',
   version: 'V1',
   remark: '',
   steps: [],
@@ -137,6 +144,7 @@ const resetForm = () => {
   tplForm.icd10Prefix = '';
   tplForm.enrollCriteria = '';
   tplForm.excludeCriteria = '';
+  tplForm.dischargeCriteriaText = '';
   tplForm.version = 'V1';
   tplForm.remark = '';
   tplForm.steps = [{dayNo: 1, itemType: 1, itemName: '', content: '', sortNo: 1}];
@@ -154,6 +162,7 @@ const loadDetail = async () => {
     tplForm.icd10Prefix = d.icd10Prefix || '';
     tplForm.enrollCriteria = d.enrollCriteria || '';
     tplForm.excludeCriteria = d.excludeCriteria || '';
+    tplForm.dischargeCriteriaText = d.dischargeCriteriaText || '';
     tplForm.version = d.version || 'V1';
     tplForm.remark = d.remark || '';
     tplForm.steps = (d.steps || []).map((s) => ({...s}));
@@ -229,6 +238,7 @@ const saveTpl = async () => {
       icd10Prefix: tplForm.icd10Prefix.trim() || undefined,
       enrollCriteria: tplForm.enrollCriteria.trim() || undefined,
       excludeCriteria: tplForm.excludeCriteria.trim() || undefined,
+      dischargeCriteriaText: tplForm.dischargeCriteriaText.trim() || undefined,
       version: tplForm.version.trim() || undefined,
       remark: tplForm.remark.trim() || undefined,
       steps: tplForm.steps.map((s, i) => ({

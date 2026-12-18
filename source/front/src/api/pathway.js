@@ -99,3 +99,8 @@ export function getActiveEnrollByAdmission(admissionId) {
 export function pathwayOrderCheck(data) {
   return request({ url: '/emr/pathway/orderCheck', method: 'post', data })
 }
+
+/** 按住院取出院标准逐项达标记结果（只读；模板详情里的标准项随 getPathwayDetail 一起返回） */
+export function getDischargeCriteriaStatus(admissionId) {
+  return request({ url: '/emr/pathway/dischargeCriteriaStatus', method: 'get', params: { admissionId } })
+}

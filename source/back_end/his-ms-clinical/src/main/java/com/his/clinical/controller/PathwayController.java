@@ -91,6 +91,18 @@ public class PathwayController {
         return Result.success("已停用", pathwayService.deprecatePathway(dto));
     }
 
+    /**
+     * 按住院取出院标准逐项结果：名称、是否必需、达标与否、系统取值与依据。
+     * 用于入径详情里「出院标准」区块，医生据此判断能否走末节点的出院评估；只读，不在这里改结论。
+     */
+    @PreAuthorize("hasAnyAuthority('qc:clinicalPath:list', 'ipd:order:add')")
+    @Operation(summary = "按住院取出院标准逐项达标记结果（只读）")
+    @GetMapping("/dischargeCriteriaStatus")
+    public Result<List<com.his.spi.vo.DischargeCriteriaBriefVO>> dischargeCriteriaStatus(
+            @RequestParam Long admissionId) {
+        return Result.success(pathwayService.dischargeCriteriaStatus(admissionId));
+    }
+
     // 入径 / 变异 / 终态
 
     /**

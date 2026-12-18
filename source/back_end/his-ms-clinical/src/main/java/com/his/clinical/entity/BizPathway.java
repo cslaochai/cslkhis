@@ -71,6 +71,11 @@ public class BizPathway extends BaseEntity implements Serializable {
     private String excludeCriteria;
 
     /**
+     * 出院标准（文本，对应临床路径文本「出院标准」一节；可核对项在 biz_discharge_criteria）
+     */
+    private String dischargeCriteriaText;
+
+    /**
      * 版本号
      */
     private String version;

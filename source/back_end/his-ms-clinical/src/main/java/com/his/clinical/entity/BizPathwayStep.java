@@ -62,4 +62,10 @@ public class BizPathwayStep extends BaseEntity implements Serializable {
      * 同日内的顺序
      */
     private Integer sortNo;
+
+    /**
+     * 出院标准病种码（仅出院评估节点使用，指向 biz_discharge_criteria.disease_code；
+     * 编辑页不提交该字段，保存时按「路径日|节点名」沿用旧值）
+     */
+    private String criteriaCode;
 }

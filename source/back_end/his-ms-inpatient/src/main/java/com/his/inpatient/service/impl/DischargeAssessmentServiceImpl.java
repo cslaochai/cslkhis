@@ -407,6 +407,11 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
      */
     private DischargeCriteriaItemVO evalScore(DischargeCriteriaItemVO item, BizDischargeCriteria criteria,
                                               BizAdmission admission) {
+        // 体重/出入量这类「指标型」评分项没有量表，不能按 NRS 取数（否则取到疼痛评分，文案还会写「无 NRS 评分记录」）
+        String metric = stringOf(criteria.getThresholdJson(), "metric", null);
+        if (TextUtil.hasText(metric)) {
+            return evalMetric(item, metric, admission);
+        }
         String scale = stringOf(criteria.getThresholdJson(), "scale", "NRS");
         int assessType = assessTypeOf(scale);
         int max = intOf(criteria.getThresholdJson(), "max", 3);
@@ -428,6 +433,44 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
         item.setEvidence(latest.getTotalScore() <= max
                 ? "评分 ≤" + max + "，达标"
                 : "评分 >" + max + "，未达标");
+        return item;
+    }
+
+    /**
+     * 指标型项（体重日增、出入量平衡等）：系统只摆出入量事实，体重变化由医生确认。
+     * <p>不猜达标（met=null）：护理记录有入量/出量列，没有称重列，硬判会把「没数据」洗成「已达标」。
+     */
+    private DischargeCriteriaItemVO evalMetric(DischargeCriteriaItemVO item, String metric, BizAdmission admission) {
+        List<BizNursingRecord> records = nursingRecordMapper.selectList(new LambdaQueryWrapper<BizNursingRecord>()
+                .eq(BizNursingRecord::getAdmissionId, admission.getAdmissionId())
+                .isNotNull(BizNursingRecord::getMeasureTime)
+                .orderByDesc(BizNursingRecord::getMeasureTime)
+                .last("LIMIT 200"));
+        if (records.isEmpty()) {
+            return manual(item, "无护理记录，体重与出入量需医生确认");
+        }
+        LocalDate base = records.get(0).getMeasureTime().toLocalDate();
+        int intake = 0;
+        int output = 0;
+        boolean any = false;
+        for (BizNursingRecord record : records) {
+            if (!base.equals(record.getMeasureTime().toLocalDate())) {
+                continue;
+            }
+            if (record.getIntakeVolume() != null) {
+                intake += record.getIntakeVolume();
+                any = true;
+            }
+            if (record.getOutputVolume() != null) {
+                output += record.getOutputVolume();
+                any = true;
+            }
+        }
+        item.setMet(null);
+        item.setValue(any ? "最近一日入量 " + intake + " ml / 出量 " + output + " ml" : "无出入量记录");
+        item.setEvidence("weight_gain_kg".equals(metric)
+                ? "体重日增需称重记录，系统未接入体重列，请医生确认"
+                : "该系统指标需医生确认");
         return item;
     }
 

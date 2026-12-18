@@ -22,7 +22,8 @@
         <el-input :model-value="dv.doctorMeasures" :rows="2" type="textarea"/>
       </el-form-item>
       <el-form-item label="告知时间">{{ fmt(dv.notifyTime) }}</el-form-item>
-      <el-form-item label="告知/见证医师">{{ dv.doctorName }} / {{ dv.witnessDoctorName || '' }}</el-form-item>
+      <el-form-item label="告知医师">{{ dv.doctorName }}</el-form-item>
+      <el-form-item v-if="dv.witnessDoctorName" label="见证医师">{{ dv.witnessDoctorName }}</el-form-item>
       <el-form-item label="上级审签">
         <template v-if="dv.seniorDoctorName">
           <span data-testid="cn-detail-senior">{{ dv.seniorDoctorName }}　{{ fmt(dv.seniorReviewTime) }}</span>
