@@ -185,7 +185,7 @@
   </header>
 
   <!--
-    设备告警提示条：右上角逐条堆叠，每条 5 秒自动消失，不带任何操作按钮。
+    设备告警提示条：屏幕正中间逐条堆叠，每条 5 秒自动消失，右上角 × 可立刻移除。
     同一类告警（设备类型 + 事件码）在存活期内就地合并计数——一台网关掉线会带出几十台设备离线，
     逐条弹会把屏幕排满。整条可点：弹出「监控大屏」同一个大弹框、直接落到对应那块屏看现场，
     关掉就结束（鼠标移上去是手型）。
@@ -198,6 +198,9 @@
         class="iot-alarm-toast"
         @click="openIotAlarm(a)"
     >
+      <button class="iot-alarm-toast-close" title="移除这条提示" @click.stop="dismissIotAlarm(a.uid)">
+        <Close class="h-3.5 w-3.5"/>
+      </button>
       <div class="iot-alarm-toast-head">
         <span class="title">
           <WarningFilled class="h-3.5 w-3.5"/>
@@ -1606,34 +1609,59 @@ const handleLogout = async () => {
 }
 
 /* ---------- 设备告警提示条 ----------
-   右上角逐条堆叠，每条 5 秒自动消失；不是常驻面板，所以不提供任何「收起 / 清空」按钮。
+   屏幕正中间堆叠，每条 5 秒自动消失，右上角 × 可手动移除（不等倒计时）。
    整条可点：cursor: pointer + hover 轻微上浮，点进去是对应设备页面。 */
 .iot-alarm-stack {
   position: fixed;
-  top: 76px;
-  right: 20px;
-  z-index: 40;
+  top: 50%;
+  left: 50%;
+  z-index: 3000;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 8px;
-  width: min(380px, calc(100vw - 40px));
+  width: min(460px, calc(100vw - 40px));
   /* 空白区不拦点击：提示条只在卡片本身上响应 */
   pointer-events: none;
+  transform: translate(-50%, -50%);
 }
 
 .iot-alarm-toast {
+  position: relative;
+  width: 100%;
+  padding: 9px 36px 10px 12px;
   pointer-events: auto;
-  padding: 8px 12px 9px;
   border: 1px solid #e2e8f0;
   border-left-width: 3px;
   border-radius: 10px;
   background: #fff;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2);
   font-size: 12px;
   color: #334155;
   cursor: pointer;
   animation: iot-alarm-in 0.18s ease-out;
   transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.iot-alarm-toast-close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: #94a3b8;
+  cursor: pointer;
+  background: transparent;
+  border-radius: 5px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.iot-alarm-toast-close:hover {
+  color: #0f172a;
+  background: rgba(15, 23, 42, 0.08);
 }
 
 .iot-alarm-toast:hover {

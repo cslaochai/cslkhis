@@ -29,6 +29,7 @@ export function getAccountSummary(admissionId) {
 }
 
 // ============ G20：欠费管控 ============
+// 597 起阈值存 sys_config 的 charge.arrears.*（参数设置 → 收费 / 欠费），这里读写的是同一组参数
 
 // 读管控策略（单行）
 export function getArrearsPolicy() {

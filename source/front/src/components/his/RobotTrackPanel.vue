@@ -4,20 +4,16 @@
     与调度台分开——护士/医生只有「发起」码，没有车队监控码，这里是他们唯一的进度入口。
   -->
   <el-drawer v-model="visible" size="470px" :with-header="false" class="robot-track-drawer">
-    <!-- 抽屉即「机器人管理」的主面板：先看自己的配送单，要发新单就在右上角点新增；
-         只有查看码的岗位从右上角「调度台」进车队与全量任务单 -->
+    <!-- 抽屉即「机器人管理」的主面板：先看自己的配送单，右上角「添加配送」发起新单 -->
     <div class="flex items-center justify-between pb-3">
       <div class="text-[16px] font-semibold text-gray-800">我的配送单</div>
-      <div class="flex items-center gap-2">
-        <el-button v-if="canViewFleet" size="small" @click="openFleet">调度台</el-button>
-        <el-button v-if="canApply" :icon="Plus" size="small" type="primary" @click="emit('create')">新增</el-button>
-      </div>
+      <el-button v-if="canApply" :icon="Plus" size="small" type="primary" @click="emit('create')">添加配送</el-button>
     </div>
 
     <el-alert v-if="error" :title="error" type="error" show-icon :closable="false" class="mb-3"/>
 
     <div v-if="!orders.length" class="py-16 text-center text-[13px] text-gray-400">
-      {{ canApply ? '没有你发起的配送单' : '没有你发起的配送单，可去调度台看全院车队' }}
+      没有你发起的配送单
     </div>
 
     <div class="space-y-3 pb-6">
@@ -87,7 +83,6 @@
 
 <script setup>
 import {computed, nextTick, watch} from 'vue'
-import {useRouter} from 'vue-router'
 import {Plus} from '@element-plus/icons-vue'
 
 /** 发起人视角的配送单追踪抽屉：只负责渲染，取数与送达提醒由 RobotCallEntry（顶栏入口）统一做 */
@@ -96,20 +91,11 @@ const props = defineProps({
   orders: {type: Array, default: () => []},
   highlight: {type: String, default: ''},
   error: {type: String, default: ''},
-  /** 发起码：没有就不显示「新增」 */
+  /** 发起码：没有就不显示「添加配送」 */
   canApply: {type: Boolean, default: true},
-  /** 调度台查看码：有就在抽屉里给「调度台」入口 */
-  canViewFleet: {type: Boolean, default: false},
 })
 const emit = defineEmits(['update:modelValue', 'create'])
 const visible = computed({get: () => props.modelValue, set: (v) => emit('update:modelValue', v)})
-
-const router = useRouter()
-/** 抽屉里进调度台：先收起抽屉，再走路由（否则抽屉会跟着新页面盖着） */
-const openFleet = async () => {
-  visible.value = false
-  await router.push('/iot-robot-dispatch')
-}
 
 // 刚提交的那张要滚到眼前：列表按在途优先排序，新单不一定在第一位，光高亮边框用户看不见
 watch([() => props.modelValue, () => props.highlight], async () => {

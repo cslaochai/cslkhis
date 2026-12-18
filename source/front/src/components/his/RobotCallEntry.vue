@@ -16,7 +16,7 @@
       <span class="sr-only">机器人管理</span>
     </button>
 
-    <RobotTrackPanel v-model="trackVisible" :can-apply="canApply" :can-view-fleet="canViewFleet" :error="trackError"
+    <RobotTrackPanel v-model="trackVisible" :can-apply="canApply" :error="trackError"
                      :highlight="highlight" :orders="orders" @create="openCreate"/>
     <RobotDispatchAdd v-model="dialogVisible" :preset-dept-name="deptName" @saved="onSaved"/>
   </div>
@@ -28,8 +28,8 @@
  *
  * - 显隐按「车辆/任务单查看码 `iot:robotDispatch:list`」或「发起码 `iot:robotDispatch:apply`」任一：
  *   护士/护士长/科护士长/设备科/管理员都能看到入口。集合没拉到/拉失败前一律不显示（fail-closed，与 v-perm 同一口径）。
- * - 一个按钮点开就是「机器人管理」抽屉（从右侧滑出）：有发起码的看我的配送单并可直接新增；
- *   只有查看码的（系统管理员，见 557 号授权收口）在抽屉里点「调度台」进 /iot-robot-dispatch 看车队与全量任务单。
+ * - 一个按钮点开就是「机器人管理」抽屉（从右侧滑出）：有发起码的看我的配送单，右上角「添加配送」发起新单；
+ *   只有查看码的（系统管理员，见 557 号授权收口）抽屉里只读，没有「添加配送」（发单接口本身要 apply 码）。
  *   不再按权限分叉成「直接跳调度页」——那样抽屉就没了，用户点图标找不到自己的单。
  * - 一个按钮：「机器人管理/机器人调度」（原先是「叫车」+「我的配送单」两个图标，顶栏太满，
  *   且用户心智里「叫车」本来就是机器人管理里的一件事）。

@@ -176,7 +176,7 @@
                                controls-position="right"/>
               <div class="form-tip">欠费达到该值且开启停费管控时，拦截检查 / 检验 / 治疗类新开医嘱</div>
             </el-form-item>
-            <el-form-item label="停费管控" prop="stopEnabled">
+            <el-form-item label="停费管控">
               <el-switch v-model="arrearsConfig.stopEnabled" :active-value="1" :inactive-value="0"/>
               <div class="form-tip">关闭时欠费只提示不拦截；药品 / 手术 / 输血任何时候都不拦</div>
             </el-form-item>
@@ -414,7 +414,6 @@ const arrearsConfig = ref({warnLine: undefined, stopLine: undefined, stopEnabled
 const arrearsRules = {
   warnLine: [{required: true, message: '请输入欠费预警线', trigger: 'blur'}],
   stopLine: [{required: true, message: '请输入欠费停费线', trigger: 'blur'}],
-  stopEnabled: [{required: true, message: '请选择停费管控开关', trigger: 'change'}],
 }
 const handleSaveArrears = async () => {
   if (!requireReason()) return
