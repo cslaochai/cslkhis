@@ -96,8 +96,8 @@
             <span v-else>—</span>
           </template>
         </el-table-column>
-        <el-table-column label="手术间" prop="operatingRoom" width="100"/>
-        <el-table-column label="主刀" prop="surgeon" width="100"/>
+        <el-table-column label="手术间" min-width="140" prop="operatingRoom" show-overflow-tooltip/>
+        <el-table-column label="主刀" min-width="100" prop="surgeon" show-overflow-tooltip/>
         <el-table-column fixed="right" label="操作" width="420">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情

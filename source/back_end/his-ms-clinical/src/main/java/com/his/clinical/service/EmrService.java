@@ -224,4 +224,26 @@ public interface EmrService extends IService<BizMedicalRecord> {
      * @param reason   撤回原因（留痕）
      */
     void revokeRecord(Long recordId, Long queueId, String reason);
+
+    /**
+     * 超时草稿补交：在统一待办里就地补写并提交门诊病历，不离开待办页、不跳医生工作站。
+     *
+     * <p>与结诊（{@link #saveMedicalRecord} + isSubmit=true）的区别只在副产物：
+     * 结诊要把本次就诊一起收口（挂号/队列置完成、按处方与申请单出 L1 记账行、生成病案首页与随访），
+     * 补交面对的是「就诊早已结束、只是病历还挂在草稿」的历史病历，那些副产物要么早已存在、
+     * 要么不该因为补一份病历再生成一遍。所以补交只做：正文写定 → 定稿质控否决项预检 →
+     * 签名 → 状态转已提交待审 → 生成病案首页占位（缺才建）→ 事务提交后跑规则质控并闭环催办待办。
+     *
+     * <p>闸门（任一不满足即拒绝，文案给操作人可读的原因）：
+     * <ul>
+     *   <li>病历必须仍是草稿(1)：已提交/已归档走更正申请，不在这里改；</li>
+     *   <li>必须是经治医生本人，或待代补移交单的承接人（与续写权限闸同口径）；</li>
+     *   <li>结诊必填项齐全（{@code requireSubmitFields}），否决项命中需 forceSubmit 二次确认；</li>
+     *   <li>证书已吊销直接拦（吊销是处置结果，放行等于架空吊销）。</li>
+     * </ul>
+     *
+     * @param dto 补交入参（病历正文子集 + forceSubmit + pin）
+     * @return 病历ID
+     */
+    Long submitOverdueRecord(OverdueRecordSubmitDTO dto);
 }

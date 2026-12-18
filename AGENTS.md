@@ -425,18 +425,37 @@ public enum XxxEnum {
   非 admin 全 403，现象「切角色被踢回登录页」）。只要求登录的公共接口写 `@PreAuthorize("isAuthenticated()")`（也在方法上）。
   存量类级注解见 §21，**新代码不再新增**。
 - **401/403 分流**：401 清 token 回登录；403 只弹提示绝不清 token（一个越权请求把人踢出登录是事故）。
-- **审批动作不进业务菜单，一律走「统一待办」**：审批人是终审人，不是业务操作者。他需要的是「在待办里看清这张单」，
-  不需要「拥有这个模块」。做法：待办行点「单据」→ 弹框内嵌**只读详情**（`UnifiedTodoView` 的 `FLOW_BIZ_DETAIL` 映射跳到
+- **审批动作不进业务菜单，一律走「统一待办」，且待办内办完不跳路由**：审批人是终审人，不是业务操作者。他需要的是「在待办里看清这张单」，
+  不需要「拥有这个模块」。做法：待办行点「单据」→ 弹框内嵌**只读详情**（`UnifiedTodoView` 的 `FLOW_BIZ_DETAIL` 覆盖 7 条流程：
   `views/refund/RefundDetail`、`views/pharmacy/PurchaseOrderDetail`、`views/checkup/CheckupPackageDetail`、
-  `views/price/PriceChangeDetail`），单据详情接口用 `@PreAuthorize("hasAnyAuthority('<清单码>','workflow:biz:read')")`
+  `views/price/PriceChangeDetail`、`views/pharmacy/DrugInboundDetail`、`views/medical-record/ArchiveBorrowDetail`、
+  `views/equipment/DeviceRentalDetail`），详情底部通过 `#actions` 插槽放 `views/todos/TodoBizActions`（通过/驳回），
+  处置弹框仍在同一页弹出。**`FLOW_BIZ_ROUTE` 与 `router.push` 兜底已删（595）**——审批人没有业务菜单，跳页会被守卫弹回工作台；
+  详情页里也不许挂「编辑/去办理」的跳页入口（体检套餐详情传 `readonly`）。
+  单据详情接口用 `@PreAuthorize("hasAnyAuthority('<清单码>','workflow:biz:read')")`
   放行，`workflow:biz:read` 是给审批节点的**隐藏按钮码**（menu id `5780000000000000001`，`is_visible=0`；授给
   `sys_flow_node.permission_flag` 里出现的全部岗位，579 已补齐 4/5/13/15/18/27/39/48），
-  业务页菜单本身从审批角色授权里整片删掉（578 号增量 SQL）。这样侧栏不会因「要看单」长出壳目录——菜单即权限，
-  待办按钮 `router.push` 到业务页的准入由 `router/guard.js` 按菜单树判定，授一个页面还得授父目录。
-  新流程接审批前先问一句：审批人是否真需要在该模块里干活？否则只给 `workflow:biz:read` + 待办内详情弹框。
+  业务页菜单本身从审批角色授权里整片删掉（578、595 号增量 SQL）。这样侧栏不会因「要看单」长出壳目录——菜单即权限。
+  新流程接审批前先问两句：审批人是否真需要在该模块里干活？这段审批动作是不是只该有一个入口（待办）？
+  页内审批按钮与待办并存 = 同一状态两处可改，撤按钮不撤页面（595 撤了 role 39 的 `asset:deviceRental:approve`）。
+- **业务待办（非审批）同样「不给页面、只给隐藏按钮码」，并且消息必须自带患者身份**（581 号，急诊分诊升级为样本）：
+  科主任在排班表上是当班医生、会收到急诊升级的待办，但**没有也不会授**「急诊医生工作站」页面（`/emergency-doctor`）。
+  ① 消息 `payload` 必须带 `patientId`（String，19 位雪花不许走 JSON 数字）/`patientName`/`emergencyNo`，
+  前端 `messageCatalog.js` 的 `PAYLOAD_KEYS` 才会渲染 chips、`GOTO_TARGETS.queryFromPayload` 才能让深链按**患者**落地——
+  `payload=null` 的待办点「处理」只能落到一张与本人无关的默认队列，就是「点了处理，人找不到」。
+  ② 岗位需要「就地办完」时授**隐藏按钮码**而非页面：581 给 role 27 授 `opd:emergencyDoctor:edit`（menu 29607，
+  `is_visible=0`），弹框内「接诊该患者」直接调 `/emergency/updateStatus`，`MessageProcessDialog` 再用菜单树
+  （`loadMenuTree`，与 `guard.js` 同一口径）判断「前往 X」按钮要不要出现，进不去的角色只留就地动作 + 一句说明。
+  ③ **状态推进必须收口待办**：`EmergencyServiceImpl#closeEmergencyTodos` 在 `updateStatus`/`admit` 后按新状态关
+  `emg-wait`/`emg-reeval-up`（已接手 → PROCESSED）、`emg-reeval`、`emg-obs`（非留观即关），否则患者早转住院、
+  消息还在催「请立即评估处置优先级」。存量假待办用增量 SQL 按 `biz_emergency.emergency_status` 对齐一次性收口（581 共 692 行）。
+  ④ 历史消息 `payload=null` 时前端按**固定标题/正文格式**兜底解析（`急诊分诊升级：{患者}（{前} → {后}）` + 正文里的
+  `急诊 {号}`/`MEWS n 分`），解析不到的行整行不显示，别渲染一排「—」。改这些文案前先想想谁在解析它。
 - **审批层级按「金额/风险」分档，别把日常小单压到院领导**（579 号，580 号再收口）：院领导只签**大额资金与全院口径**，业务科室与财务科
   在自己的环节终审即完。现行矩阵——退款**只到财务科**（收费处复核 → 财务科审批 → 结束，无金额分档、不到院领导；退费是账务动作
-  不是战略决策，单笔多大都不上）、采购 `totalAmount > 50000`（科主任 → 院领导）、调价 `approvalLevel > 1`（超 5% 幅度，
+  不是战略决策，单笔多大都不上）、采购 `totalAmount > 50000`（**药事复核（药师 `role:10016@@role:10024`）→ 院领导**，582 号改的；
+  原先挂「科室审批（科主任 `role:10037`）」是错配——`canHandle` 只认 `user:`/`role:`，没有科室维度，任何科主任都能审任何科室品类，
+  催办还按角色池全量发，实测把药库的 6 张采购单催到了急诊科主任身上。钱在 5 万以内的采购到药事复核为止）、调价 `approvalLevel > 1`（超 5% 幅度，
   财务科初审 → 院领导）、体检套餐 `isNew == 1 或 discountAmount > 2000`（财务科审核 → 院领导）；病案借阅、设备租借、
   药品入库、病历内涵复核**一律不到院领导**。谁终审按岗位真实归口定：钱的事到财务科为止是默认答案，院领导只在
   「这笔钱要院级背书」时才进流程。`sys_flow_skip.condition_expr` 只能写
@@ -451,18 +470,95 @@ public enum XxxEnum {
   判重键取**组内首张单的 id**，所以组必须先按「due_time 升序、同刻按 id」排死——排序不稳会让同一组每轮换一个首张单，
   判重键跟着漂移，13:10 发过、13:25 又发一遍（实测踩过，两条只差 biz_id）。payload 里 `count`/`overdueHours` 的值**自带单位**
   （`"6 张单"`/`"20 小时"`），因为收件箱摘要只渲染值不渲染键，光给数字读不出是什么。
+- **提醒也要闭环：业务事实一终结，提醒就消项**（583/584 号）：`closeTodoByBiz` 现在干两件事——待办型
+  `PENDING → 终态`、通知型（`handle_status=NULL`）置已读，两条都顺手把 `read_status` 落 1。不这么做的下场实测：
+  38 份病历早已归档，「超期未归档」还天天催，积 152 条；急诊升级早接诊了，提醒仍标未读，502 条消息挂 691 个未读。
+  **任何「业务已完成」的分支都要调一次 `closeTodoByBiz`**，只改业务状态不关提醒 = 让操作员对着办完的事反复确认。
+- **按权限码圈接收人，必须排除「有查看权但不该接这类待办」的角色**（583 号）：`qc:recordQc:list`（病历质控）同时授给了
+  科主任——他确实要看本科室质控台，但 L3 院级催办的语义是「交质控/医务纳入考核」，不排除就会把**全院**长期未提交病历
+  天天压到每个科主任身上（实测三个急诊科主任各 36 条）。查看权 ≠ 接办权；`sys_employee_post` 的 NOT EXISTS 排除可叠加
+  （两次调用取交集，别为多角色去改 spi 签名）。
 - **审批完必须能回看，不许「处理完就从系统里消失」**：统一待办有「已办」页签（`scope=DONE`），数据源是
   `GET /workflow/runtime/listMyHandled`——取 `biz_flow_his_task` 里 `approver_id=当前人` 且 `action∈(PASS,REJECT)` 的轨迹
   （**不要**改读 `biz_flow_task`：那里的行还挂着别人的候选、撤回会翻 CANCELED，且终态只留一行）。流程名按页内实例
   `selectBatchIds` 一次捞齐、实例已清理时退回 `sys_flow_definition.flow_name`（定义名优先，实例上的 `flow_name` 是建单快照，
   历史补数数据可能只存了编码），再退回 `flowCode`；已办行只给「单据」不给通过/驳回，时间列取 `handleTime`、表头写「处理时间」。
   为审批裁菜单时，这一条是配套项：菜单撤了、待办清了，没有已办就等于把审批痕迹一起删了。
+- **审批人必须看得见自己在哪一步、签完交给谁**（586 号，无 SQL，纯接口）：`GET /workflow/runtime/getRoute?instanceId=`
+  沿 `START` 正向推导整条链——网关按实例 `variableJson` 走 `pickByCondition` 算**实际**分支，AUTO/GATEWAY 透明通过；
+  每节点给 `state`（FINISHED/CURRENT/WAITING/UNREACHED）、签字人、意见、候选处理人。顶层 `nextNodeName/nextHandlers`
+  取**当前节点之后**第一个审批节点（不能取当前节点，否则每个审批人看到的都是"下一步还是我"），后面没有审批节点时
+  `endingAfterSubmit=true`，前端写「签完即结束」——不写这句，审批人会以为还得等谁。前端
+  `components/his/FlowRouteBar.vue` 挂在「通过/驳回」处置框顶部，已办行给「流转」按钮走 `FlowRouteDialog` 只读回看。
+  节点名取签字当时快照（`biz_flow_his_task.node_name`），配置后来改名也不会把历史洗成新名；实例被清理（历史补数单据）
+  返回 `null`，前端落「未取到流转记录」，不报 500。
+- **改节点名/审批人必须回填运行中快照**（585 号）：`biz_flow_instance.node_name` 与 `biz_flow_task.node_name` 是流转
+  那一刻的副本，只改 `sys_flow_node` 会出现「药师打开自己的单子，上面写着科室审批（科主任）」。改名后跑 585 那种
+  `UPDATE ... JOIN sys_flow_node ... WHERE flow_status='RUNNING'` 的语句对齐；已终结实例是历史留档，保持原样不动。
+- **流程行的操作按页签分工，催办只属于「我发起」**（587 号，接口 `listMyStarted`）：待办 = 单据/通过/驳回；已办 = 单据/流转；
+  我发起 = 单据/催办/流转。**待办行不给催办**——那是我自己要签的字，催自己是荒谬；发起人要催的是「我的单压在谁手上」，
+  数据源是 `biz_flow_instance.started_by_user_id=当前人`，每行带上当前 PENDING 任务的 `taskId`（`urge` 按 taskId 找人），
+  没有 PENDING 任务（已通过/驳回）就不给催办。单据详情里的「通过/驳回」动作条也只在待办页签挂（`bizTask = isTodo ? task : null`），
+  已办与我发起一律只读。处置框标题写「审批意见」不写「审批通过」——标题是这步在干什么，不是结果；签完的提示要带去向
+  （「已通过，流转至院领导审批」/「已通过，流程结束」），一句「已通过」等于没说。
+- **「已办」不做独立页签，只是待办表的另一种办理状态**（588 号）：页签固定「待办 / 待阅 / 我发起 / 全部消息」，待办页签内
+  `todoState=PENDING|DONE`（`isDone = scope==='TODO' && todoState==='DONE'`）。签过的单还在同一张表里，只是筛选换一下，
+  不必在两个入口之间找；点「待办」页签时若停在已处理，自动退回待办理（页签点的是身份，不是上次的筛选）。
+- **「处理人」一列要给全名单，不能只给「前 5 个 + 等 N 人」**（588 号）：审批节点的候选是岗位池（实测 18 个药师都能办），
+  一句话被列宽一截只剩两个人名，审批人看不出「到底谁该办」、发起人也说不出「在催谁」。`FlowTaskVO.handlerNames`
+  给全量姓名数组，列表显示「首个 等 N 人」，悬浮出整份名单，催办 title 写「催办给 首个 等 N 人」；同一 `assignee_expr`
+  在页内只解析一次（缓存 map），别每行查一遍员工。
+- **审批节点写谁就是「谁能签这张单」，不是「发给谁」，而或签只建 1 条待办**（589 号）：`node_ratio=0` 时 `createTasks`
+  只 insert 一条 `biz_flow_task`，`assignee_expr` 记整个表达式，池内 N 人都在待办里看到同一条，谁先签谁生效
+  （`passTask` 一条 UPDATE，后来者报「待办已被处理」）；**不会给 N 人各发一条消息**（待办是查出来的，不是推的），
+  只有催办会按 `receiversOf` 推给池内全员。所以审批人表达式必须落**责任岗**：采购曾配 `role:10016@@role:10024`
+  = 16 个发药调剂岗 + 2 个临床药师共 18 人抢签，调剂岗职责里根本没有采购审核，589 收到 `role:10024`。
+  判断口径：审批是责任不是值班，池子只留给值守型复核（收费处复核、发药双签）；「执行岗/调剂岗」不能进审批池。
+- **改审批人必须回填 PENDING 任务的 `assignee_expr`**（589，与 585 同一坑）：任务行是建单快照，只改 `sys_flow_node`
+  的话，存量待办仍按旧表达式圈人（实测改完节点，9 张单还是 18 人可见）。两条 UPDATE 一起跑，跑完按
+  「换个池内账号登录看 `listMyTasks`」验收，别只看定义表。
+- **流程设计器的节点类型一律读 `props.data`，且样式类按类型名拼**（590 号，纯前端）：`WorkflowNode.vue` 曾用
+  `useNode()` 的 `node.value.data.nodeType`，节点首次挂载时那份 data 还没同步，`?? 1` 兜底把**全部节点**画成审批节点——
+  开始/结束带「或签」、条件网关「金额分档」看着就是个多出来的审批步骤（用户直接质问「金额分档为什么是审批节点」）。
+  Vue Flow 传进来的 `props.data` 是准的（`data.label` 标题一直对），类型判定走 props。同时模板拼的 class 是
+  `wf-node-${nodeType}`（`wf-node-0/1/2/4`），CSS 写的是 `.wf-node-start/-approval/-auto/-gateway/-end`，全对不上，
+  圆的开始、琥珀菱形网关一个都没生效——类型 class 必须按名字映射。
+  视觉口径：审批节点＝蓝色实线框 + 「或签/会签」标签；**条件网关＝菱形**（110×110 方块 rotate 45°，四个顶点正好对齐
+  左右 Handle）。**画布上不写条件表达式**：所有流转线同为灰线，条件线只标一个词——`是` / `否则` / `驳回`，普通流转不标字；
+  条件表达式、目标节点在**点开菱形后的右侧面板**里逐条列出（`条件 → 目标`，点一条改一条）。
+  理由：节点挨得近时 `totalAmount > 50000` 这类串会被节点压掉一半，同源同目标的多条条件线（体检套餐 `isNew == 1` 与
+  `discountAmount > 2000` 都去院领导，引擎条件串不支持 `||` 只能拆行）更是直接叠成一坨；画布要读的是流程形状，
+  细节留给面板。
+  两条配套规则：① **判断框必须两个出口**——「是」类条件走右侧顶点（默认 source handle），`DEFAULT`（否则）走
+  **下顶点**（`id="gw-bottom"` 的 source handle，`assignGatewayHandles` 在载入时按条件类型分配）；没有 DEFAULT 时
+  第一条走右、其余走下。全从右侧同一个顶点出，画出来就是一根线劈两半，看不出哪条对应哪个判断结果。
+  ② **边 id 必须带序号**（`e-${源}-${目标}-${类型}-${index}`），只拼 源-目标-类型 时同源同目标的多条
+  COND 会撞成一条、丢线；③ **载入时若网关的多个流出目标排在同一行，自动把第二支起的目标及其下游子树下移 150**
+  （`spreadGatewayBranches`，按目标去重、只改内存坐标、保存才落库），否则两条分支在画面上重合，看着像「只有一个分支」。
+  ④ **判断「多分支」看的是去向数，不是线数，且真多分支一个标签都不标**：`distinctTargetsOf(source) > 2` 才算路由网关
+  （意图识别三支）；体检套餐两条 COND 线都去院领导，按线数判断会把它当路由网关、标签被换成 `== 1`。路由网关每条线走到
+  不同节点，节点名（报告解读回答/挂号指引回答/通用回答）已经说明去哪，再挂 `ANSWER_REGISTRATION` 会横过来压在菱形上。
+  **这不是「美化」**：分不清审批节点和条件节点，运维就会把网关当成一个要配审批人的步骤，也看不出「多少钱以上找院领导」。
+- **「一键美化」= 分层 + 重心排序 + 列内居中，且默认载入就是美化后的版式**（590 号，纯前端 + 一次批量落库）：
+  `autoLayout` 早先是「按深度分列、每列从 y=60 往下堆、同列顺序沿用脏坐标」，画出来是一排横线加节点重叠，用户判「根本美化不了」。
+  现算法：① 尺寸按类型定（菱形 110×110 / 起止 78×78 / 其它 180×96，优先实测 dimensions）；② 深度用 **BFS 最短距离**，
+  不能用最长路径——最长路径会把「否则→结束」推到下一列，兜底线又横穿审批节点；③ 同列按上游平均行号（重心法）排序、
+  `DEFAULT` 边加 0.9 偏置压到下方；④ 列宽列高 + `GAP_X=96/GAP_Y=44/TOP=80`，列内围绕同一中轴线垂直居中，
+  最后 `fitView({padding:0.12})`。
+  **版式要落库，不能只活在前端**：默认载入读的是 `sys_flow_node.coordinate`，不重排数据就等于「每次进来还得手点一下」。
+  批量落库脚本 `workspace/_relayout_all_flows.cjs` 复刻同一算法直连 MySQL，只 update `coordinate`（不动 status/version）；
+  已跑 41 个节点 / 10 个流程。新增或改流程后要重跑一次，判据：打开设计器**不点美化**就是分层菱形版式。
+- **审批节点名只写「谁审」，条件不进名字**（590 号 SQL）：`院领导审批（新套餐/大额让利）`、`院领导审批（超过 5% 幅度）`
+  把触发条件抄进了节点名，阈值一改名字就过期（580 号调过一次），画布上还让人以为是另一类审批人。条件只存在于网关的
+  COND 线上；两个流程的 `APPROVE_VP` 已统一为「院领导审批」，按 585 口径同时回填了 RUNNING 实例与 PENDING 任务的
+  `node_name` 快照。
 - **按钮级权限用 `v-perm`**（数据源 `src/lib/perm.js` ← `/auth/info` 的 permissions = `sys_menu.menu_type=3` 按钮码）：
   `v-perm="'opd:appointments:add'"` 或数组任一命中；tab/区块级显隐用 `v-if="hasPerm(...)"`（指令移除节点对 el-tabs 不友好）。
     - **码必须逐字取自 `sys_menu`**：库里没有的码 = 任何角色拿不到 = 按钮永久消失。接线前跑对齐核对（前端引用的码 100% 在
       `menu_type=3` 里）。
     - **新增/修改后端是同一 `xxxUpsert`、同一 `:add` 权限**：前端「编辑」按钮挂 `:add` 是正确的，不要凭空造 `:edit` 码。
-    - 集合没到/拉取失败时 `v-perm` **放行不收敛**，删掉的节点留注释占位并订阅集合变化（切角色组件实例不重建时真删的按钮回不来）。
+    - 降级口径全仓统一 **fail-closed（不显示）**：权限集合没到/拉取失败，一律按无权限处理 —— 按钮/入口/卡片默认不渲染，挂载即移出，确认持有该码才插回；删掉的节点留注释占位并订阅集合变化（切角色组件实例不重建时真删的按钮回不来）。`lib/perm.js`（按钮）与 `lib/permission.js`（页面入口，导出 `hasPermission`/`hasAnyPermission`/`permissionsResolved`）同一口径；路由守卫 `router/guard.js` 同样不静默放行：菜单拉不到或为空只放行首页与 `meta.standalone/legacy` 页，其余挡回首页并提示。严禁写成「先默认显示、再按后端校验隐藏」。
+    - 未判定 ≠ 判定为无权：需要区分时用 `permissionsResolved`，未判定时什么都不渲染，别先闪一句「未开通权限」。
 - **按钮码铺底**：`docs/02-铺底基础数据/01-系统基础（组织·用户·岗位·权限·参数·字典）/sys_menu.sql` + `sys_role_menu.sql`
   ：凡被授某页面的角色自动获该页全部按钮码，接线当下行为中性。开关在「角色管理→菜单权限」，前端隐藏 + 后端 403 同时生效。
 - **铺底 SQL 的 `sys_menu` id 段必须与同期文件错开，守卫三道键判重，跑完必须回查**：dev 库多会话共用，

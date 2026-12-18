@@ -6,6 +6,7 @@
         <span class="font-medium text-gray-700">管控策略</span>
         <el-tag v-if="policy.stopEnabled === 1" size="small" type="danger">停费管控已开启</el-tag>
         <el-tag v-else size="small" type="info">停费管控关闭（欠费只提示不拦截）</el-tag>
+        <span class="text-gray-400 text-xs">与「系统管理 → 参数设置 → 收费 / 欠费」同一组参数</span>
       </div>
       <el-form inline label-width="90px">
         <el-form-item label="预警线(元)">
@@ -100,7 +101,7 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 // ---------------- 策略 ----------------
 const policy = reactive({
   warnLine: null, stopLine: null,
-  stopEnabled: 0, stopClasses: '2,3,4', remark: '',
+  stopEnabled: 0, stopClasses: '2,3,4',
 });
 const policyLoading = ref(false);
 const policySaving = ref(false);
@@ -127,7 +128,7 @@ const savePolicy = async () => {
   try {
     const res = await upsertArrearsPolicy({
       warnLine: policy.warnLine, stopLine: policy.stopLine,
-      stopEnabled: policy.stopEnabled, stopClasses: policy.stopClasses, remark: policy.remark,
+      stopEnabled: policy.stopEnabled, stopClasses: policy.stopClasses,
     });
     if (res.code === 200) {
       ElMessage.success('策略已保存');

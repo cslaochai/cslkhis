@@ -62,11 +62,6 @@ export function withdrawPriceFloat(id) {
   return request.post('/system/price/floatWithdraw', null, {params: {id}})
 }
 
-// 审批（通过后回写执行价并写调价历史）
-export function auditPriceFloat(data) {
-  return request.post('/system/price/floatAudit', data)
-}
-
 // 维护价格属性与浮动区间
 export function savePriceFloatRange(data) {
   return request.post('/system/price/floatRange', data)
@@ -87,6 +82,11 @@ export function getPriceFilingDetail(id) {
 // 备案登记（写入机关回执，自动锁价 12 个月）
 export function savePriceFiling(data) {
   return request.post('/system/price/filingSave', data)
+}
+
+// 提交财务复核（进统一待办，复核通过才允许公示）
+export function submitPriceFilingReview(id) {
+  return request.post('/system/price/filingSubmitReview', null, {params: {id}})
 }
 
 // 公示（服务端校验不少于 7 个工作日）

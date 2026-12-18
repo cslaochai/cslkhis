@@ -165,12 +165,13 @@ public class BizClinicSourceTemplateServiceImpl extends ServiceImpl<BizClinicSou
         t.setRoomId(dto.getRoomId());
         t.setRoomName(dto.getRoomName());
         t.setRegistFee(dto.getRegistFee());
-        t.setDiagnosisFee(dto.getDiagnosisFee());
         if (!TitleTierMapping.isValidTier(dto.getDiagnosisTier())) {
             t.setDiagnosisTier(TitleTierMapping.TIER_GENERAL);
         } else {
             t.setDiagnosisTier(dto.getDiagnosisTier());
         }
+        // 诊查费不由入参决定：按档位从政策价（OPD_CONSULT）取，模板只定档位
+        t.setDiagnosisFee(bizScheduleService.resolveDiagnosisFee(t.getStaffType(), t.getDiagnosisTier()));
         t.setIsExpert(dto.getIsExpert());
         t.setExpertFee(dto.getExpertFee());
         t.setIsAppointment(dto.getIsAppointment());

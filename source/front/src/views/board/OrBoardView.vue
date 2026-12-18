@@ -135,7 +135,7 @@
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {useRoute} from 'vue-router';
-import {getOperationApplyListPage, getOperationRoomEnabled} from '@/api/inpatientOperation';
+import {getBoardOperationApplyListPage, getOperationRoomEnabled} from '@/api/inpatientOperation';
 import {dateOnlyStr, localDateStr, localDateTimeStr, localTimeStr} from '@/lib/utils';
 
 const REFRESH_MS = 15000;
@@ -350,15 +350,15 @@ async function load({silent = false} = {}) {
     const date = today();
     const [todayRes, unfinishedRes, roomRes] = await Promise.all([
       // 单日上限已经放到 150 台，这里必须一次把整天取全，不能只取前 100 条
-      getOperationApplyListPage({plannedDateFrom: date, plannedDateTo: date, pageNum: 1, pageSize: 300}),
-      getOperationApplyListPage({unfinishedOnly: 1, pageNum: 1, pageSize: 30}),
+      getBoardOperationApplyListPage({plannedDateFrom: date, plannedDateTo: date, pageNum: 1, pageSize: 300}),
+      getBoardOperationApplyListPage({unfinishedOnly: 1, pageNum: 1, pageSize: 30}),
       getOperationRoomEnabled().catch(() => null),
     ]);
     let rows = todayRes.data?.records || [];
     displayDate.value = '';
     // 今天还没排台（或排台日已过）时，回放最近一个「已排台」的日子，并在标题写清楚是哪天。
     if (!rows.length) {
-      const recent = await getOperationApplyListPage({pageNum: 1, pageSize: 100});
+      const recent = await getBoardOperationApplyListPage({pageNum: 1, pageSize: 100});
       const dated = (recent.data?.records || []).filter(row => row.plannedStartTime);
       const dates = [...new Set(dated.map(row => dateOnlyStr(row.plannedStartTime)))].sort();
       const latest = dates[dates.length - 1];

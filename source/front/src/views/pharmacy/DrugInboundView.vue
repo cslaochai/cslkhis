@@ -3,7 +3,6 @@
     <!-- 页头 -->
     <div class="mb-3 flex items-center justify-between">
       <h2 class="text-lg font-semibold text-slate-800">药品入库单</h2>
-      <span class="text-sm text-slate-400">入库单由采购订单页生成；生成后自动进「统一待办」给药师复核，审核通过才能点「入库」增加库存</span>
     </div>
 
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
@@ -157,7 +156,6 @@
  * 明细状态无字典，单点 lib/purchase.js detailStatusText —— 未知码值一律「未知(n)」。
  */
 import {onMounted, reactive, ref} from 'vue';
-import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Refresh, RefreshRight, Search, View, Delete, CircleClose, Box, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
 import {
@@ -328,18 +326,8 @@ const openDetail = (row) => {
   detailId.value = row.id;
   drawerVisible.value = true;
 };
-// 从「统一待办」点「单据」跳过来：?from=flow&bizType=DRUG_INBOUND&bizId=xxx，直接开详情
-const route = useRoute();
-const openFromFlow = () => {
-  const bizId = route.query.bizId;
-  if (!bizId) {
-    return;
-  }
-  detailId.value = String(bizId);
-  drawerVisible.value = true;
-};
 onMounted(() => {
-  loadDicts().then(openFromFlow);
+  loadDicts();
   loadList();
 });
 </script>

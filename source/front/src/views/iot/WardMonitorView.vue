@@ -290,16 +290,18 @@
  * 设备清单页 /iot-devices 保留为设备科/运维视角。
  *
  * 入口不依赖「病区列表」接口（那个在非住院岗位可能取不到），直接给科室下拉：
- * 管理员（data_scope=1）拿全院科室，护士拿自己被授权的科室，选哪个科室就看哪个科室的床。
+ * 监控大屏是全院的屏，科室下拉取全院（scope=ALL），选哪个科室就看哪个科室的床；
+ * 床位图走 /board/ward/bedMap（全院口径），不再按登录岗位科室收口。
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {Refresh} from '@element-plus/icons-vue';
 import {ElMessage} from 'element-plus';
-import {getBedMap} from '@/api/inpatient';
-import {iotActiveBinds, iotDeviceSelectList, iotEventListPage, iotLatestList, iotWaveformList} from '@/api/iot';
+import {getBoardWardBedMap} from '@/api/board';
+import {iotBoardActiveBinds, iotBoardDeviceSelectList, iotBoardEventListPage, iotBoardLatestList, iotBoardWaveformList} from '@/api/iotBoard';
 // 设备告警实时流：设备事件（阻塞/余量/断电）落库即推一帧；断线退回本页 10 秒轮询
 import {openIotAlarmStream} from '@/api/iotAlarmStream';
+import {BOARD_ALARM_STREAM_PATH} from '@/api/iotBoard';
 import MonitorEcgCanvas from './MonitorEcgCanvas.vue';
 // 提示音：与顶栏站内消息共用同一套静音开关与音色（浏览器解锁策略也在那个模块处理）
 import {ALARM_REPEAT_MS, alertAudioReady, alertMuted, lastAlertAt, playAlert} from '@/lib/alertSound';
@@ -673,7 +675,7 @@ const fmtDateTime = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(
 const DEVICE_TYPES_FOR_ALARM = ['infusion', 'bed', 'monitor', 'coldchain', 'asset', 'robot', 'env', 'gas', 'cabinet', 'uv', 'dialysis'];
 const loadDeviceDirectory = async () => {
     const lists = await Promise.all(DEVICE_TYPES_FOR_ALARM
-        .map((t) => iotDeviceSelectList({deviceType: t}).catch(() => null)));
+        .map((t) => iotBoardDeviceSelectList({deviceType: t}).catch(() => null)));
     const map = new Map();
     for (const res of lists) {
         for (const d of res?.data || []) {
@@ -696,7 +698,7 @@ const loadAlarmFeed = async (silent = false) => {
     if (!deviceDept.value.size) await loadDeviceDirectory();
     const now = new Date();
     const start = new Date(now.getTime() - 15 * 60 * 1000);
-    const res = await iotEventListPage({
+    const res = await iotBoardEventListPage({
         pageNum: 1,
         pageSize: 50,
         minLevel: 2,
@@ -734,6 +736,8 @@ const connectAlarmStream = () => {
     if (!deptId.value) return;
     closeAlarmStream = openIotAlarmStream({
         deptId: deptId.value,
+        // 全院口径：跨科调配过来的泵告警也要进这块屏
+        path: BOARD_ALARM_STREAM_PATH,
         onAlarm: (data) => {
             if (!data || data.type !== 'iot-alarm') return;
             const eventId = String(data.eventId ?? '');
@@ -781,7 +785,7 @@ const recentAlarmText = computed(() => {
 
 const loadDepts = async () => {
     try {
-        depts.value = flattenDeptTree(await loadDeptTreeOptions({mode: 'TREE'}));
+        depts.value = flattenDeptTree(await loadDeptTreeOptions({mode: 'TREE', scope: 'ALL'}));
         if (!depts.value.length) {
             loadError.value = '当前岗位没有被授权任何科室';
             return;
@@ -833,13 +837,13 @@ const loadBeds = async ({silent = false} = {}) => {
     }
     try {
         const [bedRes, devRes, bindRes, bedDevRes, bedLatestRes, monDevRes, monLatestRes] = await Promise.all([
-            getBedMap({deptId: deptId.value}),
-            iotLatestList({deviceType: 'infusion'}),
-            iotActiveBinds({deviceType: 'infusion'}),
-            iotDeviceSelectList({deviceType: 'bed'}),
-            iotLatestList({deviceType: 'bed'}),
-            iotDeviceSelectList({deviceType: 'monitor'}),
-            iotLatestList({deviceType: 'monitor'}),
+            getBoardWardBedMap({deptId: deptId.value}),
+            iotBoardLatestList({deviceType: 'infusion'}),
+            iotBoardActiveBinds({deviceType: 'infusion'}),
+            iotBoardDeviceSelectList({deviceType: 'bed'}),
+            iotBoardLatestList({deviceType: 'bed'}),
+            iotBoardDeviceSelectList({deviceType: 'monitor'}),
+            iotBoardLatestList({deviceType: 'monitor'}),
         ]);
         const nextBeds = (bedRes.data?.beds || [])
             .filter(b => b.bedNo)
@@ -860,7 +864,7 @@ const loadBeds = async ({silent = false} = {}) => {
         monitorLatest.value = monLatestRes.data || [];
         // 波形窗按台账编号批量取（波形在内存缓冲，独立于遥测是否已落库）；缓冲没有的设备自然不返回
         const monNos = monitorDevices.value.map(d => d.deviceNo).filter(Boolean);
-        const waveRes = monNos.length ? await iotWaveformList({deviceNos: monNos}).catch(() => null) : null;
+        const waveRes = monNos.length ? await iotBoardWaveformList({deviceNos: monNos}).catch(() => null) : null;
         monitorWave.value = waveRes?.data || [];
         if (!beds.value.length) loadError.value = '该科室暂无床位';
         lastRefresh.value = new Date().toLocaleTimeString('zh-CN', {hour12: false});
@@ -1059,3 +1063,4 @@ onUnmounted(() => {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 </style>
+

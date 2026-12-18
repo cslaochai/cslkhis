@@ -143,7 +143,8 @@ import {computed, onMounted, onUnmounted, reactive, ref, watch} from 'vue';
 import {useRoute, useRouter} from 'vue-router';
 import {ElMessage} from 'element-plus';
 import {Refresh, TrendCharts} from '@element-plus/icons-vue';
-import {iotActiveBinds, iotDeviceSelectList, iotLatestList, iotSelectDeviceTypes} from '@/api/iot';
+import {iotSelectDeviceTypes} from '@/api/iot';
+import {iotBoardActiveBinds as iotActiveBinds, iotBoardDeviceSelectList as iotDeviceSelectList, iotBoardLatestList as iotLatestList} from '@/api/iotBoard';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
@@ -536,3 +537,4 @@ onUnmounted(() => {
   margin-bottom: 12px;
 }
 </style>
+

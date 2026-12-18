@@ -1,6 +1,7 @@
 package com.his.clinical.controller;
 
 import com.his.clinical.dto.MedicalRecordSaveDTO;
+import com.his.clinical.dto.OverdueRecordSubmitDTO;
 import com.his.clinical.service.EmrService;
 import com.his.common.base.Result;
 import io.swagger.v3.oas.annotations.Operation;
@@ -46,6 +47,21 @@ public class MedicalRecordController {
     public Result<String> recordSubmitDirect(@RequestBody @Valid MedicalRecordSaveDTO recordSaveDTO) {
         Long recordId = emrService.saveMedicalRecord(recordSaveDTO, true, recordSaveDTO.getPin());
         return Result.success("结诊成功", String.valueOf(recordId));
+    }
+
+    /**
+     * 超时草稿补交：统一待办里就地补写并提交病历，不跳医生工作站。
+     * 与结诊的区别是没有就诊侧副产物（不收口挂号/队列、不重出收费行、不重建病案首页），
+     * 只定稿病历本身并闭环催办待办——见 EmrService#submitOverdueRecord。
+     * 收件人里的科主任/质控岗通常没有本站权限码，所以这条动作只对能写病历的岗位开放；
+     * 其余身份在弹框里只读查看，靠流程（更正申请/督办）处理。
+     */
+    @PreAuthorize("hasAnyAuthority('opd:doctorWorkstation:add', 'opd:emergencyDoctor:edit')")
+    @Operation(summary = "补交超时草稿病历")
+    @PostMapping("/recordSupplementSubmit")
+    public Result<String> recordSupplementSubmit(@RequestBody @Valid OverdueRecordSubmitDTO dto) {
+        Long recordId = emrService.submitOverdueRecord(dto);
+        return Result.success("已补交", String.valueOf(recordId));
     }
 
     /**

@@ -1,7 +1,6 @@
 package com.his.charge.service;
 
 import com.his.charge.dto.PriceFloatApplyDTO;
-import com.his.charge.dto.PriceFloatAuditDTO;
 import com.his.charge.dto.PriceFloatQueryDTO;
 import com.his.charge.dto.PriceFloatRangeDTO;
 import com.his.charge.vo.PriceFloatApplyVO;
@@ -49,11 +48,6 @@ public interface PriceFloatService {
      * 撤回：草稿 / 待审批 → 已撤回
      */
     void withdraw(Long id);
-
-    /**
-     * 已停用：审批改走统一待办，调用直接返回失败
-     */
-    void audit(PriceFloatAuditDTO dto);
 
     /**
      * 维护价格属性与浮动区间（省级文件更新时用）

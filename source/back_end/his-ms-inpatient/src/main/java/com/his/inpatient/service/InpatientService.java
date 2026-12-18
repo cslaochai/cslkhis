@@ -100,6 +100,14 @@ public interface InpatientService {
     BedMapVO bedMap(BedMapQueryDTO query);
 
     /**
+     * 病区床位图 · 大屏口径（全院，不按岗位科室收口）。
+     * <p>顶栏「监控大屏 → 病区患者监护」与走廊墙屏专用：登录即可看任意科室的床，
+     * 不传 deptId 时回全院所有床位；传了只做过滤，不再做越权拒绝。
+     * <p>业务页（护士站、床位调配）继续走 {@link #bedMap}，那条链路按岗位科室收口。
+     */
+    BedMapVO boardBedMap(BedMapQueryDTO query);
+
+    /**
      * 急诊留观占床：只占床位（不生成入院记录），床位非空闲直接拒绝。
      * <p>留观不占床位的话，「这张床有没有人躺着的」事实就只存在于急诊记录一处，
      * 住院分床会把同一张床再发出去——占床动作必须归床位的所有者（本服务）做。

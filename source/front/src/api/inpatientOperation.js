@@ -26,6 +26,12 @@ export function getOperationApplyListPage(params) {
     return request.get('/patient/inpatient/operationApply/listPage', {params})
 }
 
+// 手术室公告屏（/board/or 墙屏、顶栏监控大屏）：全院今日台次，登录即可读。
+// 与上面业务分页同一份出参，区别只在准入与数据口径（业务页按岗位科室收口）。
+export function getBoardOperationApplyListPage(params) {
+    return request.get('/patient/inpatient/operationApply/board/listPage', {params})
+}
+
 // 我的台次：主刀 / 助手 / 麻醉 / 巡回 / 洗手五类身份由后端按当前登录人自匹配，
 // 前端不传 employeeId。date 传 yyyy-MM-dd，不传按今天。
 export function getMyOperationCases(date) {

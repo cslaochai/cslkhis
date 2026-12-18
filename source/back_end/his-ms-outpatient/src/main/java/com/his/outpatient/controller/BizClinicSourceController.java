@@ -247,6 +247,19 @@ public class BizClinicSourceController {
     }
 
     /**
+     * 门诊诊查费档位价（政策 OPD_CONSULT × 1~4 档），排班页只读展示用。
+     *
+     * <p>只要求登录：档位金额是给排班岗看"选这个档位收多少"的参照数据，
+     * 与 {@code /system/chargePolicyPrice} 同源同口径，改价入口只在「价格管理」。
+     */
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "门诊诊查费档位价（价格管理权威值）")
+    @GetMapping("/diagnosisTierPrices")
+    public Result<List<DiagnosisTierPriceVO>> diagnosisTierPrices() {
+        return Result.success(bizScheduleService.diagnosisTierPrices());
+    }
+
+    /**
      * 查询该班次已挂号患者名单，作为停诊的影响范围。
      * 用于门诊排班页执行停诊前的影响确认展示。
      */

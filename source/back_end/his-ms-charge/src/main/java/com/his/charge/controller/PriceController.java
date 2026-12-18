@@ -9,7 +9,6 @@ import com.his.charge.dto.PriceFilingPublishDTO;
 import com.his.charge.dto.PriceFilingQueryDTO;
 import com.his.charge.dto.PriceFilingUpsertDTO;
 import com.his.charge.dto.PriceFloatApplyDTO;
-import com.his.charge.dto.PriceFloatAuditDTO;
 import com.his.charge.dto.PriceFloatQueryDTO;
 import com.his.charge.dto.PriceFloatRangeDTO;
 import com.his.charge.dto.PriceHistoryPageQueryDTO;
@@ -182,17 +181,6 @@ public class PriceController {
     }
 
     /**
-     * 审批：通过则回写执行价并写调价历史，驳回则不动价格（驳回必须填意见）。
-     */
-    @PreAuthorize("hasAuthority('finance:price:approve')")
-    @Operation(summary = "浮动定价审批")
-    @PostMapping("/floatAudit")
-    public Result<Void> floatAudit(@Valid @RequestBody PriceFloatAuditDTO auditDTO) {
-        priceFloatService.audit(auditDTO);
-        return Result.success();
-    }
-
-    /**
      * 维护价格属性与浮动区间：物价员按省级价格文件录入基准价、上下浮动幅度。
      */
     @PreAuthorize("hasAuthority('finance:price:edit')")
@@ -241,6 +229,17 @@ public class PriceController {
     public Result<String> filingSave(@Valid @RequestBody PriceFilingUpsertDTO upsertDTO) {
         // 同上：主键以字符串出参
         return Result.success(String.valueOf(priceFilingService.save(upsertDTO)));
+    }
+
+    /**
+     * 提交财务复核：备案件进入统一待办（财务科负责人），复核通过才允许公示。
+     */
+    @PreAuthorize("hasAuthority('finance:price:edit')")
+    @Operation(summary = "市场调节价备案提交财务复核")
+    @PostMapping("/filingSubmitReview")
+    public Result<Void> filingSubmitReview(@RequestParam Long id) {
+        priceFilingService.submitReview(id);
+        return Result.success();
     }
 
     /**

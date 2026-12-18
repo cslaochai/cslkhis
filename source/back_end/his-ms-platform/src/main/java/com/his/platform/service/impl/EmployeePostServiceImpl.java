@@ -50,6 +50,11 @@ public class EmployeePostServiceImpl extends ServiceImpl<SysEmployeePostMapper, 
     private final SignQualReviewService signQualReviewService;
 
     /**
+     * 岗位来源：2-权限申请临时授权（与 SysPermApplyServiceImpl 同一口径）
+     */
+    private static final int PERM_GRANT_SOURCE = 2;
+
+    /**
      * 岗位当前是否生效（sql/113）：两侧 NULL = 不限，存量数据行为中性。
      */
     private static boolean onDuty(EmployeePostVO post, LocalDate today) {
@@ -178,8 +183,13 @@ public class EmployeePostServiceImpl extends ServiceImpl<SysEmployeePostMapper, 
             empName = employee.getEmpName();
         }
 
+        // 只替换人工配置的岗位（grant_source=1/NULL）：权限申请落地的临时岗位
+        // 带审批凭证与失效日期，由 sys_perm_apply 与到期任务负责回收。
+        // 这里一并删掉的话，人事页保存一次就把「临时授权」洗成永久或直接抹掉，审计链当场断。
         sysEmployeePostMapper.delete(new LambdaQueryWrapper<SysEmployeePost>()
-                .eq(SysEmployeePost::getEmployeeId, employeeId));
+                .eq(SysEmployeePost::getEmployeeId, employeeId)
+                .and(w -> w.isNull(SysEmployeePost::getGrantSource)
+                        .or().ne(SysEmployeePost::getGrantSource, PERM_GRANT_SOURCE)));
 
         boolean anyClaimed = rows.stream().anyMatch(r -> Objects.equals(YesOrNoEnum.YES.getCode(), r.getIsPrimary()));
         boolean primaryTaken = false;
@@ -200,6 +210,8 @@ public class EmployeePostServiceImpl extends ServiceImpl<SysEmployeePostMapper, 
             post.setIsPrimary(primary ? YesOrNoEnum.YES.getCode() : YesOrNoEnum.NO.getCode());
             post.setEffectiveDate(row.getEffectiveDate());
             post.setExpireDate(row.getExpireDate());
+            // 人工配置的岗位：显式落 1，临时授权（2）只由权限申请审批通过时写入
+            post.setGrantSource(1);
             sysEmployeePostMapper.insert(post);
             saved.add(post);
         }

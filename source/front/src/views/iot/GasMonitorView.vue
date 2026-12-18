@@ -141,7 +141,7 @@
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {iotDeviceSelectList, iotLatestList} from '@/api/iot';
+import {iotBoardDeviceSelectList as iotDeviceSelectList, iotBoardLatestList as iotLatestList} from '@/api/iotBoard';
 import {getOperationRoomAll} from '@/api/inpatientOperation';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
 
@@ -444,6 +444,7 @@ onUnmounted(() => {
   if (timer) clearInterval(timer);
 });
 </script>
+
 
 
 

@@ -456,23 +456,10 @@
           </div>
         </template>
 
-        <!-- 未选中 → 引导 -->
+        <!-- 未选中患者 -->
         <template v-else>
-          <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-            <div class="rounded-lg border border-blue-100 bg-blue-50 p-3 shadow-sm">
-              <div class="mb-1 text-xs font-medium text-blue-700">操作说明</div>
-              <ul class="space-y-1 text-xs text-blue-600">
-                <li>· 左栏是<b>常驻监控</b>：待签到 / 就诊中 / 候诊超时 / 复诊等候超时，不随选中切换</li>
-                <li>· 点中间队列某行，右栏出现该患者的<b>队列处理 + 分诊卡</b></li>
-                <li>· 候诊中可：前移/后移（调号）、置为优先（插队首）、过号、改派医生/诊室</li>
-                <li>· 过号患者本人回来：点「重新入队」，<b>排到队尾</b>不插队</li>
-                <li>· 门诊<b>不做四级分级</b>：队列按先到先得叫号；急诊分级在急诊分诊台</li>
-                <li>· <b>叫号（呼叫/重呼）只在医生工作站</b>：分诊台叫号会把医生正在接诊的患者顶掉</li>
-                <li>· 诊室只读展示：由排班决定（排队号前缀就是诊室编号），换诊室走「改派」</li>
-                <li>· 签到只受理<b>就诊日 = 今天</b>的号；隔日号请先办理改约</li>
-                <li>· 缴费请引导患者到收费处，护士站不受理收费</li>
-              </ul>
-            </div>
+          <div class="flex min-h-0 flex-1 items-center justify-center">
+            <span class="text-sm text-slate-400">未选择患者</span>
           </div>
         </template>
       </div>

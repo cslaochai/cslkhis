@@ -86,6 +86,19 @@ public class MessageController {
     }
 
     /**
+     * 收件人本人把一条待办型消息就地办结。
+     * 用于「业务已在别的入口办完、收件箱这条催办还挂着」的存量清理（病历已提交、单据已归档…）；
+     * 只改本人名下这一条，不代他人办结。见 SysMessageService#closeTodoByMessageId。
+     */
+    @PreAuthorize("hasAuthority('portal:messages:edit')")
+    @Operation(summary = "办结待办消息")
+    @PostMapping("/closeTodo")
+    public Result<Void> closeTodo(@RequestParam Long messageId) {
+        sysMessageService.closeTodoByMessageId(messageId);
+        return Result.success("已办结", null);
+    }
+
+    /**
      * 把当前登录者全部未读消息一次置为已读。
      * 供消息列表的「全部已读」动作回写阅读状态。
      */

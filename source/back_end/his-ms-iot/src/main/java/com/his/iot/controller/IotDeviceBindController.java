@@ -22,6 +22,8 @@ import java.util.List;
  * 绑定/解绑不再暴露为独立接口：唯一写入口是「设备共享调配」的发放/验收
  * （{@code IotDeviceRentalServiceImpl} 内部调 bindDevice/unbindDevice）。
  * 监控大屏、设备总览只读取在用绑定，避免任何页面绕过申请单直接把泵挂到患者。
+ * <p>业务页按岗位科室收口；监控大屏要全院在用绑定（泵跟着患者走，跨科调配过来的泵
+ * 不能因为登录人不是目标科室就在屏上消失），走 {@code /board/iot/bind/listActiveBinds}。
  */
 @Tag(name = "物联网设备绑定")
 @RestController

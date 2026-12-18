@@ -243,7 +243,6 @@
         <el-tab-pane label="院内导航（科室位置速查）" name="location">
           <div class="mb-2 flex flex-wrap items-center gap-2">
             <span class="text-sm font-semibold text-slate-700">科室位置</span>
-            <span class="text-xs text-slate-400">来自「系统管理 → 科室管理 → 地理位置」，与就诊引导单同源</span>
           </div>
           <div class="mb-3 flex flex-wrap items-center gap-2">
             <el-input v-model="deptKeyword" clearable class="!w-72"

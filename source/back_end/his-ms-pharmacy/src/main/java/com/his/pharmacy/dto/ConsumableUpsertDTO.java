@@ -5,8 +5,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
-import java.math.BigDecimal;
-
 /**
  * 耗材字典新增/修改入参（id 空=新增）
  */
@@ -45,10 +43,8 @@ public class ConsumableUpsertDTO {
      * 生产厂家
      */
     private String manufacturer;
-    /**
-     * 零售价
-     */
-    private BigDecimal retailPrice;
+    // 零售价不在字典维护口径内：唯一入口是「价格管理」（物价员调价单，finance:price:edit），
+    // 调价走审批并写 sys_price_change_history；字典 upsert 一律不接收价格字段。
     /**
      * 是否高值耗材（0-普通 1-高值）
      */

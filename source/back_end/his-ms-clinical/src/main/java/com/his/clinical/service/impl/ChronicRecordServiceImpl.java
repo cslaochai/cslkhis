@@ -78,7 +78,7 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
             LocalDate today0 = LocalDate.now();
             boolean expired = exist.stream().anyMatch(r -> r.getValidTo() != null && r.getValidTo().isBefore(today0));
             if (expired) {
-                throw new BusinessException("该患者「" + dto.getDiseaseName() + "」档案已过期，请到「慢病建档与长处方认定」复审续期");
+                throw new BusinessException("该患者「" + dto.getDiseaseName() + "」档案已过期，请到「慢病档案与长处方台账」复审续期");
             }
             throw new BusinessException("该患者已存在「" + dto.getDiseaseName() + "」的有效慢病档案，不可重复建档");
         }
@@ -389,7 +389,9 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
                         JSONUtil.toJsonStr(Map.of(
                                 "patientName", row.getPatientName(),
                                 "diseaseName", row.getDiseaseName(),
-                                "validTo", String.valueOf(row.getValidTo()))), 0);
+                                "validTo", String.valueOf(row.getValidTo()),
+                                // 档案编号进 payload，待办深链才能把台账定位到这一行；不带就落到一张全院列表
+                                "chronicRecordNo", row.getRecordNo())), 0);
                 if (ok) {
                     sent++;
                 }
@@ -415,9 +417,9 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
                     .isNotNull(BizChronicRecord::getValidTo)
                     .lt(BizChronicRecord::getValidTo, LocalDate.now()));
             if (expired != null && expired > 0) {
-                throw new BusinessException("该患者的慢病档案已过有效期，长处方资格自动失效；请到「慢病建档与长处方认定」复审续期");
+                throw new BusinessException("该患者的慢病档案已过有效期，长处方资格自动失效；请到「慢病档案与长处方台账」复审续期");
             }
-            throw new BusinessException("该患者无已认定的慢病档案，不能开慢病长处方；请先在「慢病建档与长处方认定」完成认定");
+            throw new BusinessException("该患者无已认定的慢病档案，不能开慢病长处方；请先在「慢病档案与长处方台账」完成认定");
         }
         String code = TextUtil.trimToEmpty(diagnosisCode).toUpperCase(Locale.ROOT);
         String name = TextUtil.trimToEmpty(diagnosisName);

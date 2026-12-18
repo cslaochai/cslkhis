@@ -10,17 +10,18 @@
  * `@PreAuthorize` + 按当前角色收敛的权限集（见 JwtAuthenticationFilter#applyRolePermissions）。
  * 前端隐藏只负责"不给用户看到进不去的入口"，知道 URL 的人照样能发请求 —— 别把它当安全机制。
  *
- * ⚠ 判定不了时**放行**（fail-open）：菜单接口挂了或还没加载完 → 不隐藏任何入口。
- * 理由：菜单查询失败是基础设施问题，此时把医生的「就诊脉络」也藏掉，等于拿一次网络抖动
- * 误伤业务；而服务端该拦的照样拦得住（403 有明确文案，前端会提示）。
- * 需要"先判定再渲染、避免闪一下"的场景，先 `await loadPermissions()`。
+ * ⚠ 判定不了时**不显示**（fail-closed）：菜单接口还没返回、挂了、或返回空 —— 一律当作
+ * 「当前角色没有这个入口」。按钮/入口/区块默认不渲染，**只有确认命中权限码才显示**。
+ * 宁可少给一个入口，也不让"未校验"的入口先露出来（漏的入口点进去就是一次越权尝试）。
+ * 与 `lib/perm.js`（v-perm 按钮闸门）同一口径；服务端 `@PreAuthorize` 仍是唯一安全边界。
+ * 集合是响应式的：加载成功后模板会重新求值，入口自动出现，不必手动刷新。
  */
-import {ref} from 'vue'
+import {computed, ref} from 'vue'
 import {loadMenuTree} from '@/lib/menu-cache'
 
 /** 当前角色的权限码集合 */
 const permissionSet = ref(new Set())
-/** 是否已成功判定过（false = 还不知道，一律放行） */
+/** 是否已成功判定过（false = 还不知道，一律按无权限处理） */
 const resolved = ref(false)
 let pending = null
 
@@ -47,8 +48,8 @@ export function loadPermissions(force = false) {
             return set
         })
         .catch(e => {
-            // 不置 resolved：下次进页面还能再试；本次不收敛（见文件头 fail-open 说明）
-            console.warn('取当前角色权限失败，本次不做入口收敛（服务端仍会拦截）', e)
+            // 不置 resolved：本次一律按「无权限」处理（fail-closed）；下次进页面会再试，成功后入口自动出现
+            console.warn('取当前角色权限失败，本次按无权限处理（服务端仍会拦截）', e)
             return permissionSet.value
         })
         .finally(() => {
@@ -60,11 +61,11 @@ export function loadPermissions(force = false) {
 /**
  * 是否拥有某个权限码
  * @param {string} code 权限码（如 `patient:cdr:list`）；空值视为不需要权限
- * @returns {boolean} 方案未就绪时返回 true（放行）
+ * @returns {boolean} 方案未就绪时返回 false（不显示）
  */
 export function hasPermission(code) {
     if (!code) return true
-    if (!resolved.value) return true
+    if (!resolved.value) return false
     return permissionSet.value.has(code)
 }
 
@@ -72,13 +73,20 @@ export function hasPermission(code) {
  * 是否拥有其中**任意一个**权限码（用于"多个岗位共用同一入口"的场景，如检查/检验报告详情
  * 既是医生站要看、也是技师站要看的，两边的菜单码不同）
  * @param {string[]} codes
- * @returns {boolean}
+ * @returns {boolean} 方案未就绪时返回 false（不显示）
  */
 export function hasAnyPermission(codes) {
     if (!codes || !codes.length) return true
-    if (!resolved.value) return true
+    if (!resolved.value) return false
     return codes.some(code => permissionSet.value.has(code))
 }
+
+/**
+ * 权限集合是否已成功判定（响应式）。
+ * 用途：区分「还没判定」与「判定为无权」——前者什么都不渲染，后者才显示"未开通"之类提示，
+ * 避免进页面先闪一句「未开通权限」再恢复正常。
+ */
+export const permissionsResolved = computed(() => resolved.value)
 
 /** 清空（切换角色后调用；当前实现里切角色会整页刷新，模块状态自然重建） */
 export function resetPermissions() {

@@ -23,9 +23,10 @@ const API_BASE = import.meta.env?.VITE_API_BASE || '/api'
  *   wardId:number,wardName:string,bedNo:string,ts:string}) => void} handlers.onAlarm
  * @param {(reason: string) => void} [handlers.onFallback] 断线回调（含 reason），调用后流作废
  * @param {number|string} [handlers.deptId] 订阅科室；不传由后端取当前岗位科室
+ * @param {string} [handlers.path] 流地址；监控大屏传 /board/iot/event/alarm/sse（全院口径），默认业务口径
  * @returns {() => void} close 函数（页面卸载/切换科室时调用；已断线时为 no-op）
  */
-export function openIotAlarmStream({deptId, onAlarm, onFallback}) {
+export function openIotAlarmStream({deptId, path = '/iot/event/alarm/sse', onAlarm, onFallback}) {
   const token = localStorage.getItem('token')
   if (!token) {
     onFallback?.('no-token')
@@ -38,7 +39,7 @@ export function openIotAlarmStream({deptId, onAlarm, onFallback}) {
   ;(async () => {
     try {
       const query = deptId == null || deptId === '' ? '' : `?deptId=${encodeURIComponent(deptId)}`
-      const res = await fetch(`${API_BASE}/iot/event/alarm/sse${query}`, {
+      const res = await fetch(`${API_BASE}${path}${query}`, {
         method: 'GET',
         headers: {Authorization: `Bearer ${token}`, Accept: 'text/event-stream'},
         signal: controller.signal,

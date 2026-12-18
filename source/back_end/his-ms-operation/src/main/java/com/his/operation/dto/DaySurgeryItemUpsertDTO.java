@@ -6,7 +6,6 @@ import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 import java.io.Serializable;
-import java.math.BigDecimal;
 
 /**
  * 日间手术准入目录新增 / 修改入参。
@@ -46,11 +45,6 @@ public class DaySurgeryItemUpsertDTO implements Serializable {
      */
     @AllowedValues(values = {"1", "2", "3", "4", "5"}, message = "麻醉方式取值不合法")
     private Integer anesthesiaType;
-
-    /**
-     * 标准费用
-     */
-    private BigDecimal standardFee;
 
     /**
      * 状态（1-启用 0-停用）

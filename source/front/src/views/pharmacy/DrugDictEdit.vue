@@ -55,13 +55,8 @@
         <el-input v-model="form.categoryName" maxlength="100"/>
       </el-form-item>
       <el-form-item label="零售价(元)">
-        <el-input-number v-model="form.retailPrice" :min="0" :precision="2" controls-position="right" style="width: 100%"/>
-      </el-form-item>
-      <el-form-item label="单价(元)">
-        <el-input-number v-model="form.price" :min="0" :precision="2" controls-position="right" style="width: 100%"/>
-      </el-form-item>
-      <el-form-item label="成本价(元)">
-        <el-input-number v-model="form.costPrice" :min="0" :precision="2" controls-position="right" style="width: 100%"/>
+        <!-- 价格唯一维护入口是「价格管理」（物价员调价单），这里只读展示 -->
+        <el-input-number v-model="form.retailPrice" :disabled="true" :min="0" :precision="2" controls-position="right" style="width: 100%"/>
       </el-form-item>
       <el-form-item label="有效期(月)">
         <el-input-number v-model="form.shelfLife" :min="0" :precision="0" controls-position="right" style="width: 100%"/>
@@ -151,8 +146,6 @@ const blank = () => ({
   approvalNumber: '',
   barcode: '',
   categoryName: '',
-  price: null,
-  costPrice: null,
   retailPrice: null,
   isMedicalInsurance: 0,
   medicalInsuranceCode: '',
@@ -173,7 +166,7 @@ const fill = (d) => {
   Object.keys(b).forEach((k) => {
     const v = d?.[k];
     if (v !== undefined && v !== null) {
-      form[k] = ['gramPerUnit', 'price', 'costPrice', 'retailPrice', 'shelfLife'].includes(k) ? Number(v) : v;
+      form[k] = ['gramPerUnit', 'retailPrice', 'shelfLife'].includes(k) ? Number(v) : v;
     } else {
       form[k] = b[k];
     }
@@ -229,9 +222,6 @@ const save = async () => {
       approvalNumber: trimOrUndef(form.approvalNumber),
       barcode: trimOrUndef(form.barcode),
       categoryName: trimOrUndef(form.categoryName),
-      price: form.price ?? undefined,
-      costPrice: form.costPrice ?? undefined,
-      retailPrice: form.retailPrice ?? undefined,
       isMedicalInsurance: form.isMedicalInsurance,
       medicalInsuranceCode: trimOrUndef(form.medicalInsuranceCode),
       storageCondition: trimOrUndef(form.storageCondition),

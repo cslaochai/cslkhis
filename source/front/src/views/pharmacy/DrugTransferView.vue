@@ -4,7 +4,6 @@
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-lg font-semibold text-slate-800">药品调拨（药库 ↔ 药房）</h2>
         <div class="flex items-center gap-3">
-          <span class="text-sm text-slate-400">发出扣一个库位、接收加另一个库位，两行流水合计 0 才算搬完</span>
           <el-button v-perm="'pharmacy:drugTransfer:add'" :icon="Plus" data-testid="transfer-new-btn" type="primary"
                      @click="openCreate">
             新建调拨单

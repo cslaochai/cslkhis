@@ -4,6 +4,7 @@ import com.his.common.exception.BusinessException;
 
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * 科室权限
@@ -109,4 +110,21 @@ public interface DeptScopeService {
             throw new BusinessException("该数据所属科室不在当前岗位的数据范围内");
         }
     }
+
+    /**
+     * 以「全院观察台」口径执行一段只读查询。
+     *
+     * <p><b>只给顶栏「监控大屏」的只读端点用</b>（走廊屏、护士站电视、设备科大屏）：
+     * 这些屏挂的是全院态势，任何人登录抬头就该看得全，不能再按岗位科室切块
+     * ——医生登录只能看到自己科室的 11 条急诊、0 台输液泵，屏上就是空的。
+     *
+     * <p>作用域内 {@link #isScoped()} 恒为 false、{@link #allowedDeptIds()} 为全院、
+     * {@link #resolveDeptId(Long)} 不再拒绝跨科室：仍要求登录且是院内员工（患者身份照旧拒绝）。
+     * 出了作用域立即恢复（ThreadLocal 在 finally 里清），<b>写操作一律不得套用</b>：
+     * 处置告警、接诊、叫号这些接口继续按原岗位科室收口。
+     *
+     * @param action 只读查询
+     * @return 查询结果
+     */
+    <T> T withBoardScope(Supplier<T> action);
 }

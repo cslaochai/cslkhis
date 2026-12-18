@@ -49,6 +49,8 @@
               </el-select>
               <el-select v-model="query.bedType" class="!w-28" clearable data-testid="bc-q-bedtype" placeholder="床型">
                 <el-option label="普通" value="normal"/>
+                <el-option label="抢救" value="RESCUE"/>
+                <el-option label="留观" value="OBSERVE"/>
                 <el-option label="重症 ICU" value="ICU"/>
                 <el-option label="特需 VIP" value="VIP"/>
               </el-select>

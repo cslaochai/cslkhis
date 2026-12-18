@@ -24,6 +24,9 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * 物联网设备事件（告警）查询与处理闭环。
  * <p>
  * 权限同遥测：护士站/设备科/运维共用，按钮码未铺底前只要求登录。
+ * <p>数据按岗位科室收口；监控大屏（设备告警中心、病区监护、资产定位）要全院告警，
+ * 走 {@code /board/iot/event/listPage} 与 {@code /board/iot/event/alarm/sse}。
+ * 写操作 {@code /handle} 仍按岗位科室收口。
  */
 @Tag(name = "物联网设备事件")
 @RestController

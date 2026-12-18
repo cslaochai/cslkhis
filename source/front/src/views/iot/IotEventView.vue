@@ -115,7 +115,8 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {Refresh, Search, CloseBold, CircleCheck} from '@element-plus/icons-vue';
-import {iotEventListPage, iotSelectDeviceTypes} from '@/api/iot';
+import {iotSelectDeviceTypes} from '@/api/iot';
+import {iotBoardEventListPage as iotEventListPage} from '@/api/iotBoard';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import IotEventHandleDialog from './IotEventHandleDialog.vue';
@@ -209,3 +210,4 @@ onMounted(() => {
   loadList();
 });
 </script>
+

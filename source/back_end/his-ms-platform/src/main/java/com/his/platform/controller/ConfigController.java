@@ -1,12 +1,14 @@
 package com.his.platform.controller;
 
 import com.his.common.base.Result;
+import com.his.platform.dto.ArrearsConfigUpsertDTO;
 import com.his.platform.dto.EmergencyConfigUpsertDTO;
 import com.his.platform.dto.HospitalInfoUpsertDTO;
 import com.his.platform.dto.InpatientConfigUpsertDTO;
 import com.his.platform.dto.LabCriticalConfigUpsertDTO;
 import com.his.platform.dto.SignConfigUpsertDTO;
 import com.his.platform.service.SysConfigService;
+import com.his.platform.vo.ArrearsConfigVO;
 import com.his.platform.vo.EmergencyConfigVO;
 import com.his.platform.vo.HospitalInfoVO;
 import com.his.platform.vo.InpatientConfigVO;
@@ -142,6 +144,28 @@ public class ConfigController {
     @PostMapping("/signUpsert")
     public Result<Void> signUpsert(@Valid @RequestBody SignConfigUpsertDTO upsertDTO) {
         sysConfigService.upsertSignConfig(upsertDTO);
+        return Result.success("保存成功", null);
+    }
+
+    /**
+     * 读取住院欠费预警线与停费线。
+     * 用于系统管理「参数设置」页「收费 / 欠费」页签的表单回显；欠费管控页读的是同一组参数。
+     */
+    @Operation(summary = "获取住院欠费管控参数")
+    @GetMapping("/arrearsInfo")
+    public Result<ArrearsConfigVO> arrearsInfo() {
+        return Result.success(sysConfigService.getArrearsConfig());
+    }
+
+    /**
+     * 保存住院欠费预警线、停费线与停费开关。
+     * 写完即为所有病区欠费提醒与医嘱停费闸门的判定依据（预警线 ≤ 停费线）。
+     */
+    @PreAuthorize("hasAuthority('system:config:add')")
+    @Operation(summary = "保存住院欠费管控参数")
+    @PostMapping("/arrearsUpsert")
+    public Result<Void> arrearsUpsert(@Valid @RequestBody ArrearsConfigUpsertDTO upsertDTO) {
+        sysConfigService.upsertArrearsConfig(upsertDTO);
         return Result.success("保存成功", null);
     }
 }

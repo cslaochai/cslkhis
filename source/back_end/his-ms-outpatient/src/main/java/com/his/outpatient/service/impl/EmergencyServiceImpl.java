@@ -819,6 +819,7 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
             throw new BusinessException("该急诊记录已结束（转住院/离院/死亡），不能再变更状态");
         }
         syncAppointAndQueue(emergency, status);
+        closeEmergencyTodos(emergency, status);
         // 先救治后付费：接诊时记诊查费账（不出账，随首张账单聚合）；终态时兜底出账
         if (status == 2) {
             chargeConsultFee(emergency, false);
@@ -910,6 +911,7 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
             throw new BusinessException("该急诊记录已结束，不能重复转住院");
         }
         syncAppointAndQueue(emergency, EmergencyStatusEnum.ADMITTED.getCode());
+        closeEmergencyTodos(emergency, EmergencyStatusEnum.ADMITTED.getCode());
         // 转住院也是终态：诊查费兜底出账（接诊时已记账的话这里幂等跳过，费用行已在账单里）
         chargeConsultFee(emergency, true);
         return admissionId;
@@ -936,6 +938,31 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
             vo.setEndTime(s.getEndTime());
             return vo;
         }).collect(Collectors.toList());
+    }
+
+    /**
+     * 状态往前走，收件箱里那条「催接诊 / 请立即评估」就成了假待办——患者都被接走了，
+     * 收件人再点「处理」跳回工作站，人早不在队列里（实测：转了住院还在催「立即评估」）。
+     * <p>接诊/留观算「已办」（PROCESSED），终态（转住院/离院/死亡）算「已关闭」（CLOSED）。
+     * 分诊复评提醒是给分诊台的，患者既然已被医生接手，这条直接关闭，不再等人去补复评。
+     */
+    private void closeEmergencyTodos(Emergency emergency, Integer status) {
+        if (emergency == null || emergency.getId() == null || status == null
+                || status < EmergencyStatusEnum.TREATING.getCode()) {
+            return;
+        }
+        boolean ended = status >= EmergencyStatusEnum.ADMITTED.getCode();
+        Integer target = ended ? MessageHandleStatusEnum.CLOSED.getCode()
+                : MessageHandleStatusEnum.PROCESSED.getCode();
+        sysMessageService.closeTodoByBiz(BizTypeEnum.EMERGENCY_WAIT.getType(), emergency.getId(), target);
+        sysMessageService.closeTodoByBiz(BizTypeEnum.EMERGENCY_REEVAL_UPGRADE.getType(), emergency.getId(), target);
+        sysMessageService.closeTodoByBiz(BizTypeEnum.EMERGENCY_REEVAL.getType(), emergency.getId(),
+                MessageHandleStatusEnum.CLOSED.getCode());
+        // 留观超时提醒只对「还在留观」有意义：一离开留观（接诊转留观期间可能重发、或已转住院/离院）就关掉
+        if (ended || status == EmergencyStatusEnum.TREATING.getCode()) {
+            sysMessageService.closeTodoByBiz(BizTypeEnum.EMERGENCY_OBS.getType(), emergency.getId(),
+                    MessageHandleStatusEnum.CLOSED.getCode());
+        }
     }
 
     /**
@@ -1360,6 +1387,7 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         }
         EmergencyWaitTodoPayloadVO payload = new EmergencyWaitTodoPayloadVO();
         payload.setPatientName(emergency.getPatientName());
+        payload.setPatientId(emergency.getPatientId() == null ? null : String.valueOf(emergency.getPatientId()));
         payload.setEmergencyNo(emergency.getEmergencyNo());
         payload.setTriageLevelText(levelText);
         payload.setDeptName(emergency.getDeptName());
@@ -2242,6 +2270,7 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
 
         EmergencyReevalDuePayloadVO payload = new EmergencyReevalDuePayloadVO();
         payload.setPatientName(emergency.getPatientName());
+        payload.setPatientId(emergency.getPatientId() == null ? null : String.valueOf(emergency.getPatientId()));
         payload.setEmergencyNo(emergency.getEmergencyNo());
         payload.setTriageLevelText(levelText);
         payload.setDeptName(emergency.getDeptName());
@@ -2289,6 +2318,18 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
                 emergency.getEmergencyNo(), emergency.getPatientName(),
                 EmergencyTriageLevelEnum.getLabel(before), EmergencyTriageLevelEnum.getLabel(after),
                 emergency.getMewsScore() == null ? "" : emergency.getMewsScore(), reason);
+
+        EmergencyLevelUpgradePayloadVO payload = new EmergencyLevelUpgradePayloadVO();
+        payload.setPatientName(emergency.getPatientName());
+        payload.setPatientId(emergency.getPatientId() == null ? null : String.valueOf(emergency.getPatientId()));
+        payload.setEmergencyNo(emergency.getEmergencyNo());
+        payload.setDeptName(emergency.getDeptName());
+        payload.setBeforeLevelText(EmergencyTriageLevelEnum.getLabel(before));
+        payload.setAfterLevelText(EmergencyTriageLevelEnum.getLabel(after));
+        payload.setMewsScore(emergency.getMewsScore());
+        payload.setStatusText(EmergencyStatusEnum.getLabel(emergency.getEmergencyStatus()));
+        String payloadJson = cn.hutool.json.JSONUtil.toJsonStr(payload);
+
         for (Long receiverId : receivers) {
             sysMessageService.sendSystemMessage(
                     receiverId, employeeNameOf(receiverId),
@@ -2298,7 +2339,7 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
                     content, BizTypeEnum.EMERGENCY_REEVAL_UPGRADE.getType(), emergency.getId(),
                     // 升级到 I/II 级是 urgent：这已经不是催办，是抢救令
                     EmergencyTriageLevelEnum.isRedZone(after) ? "urgent" : "warning",
-                    null, 0);
+                    payloadJson, 0);
         }
     }
 

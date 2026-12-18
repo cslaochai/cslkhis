@@ -23,3 +23,8 @@ export function getBoardEmergencyStats() {
 export function getBoardEmergencyList(params) {
   return request.post('/board/emergency/list', params);
 }
+
+/** 病区患者监护（墙屏/顶栏大屏）：全院床位图，不按岗位科室收口；业务页仍用 getBedMap */
+export function getBoardWardBedMap(params) {
+  return request.get('/board/ward/bedMap', {params});
+}

@@ -18,6 +18,8 @@ import java.util.List;
 
 /**
  * 物联网设备档案（台账只读）。
+ * <p>按岗位科室收口（ICU、CSSD、设备调配这些业务页依赖它）。
+ * 监控大屏要全院设备清单，走 {@code /board/iot/device/selectList}。
  */
 @Tag(name = "物联网设备档案")
 @RestController

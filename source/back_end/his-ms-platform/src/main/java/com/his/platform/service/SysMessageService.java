@@ -42,6 +42,18 @@ public interface SysMessageService extends IService<SysMessage> {
     void markRead(Long messageId);
 
     /**
+     * 收件人本人把一条待办型消息就地办结（业务已在别处办完、待办还挂着的存量清理）。
+     *
+     * <p>为什么需要它：催办类待办（病历草稿超时、归档超期…）是快照式的「当时还欠着」，
+     * 业务一旦在别的入口推进了，就只剩收件箱还挂着这条。以前没有手工办结的口子，
+     * 收件人点进去看到的是一份已提交的病历，待办却永远清不掉。
+     *
+     * <p>只改本条、只在本人名下：handle_status 0 → 1（并置已读），不碰同一业务单发给别人的待办——
+     * 一条催办按收件人各存一份，代办别人的等于替别人签字。通知型（handle_status 为空）不可办结。
+     */
+    void closeTodoByMessageId(Long messageId);
+
+    /**
      * 当前登录人全部未读消息置为已读。
      */
     void markAllRead();

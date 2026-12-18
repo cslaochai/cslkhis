@@ -72,7 +72,9 @@
             <el-input-number v-model="tplFormData.totalSource" :max="999" :min="1" class="w-full"/>
           </el-form-item>
           <el-form-item label="门诊诊查费(元)">
-            <el-input-number v-model="tplFormData.diagnosisFee" :min="0" :precision="2" class="w-full"/>
+            <!-- 金额唯一维护入口是「价格管理 → 政策价」，模板只定档位 -->
+            <el-input-number v-model="tplFormData.diagnosisFee" :disabled="true" :min="0" :precision="2"
+                             :controls="false" class="w-full"/>
           </el-form-item>
         </div>
         <div class="grid grid-cols-3 gap-4">
@@ -162,7 +164,7 @@ import {getShiftSelectList, saveScheduleTemplate} from '@/api/appoint';
 import {getClinicRoomListAll, getEmployeeList} from '@/api/system';
 import {shiftOptionLabel, SHIFT_SCOPE_OUTPATIENT, STAFF_TYPE_DOCTOR, STAFF_TYPE_DOCTOR_OPTIONS, staffTypeHasSource, staffTypeText} from '@/lib/scheduleShift';
 import {getTitleLabel} from '@/lib/scheduleTitle';
-import {DIAGNOSIS_TIER_LIST, tierAmount, tierDefaultOf} from '@/lib/diagnosisTier';
+import {DIAGNOSIS_TIER_LIST, loadTierPrices, tierAmount, tierDefaultOf} from '@/lib/diagnosisTier';
 import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 
@@ -209,7 +211,7 @@ const resetTplForm = () => {
     id: null, deptId: null, deptName: '', doctorId: null, doctorName: '', staffType: STAFF_TYPE_DOCTOR,
     weekDay: 1, weekParity: 0, validFrom: '', validUntil: '',
     shiftId: null, startTime: '', endTime: '', totalSource: 20,
-    roomId: null, roomName: '', registFee: 0, diagnosisFee: 9, diagnosisTier: 1, isExpert: 0, expertFee: 0,
+    roomId: null, roomName: '', registFee: 0, diagnosisFee: null, diagnosisTier: 1, isExpert: 0, expertFee: 0,
     isAppointment: 1, appointmentSource: 0, status: 1, remark: '', slots: null,
   };
 };
@@ -463,6 +465,8 @@ watch(visible, (open) => {
     return;
   loadDeptList();
   const row = props.row;
+  // 诊查费档位价取一次（金额权威在价格管理），取完刷新展示金额；取不到就留空
+  loadTierPrices().then(() => onTierChange(tplFormData.value, tplFormData.value.diagnosisTier));
   if (!row) {
     resetTplForm();
     tplShiftDictId.value = null;
@@ -513,7 +517,9 @@ const handleTplSubmit = async () => {
     tplFormData.value.doctorName = emp.empName;
   tplSubmitLoading.value = true;
   try {
-    await saveScheduleTemplate(tplFormData.value);
+    // 诊查费不随模板提交：服务端按档位从政策价重算（价格归财务）
+    const {diagnosisFee, ...payload} = tplFormData.value;
+    await saveScheduleTemplate(payload);
     ElMessage.success(tplFormData.value.id ? '模板已更新' : '模板已创建');
     visible.value = false;
     emit('saved');

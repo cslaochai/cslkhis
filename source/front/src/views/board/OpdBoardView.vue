@@ -233,14 +233,18 @@ onMounted(async () => {
     clockTimer = setInterval(tick, 1000);
   }
   try {
-    const tree = await loadDeptTreeOptions({mode: 'LEAF'});
+    const tree = await loadDeptTreeOptions({mode: 'LEAF', scope: 'ALL'});
     deptOptions.value = flattenDeptTree(tree).filter(d => d.id != null);
   } catch (e) {
     console.error('科室下拉加载失败', e);
   }
   const fromUrl = String(route.query.deptId || '');
   const matched = deptOptions.value.find(d => String(d.id) === fromUrl);
-  const fallback = deptOptions.value.find(d => d.deptType === 3) || deptOptions.value[0];
+  // 没有 URL 绑定（工作区里点开）时先落自己科室，再落第一个门诊科室：
+  // deptType 是逗号串（如 '1,4'），不能用 === 3 判，要按包含关系取
+  const own = deptOptions.value.find(d => String(d.id) === String(localStorage.getItem('deptId') || ''));
+  const outpatient = deptOptions.value.find(d => String(d.deptType || '').split(',').includes('1'));
+  const fallback = own || outpatient || deptOptions.value[0];
   deptId.value = matched ? fromUrl : (fallback ? String(fallback.id) : '');
   await load();
   refreshTimer = setInterval(() => load({silent: true}), REFRESH_MS);

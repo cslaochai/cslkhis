@@ -364,7 +364,6 @@ CREATE TABLE `biz_day_surgery_item` (
   `max_stay_hours` int NOT NULL DEFAULT '48' COMMENT '最长滞留小时数',
   `operation_level` tinyint NOT NULL DEFAULT '2' COMMENT '手术级别',
   `anesthesia_type` tinyint COMMENT '麻醉方式（1-局部麻醉 2-椎管内麻醉 3-全身麻醉 4-神经阻滞 5-其他）',
-  `standard_fee` decimal(10,2) COMMENT '标准费用',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-启用 0-停用）',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
   `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',

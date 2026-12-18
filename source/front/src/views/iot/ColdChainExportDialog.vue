@@ -35,7 +35,7 @@
  */
 import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {iotColdChainRecords} from '@/api/iot';
+import {iotBoardColdChainRecords as iotColdChainRecords} from '@/api/iotBoard';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -142,3 +142,4 @@ const doExport = async () => {
   }
 };
 </script>
+

@@ -10,6 +10,7 @@ import com.his.workflow.service.FlowRuntimeService;
 import com.his.workflow.vo.FlowDispatchResultVO;
 import com.his.workflow.vo.FlowHistoryVO;
 import com.his.workflow.vo.FlowInstanceVO;
+import com.his.workflow.vo.FlowRouteVO;
 import com.his.workflow.vo.FlowTaskVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -52,6 +53,12 @@ public class FlowRuntimeController {
     /**
      * 我已处理的流程（已办）：审批人签完字之后仍要能回看这张单，否则待办一处理就彻底消失。
      */
+    @GetMapping("/listMyStarted")
+    @PreAuthorize("isAuthenticated()")
+    public Result<PageResult<FlowTaskVO>> listMyStarted(@Valid FlowTaskPageQueryDTO query) {
+        return Result.success(flowRuntimeService.listMyStarted(query));
+    }
+
     @GetMapping("/listMyHandled")
     @PreAuthorize("hasAuthority('workflow:task:handle')")
     public Result<PageResult<FlowTaskVO>> listMyHandled(@Valid FlowTaskPageQueryDTO query) {
@@ -98,6 +105,15 @@ public class FlowRuntimeController {
     @PreAuthorize("isAuthenticated()")
     public Result<List<FlowHistoryVO>> listHistory(@RequestParam Long instanceId) {
         return Result.success(flowRuntimeService.listHistory(instanceId));
+    }
+
+    /**
+     * 审批路径：走哪些节点、走到哪、下一步交给谁。待办处置框里展示，审批人据此判断该不该签。
+     */
+    @GetMapping("/getRoute")
+    @PreAuthorize("isAuthenticated()")
+    public Result<FlowRouteVO> getRoute(@RequestParam Long instanceId) {
+        return Result.success(flowRuntimeService.getRoute(instanceId));
     }
 
     @GetMapping("/listByBusinessId")

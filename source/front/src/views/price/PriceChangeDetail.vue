@@ -39,6 +39,8 @@
       <div v-else-if="!loading" class="py-8 text-center text-slate-400">未取到调价单</div>
     </div>
     <template #footer>
+      <!-- 统一待办在这里塞「通过/驳回」，不必关掉详情回列表再点 -->
+      <slot name="actions"/>
       <el-button @click="visible = false">关闭</el-button>
     </template>
   </el-dialog>

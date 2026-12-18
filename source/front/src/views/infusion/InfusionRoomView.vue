@@ -203,7 +203,7 @@
         <el-table-column label="滴速" prop="dripRate" width="80"/>
         <el-table-column label="余量(ml)" prop="remainingVolume" width="100"/>
         <el-table-column label="护士" prop="nurseName" width="100"/>
-        <el-table-column label="备注" prop="remark"/>
+        <el-table-column label="备注" min-width="160" prop="remark" show-overflow-tooltip/>
       </el-table>
     </el-dialog>
   </div>

@@ -38,9 +38,6 @@
         <el-table-column label="麻醉方式" width="120">
           <template #default="{ row }">{{ anesText(row.anesthesiaType) }}</template>
         </el-table-column>
-        <el-table-column align="right" label="标准费用(元)" width="120">
-          <template #default="{ row }">{{ row.standardFee ?? '' }}</template>
-        </el-table-column>
         <el-table-column label="状态" width="90">
           <template #default="{ row }">
             <el-tag :type="Number(row.status) === 1 ? 'success' : 'info'" size="small">

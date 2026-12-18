@@ -83,7 +83,7 @@
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {equipmentListPage} from '@/api/equipment';
-import {iotDeviceSelectList, iotEventListPage, iotLatestList} from '@/api/iot';
+import {iotBoardDeviceSelectList as iotDeviceSelectList, iotBoardEventListPage as iotEventListPage, iotBoardLatestList as iotLatestList} from '@/api/iotBoard';
 
 const STALE_MS = 120_000;
 const MIN_ALARM_LEVEL = 2;
@@ -322,6 +322,7 @@ onMounted(async () => {
 });
 onUnmounted(() => timer && clearInterval(timer));
 </script>
+
 
 
 

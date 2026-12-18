@@ -138,7 +138,6 @@ public class DaySurgeryServiceImpl extends ServiceImpl<BizDaySurgeryApplyMapper,
         Integer hours = dto.getMaxStayHours() == null || dto.getMaxStayHours() <= 0 ? 48 : dto.getMaxStayHours();
         entity.setMaxStayHours(hours);
         entity.setAnesthesiaType(dto.getAnesthesiaType());
-        entity.setStandardFee(dto.getStandardFee());
         entity.setOperationLevel(dto.getOperationLevel());
         entity.setRemark(TextUtil.cut(dto.getRemark(), 512));
         if (isNew) {

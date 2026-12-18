@@ -80,9 +80,9 @@
             <p class="col-span-2"><strong>联系电话：</strong>{{ payloadObj.contactPhone || '' }}</p>
           </div>
         </div>
-        <div class="mt-3 space-y-2 border-t pt-3">
-          <el-button type="primary" @click="goTarget">前往{{ gotoTarget?.label || '转诊管理' }}</el-button>
-        </div>
+        <p class="mt-3 border-t pt-3 text-xs text-slate-400">
+          转诊确认由开单科室或转入科室在转诊单上办理；总值班在本条待办里协调，协调完直接办结。
+        </p>
       </template>
 
       <!-- 急诊候诊超时：弹框内直接接诊（厂商做法是「就地办完」，不是再跳一次页面）。
@@ -106,10 +106,39 @@
                      type="primary" @click="acceptEmergency">
             接诊该患者
           </el-button>
-          <div class="flex items-center gap-3">
-            <el-button link type="primary" @click="goTarget">前往{{ gotoTarget?.label || '急诊工作站' }}</el-button>
-            <span class="text-xs text-slate-400">接诊后患者离开候诊队列，本待办自动闭环；他人已接诊时后端会拒绝。</span>
+          <p class="text-xs text-slate-400">接诊后患者离开候诊队列，本待办自动闭环；他人已接诊时后端会拒绝。</p>
+        </div>
+      </template>
+
+      <!-- 分诊级别上调：这是抢救令，落点必须是这位患者本人。payload 曾经整段为 null，
+           点「处理」只能落到一张与他无关的默认队列——患者一旦转住院，就变成「找不到这个人」。 -->
+      <template v-else-if="isEmgUpgrade">
+        <div class="space-y-3 text-sm">
+          <div class="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3">
+            <span class="font-semibold text-red-700">{{ emgInfo.patientName || '患者' }}</span>
+            <el-tag v-if="emgInfo.beforeLevelText || emgInfo.afterLevelText" size="small" type="danger">
+              {{ emgInfo.beforeLevelText || '—' }} → {{ emgInfo.afterLevelText || '—' }}
+            </el-tag>
+            <el-tag v-if="emgInfo.mewsScore != null" size="small" type="info">MEWS {{ emgInfo.mewsScore }} 分</el-tag>
           </div>
+          <div class="grid grid-cols-2 gap-2">
+            <p v-if="emgInfo.emergencyNo"><strong>急诊号：</strong>{{ emgInfo.emergencyNo }}</p>
+            <p v-if="emgInfo.deptName"><strong>就诊科室：</strong>{{ emgInfo.deptName }}</p>
+            <p v-if="emgInfo.statusText"><strong>发出时状态：</strong>{{ emgInfo.statusText }}</p>
+            <p><strong>通知时间：</strong>{{ fmtTime(message.sendTime) }}</p>
+          </div>
+        </div>
+        <div class="mt-3 space-y-2 border-t pt-3">
+          <p v-if="message.handleStatus !== 0" class="text-sm text-slate-500">
+            该患者已由临床接手或已离科，本通知已闭环（{{ message.handleStatus === 2 ? '已关闭' : '已处理' }}），无需再处置。
+          </p>
+          <template v-else>
+            <el-button v-perm="'opd:emergencyDoctor:edit'" :loading="emgAccepting" type="primary"
+                       @click="acceptEmergency">
+              接诊该患者
+            </el-button>
+            <p class="text-xs text-slate-400">接诊即接手这位患者，本通知随之闭环（他人先接诊时后端会拒绝）。</p>
+          </template>
         </div>
       </template>
 
@@ -154,27 +183,57 @@
         </div>
       </template>
 
+      <!-- 急诊交班接收：移交清单逐条摊开，核对完直接办结（交班提交即自动承接，没有回执接口） -->
+      <template v-else-if="isEmgHo">
+        <EmgHandoverTodoHandle :message="message" @processed="onInnerProcessed"/>
+      </template>
+
+      <!-- 签名资格复核 / 需办证书：弹框内办理证书或吊销证书 -->
+      <template v-else-if="isSignReview">
+        <SignReviewTodoHandle :message="message" @processed="onInnerProcessed"/>
+      </template>
+
+      <!-- 病历待补签：弹框内写原因 + PIN 完成补签（与医生站「我的待补签」同一接口） -->
+      <template v-else-if="isMakeupSign">
+        <MakeupSignTodoHandle :message="message" @processed="onInnerProcessed"/>
+      </template>
+
+      <!-- 会诊邀请/进展：弹框内接诊与完成（结论直接回写住院病历），不跳会诊管理 -->
+      <template v-else-if="isConsult">
+        <ConsultTodoHandle :message="message" @processed="onInnerProcessed"/>
+      </template>
+
+      <!-- 住院文书草稿超时：就地补要素并提交（签名、临床否决项与住院工作台同一套） -->
+      <template v-else-if="isInpatDraft">
+        <InpatDraftTodoHandle :message="message" @processed="onInnerProcessed"/>
+      </template>
+
+      <!-- 门诊病历类待办（草稿超时未提交 / 归档超期 / 质控问题 / 移交代补）：就地补交或办结，
+           不再跳「病历列表 / 医生工作站」。跳转的两个硬伤：收件人常是科室上级/质控岗，
+           没有医生站菜单（一跳就被守卫弹回工作台）；病历可能早已提交，列表里根本查不到这张单。 -->
+      <template v-else-if="isEmr">
+        <EmrTodoHandle :message="message" @processed="onInnerProcessed"/>
+      </template>
+
       <!-- 检查/检验报告：结构化 HTML -->
       <template v-else-if="htmlContent">
         <div v-html="htmlContent"></div>
       </template>
 
-      <!-- 兜底：未接通消息内闭环的类型，展示消息正文 + 落地页面入口。
-           待办型（急诊接诊/分诊复评/值班日志签收/发药…）必须给「前往…处理」，
-           只显示一段正文等于让用户看完就算办完了。 -->
+      <!-- 其余类型：就地摊开事实（正文 + payload 业务要素），不再给「前往某页」的跳转。
+           处置动作分两类：待办型在 footer 办结，通知型在 footer 标记已读。 -->
       <template v-else-if="!loading && message">
-        <p class="whitespace-pre-wrap text-sm text-slate-600">{{ message.content }}</p>
-        <div v-if="gotoTarget" class="mt-3 border-t pt-3">
-          <el-button data-testid="msg-goto-target" type="primary" @click="goTarget">
-            前往{{ gotoTarget.label }}{{ gotoVerb }}
-          </el-button>
-          <p class="mt-1.5 text-xs text-slate-400">这类消息在业务页面闭环，收件箱只做提醒。</p>
-        </div>
+        <MessageBizInfo :message="message"/>
       </template>
     </div>
     <template #footer>
-      <el-button v-if="isConsult" data-testid="msg-goto-consult" type="primary" @click="goConsult">
-        前往会诊管理
+      <el-button v-if="showCloseTodo" v-perm="'portal:messages:edit'" :loading="closingTodo" type="primary"
+                 @click="doCloseTodo">
+        办结本条待办
+      </el-button>
+      <el-button v-else-if="showMarkRead" v-perm="'portal:messages:edit'" :loading="markingRead" type="primary"
+                 @click="doMarkRead">
+        标记已读
       </el-button>
       <el-button @click="visible = false">关闭</el-button>
     </template>
@@ -184,7 +243,6 @@
 <script setup>
 import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {useRouter} from 'vue-router';
 import {
   getCriticalValueDetail,
   getInspectionDetail,
@@ -194,7 +252,15 @@ import {
 } from '@/api/medicaltech';
 import {dutyCallArrive, getDutyCallDetail} from '@/api/dutyCall';
 import {updateEmergencyStatus} from '@/api/emergency';
-import {messageCatalogOf, messageGotoQuery, messageGotoTarget, messageLabel} from '@/lib/messageCatalog';
+import {closeTodoMessage, readMessage} from '@/api/system';
+import EmrTodoHandle from '@/components/his/EmrTodoHandle.vue';
+import InpatDraftTodoHandle from '@/components/his/InpatDraftTodoHandle.vue';
+import ConsultTodoHandle from '@/components/his/ConsultTodoHandle.vue';
+import SignReviewTodoHandle from '@/components/his/SignReviewTodoHandle.vue';
+import MakeupSignTodoHandle from '@/components/his/MakeupSignTodoHandle.vue';
+import EmgHandoverTodoHandle from '@/components/his/EmgHandoverTodoHandle.vue';
+import MessageBizInfo from '@/components/his/MessageBizInfo.vue';
+import {messageLabel} from '@/lib/messageCatalog';
 
 const props = defineProps({
   modelValue: {type: Boolean, required: true},
@@ -210,18 +276,73 @@ const isCritical = computed(() => bizType.value === 'critical');
 // 听班呼叫：待办型消息必须在这里闭环「到岗应答」—— 只标已读等于没应答，
 // 呼叫单还是「待到岗」，收件箱却看着像处理过了。
 const isDutyCall = computed(() => bizType.value === 'duty-call' || bizType.value === 'duty-call-esc');
-// 会诊邀请与会诊进展（接诊/完成）共用 bizType=consult，正文即全部信息，另给一个跳转到会诊工作台的入口
+// 会诊邀请与会诊进展共用 bizType=consult：弹框内接诊 / 填结论完成，完成即回写住院病历
 const isConsult = computed(() => bizType.value === 'consult');
-const router = useRouter();
-const goConsult = () => {
-  visible.value = false;
-  router.push({name: 'Consultation'});
-};
 // 急诊候诊超时：就地接诊（biz_id = 急诊记录 id，见 EmergencyServiceImpl#escalateOne 发送处）
 const isEmgWait = computed(() => bizType.value === 'emg-wait');
+// 分诊级别上调：同为急诊待办，但落点按患者而非候诊队列（见 messageCatalog 的 emg-reeval-up）
+const isEmgUpgrade = computed(() => bizType.value === 'emg-reeval-up');
 // 值班协调（转诊催办）：转诊确认/取消限定开单科室或转入科室人员（ReferralServiceImpl#assertReferralAccessible），
-// 总值班是协调人，不给他一键流转按钮，只把单据信息讲全 + 送到转诊管理页
+// 总值班是协调人，不给他一键流转按钮，只把单据信息讲全
 const isDutyCoord = computed(() => bizType.value === 'duty-coord');
+// 门诊病历类消息：在弹框内就地处置（补交 / 办结），没有落地页跳转
+const EMR_BIZ_TYPES = ['emr-draft-overdue', 'emr-arch', 'emr-qc', 'emr-draft-handover'];
+const isEmr = computed(() => EMR_BIZ_TYPES.includes(bizType.value));
+// 住院文书草稿超时：弹框内补要素 + 提交（签名/否决项与住院工作台同一套）
+const isInpatDraft = computed(() => bizType.value === 'inpat-draft-overdue');
+// 急诊交班接收：移交清单 + 确认办结（交班提交即自动承接）
+const isEmgHo = computed(() => bizType.value === 'emg-ho');
+// 签名资格复核 / 需办证书：biz_id = 员工 id，弹框内可签发或吊销
+const isSignReview = computed(() => bizType.value === 'sign-review');
+// 病历待补签：biz_id = 病历 id，本人写原因 + PIN 补签
+const isMakeupSign = computed(() => bizType.value === 'sign');
+/** 面板内已经自带动作与办结的类型：footer 不再重复给按钮 */
+const SELF_ACTION_TYPES = [
+  'critical', 'duty-call', 'duty-call-esc',
+  'emg-wait', 'emg-reeval-up', 'emg-ho',
+  'consult', 'inpat-draft-overdue',
+  'sign-review', 'sign',
+  ...EMR_BIZ_TYPES,
+];
+const selfAction = computed(() => SELF_ACTION_TYPES.includes(bizType.value));
+/** 待办型未办结：footer 给「办结本条待办」 */
+const showCloseTodo = computed(() => !selfAction.value && props.message?.handleStatus === 0);
+/** 通知型未读：footer 给「标记已读」（已读即闭环，只改本人这条消息） */
+const showMarkRead = computed(() => !selfAction.value
+    && props.message?.handleStatus == null
+    && Number(props.message?.readStatus) === 0);
+const closingTodo = ref(false);
+const markingRead = ref(false);
+const doCloseTodo = async () => {
+  closingTodo.value = true;
+  try {
+    await closeTodoMessage(props.message.messageId);
+    ElMessage.success('已办结');
+    emit('processed');
+    visible.value = false;
+  } catch (error) {
+    console.error('办结待办失败', error);
+  } finally {
+    closingTodo.value = false;
+  }
+};
+const doMarkRead = async () => {
+  markingRead.value = true;
+  try {
+    await readMessage(props.message.messageId);
+    emit('processed');
+    visible.value = false;
+  } catch (error) {
+    console.error('标记已读失败', error);
+  } finally {
+    markingRead.value = false;
+  }
+};
+/** 子面板处置完成（补交/接诊/提交/办结）：刷新列表并关闭弹框，人留在待办页 */
+const onInnerProcessed = () => {
+  emit('processed');
+  visible.value = false;
+};
 const payloadObj = computed(() => {
   try {
     return typeof props.message?.payload === 'string' ? JSON.parse(props.message.payload) : (props.message?.payload || {});
@@ -230,6 +351,29 @@ const payloadObj = computed(() => {
   }
 });
 const emgAccepting = ref(false);
+/**
+ * 分诊升级消息的展示口径：payload 优先，历史消息（581 之前发出的 payload 为 null）退回标题/正文解析。
+ * 标题是固定格式「急诊分诊升级：{患者}（{前} → {后}）」，正文是「急诊 {急诊号} 患者 {患者} 的分诊级别由…（MEWS n 分）」，
+ * 解析不出来的字段就整行不显示——比渲染一排「—」更像系统，而不是坏掉的系统。
+ */
+const emgInfo = computed(() => {
+  const p = payloadObj.value || {};
+  const title = String(props.message?.title || '');
+  const content = String(props.message?.content || '');
+  const nameInTitle = title.match(/：(.*?)（/);
+  const levelInTitle = title.match(/（(.*?)\s*→\s*(.*?)）/);
+  const noInContent = content.match(/急诊\s*(JZ\w+)/);
+  const mewsInContent = content.match(/MEWS\s*(\d+)\s*分/);
+  return {
+    patientName: p.patientName || (nameInTitle ? nameInTitle[1] : ''),
+    beforeLevelText: p.beforeLevelText || (levelInTitle ? levelInTitle[1] : ''),
+    afterLevelText: p.afterLevelText || (levelInTitle ? levelInTitle[2] : ''),
+    emergencyNo: p.emergencyNo || (noInContent ? noInContent[1] : ''),
+    deptName: p.deptName || '',
+    mewsScore: p.mewsScore != null ? p.mewsScore : (mewsInContent ? Number(mewsInContent[1]) : null),
+    statusText: p.statusText || '',
+  };
+});
 const overdueMinutes = computed(() => {
   const wait = Number(payloadObj.value.waitMinutes || 0);
   const target = Number(payloadObj.value.targetSeeMinutes || 0);
@@ -254,17 +398,7 @@ const acceptEmergency = async () => {
   }
 };
 
-/** 无消息内闭环的类型（急诊接诊/分诊复评/值班日志签收…）跳到业务页面办理 */
-const gotoTarget = computed(() => messageGotoTarget(bizType.value));
-/** 待办型说「处理」，通知型说「查看」——通知看完即可，不假装有处置动作 */
-const gotoVerb = computed(() => (messageCatalogOf(bizType.value).kind === 'notify' ? '查看' : '处理'));
-const gotoLocation = computed(() => messageGotoQuery(props.message));
-const goTarget = () => {
-  const location = gotoLocation.value;
-  if (!location) return;
-  visible.value = false;
-  router.push(location);
-};
+/** 收件箱不再有落地页跳转：处置都在本弹框内完成，没有「前往某页」的入口，也不需要探菜单权限 */
 const loading = ref(false);
 // inspection / report 走结构化 HTML（与报告详情同口径）；critical 走 Vue 模板（带动作）
 const htmlContent = ref('');

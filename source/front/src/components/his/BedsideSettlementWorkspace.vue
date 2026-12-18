@@ -3,7 +3,6 @@
     <!-- ============== 顶栏：病区 + 搜索 ============== -->
     <div class="flex shrink-0 items-center gap-3">
       <span class="text-sm font-medium text-slate-700">床旁结算</span>
-      <span class="text-xs text-slate-400">在院患者 · 按床号排序 · 数据范围按当前岗位科室收口</span>
       <div class="ml-auto flex items-center gap-2">
         <el-input v-model="keyword" clearable placeholder="搜患者姓名/患者号" style="width: 200px"
                   @keyup.enter="loadBoard" @clear="loadBoard"/>

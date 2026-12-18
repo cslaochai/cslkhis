@@ -133,7 +133,7 @@
  */
 import {computed, onMounted, onUnmounted, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {iotColdChainSummary, iotDeviceSelectList, iotEventListPage, iotLatestList} from '@/api/iot';
+import {iotBoardColdChainSummary as iotColdChainSummary, iotBoardDeviceSelectList as iotDeviceSelectList, iotBoardEventListPage as iotEventListPage, iotBoardLatestList as iotLatestList} from '@/api/iotBoard';
 import DeviceHistoryDialog from './DeviceHistoryDialog.vue';
 import ColdChainExportDialog from './ColdChainExportDialog.vue';
 
@@ -330,3 +330,4 @@ onUnmounted(() => {
   if (timer) clearInterval(timer);
 });
 </script>
+

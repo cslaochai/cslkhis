@@ -12,6 +12,7 @@ import com.his.common.enums.FlowAiActionEnum;
 import com.his.common.enums.FlowDefinitionStatusEnum;
 import com.his.common.enums.FlowInstanceStatusEnum;
 import com.his.common.enums.FlowNodeTypeEnum;
+import com.his.common.enums.FlowRouteStepStateEnum;
 import com.his.common.enums.FlowSkipTypeEnum;
 import com.his.common.enums.FlowTaskStatusEnum;
 import com.his.common.exception.BusinessException;
@@ -49,6 +50,8 @@ import com.his.workflow.support.FlowConditionEvaluator;
 import com.his.workflow.vo.FlowDispatchResultVO;
 import com.his.workflow.vo.FlowHistoryVO;
 import com.his.workflow.vo.FlowInstanceVO;
+import com.his.workflow.vo.FlowRouteStepVO;
+import com.his.workflow.vo.FlowRouteVO;
 import com.his.workflow.vo.FlowTaskVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -76,6 +79,11 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
      * 单次推进最多走多少步：防止配置成环把请求拖死
      */
     private static final int MAX_STEPS = 20;
+
+    /**
+     * 起始节点编码：审批路径从它开始正向推导（与 sys_flow_definition.model_json 的 nodes 首项一致）
+     */
+    private static final String START_NODE_CODE = "START";
 
     /**
      * 意图路由最低置信度，低于则拒绝启动（宁可让患者补充描述，也不猜）
@@ -767,12 +775,77 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
         // 同角色互审（收费员→收费处复核）时发起人自己也命中审批人表达式，但引擎禁止自审（approve/reject 会拦），
         // 这种「点不动的待办」不能出现在发起人的待办列表里
         Set<Long> selfStartedInstanceIds = selfStartedInstanceIds(page.getRecords(), operatorId(user));
+        Map<String, List<String>> nameCache = new LinkedHashMap<>();
         List<FlowTaskVO> mine = page.getRecords().stream()
                 .filter(task -> canHandle(task.getAssigneeExpr(), user))
                 .filter(task -> !selfStartedInstanceIds.contains(task.getInstanceId()))
-                .map(this::toTaskVO)
+                .map(task -> {
+                    FlowTaskVO vo = toTaskVO(task);
+                    vo.setHandlerNames(handlerNamesOf(task.getAssigneeExpr(), nameCache));
+                    return vo;
+                })
                 .toList();
         return PageResult.of(mine.size(), page.getCurrent(), page.getSize(), page.getPages(), mine);
+    }
+
+    /**
+     * 我发起的流程：发起人看自己的单走到哪一步、现在压在谁手上。
+     *
+     * <p>和「待办」是两件事：待办是「要我签字的」，这里是我发起、等别人签的。发起人唯一能做的动作是催办，
+     * 所以每行带上当前 PENDING 任务的 taskId（urge 按 taskId 找人）；已终结的实例没有任务行，也就没有可催的对象。
+     */
+    @Override
+    public PageResult<FlowTaskVO> listMyStarted(FlowTaskPageQueryDTO query) {
+        CurrentUser user = UserUtils.getCurrentUser();
+        if (user == null) {
+            throw new BusinessException("未登录");
+        }
+        LambdaQueryWrapper<FlowInstance> wrapper = new LambdaQueryWrapper<FlowInstance>()
+                .eq(FlowInstance::getStartedByUserId, operatorId(user))
+                .orderByDesc(FlowInstance::getCreateTime);
+        if (TextUtil.hasText(query.getKeyword())) {
+            String kw = query.getKeyword().trim();
+            wrapper.and(w -> w.like(FlowInstance::getFlowName, kw).or().like(FlowInstance::getBusinessId, kw));
+        }
+        Page<FlowInstance> page = instanceMapper.selectPage(
+                new Page<>(query.getPageNum(), query.getPageSize()), wrapper);
+        List<FlowInstance> instances = page.getRecords();
+        if (instances.isEmpty()) {
+            return PageResult.of(0, page.getCurrent(), page.getSize(), page.getPages(), List.of());
+        }
+        // 当前压在谁手上：一次批量取这批实例的待办行，同实例多行时取最早建的那条
+        Map<Long, FlowTask> pendingOf = taskMapper.selectList(new LambdaQueryWrapper<FlowTask>()
+                        .in(FlowTask::getInstanceId, instances.stream().map(FlowInstance::getId).toList())
+                        .eq(FlowTask::getTaskStatus, FlowTaskStatusEnum.PENDING.getCode())
+                        .orderByAsc(FlowTask::getCreateTime))
+                .stream().collect(Collectors.toMap(FlowTask::getInstanceId, t -> t, (a, b) -> a));
+        Map<String, List<String>> nameCache = new LinkedHashMap<>();
+        List<FlowTaskVO> rows = instances.stream().map(instance -> {            FlowTaskVO vo = new FlowTaskVO();
+            vo.setInstanceId(instance.getId());
+            vo.setFlowCode(instance.getFlowCode());
+            vo.setFlowName(instance.getFlowName());
+            vo.setBusinessId(instance.getBusinessId());
+            vo.setNodeCode(instance.getNodeCode());
+            vo.setNodeName(instance.getNodeName());
+            vo.setNodeType(instance.getNodeType());
+            vo.setStatusLabel(FlowInstanceStatusEnum.getLabel(instance.getFlowStatus()));
+            vo.setCreateTime(instance.getCreateTime());
+            FlowTask pending = pendingOf.get(instance.getId());
+            if (pending == null) {
+                // 已通过/驳回/撤回：没有待办行，前端据此不给催办
+                vo.setTaskStatus(instance.getFlowStatus());
+                return vo;
+            }
+            vo.setTaskId(pending.getId());
+            vo.setTaskStatus(pending.getTaskStatus());
+            vo.setDueTime(pending.getDueTime());
+            vo.setRemindTime(pending.getRemindTime());
+            vo.setAssigneeName(TextUtil.hasText(pending.getAssigneeName())
+                    ? pending.getAssigneeName() : handlersOf(nodeByCode(instance.getDefinitionId(), instance.getNodeCode())));
+            vo.setHandlerNames(handlerNamesOf(pending.getAssigneeExpr(), nameCache));
+            return vo;
+        }).toList();
+        return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), rows);
     }
 
     /** 本页待办里由当前用户自己发起的实例 ID（这些待办不可由本人审批） */
@@ -810,9 +883,171 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
                 .stream().map(this::toHistoryVO).toList();
     }
 
+    /**
+     * 审批路径：沿流程配置把这条单据的整条链路走一遍，标出每一步办到哪、下一步交给谁。
+     *
+     * <p>为什么不直接返回历史轨迹：轨迹只记"已经走过的"，审批人要判断该不该签，缺的是**还没到的**——
+     * 尤其是网关后面的分档审批（采购超 5 万才到院领导），不把整条链摆出来，他根本不知道签完字会不会
+     * 到自己上级那里。这里按当前实例变量把网关也算出实际分支，候选人按节点 permission_flag 实时解析。
+     *
+     * <p>只读：不推进实例、不建待办、不发消息。
+     */
     @Override
-    public List<FlowInstanceVO> listByBusinessId(String businessId) {
-        if (!TextUtil.hasText(businessId)) {
+    public FlowRouteVO getRoute(Long instanceId) {
+        FlowInstance instance = instanceId == null ? null : instanceMapper.selectById(instanceId);
+        if (instance == null) {
+            // 实例被清理（历史补数单据常这样）：路径没法推，返回空让前端不渲染，不当成接口错误
+            return null;
+        }
+        FlowRouteVO vo = new FlowRouteVO();
+        vo.setInstanceId(instance.getId());
+        vo.setFlowCode(instance.getFlowCode());
+        vo.setFlowName(instance.getFlowName());
+        vo.setBusinessId(instance.getBusinessId());
+        vo.setFlowStatus(instance.getFlowStatus());
+        vo.setStatusLabel(FlowInstanceStatusEnum.getLabel(instance.getFlowStatus()));
+        vo.setCurrentNodeCode(instance.getNodeCode());
+        vo.setCurrentNodeName(instance.getNodeName());
+
+        boolean running = Objects.equals(FlowInstanceStatusEnum.RUNNING.getCode(), instance.getFlowStatus());
+        // 已签字的节点以流转轨迹为准：biz_flow_task 只留终态行，撤回/作废会翻 CANCELED，签字人只剩轨迹记得
+        Map<String, FlowHisTask> signedOf = new LinkedHashMap<>();
+        for (FlowHisTask his : hisTaskMapper.selectList(new LambdaQueryWrapper<FlowHisTask>()
+                .eq(FlowHisTask::getInstanceId, instance.getId())
+                .orderByAsc(FlowHisTask::getCreateTime))) {
+            if (Objects.equals(FlowTaskStatusEnum.PASS.getCode(), his.getAction())) {
+                signedOf.put(his.getNodeCode(), his);
+            }
+        }
+
+        JsonNode variables = conditionEvaluator.parse(instance.getVariableJson());
+        List<FlowRouteStepVO> steps = new ArrayList<>();
+        FlowNode node = nodeByCode(instance.getDefinitionId(), START_NODE_CODE);
+        for (int guard = 0; node != null && guard < MAX_STEPS; guard++) {
+            steps.add(routeStepOf(node, instance, signedOf, running));
+            if (Objects.equals(FlowNodeTypeEnum.END.getCode(), node.getNodeType())) {
+                break;
+            }
+            node = Objects.equals(FlowNodeTypeEnum.GATEWAY.getCode(), node.getNodeType())
+                    ? pickByCondition(instance, node, variables)
+                    : passTarget(instance, node);
+        }
+        vo.setSteps(steps);
+        // 当前节点名以配置为准：实例上的 node_name 是流转那一刻的快照，配置改名后不回填就永远显示旧名
+        steps.stream().filter(s -> Objects.equals(s.getNodeCode(), instance.getNodeCode())).findFirst()
+                .ifPresent(s -> vo.setCurrentNodeName(s.getNodeName()));
+        // 下一步交给谁：从当前节点往后找第一个审批节点。当前节点本身就是"这一步"，不算下一步，
+        // 否则每个审批人看到的都是"下一步还是我"。
+        int currentIdx = -1;
+        for (int i = 0; i < steps.size(); i++) {
+            if (Objects.equals(steps.get(i).getNodeCode(), instance.getNodeCode())) {
+                currentIdx = i;
+                break;
+            }
+        }
+        if (running) {
+            for (int i = Math.max(currentIdx, 0) + 1; i < steps.size(); i++) {
+                FlowRouteStepVO step = steps.get(i);
+                boolean pending = FlowRouteStepStateEnum.CURRENT.getCode().equals(step.getState())
+                        || FlowRouteStepStateEnum.WAITING.getCode().equals(step.getState());
+                if (pending && Objects.equals(FlowNodeTypeEnum.APPROVAL.getCode(), step.getNodeType())) {
+                    vo.setNextNodeName(step.getNodeName());
+                    vo.setNextHandlers(step.getExpectedHandlers());
+                    break;
+                }
+            }
+            // 后面没有审批节点了：签字当场完事，别让审批人以为还要等谁
+            vo.setEndingAfterSubmit(!TextUtil.hasText(vo.getNextNodeName()));
+        }
+        return vo;
+    }
+
+    /**
+     * 单个节点在路径上的展示形态：签过字的带人和意见，当前节点带候选我，没到的带候选人。
+     */
+    private FlowRouteStepVO routeStepOf(FlowNode node, FlowInstance instance,
+                                        Map<String, FlowHisTask> signedOf, boolean running) {
+        FlowRouteStepVO step = new FlowRouteStepVO();
+        step.setNodeCode(node.getNodeCode());
+        step.setNodeName(node.getNodeName());
+        step.setNodeType(node.getNodeType());
+        step.setNodeTypeLabel(FlowNodeTypeEnum.getLabel(node.getNodeType()));
+        int type = node.getNodeType() == null ? -1 : node.getNodeType();
+        FlowHisTask signed = signedOf.get(node.getNodeCode());
+        boolean isCurrent = running && Objects.equals(node.getNodeCode(), instance.getNodeCode());
+        if (signed != null) {
+            // 节点名取签字当时的快照：配置后来改过名（科室审批→药事复核），历史单据要显示当时叫什么
+            step.setNodeName(TextUtil.hasText(signed.getNodeName()) ? signed.getNodeName() : node.getNodeName());
+            step.setState(FlowRouteStepStateEnum.FINISHED.getCode());
+            step.setStateLabel(FlowRouteStepStateEnum.FINISHED.getLabel());
+            step.setApproverName(signed.getApproverName());
+            step.setHandleTime(signed.getCreateTime());
+            step.setMessage(signed.getMessage());
+        } else if (isCurrent) {
+            step.setState(FlowRouteStepStateEnum.CURRENT.getCode());
+            step.setStateLabel(FlowRouteStepStateEnum.CURRENT.getLabel());
+            step.setExpectedHandlers(handlersOf(node));
+        } else if (type == FlowNodeTypeEnum.START.getCode()) {
+            // 开始节点不一定有轨迹行（历史补数实例没记），用实例的发起人兜底
+            step.setState(FlowRouteStepStateEnum.FINISHED.getCode());
+            step.setStateLabel("已发起");
+            step.setApproverName(instance.getStartedByName());
+            step.setHandleTime(instance.getCreateTime());
+        } else if (type == FlowNodeTypeEnum.END.getCode()) {
+            // 结束节点没有"人"，走到它就是流程终态
+            step.setState(running ? FlowRouteStepStateEnum.WAITING.getCode()
+                    : FlowRouteStepStateEnum.FINISHED.getCode());
+            step.setStateLabel(running ? "结束" : "已结束");
+        } else if (!running) {
+            // 实例已终结：网关/自动节点必定已走过，剩下的审批节点才不会到了
+            if (type == FlowNodeTypeEnum.AUTO.getCode() || type == FlowNodeTypeEnum.GATEWAY.getCode()) {
+                step.setState(FlowRouteStepStateEnum.FINISHED.getCode());
+                step.setStateLabel("自动通过");
+            } else {
+                step.setState(FlowRouteStepStateEnum.UNREACHED.getCode());
+                step.setStateLabel(FlowRouteStepStateEnum.UNREACHED.getLabel());
+            }
+        } else {
+            step.setState(FlowRouteStepStateEnum.WAITING.getCode());
+            step.setStateLabel(type == FlowNodeTypeEnum.APPROVAL.getCode()
+                    ? FlowRouteStepStateEnum.WAITING.getLabel() : "自动通过");
+            step.setExpectedHandlers(handlersOf(node));
+        }
+        return step;
+    }
+
+    /**
+     * 节点候选处理人的全名单（不只是「前 5 个 + 等 N 人」）：列表里那一栏被列宽一截就只剩两个人名，
+     * 审批人说不出「到底谁该办」、发起人也说不出「在催谁」。同一个表达式在页内只解析一次。
+     */
+    private List<String> handlerNamesOf(String assigneeExpr, Map<String, List<String>> cache) {
+        if (!TextUtil.hasText(assigneeExpr)) {
+            return List.of();
+        }
+        return cache.computeIfAbsent(assigneeExpr, expr -> receiversOf(expr).stream()
+                .map(EmployeeBriefVO::getEmpName).filter(TextUtil::hasText).distinct().toList());
+    }
+
+    /**
+     * 节点候选处理人：审批节点才解析 permission_flag，取前 5 个姓名；超过就带总数，避免一屏人名。
+     */
+    private String handlersOf(FlowNode node) {
+        if (!Objects.equals(FlowNodeTypeEnum.APPROVAL.getCode(), node.getNodeType())
+                || !TextUtil.hasText(node.getPermissionFlag())) {
+            return null;
+        }
+        List<EmployeeBriefVO> receivers = receiversOf(node.getPermissionFlag());
+        if (receivers.isEmpty()) {
+            return null;
+        }
+        String names = receivers.stream().limit(5)
+                .map(EmployeeBriefVO::getEmpName).filter(TextUtil::hasText)
+                .collect(Collectors.joining("、"));
+        return receivers.size() > 5 ? names + " 等 " + receivers.size() + " 人" : names;
+    }
+
+    @Override
+    public List<FlowInstanceVO> listByBusinessId(String businessId) {        if (!TextUtil.hasText(businessId)) {
             throw new BusinessException("业务单据ID不能为空");
         }
         return instanceMapper.selectList(new LambdaQueryWrapper<FlowInstance>()

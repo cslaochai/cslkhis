@@ -10,6 +10,7 @@ import com.his.operation.vo.OperationScheduleCandidatesVO;
 import com.his.operation.vo.OperationScheduleMatrixVO;
 import com.his.operation.vo.AiSuggestResultVO;
 import com.his.operation.vo.RoomUtilizationVO;
+import com.his.spi.service.DeptScopeService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -30,11 +31,25 @@ import java.util.List;
 public class OperationApplyController {
 
     private final OperationApplyService operationApplyService;
+    private final DeptScopeService deptScopeService;
 
     @Operation(summary = "手术申请分页（状态/术式/主刀/手术间/日期范围/关键字）")
     @GetMapping("/listPage")
     public Result<IPage<OperationApplyVO>> listPage(@Valid OperationApplyPageQueryDTO query) {
         return Result.success(operationApplyService.listPage(query));
+    }
+
+    /**
+     * 手术室公告屏（走廊电视 /board/or）专用：全院今日台次，登录即可读。
+     * <p>类上的权限按「谁能排台/看麻醉」收，主刀医生与病房护士都没有这枚码，
+     * 屏上就是 403；这里把口径收到登录即可，只读，且按全院返回（不分科室）。
+     * 排台、审批、定版等写操作仍在各自方法上按原权限码收口。
+     */
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "手术室公告屏：今日台次（全院，登录可读）")
+    @GetMapping("/board/listPage")
+    public Result<IPage<OperationApplyVO>> boardListPage(@Valid OperationApplyPageQueryDTO query) {
+        return Result.success(deptScopeService.withBoardScope(() -> operationApplyService.listPage(query)));
     }
 
     /**

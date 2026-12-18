@@ -66,9 +66,6 @@
           detail.finishBy
         }} {{ detail.finishDate }}）
       </div>
-      <div class="text-xs text-slate-400">
-        说明：路径步骤为文书记录，不生成医嘱、不计费；变异不挡完成，偏离大走退径。
-      </div>
     </div>
   </el-dialog>
 

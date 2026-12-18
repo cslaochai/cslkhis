@@ -436,6 +436,16 @@ export function saveSignConfig(data) {
     return request.post('/system/config/signUpsert', data)
 }
 
+// 获取住院欠费管控阈值（sys_config: charge.arrears.* 键，提醒与停费闸门共用同一组参数）
+export function getArrearsConfig() {
+    return request.get('/system/config/arrearsInfo')
+}
+
+// 保存住院欠费管控阈值（预警线 ≤ 停费线）
+export function saveArrearsConfig(data) {
+    return request.post('/system/config/arrearsUpsert', data)
+}
+
 // 获取 DRG 结算默认版本（走 /report/drg/version，读取 sys_config + Redis 生效值）
 export function getDrgDefaultVersion() {
     return request.get('/report/drg/version')
@@ -460,6 +470,11 @@ export function getMessageList(params) {
 
 // 标记消息已读
 export function readMessage(messageId) {    return request.post('/system/message/read', null, {params: {messageId}})
+}
+
+// 办结待办消息（业务已在别处办完、收件箱这条催办还挂着时用；只改本人名下这一条）
+export function closeTodoMessage(messageId) {
+    return request.post('/system/message/closeTodo', null, {params: {messageId}})
 }
 
 // ========== ICD-10编码 ==========

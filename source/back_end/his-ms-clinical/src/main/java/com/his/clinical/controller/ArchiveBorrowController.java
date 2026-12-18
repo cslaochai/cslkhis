@@ -39,8 +39,10 @@ public class ArchiveBorrowController {
     /**
      * 单张借阅/复印单详情：申请事由、审核结论与归还情况。
      * 用于列表行点开详情弹框时按单据编号取数。
+     * <p>workflow:biz:read 是「审批人看单」码：病案室复核在统一待办里核单即可，不必持有借阅台账菜单。
      */
     @Operation(summary = "借阅/复印单详情")
+    @PreAuthorize("hasAnyAuthority('emr:archiveBorrow:list','workflow:biz:read')")
     @GetMapping("/getDetailById")
     public Result<ArchiveBorrowVO> getDetailById(@RequestParam Long id) {
         return Result.success(archiveBorrowService.getDetailById(id));

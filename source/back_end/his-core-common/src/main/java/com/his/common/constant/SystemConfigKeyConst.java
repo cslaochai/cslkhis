@@ -165,4 +165,26 @@ public interface SystemConfigKeyConst {
      * DRG 结算费率（元/权重，统筹区公布）；未配置时 DRG 结算金额与盈亏不计算，保持 NULL
      */
     public static final String DRG_RATE = "drg.rate";
+
+    // ===== 住院欠费管控（阈值进「参数设置」，欠费口径 = 记账 − 已结算收款） =====
+
+    /**
+     * 欠费预警线（元）：单次住院欠费达到该值才发欠费提醒（站内信 + 告警），未达线只提示不催缴
+     */
+    public static final String CHARGE_ARREARS_WARN_LINE = "charge.arrears.warn_line";
+
+    /**
+     * 欠费停费线（元）：欠费达到该值且停费开关打开时，拦截择期检查/检验/治疗类新开医嘱
+     */
+    public static final String CHARGE_ARREARS_STOP_LINE = "charge.arrears.stop_line";
+
+    /**
+     * 停费管控开关（1-开启 0-关闭）：关闭时欠费只提示不拦截
+     */
+    public static final String CHARGE_ARREARS_STOP_ENABLED = "charge.arrears.stop_enabled";
+
+    /**
+     * 停费费用类别（逗号分隔码值，对应 ArrearsFeeClassEnum）：药品/手术/输血不受此配置影响，永不拦截
+     */
+    public static final String CHARGE_ARREARS_STOP_CLASSES = "charge.arrears.stop_classes";
 }

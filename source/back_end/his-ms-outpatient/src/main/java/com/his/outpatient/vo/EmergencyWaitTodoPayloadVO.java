@@ -16,6 +16,11 @@ public class EmergencyWaitTodoPayloadVO implements Serializable {
     private String patientName;
 
     /**
+     * 患者ID（字符串：19 位雪花，走 JSON 数字会在浏览器丢精度）
+     */
+    private String patientId;
+
+    /**
      * 急诊单号
      */
     private String emergencyNo;

@@ -39,8 +39,10 @@ public class DrugInboundController {
     /**
      * 取单张入库单的头部信息与全部到货明细（批号、效期、进货价、数量）。
      * 用于入库单列表行点开的详情弹框，也是审核与入库前的核对依据。
+     * <p>workflow:biz:read 是「审批人看单」码：药事复核只在统一待办里核单，不持有药库入库菜单。
      */
     @Operation(summary = "获取入库单详情（含明细）")
+    @PreAuthorize("hasAnyAuthority('pharmacy:inbound:list','workflow:biz:read')")
     @GetMapping("/getDetailById")
     public Result<DrugInboundVO> getDetailById(@RequestParam Long inboundId) {
         return Result.success(drugInboundService.getDetailById(inboundId));

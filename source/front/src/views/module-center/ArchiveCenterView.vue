@@ -1,5 +1,6 @@
 <template>
-  <div v-if="visibleTabs.length === 0" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+  <div v-if="!permissionsResolved"/>
+  <div v-else-if="visibleTabs.length === 0" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
        data-testid="module-no-perm">
     当前岗位未开通病案管理权限（病案归档 / 借阅复印 / 编码任务池）。
     请管理员在「系统管理 → 角色管理 → 菜单权限」里为本岗位勾选对应模块。
@@ -20,7 +21,7 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue';
 import {useRoute} from 'vue-router';
-import {hasPermission, loadPermissions} from '@/lib/permission';
+import {hasPermission, loadPermissions, permissionsResolved} from '@/lib/permission';
 import MedicalRecordArchiveView from '@/views/medical-record/MedicalRecordArchiveView.vue';
 import ArchiveBorrowView from '@/views/medical-record/ArchiveBorrowView.vue';
 import CodingTaskView from '@/views/medical-record/CodingTaskView.vue';

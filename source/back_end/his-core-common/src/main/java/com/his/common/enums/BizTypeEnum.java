@@ -95,7 +95,11 @@ public enum BizTypeEnum {
     DUTY_CALL_ESC("duty-call-esc", "听班呼叫超时升级"),
     // flow-task：工作流待办催办（手动催办 + 节点超时自动催办）。bizId 是 biz_flow_task.id，
     // 收件人是该节点候选人里解析出的在职员工，不是科室、不是角色编码。
-    FLOW_TASK("flow-task", "流程待办催办");
+    FLOW_TASK("flow-task", "流程待办催办"),
+    // perm-apply：权限申请。bizId 是 sys_perm_apply.id。两个方向共用这一码：
+    // ① 提交后提醒审批人（待办型，闭环动作是审批/驳回）
+    // ② 到期前 3 天与回收结果提醒申请人（通知型，handle_status=NULL）
+    PERM_APPLY("perm-apply", "权限申请");
 
     private final String type;
     private final String desc;

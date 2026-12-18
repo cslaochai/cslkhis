@@ -70,6 +70,11 @@
         </el-timeline>
       </div>
     </template>
+    <!-- 统一待办在这里塞「通过/驳回」，不必关掉详情回列表再点 -->
+    <template v-if="$slots.actions" #footer>
+      <slot name="actions"/>
+      <el-button @click="visible = false">关闭</el-button>
+    </template>
   </el-dialog>
 </template>
 

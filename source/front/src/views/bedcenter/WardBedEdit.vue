@@ -13,6 +13,8 @@
         <el-form-item label="床型">
           <el-select v-model="form.bedType" class="!w-full">
             <el-option label="普通" value="normal"/>
+            <el-option label="抢救" value="RESCUE"/>
+            <el-option label="留观" value="OBSERVE"/>
             <el-option label="重症 ICU" value="ICU"/>
             <el-option label="特需 VIP" value="VIP"/>
           </el-select>

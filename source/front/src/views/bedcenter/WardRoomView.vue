@@ -143,7 +143,8 @@ const bedVisible = ref(false);
 const bedRow = ref(null);
 const bedRoomId = ref(null);
 
-const bedTypeText = (type) => ({normal: '普通', ICU: '重症 ICU', VIP: '特需 VIP'}[type] || type || '—');
+// 床型文案对齐字典 his_bed_type；急诊另有抢救/留观床
+const bedTypeText = (type) => ({normal: '普通', RESCUE: '抢救', OBSERVE: '留观', MONITOR: '监护', ICU: '重症 ICU', VIP: '特需 VIP'}[type] || type || '—');
 const bedStatusTag = (s) => ({0: 'info', 1: 'success', 2: 'danger', 3: 'warning'}[s] || 'info');
 
 const bedTotal = computed(() => rooms.value.reduce((sum, r) => sum + (r.bedCount || 0), 0));

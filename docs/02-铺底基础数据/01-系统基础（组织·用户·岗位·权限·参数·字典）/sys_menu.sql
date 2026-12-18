@@ -16,7 +16,7 @@ VALUES
 (205, '急诊分诊工作台', 200, 5, 2, '/emergency', 'emergency/EmergencyView', 'opd.emergency', 'Phone', 'opd:emergency:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-12 10:00:00', 0, '急诊预检分诊台：分诊登记、三区四级队列、复评、留观床位与交班；接诊与病历医嘱在急诊医生工作站', 1, 1),
 (206, '门诊治疗室', 200, 7, 2, '/treatment-station', 'treatment/TreatmentStationView', 'opd.treatmentStation', 'FirstAidKit', 'opd:treatmentStation:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-14 10:00:00', 0, '门诊治疗室：治疗室项目（换药·拆线·导管/造口维护·雾化·导尿等）登记、按次打卡执行与计费补记；注射/输液/采血分别走注射室、门诊输液站、采血室', 1, 1),
 (207, '门诊日志', 200, 10, 2, '/outpatient-log', 'outpatient-log/OutpatientLogView', 'opd.outpatientLog', 'Document', 'opd:outpatientLog:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
-(208, '慢病建档与长处方认定', 200, 9, 2, '/chronic-record', 'chronic/ChronicRecordView', 'opd.chronicRecord', 'Files', 'opd:chronicRecord:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
+(208, '慢病档案与长处方台账', 200, 9, 2, '/chronic-record', 'chronic/ChronicRecordView', 'opd.chronicRecord', 'Files', 'opd:chronicRecord:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (300, '住院管理', 0, 4, 1, '/ipd', NULL, 'ipd', 'Suitcase', NULL, 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, NULL, 1, 1),
 (301, '入出院管理', 300, 1, 2, '/inpatient', 'inpatient/InpatientView', 'ipd.inpatient', 'Suitcase', 'ipd:inpatient:list', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-12-02 17:22:57', 0, '住院处视角：住院证收治、入院登记、床位安排', 1, 1),
 (3000000000000000301, '在院患者', 300, 1, 2, '/inpatient-ward', 'inpatient/InpatientView', 'ipd.wardPatient', 'Suitcase', 'ipd:inpatient:list', 0, 0, 1, 1, 1, 'admin', '2026-12-12 18:00:00', 'admin', '2026-12-14 10:00:00', 0, '病区护士站视角：在院患者、腕带、换床、出院办理', 1, 1),
@@ -442,8 +442,8 @@ VALUES
 (2631, '满意度-答卷录入与作废', 616, 2, 3, NULL, NULL, 'qc.survey.edit', NULL, 'qc:survey:edit', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2640, '公卫上报-提交', 613, 1, 3, NULL, NULL, 'emr.publicHealth.add', NULL, 'emr:publicHealth:add', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-11-20 12:30:15', 0, NULL, 1, 1),
 (2641, '公卫上报-审核', 613, 2, 3, NULL, NULL, 'emr.publicHealth.edit', NULL, 'emr:publicHealth:edit', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-11-20 12:30:15', 0, NULL, 1, 1),
-(2642, '慢病建档与认定-建档认定', 208, 1, 3, NULL, NULL, 'opd.chronicRecord.add', NULL, 'opd:chronicRecord:add', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
-(2643, '慢病建档与认定-作废', 208, 2, 3, NULL, NULL, 'opd.chronicRecord.cancel', NULL, 'opd:chronicRecord:cancel', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
+(2642, '慢病档案台账-建档/复审', 208, 1, 3, NULL, NULL, 'opd.chronicRecord.add', NULL, 'opd:chronicRecord:add', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
+(2643, '慢病档案台账-作废', 208, 2, 3, NULL, NULL, 'opd.chronicRecord.cancel', NULL, 'opd:chronicRecord:cancel', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2644, '抗菌药物目录-分级维护', 517, 1, 3, NULL, NULL, 'pharmacy.antibioticCatalog.edit', NULL, 'pharmacy:antibiotic:catalogEdit', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2645, '抗菌药物-处方权授权', 2922, 1, 3, NULL, NULL, 'pharmacy.antibiotic.authEdit', NULL, 'pharmacy:antibiotic:authEdit', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'system', '2026-09-28 23:58:52', 0, NULL, 1, 1),
 (2646, '抗菌药物监测-生成统计', 518, 1, 3, NULL, NULL, 'pharmacy.antibiotic.statGenerate', NULL, 'pharmacy:antibiotic:statGenerate', 0, 0, 1, 1, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
@@ -684,3 +684,10 @@ COMMIT;
 (5660000000000000012, 'DRG权重费率-维护', 5660000000000000011, 1, 3, NULL, NULL, 'report.drgWeight:edit', NULL, 'report:drgWeight:edit', 0, 1, 1, 0, 1, 'sql566', '2026-12-17 22:30:00', 'sql566', '2026-12-17 22:30:00', 0, '维护权重/费率；后端另挂医保经办岗闸（MedpayRoles.SETTLE_ROLE_EXPR）', 1, 1),
 (5780000000000000001, '待办单据只读查看', 29654, 3, 3, NULL, NULL, 'portal.todos:bizRead', NULL, 'workflow:biz:read', 0, 0, 1, 0, 1, 'sql578', '2026-12-18 00:00:00', 'sql578', '2026-12-18 00:00:00', 0, '审批人在统一待办里看流程单据（退费/调价/采购/体检套餐）的只读详情；无业务菜单的角色只授这一枚码', 1, 1),
 (8934000000000000001, '员工管理-岗位调配', 803, 2, 3, NULL, NULL, 'org.employee:post', NULL, 'org:employee:post', 0, 1, 1, 0, 1, 'sql583', '2026-12-18 00:00:00', 'sql583', '2026-12-18 00:00:00', 0, '岗位调配（角色×科室）保存：只改岗位归属与生效日期，不含档案新增/编辑/删除；调配员 34/35 持有', 1, 1);
+
+-- sql591：权限申请（临时授权生命周期）菜单与按钮码
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `sort_order`, `menu_type`, `path`, `component`, `menu_key`, `icon`, `permission`, `is_frame`, `is_cache`, `open_type`, `is_visible`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `del_flag`, `remark`, `create_by_id`, `update_by_id`) VALUES
+(1110, '权限申请', 1100, 7, 2, '/system/permApply', NULL, 'system/permApply', 'DocumentChecked', 'system:permApply:list', 0, 0, 1, 1, 1, 'sql591', '2026-12-18 20:00:00', 'sql591', '2026-12-18 20:00:00', 0, '临时授权的申请、审批与到期回收', 0, 0),
+(11071, '提交申请', 1110, 1, 3, NULL, NULL, 'system:permApply:add', NULL, 'system:permApply:add', 0, 0, 1, 1, 1, 'sql591', '2026-12-18 20:00:00', 'sql591', '2026-12-18 20:00:00', 0, '提交临时授权申请', 0, 0),
+(11072, '审批', 1110, 2, 3, NULL, NULL, 'system:permApply:approve', NULL, 'system:permApply:approve', 0, 0, 1, 1, 1, 'sql591', '2026-12-18 20:00:00', 'sql591', '2026-12-18 20:00:00', 0, '通过/驳回申请单，提前回收', 0, 0),
+(11073, '撤销/回收', 1110, 3, 3, NULL, NULL, 'system:permApply:revoke', NULL, 'system:permApply:revoke', 0, 0, 1, 1, 1, 'sql591', '2026-12-18 20:00:00', 'sql591', '2026-12-18 20:00:00', 0, '申请人撤回待审批单', 0, 0);

@@ -148,6 +148,21 @@
             </div>
           </template>
 
+          <template v-if="selectedNode.data.nodeType === 4">
+            <div class="form-row">
+              <label>条件分支</label>
+            </div>
+            <div class="gw-branch-list">
+              <div v-for="b in gatewayBranches" :key="b.id" class="gw-branch-row" @click="openBranchEdge(b)">
+                <span class="cond">{{ b.cond }}</span>
+                <span class="arrow">→</span>
+                <span class="target">{{ b.target }}</span>
+              </div>
+              <div v-if="!gatewayBranches.length" class="form-hint">还没有流出线，从菱形右侧圆点拖出两条</div>
+            </div>
+            <div class="form-hint">点一条分支改条件表达式；引擎按顺序取第一条命中的</div>
+          </template>
+
           <template v-if="selectedNode.data.nodeType === 3 || selectedNode.data.nodeType === 4">
             <div class="form-row">
               <label>{{ selectedNode.data.nodeType === 4 ? 'AI 动作（可选）' : 'AI 动作' }}</label>
@@ -418,7 +433,7 @@ function onConnect({source, target}) {
     id: `e-${source}-${target}-${Date.now()}`,
     source,
     target,
-    label: '正常流转',
+    label: '',
     skipType: 'PASS',
     conditionExpr: '',
   })
@@ -426,6 +441,26 @@ function onConnect({source, target}) {
 
 function onEdgeClick({edge}) {
   editingEdge.value = {...edge}
+  edgeDialogVisible.value = true
+}
+
+// 点菱形后右侧面板列出它的流出线：图上不铺文字，条件在这里看、在这里改
+const gatewayBranches = computed(() => {
+  const id = selectedNode.value?.id
+  if (!id) return []
+  const byId = new Map(nodes.value.map(n => [n.id, n]))
+  return edges.value.filter(e => e.source === id).map(e => ({
+    id: e.id,
+    cond: e.skipType === 'COND'
+        ? (e.conditionExpr === 'DEFAULT' ? '否则' : (e.conditionExpr || '未填条件'))
+        : '正常流转',
+    target: byId.get(e.target)?.data?.label || e.target,
+    edge: e,
+  }))
+})
+
+function openBranchEdge(item) {
+  editingEdge.value = {...item.edge}
   edgeDialogVisible.value = true
 }
 
@@ -437,14 +472,37 @@ function applyEdgeEdit() {
   }
   target.skipType = editingEdge.value.skipType
   target.conditionExpr = editingEdge.value.skipType === 'COND' ? (editingEdge.value.conditionExpr || '') : ''
-  target.label = edgeLabel(target)
+  decorateEdge(target)
   edgeDialogVisible.value = false
 }
 
+// 「多分支」看的是有几个不同去向，不是有几条线：体检套餐两条线都去院领导，
+// 对看图的还是一个「是」，按线数判断会把它当路由网关、把标签换成 `== 1`
+function distinctTargetsOf(source) {
+  return new Set(edges.value.filter(e => e.source === source).map(e => e.target)).size
+}
+
 function edgeLabel(edge) {
-  if (edge.skipType === 'COND') return edge.conditionExpr === 'DEFAULT' ? '兜底' : (edge.conditionExpr || '条件')
   if (edge.skipType === 'REJECT') return '驳回'
-  return '正常流转'
+  if (edge.skipType !== 'COND') return ''
+  const fanOut = distinctTargetsOf(edge.source)
+  // 只有「是/否」两支时标一个词；真正的多路分流（意图识别：报告解读 / 挂号 / 通用）
+  // 每条线自己走到不同节点，节点名已经说明去哪，再挂 `ANSWER_REGISTRATION` 只会压在菱形上
+  if (fanOut > 2) return ''
+  return edge.conditionExpr === 'DEFAULT' ? '否则' : '是'
+}
+
+// 画布上只留一个短标签（> 50000 / 否则）说明走哪条，线本身用统一颜色——
+// 条件线单独配色只是把噪声加上去，真正要看的分流规则点开节点在右侧面板里给
+function decorateEdge(edge) {
+  edge.label = edgeLabel(edge)
+  if (edge.skipType === 'COND') {
+    edge.labelStyle = {fill: '#475569', fontSize: 11}
+    edge.labelBgStyle = {fill: '#ffffff', stroke: 'none'}
+    edge.labelBgPadding = [2, 4]
+    edge.labelBgBorderRadius = 3
+  }
+  return edge
 }
 
 function deleteEditingEdge() {
@@ -510,21 +568,106 @@ async function loadDefinition(id) {
     nodes.value = restored
     // 先让节点进入画布注册，再挂流转线：先挂边会报 "Edge source or target is missing"
     await nextTick()
-    edges.value = (detail.skips || []).map(s => {
+    edges.value = (detail.skips || []).map((s, i) => {
       const edge = {
-        id: `e-${s.nowNodeCode}-${s.nextNodeCode}-${s.skipType || 'PASS'}`,
+        // 条件线可能「多条不同条件指向同一目标」（体检套餐：isNew==1 与 discountAmount>2000 都去院领导），
+        // 只用 源-目标-类型 拼 id 会撞成同一条，加序号区分
+        id: `e-${s.nowNodeCode}-${s.nextNodeCode}-${s.skipType || 'PASS'}-${i}`,
         source: s.nowNodeCode,
         target: s.nextNodeCode,
         skipType: s.skipType || 'PASS',
         conditionExpr: s.conditionExpr || '',
       }
-      edge.label = edgeLabel(edge)
       return edge
     })
+    // 标签要等所有线都进画布再算：edgeLabel 依赖该网关的出线总数（决定标「是」还是标条件值）
+    edges.value.forEach(e => decorateEdge(e))
+    spreadGatewayBranches()
+    assignGatewayHandles()
+    mergeParallelEdgeLabels()
     baseline.value = captureState()
   } finally {
     loading.value = false
   }
+}
+
+// 判断框要两个出口：右侧走「是」，下顶点走「否则」。全从右侧同一个顶点出，
+// 画出来就是一根线劈两半，看不出哪条线对应哪个判断结果
+function assignGatewayHandles() {
+  const byGw = new Map()
+  edges.value.forEach(e => {
+    if (!byGw.has(e.source)) byGw.set(e.source, [])
+    byGw.get(e.source).push(e)
+  })
+  byGw.forEach((list, gwId) => {
+    const gw = nodes.value.find(n => n.id === gwId)
+    if (!gw || Number(gw.data.nodeType) !== 4 || list.length < 2) return
+    const fallback = list.find(e => e.skipType === 'COND' && e.conditionExpr === 'DEFAULT')
+    if (fallback) {
+      fallback.sourceHandle = 'gw-bottom'
+    } else {
+      list.slice(1).forEach(e => {
+        e.sourceHandle = 'gw-bottom'
+      })
+    }
+  })
+}
+
+// 同一对节点之间可能有多条条件线（体检套餐：isNew==1 与 discountAmount>2000 都去院领导，
+// 引擎条件串不支持 || 只能拆行）。它们画在同一条路径上，标签会叠成一坨——只留第一个「是」
+function mergeParallelEdgeLabels() {
+  const groups = new Map()
+  edges.value.forEach(e => {
+    const key = `${e.source}|${e.target}`
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(e)
+  })
+  groups.forEach(list => {
+    if (list.length < 2) return
+    const conds = list.filter(e => e.skipType === 'COND' && e.conditionExpr !== 'DEFAULT')
+    conds.slice(1).forEach(e => {
+      e.label = ''
+    })
+  })
+}
+
+// 条件网关的两条流出线，如果目标节点跟网关排在同一行，画出来就是一条线穿过后面的节点，
+// 看着像「只有一个分支」。载入时把第二条起的目标及其下游整棵子树纵向错开，
+// 让 是/否 两支真正分叉；只改内存坐标，用户点保存才落库。
+function spreadGatewayBranches() {
+  const byId = new Map(nodes.value.map(n => [n.id, n]))
+  const outgoing = new Map()
+  edges.value.forEach(e => {
+    if (!outgoing.has(e.source)) outgoing.set(e.source, [])
+    outgoing.get(e.source).push(e.target)
+  })
+  const gateways = nodes.value.filter(n => Number(n.data.nodeType) === 4)
+  gateways.forEach(gw => {
+    const outs = edges.value.filter(e => e.source === gw.id)
+    // 按目标去重：多条条件线可以指向同一个节点（体检套餐 isNew / discountAmount 都去院领导），
+    // 按线遍历会把它挪两次、互相抵消
+    const targetIds = [...new Set(outs.map(e => e.target))]
+    if (targetIds.length < 2) return
+    const targets = targetIds.map(id => byId.get(id)).filter(Boolean)
+    if (targets.length < 2) return
+    const rows = new Set(targets.map(t => Math.round(t.position.y / 20)))
+    if (rows.size > 1) return
+    // 从「网关」这一层算起，汇合点（结束节点）也可能同时是上一支的下游，用 moved 去重
+    const moved = new Set([gw.id])
+    targets.forEach((t, i) => {
+      if (i === 0) return
+      const shift = 150 * i
+      const stack = [t.id]
+      while (stack.length) {
+        const id = stack.pop()
+        if (moved.has(id)) continue
+        moved.add(id)
+        const node = byId.get(id)
+        if (node) node.position = {x: node.position.x, y: node.position.y + shift}
+        ;(outgoing.get(id) || []).forEach(next => stack.push(next))
+      }
+    })
+  })
 }
 
 async function resetBlank() {
@@ -583,8 +726,20 @@ function backToList() {
 }
 
 // ---------- 一键美化 ----------
+// 分层布局：深度列 + 重心排序 + 列内垂直居中。
+// 老版本只有「按深度分列、每列从 y=60 往下堆」，短列全贴顶、同列顺序沿用脏坐标，
+// 多入边节点还会被 BFS 先到先得抄到浅列——点下去基本看不出变化
 function autoLayout() {
   if (nodes.value.length < 2) return
+  const sizeOf = n => {
+    const t = Number(n.data.nodeType)
+    const fallback = t === 4 ? {w: 110, h: 110}
+        : (t === 0 || t === 2) ? {w: 78, h: 78}
+            : {w: 180, h: 96}
+    return {w: n.dimensions?.width || fallback.w, h: n.dimensions?.height || fallback.h}
+  }
+  // 深度用「从开始节点的最短距离」：网关的两条分支要落在同一列上下排开，
+  // 用最长路径会把「否则→结束」推到下一列，兜底线又横穿审批节点、看着还是一条直线
   const outgoing = new Map()
   edges.value.forEach(e => {
     if (!outgoing.has(e.source)) outgoing.set(e.source, [])
@@ -593,7 +748,7 @@ function autoLayout() {
   const incoming = new Set(edges.value.map(e => e.target))
   const depth = new Map()
   let frontier = nodes.value
-      .filter(n => n.data.nodeType === 0 || !incoming.has(n.id))
+      .filter(n => Number(n.data.nodeType) === 0 || !incoming.has(n.id))
       .map(n => {
         depth.set(n.id, 0)
         return n.id
@@ -613,21 +768,56 @@ function autoLayout() {
   }
   const columns = new Map()
   nodes.value.forEach(n => {
-    const d = depth.has(n.id) ? depth.get(n.id) : 0
+    const d = depth.get(n.id) || 0
     if (!columns.has(d)) columns.set(d, [])
     columns.get(d).push(n)
   })
-  let x = 60
-  ;[...columns.keys()].sort((a, b) => a - b).forEach(d => {
-    const column = columns.get(d).sort((a, b) => a.position.y - b.position.y)
-    let y = 60
-    column.forEach(n => {
-      n.position = {x, y}
-      y += (n.dimensions?.height || 88) + 48
+  const depthKeys = [...columns.keys()].sort((a, b) => a - b)
+  // 同列顺序按上游的平均行号（重心法），并对「否则」边加偏置压到下方
+  const rank = new Map()
+  depthKeys.forEach(d => columns.get(d).forEach((n, i) => rank.set(n.id, i)))
+  depthKeys.slice(1).forEach(d => {
+    const col = columns.get(d)
+    col.forEach(n => {
+      const parents = edges.value
+          .filter(e => e.target === n.id)
+          .map(e => {
+            const r = rank.get(e.source)
+            if (r === undefined) return null
+            return e.skipType === 'COND' && e.conditionExpr === 'DEFAULT' ? r + 0.9 : r
+          })
+          .filter(v => v !== null)
+      n.__bary = parents.length ? parents.reduce((a, b) => a + b, 0) / parents.length : 0
     })
-    x += Math.max(...column.map(n => n.dimensions?.width || 180)) + 76
+    col.sort((a, b) => (a.__bary - b.__bary) || (a.position.y - b.position.y))
+    col.forEach((n, i) => rank.set(n.id, i))
   })
-  nextTick(() => fitView({padding: 0.2}))
+  const GAP_X = 96
+  const GAP_Y = 44
+  const TOP = 80
+  let x = 60
+  const layout = depthKeys.map(d => {
+    const col = columns.get(d)
+    const colW = Math.max(...col.map(n => sizeOf(n).w))
+    const colH = col.reduce((sum, n) => sum + sizeOf(n).h, 0) + GAP_Y * (col.length - 1)
+    const box = {col, x, colW, colH}
+    x += colW + GAP_X
+    return box
+  })
+  const totalH = Math.max(...layout.map(c => c.colH))
+  layout.forEach(c => {
+    // 列内垂直居中：各列以同一条中轴线对齐，整图不再一列贴顶、一列居中
+    let y = TOP + (totalH - c.colH) / 2
+    c.col.forEach(n => {
+      const s = sizeOf(n)
+      n.position = {x: c.x + (c.colW - s.w) / 2, y}
+      y += s.h + GAP_Y
+    })
+  })
+  nodes.value.forEach(n => {
+    delete n.__bary
+  })
+  nextTick(() => fitView({padding: 0.12}))
 }
 
 // ---------- 保存 ----------
@@ -863,6 +1053,44 @@ async function saveAndPublish() {
   margin-top: 2px;
   font-size: 11px;
   color: #94a3b8;
+}
+
+.gw-branch-list {
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.gw-branch-row {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #334155;
+  cursor: pointer;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.gw-branch-row:last-child {
+  border-bottom: none;
+}
+
+.gw-branch-row:hover {
+  background: #f8fafc;
+}
+
+.gw-branch-row .cond {
+  font-family: ui-monospace, monospace;
+  color: #0f172a;
+}
+
+.gw-branch-row .arrow {
+  color: #94a3b8;
+}
+
+.gw-branch-row .target {
+  font-weight: 600;
 }
 
 .code-block {

@@ -1450,35 +1450,39 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
 
     /**
      * 结诊必填门槛（业务规则，AGENTS.md §4.3 豁免③）：临时保存（recordSave）允许草稿部分落库，
-     * 结诊提交（recordSubmitDirect）才强校验临床必填。口径与前端 handleComplete requiredFields
-     * 逐字一致（主诉/现病史/过敏史/既往史/个人史/家族史/体温/收缩压/诊断）；改前端必同步本方法。
+     * 结诊提交（recordSubmitDirect）与超时草稿补交（recordSupplementSubmit）才强校验临床必填。
+     * 口径与前端 handleComplete requiredFields 逐字一致（主诉/现病史/过敏史/既往史/个人史/家族史/体温/收缩压/诊断）；
+     * 改前端必同步本方法。
+     *
+     * <p>入参是落库前组装好的病历实体而不是 DTO：结诊与补交走同一份必填口径，
+     * 一份 DTO 一种校验的写法必然分裂成两套（补交 DTO 只带正文子集，拿不到患者/挂号那些必填）。
      */
-    private void requireSubmitFields(MedicalRecordSaveDTO dto) {
-        if (!TextUtil.hasText(dto.getChiefComplaint())) {
+    private void requireSubmitFields(BizMedicalRecord r) {
+        if (!TextUtil.hasText(r.getChiefComplaint())) {
             throw new BusinessException("主诉不能为空");
         }
-        if (!TextUtil.hasText(dto.getPresentIllness())) {
+        if (!TextUtil.hasText(r.getPresentIllness())) {
             throw new BusinessException("现病史不能为空");
         }
-        if (!TextUtil.hasText(dto.getAllergyHistory())) {
+        if (!TextUtil.hasText(r.getAllergyHistory())) {
             throw new BusinessException("过敏史不能为空");
         }
-        if (!TextUtil.hasText(dto.getPastHistory())) {
+        if (!TextUtil.hasText(r.getPastHistory())) {
             throw new BusinessException("既往史不能为空");
         }
-        if (!TextUtil.hasText(dto.getPersonalHistory())) {
+        if (!TextUtil.hasText(r.getPersonalHistory())) {
             throw new BusinessException("个人史不能为空");
         }
-        if (!TextUtil.hasText(dto.getFamilyHistory())) {
+        if (!TextUtil.hasText(r.getFamilyHistory())) {
             throw new BusinessException("家族史不能为空");
         }
-        if (!TextUtil.hasText(dto.getTemperature())) {
+        if (!TextUtil.hasText(r.getTemperature())) {
             throw new BusinessException("体温不能为空");
         }
-        if (!TextUtil.hasText(dto.getSystolicPressure())) {
+        if (!TextUtil.hasText(r.getSystolicPressure())) {
             throw new BusinessException("收缩压不能为空");
         }
-        if (!TextUtil.hasText(dto.getDiagnosis())) {
+        if (!TextUtil.hasText(r.getDiagnosis())) {
             throw new BusinessException("诊断不能为空");
         }
     }
@@ -1577,10 +1581,6 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Long saveMedicalRecord(MedicalRecordSaveDTO recordSaveDTO, boolean isSubmit, String pin) {
-        // 结诊门槛：草稿可部分保存，提交时临床必填必须齐全（见 requireSubmitFields）
-        if (isSubmit) {
-            requireSubmitFields(recordSaveDTO);
-        }
         CurrentUser currentUser = UserUtils.getCurrentUser();
         BizMedicalRecord bizMedicalRecord;
         // 一次就诊 = 一份病历。前端如果因为历史脏数据（同 registId 多份，getByRegistId 曾直接 500）
@@ -1698,6 +1698,12 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
         bizMedicalRecord.setDiagnosisCode(recordSaveDTO.getDiagnosisCode());
         bizMedicalRecord.setDiagnosisName(recordSaveDTO.getDiagnosisName());
         bizMedicalRecord.setTreatmentPlan(recordSaveDTO.getTreatmentPlan());
+
+        // 结诊门槛：草稿可部分保存，提交时临床必填必须齐全（见 requireSubmitFields）。
+        // 校验对象是组装好的实体而不是 DTO —— 与补交共用同一份必填口径。
+        if (isSubmit) {
+            requireSubmitFields(bizMedicalRecord);
+        }
 
         // 结诊定稿预检（事中的那一道）：否决项命中就先不把这份病历定稿。
         // 放在任何写入之前 —— 命中即抛，整个事务回滚，本次什么都没落库，医生改完原样重发即可。
@@ -3177,5 +3183,113 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
 
         // 7. 留痕。
         addRecordLog(recordId, record.getRecordNo(), "撤回结诊", null, "已提交", reason);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Long submitOverdueRecord(OverdueRecordSubmitDTO dto) {
+        CurrentUser currentUser = UserUtils.getCurrentUser();
+        if (currentUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        BizMedicalRecord record = this.getById(dto.getRecordId());
+        if (record == null) {
+            throw new BusinessException("病历不存在");
+        }
+        // 闸门①：只有草稿能补交。已提交/已归档走更正申请（EmrCorrectionService），
+        // 在这里放行等于给了一条绕过更正审批改定稿病历的旁路。
+        if (!Objects.equals(RecordStatusEnum.DRAFT.getCode(), record.getRecordStatus())) {
+            throw new BusinessException("病历 " + record.getRecordNo() + " 当前为「"
+                    + RecordStatusEnum.getLabelOrUnknown(record.getRecordStatus())
+                    + "」，已不是草稿，无需补交；如需修改已定稿病历，请走更正申请");
+        }
+        // 闸门②：续写权限与 saveMedicalRecord 同口径——经治医生本人，或待代补移交单的承接人。
+        // 代补人提交时病历的 doctorId/doctorName 不动（经治医生仍是原来那位），代补事实由留痕与移交单表达。
+        boolean isOwner = Objects.equals(record.getDoctorId(), currentUser.getEmployeeId());
+        BizEmrDraftHandover pendingHandover = isOwner ? null : emrHandoverService.findPendingByRecord(record.getId());
+        boolean handoverAuthorized = pendingHandover != null
+                && Objects.equals(pendingHandover.getReceiverId(), currentUser.getEmployeeId());
+        if (!isOwner && !handoverAuthorized) {
+            throw new BusinessException("无权补交该病历：仅经治医生或移交承接人可补写并提交");
+        }
+
+        // 正文写定：只覆盖补交表单里的字段，患者/挂号/科室/医生归属保持库里既有事实
+        record.setChiefComplaint(dto.getChiefComplaint());
+        record.setPresentIllness(dto.getPresentIllness());
+        record.setAllergyHistory(dto.getAllergyHistory());
+        record.setPastHistory(dto.getPastHistory());
+        record.setPersonalHistory(dto.getPersonalHistory());
+        record.setFamilyHistory(dto.getFamilyHistory());
+        record.setMarriageHistory(dto.getMarriageHistory());
+        record.setTemperature(dto.getTemperature());
+        record.setPulse(dto.getPulse());
+        record.setRespiration(dto.getRespiration());
+        record.setSystolicPressure(dto.getSystolicPressure());
+        record.setDiastolicPressure(dto.getDiastolicPressure());
+        record.setSpecialistExam(dto.getSpecialistExam());
+        record.setAuxiliaryExam(dto.getAuxiliaryExam());
+        record.setDiagnosis(dto.getDiagnosis());
+        record.setDiagnosisCode(dto.getDiagnosisCode());
+        record.setDiagnosisName(dto.getDiagnosisName());
+        record.setTreatmentPlan(dto.getTreatmentPlan());
+
+        // 结诊门槛与否决项预检：都在任何写入之前，命中即抛、事务回滚，本次什么都没落库
+        requireSubmitFields(record);
+        if (!Boolean.TRUE.equals(dto.getForceSubmit())) {
+            assertNoSubmitVeto(record);
+        }
+
+        // 签名预检：证书已吊销直接拦；没证/未签发/过期走「业务照常、签名留白」（与结诊同一口径）
+        SignPreCheckVO signCheck = signCertFacadeService.preCheckForSign(record.getDoctorId());
+        if (Boolean.TRUE.equals(signCheck.getCertRevoked())) {
+            throw new BusinessException(signCheck.getCheckMessage());
+        }
+
+        record.setRecordStatus(RecordStatusEnum.SUBMITTED.getCode());
+        record.setReviewStatus(AuditStatusEnum.PENDING_AUDIT.getCode());
+        record.setSubmitTime(LocalDateTime.now());
+        // 先落库再签名：签名服务从库里读对象状态做放行判断，只改内存对象没用
+        this.updateById(record);
+
+        boolean signSkipped = !Boolean.TRUE.equals(signCheck.getSignable());
+        if (signSkipped) {
+            record.setSignStatus(ObjectSignStatusEnum.UNSIGNED.getCode());
+            this.updateById(record);
+            addRecordLog(record.getId(), record.getRecordNo(),
+                    "补交提交（无可用电子签名证书，签名待补签）",
+                    null, null, "已提交，待补签（" + signCheck.getCertStateText() + "）");
+        } else {
+            addRecordLog(record.getId(), record.getRecordNo(), "补交病历", null, "草稿",
+                    handoverAuthorized ? "超时草稿补交提交（移交代补）" : "超时草稿补交提交");
+            signOutpatientRecord(record, dto.getPin());
+        }
+
+        // 病案首页占位：缺才建。补交的病历同样要进归档队列，否则病案室永远等不到这份病历。
+        Long archiveCount = bizMedicalRecordArchiveMapper.selectCount(
+                new LambdaQueryWrapper<BizMedicalRecordArchive>()
+                        .eq(BizMedicalRecordArchive::getRecordId, record.getId()));
+        if (archiveCount == null || archiveCount == 0) {
+            generateArchive(record);
+        }
+
+        // 事务提交后异步收尾：规则质控 + 闭环「草稿超时未提交」催办 + 闭环「移交代补」单。
+        // 复用结诊的同一个收尾入口（ClinicSubmittedEvent → asyncAfterSubmit），避免两套口径各自漂移。
+        final Long submittedRecordId = record.getId();
+        final QcOperator submittedOperator = new QcOperator(currentUser.getEmployeeId(), currentUser.getRealName());
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        eventPublisher.publishEvent(new ClinicSubmittedEvent(submittedRecordId, submittedOperator));
+                    } catch (Exception ex) {
+                        log.error("[补交收尾] 发布事件失败 recordId={}", submittedRecordId, ex);
+                    }
+                }
+            });
+        } else {
+            asyncAfterSubmit(submittedRecordId, submittedOperator);
+        }
+        return record.getId();
     }
 }

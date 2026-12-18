@@ -165,7 +165,7 @@
             <el-table-column label="措施" width="110">
               <template #default="{ row }">{{ MEASURE_CODE_TEXT[row.measureCode] || row.measureCode }}</template>
             </el-table-column>
-            <el-table-column label="原因" min-width="300" prop="reason"/>
+            <el-table-column label="原因" min-width="300" prop="reason" show-overflow-tooltip/>
           </el-table>
         </el-dialog>
 

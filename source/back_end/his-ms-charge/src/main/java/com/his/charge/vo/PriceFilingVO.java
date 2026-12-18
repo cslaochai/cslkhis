@@ -27,6 +27,11 @@ public class PriceFilingVO extends BizPriceFiling {
     private String subjectTypeDesc;
 
     /**
+     * 财务复核状态名称（0-待复核 1-复核通过 2-复核驳回）
+     */
+    private String reviewStatusDesc;
+
+    /**
      * 毛利率（备案价与成本测算的差额比例，公示材料自查用）
      */
     private String marginRate;

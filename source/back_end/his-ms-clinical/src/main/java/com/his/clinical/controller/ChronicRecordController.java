@@ -32,7 +32,7 @@ public class ChronicRecordController {
 
     /**
      * 慢病建档：建档即完成认定，同一患者的同一病种只保留一条有效档案。
-     * 用于「慢病建档与认定」页新增弹框保存时提交。
+     * 用于「慢病档案台账」页新增弹框保存时提交。
      */
     @Operation(summary = "慢病建档（建档即认定）")
     @PostMapping("/upsert")
@@ -43,7 +43,7 @@ public class ChronicRecordController {
 
     /**
      * 慢病档案作废：只认已认定档案，作废后该患者的长处方资格立即失效。
-     * 用于「慢病建档与认定」页列表行的作废操作。
+     * 用于「慢病档案台账」页列表行的作废操作。
      */
     @Operation(summary = "慢病档案作废（单向：1→2）")
     @PostMapping("/cancel")
@@ -77,7 +77,7 @@ public class ChronicRecordController {
 
     /**
      * 慢病档案分页：按患者、病种、认定状态筛出建档记录。
-     * 用于「慢病建档与认定」页查询卡下方的档案表格。
+     * 用于「慢病档案台账」页查询卡下方的档案表格。
      */
     @Operation(summary = "慢病档案分页（医生站）")
     @PostMapping("/listPage")

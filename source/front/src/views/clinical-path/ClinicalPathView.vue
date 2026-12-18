@@ -144,7 +144,7 @@
               <el-table-column label="入院记录号" prop="admissionNo" width="150"/>
               <el-table-column label="科室" prop="deptName" width="130"/>
               <el-table-column label="入院时间" prop="admitTime" width="160"/>
-              <el-table-column label="入院诊断" min-width="180" prop="diagnosis"/>
+              <el-table-column label="入院诊断" min-width="180" prop="diagnosis" show-overflow-tooltip/>
               <el-table-column label="诊断编码" prop="admitDiagnosisCode" width="100"/>
               <el-table-column align="center" fixed="right" width="70">
                 <template #default="{ row }">

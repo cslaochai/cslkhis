@@ -306,6 +306,13 @@ const CATALOG = {
         severity: 'warning', kind: 'notify',
         owner: '病案室 / 防保科', permissions: ['ipd:deathCertificate:report'],
     },
+    // 接通发送方（ChronicRecordServiceImpl.notifyExpiringArchives）：档案到期前 30 天催认定医生复审续期。
+    // 待办型（handleStatus=0），复审后 closeTodoByBiz 关单；处理动作在慢病档案台账的「复审」按钮
+    'chronic-review': {
+        label: '慢病档案到期复审', tagClass: 'bg-amber-100 text-amber-700',
+        severity: 'warning', kind: 'task',
+        owner: '认定医生 / 公卫科', permissions: ['opd:chronicRecord:add'],
+    },
 }
 
 /** 未知业务类型：只要求「能进消息页」这个码，不额外收紧（新类型不能一上线就点不动） */
@@ -316,58 +323,79 @@ const FALLBACK = {
 }
 
 /**
- * 落地页面：收件箱只做提醒，真正的处置在业务页面完成（急诊接诊 / 分诊复评 / 值班日志签收 / 发药…）。
- * 一类一条，与 CATALOG 的 bizType 一一对应 —— 新增码值时这里必须同步，否则弹框又退回「只显示一段正文」。
+ * payload 详情字段的中文标签（弹框内「业务要素」表用；未知键按原键名渲染，不静默丢弃）。
+ * 与 _chips_ 用的白名单分开：chips 要克制（一行塞得下），详情表要全（这是收件人判断的依据）。
  *
- * bizNoKey：payload 里代表「业务单号」的字段。跳转时一并带上，目标页用它预填搜索/定位，
- * 只跳路径不带单据 = 落到模块首页，用户还得自己翻（等于没落地）。
- *
- * 刻意为空的几类：
- *   critical            危急值在弹框内闭环（确认接收 → 填处置措施）
- *   duty-call / -esc    听班呼叫在弹框内闭环（到岗应答）
- *   consult             组件内已有「前往会诊管理」按钮
- *   notice              系统公告没有可去的页面
+ * 注意：收件箱**不再有落地页路由**。处置一律在 MessageProcessDialog 内完成——
+ * 弹框里给信息（本表）+ 给动作（危急值/听班/急诊接诊/会诊/门诊病历/住院文书各自闭环），
+ * 没有页面跳转。历史跳转的两个硬伤：收件人常是上级/质控/总值班，没有业务页菜单（一跳被守卫
+ * 弹回工作台）；催办是发送时的快照，单据早已办完时列表里根本查不到这张单。
  */
-const GOTO_TARGETS = {
-    'op-count': {path: '/surgery', label: '手术总览', bizNoKey: 'applyNo'},
-    regist: {path: '/appointments', label: '挂号预约', bizNoKey: 'registNo'},
-    appointment: {path: '/appointments', label: '挂号预约', bizNoKey: 'apptNo'},
-    'appt-remind': {path: '/appointments', label: '挂号预约', bizNoKey: 'apptNo'},
-    'regist-refund': {path: '/refund', label: '退费申请', bizNoKey: 'refundNo'},
-    prescription: {path: '/prescription-audit', label: '处方审核', bizNoKey: 'prescriptionNo'},
-    inspection: {path: '/inspection-workstation', label: '检查工作站', bizNoKey: 'examNo'},
-    report: {path: '/laboratory-workstation', label: '检验工作站', bizNoKey: 'reportNo'},
-    drug: {path: '/pharmacy', label: '药品库存', bizNoKey: 'drugCode'},
-    stock: {path: '/pharmacy', label: '药品库存', bizNoKey: 'drugCode'},
-    dispense: {path: '/pharmacy-window', label: '药房发药', bizNoKey: 'prescriptionNo'},
-    drugaudit: {path: '/prescription-audit', label: '处方审核', bizNoKey: 'prescriptionNo'},
-    'emg-wait': {path: '/emergency-doctor', label: '急诊医生工作站', bizNoKey: 'emergencyNo'},
-    'emg-obs': {path: '/emergency-doctor', label: '急诊医生工作站', bizNoKey: 'emergencyNo'},
-    'emg-ho': {path: '/emergency-doctor', label: '急诊医生工作站', bizNoKey: 'emergencyNo'},
-    'emg-reeval': {path: '/triage', label: '分诊工作站', bizNoKey: 'emergencyNo'},
-    'emg-reeval-up': {path: '/emergency-doctor', label: '急诊医生工作站', bizNoKey: 'emergencyNo'},
-    'duty-coord': {path: '/duty-log', label: '总值班日志', bizNoKey: 'referralNo'},
-    admit: {path: '/inpatient', label: '入出院管理', bizNoKey: 'admissionNo'},
-    'inpat-order': {path: '/inpatient-order', label: '住院医生站', bizNoKey: 'orderNo'},
-    'emr-arch': {path: '/archive-center', label: '病案管理', bizNoKey: 'recordNo'},
-    'emr-qc': {path: '/medical-record-qc', label: '病历质控', bizNoKey: 'qcNo'},
-    'emr-draft-overdue': {path: '/medical-record', label: '病历列表', bizNoKey: 'recordNo'},
-    'inpat-draft-overdue': {path: '/inpatient-record', label: '住院病历', bizNoKey: 'recordNo'},
-    'emr-draft-handover': {path: '/medical-record', label: '病历列表', bizNoKey: 'recordNo'},
-    'emr-correction': {path: '/medical-record-correction', label: '病历更正审批', bizNoKey: 'recordNo'},
-    'arch-borrow': {path: '/archive-center', label: '病案管理', bizNoKey: 'borrowNo'},
-    'code-task': {path: '/archive-center', label: '病案管理', bizNoKey: 'taskNo'},
-    'infectious-report': {path: '/my-unreported', label: '我的未报', bizNoKey: 'registNo'},
-    sign: {path: '/sign-cert', label: '签名证书'},
-    'sign-cert': {path: '/sign-cert', label: '签名证书'},
-    'sign-review': {path: '/sign-cert', label: '签名证书'},
-    settle: {path: '/insurance', label: '医保结算清单', bizNoKey: 'settleNo'},
-    arrears: {path: '/arrears-control', label: '欠费管控', bizNoKey: 'admissionNo'},
-    pay: {path: '/cashier', label: '收费结算窗口', bizNoKey: 'billNo'},
-    'death-cert': {path: '/death-certificate', label: '死亡证明登记', bizNoKey: 'certNo'},
+const PAYLOAD_FIELD_LABELS = {
+    patientName: '患者',
+    genderText: '性别',
+    age: '年龄',
+    patientNo: '患者编号',
+    emergencyNo: '急诊号',
+    applyNo: '手术单号',
+    operationRoom: '手术间',
+    callNo: '呼叫单号',
+    targetLevelText: '被叫层级',
+    deptName: '科室',
+    wardName: '病区',
+    bedNo: '床号',
+    itemName: '项目',
+    prescriptionNo: '处方',
+    criticalNo: '危急值号',
+    admissionNo: '住院号',
+    opinion: '审方意见',
+    consultationNo: '会诊号',
+    toDeptName: '会诊科室',
+    reason: '会诊理由',
+    isUrgent: '是否急会诊',
+    qcNo: '质控单',
+    recordNo: '病历号',
+    orderNo: '医嘱号',
+    count: '条数',
+    issueCount: '问题数',
+    grade: '等级',
+    visitDate: '就诊日',
+    recordTypeText: '文书类型',
+    overdueHours: '超时小时',
+    overdueDays: '超期天数',
+    verifyNurse: '校对护士',
+    arrears: '欠费',
+    referralNo: '转诊单号',
+    direction: '转诊方向',
+    toHospital: '转入机构',
+    diagnosis: '诊断',
+    contactPhone: '联系电话',
+    handoverNo: '交班单号',
+    fromEmpName: '交班人',
+    waitMinutes: '已候诊(分钟)',
+    targetSeeMinutes: '应接诊时限(分钟)',
+    triageLevelText: '分诊级别',
+    beforeLevelText: '原级别',
+    afterLevelText: '新级别',
+    mewsScore: 'MEWS 评分',
+    statusText: '状态',
+    certNo: '证书号',
+    chronicRecordNo: '慢病档案号',
+    settleNo: '结算单号',
+    billNo: '账单号',
+    refundNo: '退费单号',
+    drugCode: '药品编码',
+    taskNo: '任务号',
+    borrowNo: '借阅单号',
+    registNo: '挂号号',
+    apptNo: '预约号',
+    examNo: '检查号',
+    reportNo: '检验号',
+    deadlineTime: '处理时限',
+    overdue: '是否超时',
 }
 
-/** payload 是 JSON 字符串（SysMessageVO.payload 为 String），脏数据不能把跳转打断 */
+/** payload 是 JSON 字符串（SysMessageVO.payload 为 String），脏数据不能把详情表打断 */
 const payloadOf = (message) => {
     const raw = message?.payload
     if (!raw) return null
@@ -381,29 +409,21 @@ const payloadOf = (message) => {
 }
 
 /**
- * 待办深链：目标路由 + 查询参数（from/bizType/bizId/bizNo）。
- * 目标页凭 bizNo（界面上认得）或 bizId 定位到具体单据。
+ * 弹框内「业务要素」表：payload 全量字段 → [{label, text}]。
+ * 已知键走中文标签，未知键按原键名渲染（新类型上线不会变成一片空白），对象/数组折叠成 JSON 文本。
+ * 空值不展示——渲染一排「—」比不渲染更像系统坏掉。
  */
-/**
- * 待办深链：目标路由 + 查询参数（from/bizType/bizId/bizNo）。
- * 目标页凭 bizNo（界面上认得）或 bizId 定位到具体单据。
- */
-export function messageGotoQuery(message) {
-    const target = messageGotoTarget(message?.bizType)
-    if (!target)
-        return null
-    const payload = payloadOf(message)
-    const bizNo = target.bizNoKey ? String(payload?.[target.bizNoKey] ?? '') : ''
-    return {
-        path: target.path,
-        query: {
-            from: 'msg',
-            bizType: String(message?.bizType ?? ''),
-            bizId: message?.bizId == null ? '' : String(message.bizId),
-            ...(bizNo ? {bizNo} : {}),
-        },
-    }
+export function messagePayloadFields(payload) {
+    const obj = typeof payload === 'string' ? payloadOf({payload}) : payload
+    if (!obj || typeof obj !== 'object') return []
+    return Object.entries(obj)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '' && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length))
+        .map(([k, v]) => ({
+            label: PAYLOAD_FIELD_LABELS[k] || k,
+            text: typeof v === 'object' ? JSON.stringify(v) : String(v),
+        }))
 }
+
 
 /**
  * 截止处理时间：payload 里的绝对时间优先（deadlineTime/deadline…），
@@ -469,11 +489,6 @@ export function messageActionOwner(bizType) {
     return messageCatalogOf(bizType).owner
 }
 
-/** 这类站内信的落地页面（无则 undefined）：弹框据此渲染「前往…处理」，避免只给一段正文 */
-export function messageGotoTarget(bizType) {
-    return GOTO_TARGETS[bizType]
-}
-
 /** 筛选下拉选项（目录驱动，不会漏 critical） */
 export const MESSAGE_TYPE_OPTIONS = Object.entries(CATALOG)
     .map(([value, e]) => ({value, label: e.label}))
@@ -493,6 +508,7 @@ export function messageHandleStatusMeta(handleStatus) {
 /** payload 里值得渲染成摘要 chip 的已知键（后端新增键时在这里登记，未知键一律忽略） */
 const PAYLOAD_KEYS = [
     ['patientName', '患者'],
+    ['emergencyNo', '急诊号'],
     ['applyNo', '手术单号'],
     ['operationRoom', '手术间'],
     ['callNo', '呼叫单号'],

@@ -28,10 +28,12 @@ public class InpatientOrderController {
     private static final String VIEW = "hasAnyAuthority('ipd:order:list', 'ipd:nurse:list')";
 
     /**
-     * 校对与执行是护士动作，护士站挂的是 ipd:nurse:edit；医生站也要留兜底通道
-     * （护士不在时医生顶班执行），所以两个码都认。
+     * 校对与执行是护理执行岗动作，只认护士站的 ipd:nurse:edit。
+     * <p>医生不持有该码（sys_menu 2019 是 ipd:order:delete，2021 才是 ipd:nurse:edit）：
+     * 医生自开自校会让双签失效，且 verify 落库会把医生姓名写进「校对护士」列。
+     * 需要人顶班时走岗位切换/代执行，不在接口层留通用后门。
      */
-    private static final String NURSE_ACTION = "hasAnyAuthority('ipd:order:edit', 'ipd:nurse:edit')";
+    private static final String NURSE_ACTION = "hasAuthority('ipd:nurse:edit')";
 
     private final InpatientOrderService inpatientOrderService;
 

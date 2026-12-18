@@ -17,7 +17,6 @@
         <el-select v-model="form.operationLevel" :fit-input-width="false" style="width: 160px">
           <el-option v-for="(label, code) in operationLevelMap" :key="code" :label="label" :value="Number(code)"/>
         </el-select>
-        <span class="ml-2 text-xs text-slate-400">决定预约时校验的术者授权级别（日间手术要求术者持有不低于此级）</span>
       </el-form-item>
       <el-form-item label="术式名称" required>
         <el-input v-model="form.itemName"/>
@@ -37,11 +36,6 @@
         </el-col>
       </el-row>
       <el-row :gutter="12">
-        <el-col :span="12">
-          <el-form-item label="标准费用(元)">
-            <el-input-number v-model="form.standardFee" :min="0" :precision="2"/>
-          </el-form-item>
-        </el-col>
         <el-col :span="12">
           <el-form-item label="状态">
             <el-radio-group v-model="form.status">
@@ -85,7 +79,7 @@ const saving = ref(false);
 const form = reactive({
   id: null, itemCode: '', itemName: '', deptId: null,
   maxStayHours: 48, operationLevel: 2, anesthesiaType: null,
-  standardFee: null, status: 1, remark: '',
+  status: 1, remark: '',
 });
 watch(visible, (open) => {
   if (!open) return;
@@ -94,13 +88,13 @@ watch(visible, (open) => {
       id: props.row.id, itemCode: props.row.itemCode, itemName: props.row.itemName, deptId: props.row.deptId ?? null,
       maxStayHours: Number(props.row.maxStayHours ?? 48), operationLevel: Number(props.row.operationLevel ?? 2),
       anesthesiaType: props.row.anesthesiaType ?? null,
-      standardFee: props.row.standardFee ?? null, status: Number(props.row.status ?? 1), remark: props.row.remark || '',
+      status: Number(props.row.status ?? 1), remark: props.row.remark || '',
     });
     return;
   }
   Object.assign(form, {
     id: null, itemCode: '', itemName: '', deptId: null, maxStayHours: 48, operationLevel: 2,
-    anesthesiaType: null, standardFee: null, status: 1, remark: '',
+    anesthesiaType: null, status: 1, remark: '',
   });
 });
 const save = async () => {
@@ -118,7 +112,6 @@ const save = async () => {
       maxStayHours: form.maxStayHours,
       operationLevel: form.operationLevel,
       anesthesiaType: form.anesthesiaType ?? undefined,
-      standardFee: form.standardFee ?? undefined,
       status: form.status,
       remark: form.remark.trim() || undefined,
     });

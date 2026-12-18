@@ -46,12 +46,8 @@ public class BizClinicSourceBatchItemDTO {
     private BigDecimal registFee;
 
     /**
-     * 诊查费，单位：元
-     */
-    private BigDecimal diagnosisFee;
-
-    /**
      * 门诊诊查费职级加收档位：1普通 2副主任医师 3主任医师 4知名专家
+     * （诊查费金额不收，服务端按档位从政策价 OPD_CONSULT 取）
      */
     @AllowedValues(values = {"1", "2", "3", "4"}, message = "诊查费职级档位取值不合法")
     private Integer diagnosisTier;

@@ -54,10 +54,6 @@
         <el-tab-pane label="申请单" name="orders">
           <!-- 本页是设备科的调配台：申请单在这里只做审批/发放/验收与流水留存，
                发起申请不属于设备科（临床在护士工作站发起），别把按钮挂回来 -->
-          <div class="flex items-center gap-3 pb-3">
-            <span class="text-[12px] text-gray-400">申请由临床科室在护士工作站/住院医生站发起；本页只做审批、发放、验收与留存</span>
-          </div>
-
           <el-table v-loading="loading" :data="orders" row-key="id" data-fill-table :height="tableMaxHeight">
             <el-table-column type="expand">
               <template #default="{row}">
@@ -204,26 +200,7 @@
       </el-tabs>
     </div>
 
-    <el-dialog v-model="detailVisible" title="设备借用申请详情" width="760px" append-to-body>
-      <template v-if="detailRow">
-        <div class="text-[13px] space-y-1 mb-3">
-          <div><span class="text-gray-400">单号：</span>{{ detailRow.orderNo }}</div>
-          <div><span class="text-gray-400">申请人：</span>{{ detailRow.applicantDeptName }} · {{ detailRow.applicantName }}</div>
-          <div><span class="text-gray-400">患者：</span>{{ detailRow.admissionId ? `${detailRow.patientName} · ${detailRow.bedNo}床` : '科室公用' }}</div>
-          <div><span class="text-gray-400">原因：</span>{{ detailRow.purpose || '' }}</div>
-          <div><span class="text-gray-400">送达：</span>{{ detailRow.deliveryPlace || '' }}</div>
-          <div><span class="text-gray-400">状态：</span>{{ detailRow.statusText }}</div>
-        </div>
-        <el-table :data="detailRow.items || []" size="small">
-          <el-table-column label="设备" prop="equipmentName" min-width="150"/>
-          <el-table-column label="发放编号" prop="deviceNo" width="120">
-            <template #default="{row}">{{ row.deviceNo || '待分配' }}</template>
-          </el-table-column>
-          <el-table-column label="状态" prop="statusText" width="90"/>
-          <el-table-column label="备注" prop="remark" min-width="150"/>
-        </el-table>
-      </template>
-    </el-dialog>
+    <DeviceRentalDetail v-model="detailVisible" :id="detailId"/>
   </div>
 </template>
 
@@ -240,17 +217,16 @@
  * 本页不做的事：**不发申请**（设备科没有发起权），申请单在这里是待办队列 + 审计流水。
  */
 import {onMounted, onUnmounted, reactive, ref} from 'vue';
-import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   deviceRentalCatalog,
   deviceRentalAccept,
-  deviceRentalDetail,
   deviceRentalIssue,
   deviceRentalListPage,
   deviceRentalResubmitApproval,
   deviceRentalReturn,
 } from '@/api/deviceRental';
+import DeviceRentalDetail from './DeviceRentalDetail.vue';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {
   Box,
@@ -281,7 +257,7 @@ const query = reactive({status: null, keyword: '', pageNum: 1, pageSize: DEFAULT
 const stats = reactive({pending: 0, toIssue: 0, inUse: 0, pendingAccept: 0, available: 0});
 
 const detailVisible = ref(false);
-const detailRow = ref(null);
+const detailId = ref(null);
 
 const statusOptions = [
   {value: 1, label: '待审批'},
@@ -363,26 +339,8 @@ const resetQuery = () => {
 };
 
 const openDetail = (row) => {
-  detailRow.value = row;
+  detailId.value = row.id;
   detailVisible.value = true;
-};
-
-const route = useRoute();
-
-/** 统一待办「单据」跳进来：/device-rental?bizId=xxx 自动开详情 */
-const openFromFlow = async () => {
-  const bizId = route.query.bizId;
-  if (!bizId) return;
-  try {
-    const res = await deviceRentalDetail(bizId);
-    if (res.data) {
-      detailRow.value = res.data;
-      detailVisible.value = true;
-    }
-  } catch (e) {
-    console.error('打开流程单据失败', e);
-    ElMessage.error(e?.response?.data?.message || '单据加载失败');
-  }
 };
 
 /** 待审批单补发审批：审批动作只在统一待办，页面不再直接改状态 */
@@ -469,7 +427,6 @@ const accept = async (row) => {
 let timer = null;
 onMounted(async () => {
   await refreshAll();
-  await openFromFlow();
   timer = setInterval(() => {
     if (!document.hidden) refreshAll();
   }, 15_000);

@@ -439,7 +439,7 @@
 </template>
 
 <script setup>
-import {onBeforeUnmount, onMounted, reactive, ref} from 'vue';
+import {computed, onBeforeUnmount, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   askKnowledge,
@@ -588,7 +588,8 @@ const askK = async () => {
   }
 };
 // ---------------- 知识库维护 ----------------
-const canManage = hasPerm('ai:knowledge:manage');
+// 必须用 computed：权限集合是异步到达的，裸布尔会停在「集合还没到 = 无权限」，永久不显示
+const canManage = computed(() => hasPerm('ai:knowledge:manage'));
 const docQuery = reactive({
   pageNum: 1,
   pageSize: DEFAULT_PAGE_SIZE,
@@ -598,7 +599,7 @@ const docLoading = ref(false);
 const docRows = ref([]);
 const docTotal = ref(0);
 const loadDocs = async () => {
-  if (!canManage)
+  if (!canManage.value)
     return;
   docLoading.value = true;
   try {

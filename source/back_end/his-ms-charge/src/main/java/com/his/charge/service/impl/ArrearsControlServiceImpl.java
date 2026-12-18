@@ -2,80 +2,73 @@ package com.his.charge.service.impl;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.charge.dto.ArrearsBoardQueryDTO;
 import com.his.charge.dto.ArrearsPolicyUpsertDTO;
-import com.his.charge.entity.BizArrearsPolicy;
 import com.his.charge.mapper.BizArrearsPolicyMapper;
 import com.his.charge.service.ArrearsControlService;
+import com.his.charge.support.ArrearsPolicySettings;
 import com.his.charge.vo.ArrearsPatientVO;
 import com.his.charge.vo.ArrearsPolicyVO;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
-import com.his.common.util.TimeUtil;
-import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+
 
 /**
- * 欠费管控服务：策略（单行）读写 + 在院欠费患者榜。
+ * 欠费管控服务：阈值读写 + 在院欠费患者榜。
+ *
+ * <p>585 起阈值不再落 {@code biz_arrears_policy}，统一读写 sys_config 的 charge.arrears.* 键
+ * （见 {@link ArrearsPolicySettings}）；本类的 upsertPolicy 只是欠费管控页的旧入口，
+ * 与「参数设置 → 收费 / 欠费」写的是同一组参数，不会出现两套口径。
  */
 @Service
 @RequiredArgsConstructor
-public class ArrearsControlServiceImpl extends ServiceImpl<BizArrearsPolicyMapper, BizArrearsPolicy> implements ArrearsControlService {
+public class ArrearsControlServiceImpl implements ArrearsControlService {
 
     private final BizArrearsPolicyMapper bizArrearsPolicyMapper;
 
+    private final ArrearsPolicySettings arrearsPolicySettings;
+
+    @Override
     public ArrearsPolicyVO getPolicy() {
-        return toVo(requirePolicy());
+        ArrearsPolicyVO vo = new ArrearsPolicyVO();
+        vo.setWarnLine(arrearsPolicySettings.warnLine());
+        vo.setStopLine(arrearsPolicySettings.stopLine());
+        vo.setStopEnabled(arrearsPolicySettings.stopEnabled() ? 1 : 0);
+        vo.setStopClasses(arrearsPolicySettings.stopClassesText());
+        return vo;
     }
 
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public ArrearsPolicyVO upsertPolicy(ArrearsPolicyUpsertDTO dto) {
-        BizArrearsPolicy p = requirePolicy();
-        if (dto.getStopEnabled() != null && dto.getStopEnabled() == 1 && dto.getStopLine() == null) {
+        // 缺省沿用当前值：本页只改其中一项时，另一项不许被写成空
+        BigDecimal warnLine = dto.getWarnLine() == null ? arrearsPolicySettings.warnLine() : dto.getWarnLine();
+        BigDecimal stopLine = dto.getStopLine() == null ? arrearsPolicySettings.stopLine() : dto.getStopLine();
+        if (dto.getStopEnabled() != null && dto.getStopEnabled() == 1
+                && stopLine.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BusinessException("开启停费管控必须设置停费线");
         }
-        if (dto.getWarnLine() != null && dto.getStopLine() != null
-                && dto.getWarnLine().compareTo(dto.getStopLine()) > 0) {
+        if (warnLine.compareTo(stopLine) > 0) {
             throw new BusinessException("预警线不能高于停费线（预警先于停费）");
         }
-        p.setWarnLine(dto.getWarnLine());
-        p.setStopLine(dto.getStopLine());
-        p.setStopEnabled(dto.getStopEnabled());
-        if (TextUtil.hasText(dto.getStopClasses())) {
-            p.setStopClasses(dto.getStopClasses().trim());
-        }
-        p.setRemark(dto.getRemark());
-        p.setUpdateBy(UserUtils.getCurrentUser().getRealName());
-        p.setUpdateTime(TimeUtil.nowSeconds());
-        bizArrearsPolicyMapper.updateById(p);
-        return toVo(p);
+        int stopEnabled = dto.getStopEnabled() == null
+                ? (arrearsPolicySettings.stopEnabled() ? 1 : 0) : dto.getStopEnabled();
+        arrearsPolicySettings.save(warnLine, stopLine, stopEnabled,
+                TextUtil.hasText(dto.getStopClasses()) ? dto.getStopClasses() : null);
+        return getPolicy();
     }
 
+    @Override
     public IPage<ArrearsPatientVO> arrearsBoard(ArrearsBoardQueryDTO query) {
         String kw = query.getKeyword() == null ? null : query.getKeyword().trim();
         if (kw != null && kw.isEmpty()) {
             kw = null;
         }
         return bizArrearsPolicyMapper.selectArrearsBoard(new Page<>(query.getPageNum(), query.getPageSize()), kw);
-    }
-
-
-    private BizArrearsPolicy requirePolicy() {
-        BizArrearsPolicy p = bizArrearsPolicyMapper.selectById(1L);
-        if (p == null) {
-            throw new BusinessException("欠费管控策略不存在（biz_arrears_policy id=1，请先执行 sql/85）");
-        }
-        return p;
-    }
-
-    private ArrearsPolicyVO toVo(BizArrearsPolicy p) {
-        ArrearsPolicyVO vo = new ArrearsPolicyVO();
-        BeanUtils.copyProperties(p, vo);
-        return vo;
     }
 }

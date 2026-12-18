@@ -156,7 +156,7 @@
       <el-tab-pane label="透析单台账" name="session">
         <div class="bg-white rounded-lg border border-slate-200 p-4 space-y-3">
           <div class="flex items-center gap-3 flex-wrap">
-            <h3 class="font-semibold text-slate-800 mr-2">透析单（排班→上机→下机）</h3>
+            <h3 class="font-semibold text-slate-800 mr-2">透析单</h3>
             <el-input v-model="seQuery.sessionNo" class="w-40" clearable data-testid="hd-se-no" placeholder="透析单号"/>
             <el-input v-model="seQuery.patientName" class="w-40" clearable data-testid="hd-se-name"
                       placeholder="患者姓名"/>

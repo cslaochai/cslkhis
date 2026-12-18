@@ -11,6 +11,7 @@ import com.his.charge.mapper.BizPaymentTxnMapper;
 import com.his.charge.service.FeeRecordService;
 import com.his.charge.service.InpatientAccountService;
 import com.his.charge.service.SettlementBillService;
+import com.his.charge.support.ArrearsPolicySettings;
 import com.his.charge.vo.*;
 import com.his.common.enums.*;
 import com.his.common.exception.BusinessException;
@@ -68,6 +69,7 @@ public class InpatientAccountServiceImpl extends ServiceImpl<BizAlertMapper, Biz
     private final FeeRecordService feeRecordService;
     private final SettlementBillService settlementBillService;
     private final SysMessageService sysMessageService;
+    private final ArrearsPolicySettings arrearsPolicySettings;
 
     /**
      * 结算结论：把"应缴、欠费"两段话说清。前端不许自己拼（拼出来就是第三套口径）。
@@ -245,9 +247,14 @@ public class InpatientAccountServiceImpl extends ServiceImpl<BizAlertMapper, Biz
         vo.setSettled(discharge != null);
         vo.setSettlementNo(discharge != null ? discharge.getBillNo() : null);
         vo.setSettleStatusText(InpatientSettleStatusEnum.getLabel(settleStatus));
+        // 585 起提醒按参数设置的预警线发：未达线这里只如实提示金额，不写告警、不催缴
+        BigDecimal warnLine = arrearsPolicySettings.warnLine();
         vo.setHintText(arrears
                 ? "住院费用已发生 " + total.toPlainString() + " 元，已收 " + state.collected().toPlainString()
-                + " 元，欠费 " + arrearsAmount.toPlainString() + " 元（仅提示，不阻断诊疗，急救优先）"
+                + " 元，欠费 " + arrearsAmount.toPlainString() + " 元"
+                + (arrearsAmount.compareTo(warnLine) < 0
+                ? "（未达预警线 " + warnLine.toPlainString() + " 元，仅提示不催缴）"
+                : "（仅提示，不阻断诊疗，急救优先）")
                 : null);
 
         // 欠费留痕：同一个入院一天只记一条，避免每次打开页面刷一串告警
@@ -323,9 +330,17 @@ public class InpatientAccountServiceImpl extends ServiceImpl<BizAlertMapper, Biz
 
     /**
      * 欠费告警（每日一条：医生站/护士站每次打开都会查概览，不去重会刷屏）
+     *
+     * <p>585 起按参数设置的预警线过滤：712 名在院患者里 710 人都有欠费（记账先于收款，住一天就欠一天），
+     * 不分金额一律发站内信等于每天给全体主管医生刷一遍，真正的欠费大额反被淹没。
+     * 未达预警线只在本页提示（summary 的 hintText），不发告警不催缴。
      */
     private boolean writeArrearsAlertDaily(AdmissionBriefVO admission, PatientBriefVO patient,
                                            BigDecimal total, BigDecimal arrears) {
+        BigDecimal warnLine = arrearsPolicySettings.warnLine();
+        if (arrears.compareTo(warnLine) < 0) {
+            return false;
+        }
         LocalDateTime since = LocalDateTime.of(LocalDate.now(), LocalTime.MIN);
         long exists = bizAlertMapper.countRecent(ALERT_ARREARS, "admissionId=" + admission.getAdmissionId(), since);
         if (exists > 0) {

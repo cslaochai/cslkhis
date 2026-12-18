@@ -100,8 +100,9 @@
           </div>
           <div class="flex items-center gap-1.5">
             <span class="shrink-0 text-sm text-slate-600">挂号费(元)</span>
-            <el-input-number v-model="formData.diagnosisFee" :min="0" :precision="2" size="small" class="min-w-0 flex-1"
-                             controls-position="right"/>
+            <!-- 金额唯一维护入口是「价格管理 → 政策价」，这里只读展示 -->
+            <el-input-number v-model="formData.diagnosisFee" :disabled="true" :min="0" :precision="2"
+                             :controls="false" size="small" class="min-w-0 flex-1"/>
           </div>
           <div class="flex items-center gap-1.5">
             <span class="text-sm text-slate-600">支持预约</span>
@@ -158,9 +159,9 @@
           </el-table-column>
           <el-table-column v-if="staffTypeHasSource(formData.staffType)" label="挂号费" width="110">
             <template #default="{ row }">
-              <el-input-number v-model="row.room.diagnosisFee" :controls="false" :min="0" :precision="2"
-                               class="!w-full"
-                               size="small"/>
+              <!-- 金额随档位由价格管理统一定，行内不可改 -->
+              <el-input-number v-model="row.room.diagnosisFee" :disabled="true" :controls="false" :min="0"
+                               :precision="2" class="!w-full" size="small"/>
             </template>
           </el-table-column>
           <el-table-column v-if="staffTypeHasSource(formData.staffType)" label="挂号级别" width="140">
@@ -212,7 +213,7 @@ import {shiftOptionLabel, SHIFT_SCOPE_OUTPATIENT, STAFF_TYPE_DOCTOR, staffTypeHa
 import {DUTY_STATUS_OPTIONS, DUTY_STATUS_TEXT} from '@/lib/staffSchedule';
 import {batchDays, fmtISO} from '@/lib/scheduleDate';
 import {getTitleLabel} from '@/lib/scheduleTitle';
-import {DIAGNOSIS_TIER_LIST, tierAmount, tierDefaultOf} from '@/lib/diagnosisTier';
+import {DIAGNOSIS_TIER_LIST, loadTierPrices, tierAmount, tierDefaultOf} from '@/lib/diagnosisTier';
 import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 
@@ -463,7 +464,8 @@ const resetForm = (seed = {}) => {
     // 已挂数：只给修改弹窗当号源下限用（总数不能小于已挂），提交时后端不认它
     usedSource: 0,
     registFee: 0,
-    diagnosisFee: 9,
+    // 诊查费仅展示：打开时按档位从价格管理取，未取到显空（不再写 9 这种硬编码兜底）
+    diagnosisFee: null,
     diagnosisTier: 1,
     isExpert: 0,
     expertFee: 0,
@@ -657,6 +659,8 @@ watch(visible, (open) => {
   const seed = props.seed || {};
   resetForm(seed);
   shiftDictId.value = null;
+  // 诊查费档位价先取一次：金额权威在价格管理，页面只展示（取不到就显示空白，不兜硬编码价）
+  loadTierPrices().then(() => onTierChange(formData.value, formData.value.diagnosisTier));
   // 人员候选按科室拉取（岗位写死医生）
   if (seed.deptId) {
     loadEmployees(seed.deptId, formData.value.staffType);
@@ -808,7 +812,7 @@ const handleSubmit = async () => {
         roomName: p.roomName,
         totalSource: p.totalSource,
         registFee: p.registFee,
-        diagnosisFee: p.diagnosisFee,
+        // 诊查费不传：服务端按 diagnosisTier 从政策价重算（价格归财务）
         diagnosisTier: p.diagnosisTier,
         isExpert: p.isExpert,
         expertFee: p.expertFee,

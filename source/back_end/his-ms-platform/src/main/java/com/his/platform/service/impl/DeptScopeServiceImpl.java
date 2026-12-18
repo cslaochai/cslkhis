@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -45,6 +46,27 @@ public class DeptScopeServiceImpl implements DeptScopeService {
     private final SysRoleMapper sysRoleMapper;
 
     private final SysDepartmentMapper sysDepartmentMapper;
+
+    /**
+     * 观察台（监控大屏）全院口径标记。只由 {@code /board}、{@code /iot} 等大屏只读端点
+     * 经 {@link #withBoardScope(Supplier)} 置位，请求线程用完即清（见 finally），不跨请求泄漏。
+     */
+    private static final ThreadLocal<Boolean> BOARD_SCOPE = new ThreadLocal<>();
+
+    @Override
+    public <T> T withBoardScope(Supplier<T> action) {
+        Boolean previous = BOARD_SCOPE.get();
+        BOARD_SCOPE.set(Boolean.TRUE);
+        try {
+            return action.get();
+        } finally {
+            if (previous == null) {
+                BOARD_SCOPE.remove();
+            } else {
+                BOARD_SCOPE.set(previous);
+            }
+        }
+    }
 
     @Override
     public Set<Long> deptIdsOfEmployee(Long employeeId, Long primaryDeptId, String roleCode) {
@@ -124,6 +146,10 @@ public class DeptScopeServiceImpl implements DeptScopeService {
         if (user.getEmployeeId() == null) {
             // 患者身份（miniapp 等）不带员工上下文，一律拒绝院内业务数据
             throw new BusinessException("患者身份无权访问院内业务数据");
+        }
+        if (Boolean.TRUE.equals(BOARD_SCOPE.get())) {
+            // 大屏观察台：登录的院内员工按全院口径（顶栏「监控大屏」的只读端点专用，见接口 javadoc）
+            return null;
         }
         if (!TextUtil.hasText(user.getCurrentRole())) {
             throw new BusinessException("当前用户未能配置正确角色");

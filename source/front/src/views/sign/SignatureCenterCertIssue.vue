@@ -1,6 +1,6 @@
 <template>
   <!-- ---------------- 证书办理（优先 CA 在线申请，失败可转线下回填） ---------------- -->
-  <el-dialog v-model="visible" :title="bindCertId ? '回填证书（CA 已签发）' : '办理签名证书'" width="680px" @closed="onClosed">
+  <el-dialog v-model="visible" append-to-body :title="bindCertId ? '回填证书（CA 已签发）' : '办理签名证书'" width="680px" @closed="onClosed">
     <el-steps :active="step" align-center class="mb-4" finish-status="success">
       <el-step title="生成密钥对"/>
       <el-step title="CA 签发"/>

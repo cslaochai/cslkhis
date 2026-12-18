@@ -63,7 +63,7 @@
  */
 import {computed, nextTick, onUnmounted, ref, watch} from 'vue';
 import * as echarts from 'echarts';
-import {iotEventListPage, iotHistoryList} from '@/api/iot';
+import {iotBoardEventListPage as iotEventListPage, iotBoardHistoryList as iotHistoryList} from '@/api/iotBoard';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -262,3 +262,4 @@ onUnmounted(() => {
   chart = null;
 });
 </script>
+

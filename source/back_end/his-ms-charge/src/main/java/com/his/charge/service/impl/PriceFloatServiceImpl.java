@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.his.charge.constant.ChargeFlowConst;
 import com.his.charge.dto.PriceFloatApplyDTO;
-import com.his.charge.dto.PriceFloatAuditDTO;
 import com.his.charge.dto.PriceFloatQueryDTO;
 import com.his.charge.dto.PriceFloatRangeDTO;
 import com.his.charge.entity.BizPriceFloatApply;
@@ -272,12 +271,6 @@ public class PriceFloatServiceImpl implements PriceFloatService {
         floatApplyMapper.updateById(apply);
         flowFacadeService.cancelRunning(ChargeFlowConst.PRICE_CHANGE_APPROVAL,
                 String.valueOf(apply.getId()), "申请人撤回调价单");
-    }
-
-    @Override
-    public void audit(PriceFloatAuditDTO dto) {
-        // 调价审批已收口到统一待办（财务科负责人初审 + 院领导分档终审），页面不再提供直接审批入口
-        throw new BusinessException("调价审批已改走统一待办，请审批人在统一待办中处理");
     }
 
     @Override

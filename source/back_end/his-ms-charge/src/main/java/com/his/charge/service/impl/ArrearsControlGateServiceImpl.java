@@ -1,11 +1,9 @@
 package com.his.charge.service.impl;
 
 
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.his.charge.entity.BizArrearsPolicy;
-import com.his.charge.mapper.BizArrearsPolicyMapper;
 import com.his.charge.service.ArrearsControlGateService;
 import com.his.charge.service.InpatientAccountService;
+import com.his.charge.support.ArrearsPolicySettings;
 import com.his.common.enums.ArrearsFeeClassEnum;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,36 +15,39 @@ import java.util.stream.Collectors;
 
 /**
  * 欠费管控 Gate 实现（SPI：接口声明在 his-system.api，本类是 his-charge 侧实现）。
+ *
+ * <p>阈值来源 585 起改为 sys_config（{@link ArrearsPolicySettings}），与「参数设置」页同一组参数。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class ArrearsControlGateServiceImpl extends ServiceImpl<BizArrearsPolicyMapper, BizArrearsPolicy> implements ArrearsControlGateService {
+public class ArrearsControlGateServiceImpl implements ArrearsControlGateService {
 
     /**
      * 永不拦截的医嘱类别：1-药品 6-手术 7-输血（治疗生命线，与配置无关）
      */
     private static final Set<Integer> NEVER_STOP_CLASSES = Set.of(1, 6, 7);
 
-    private final BizArrearsPolicyMapper bizArrearsPolicyMapper;
+    private final ArrearsPolicySettings arrearsPolicySettings;
 
     private final InpatientAccountService inpatientAccountService;
 
     @Override
     public CheckResult checkNewOrder(OrderCheck command) {
-        BizArrearsPolicy policy = bizArrearsPolicyMapper.selectById(1L);
-        if (policy == null || policy.getStopEnabled() == null || policy.getStopEnabled() != 1) {
+        // 先看开关：关闭时一条参数都不用再读（开医嘱是高频路径）
+        if (!arrearsPolicySettings.stopEnabled() || command == null || command.getAdmissionId() == null) {
             return CheckResult.allow();
         }
-        if (policy.getStopLine() == null || command == null || command.getAdmissionId() == null) {
+        BigDecimal stopLine = arrearsPolicySettings.stopLine();
+        if (stopLine.signum() <= 0) {
             return CheckResult.allow();
         }
         BigDecimal arrears = inpatientAccountService.arrearsView(command.getAdmissionId()).arrearsAmount();
-        if (arrears.compareTo(policy.getStopLine()) < 0) {
+        if (arrears.compareTo(stopLine) < 0) {
             return CheckResult.allow();
         }
 
-        Set<Integer> stopClasses = ArrearsFeeClassEnum.parseCodes(policy.getStopClasses());
+        Set<Integer> stopClasses = arrearsPolicySettings.stopClasses();
         Set<Integer> hit = command.getOrderClasses() == null ? Set.of()
                 : command.getOrderClasses().stream()
                 .filter(c -> !NEVER_STOP_CLASSES.contains(c))
@@ -58,6 +59,6 @@ public class ArrearsControlGateServiceImpl extends ServiceImpl<BizArrearsPolicyM
         String classNames = hit.stream().map(c -> ArrearsFeeClassEnum.getLabel(c, "其他")).collect(Collectors.joining("、"));
         return CheckResult.deny(String.format(
                 "该患者已欠费 %.2f 元（停费线 %.2f 元），按院方管控策略暂停「%s」类新开医嘱；药品/手术/急救类不受影响，请通知在出院结算后办理缴费",
-                arrears, policy.getStopLine(), classNames));
+                arrears, stopLine, classNames));
     }
 }

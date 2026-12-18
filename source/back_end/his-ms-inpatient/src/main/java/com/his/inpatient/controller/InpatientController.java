@@ -163,7 +163,10 @@ public class InpatientController {
      */
     @Operation(summary = "病区床位图（住院患者总览，按登录岗位科室收口）")
     @GetMapping("/bedMap")
-    @PreAuthorize("hasAnyAuthority('ipd:nurse:list', 'ipd:order:list', 'ipd:inpatient:list')")
+    // 顶栏「监控大屏」里的病区患者监护对所有登录岗位开放（wall 观察台，护士/医生/行政都能抬头看一眼），
+    // 所以入口权限收到「登录即可」；数据边界不在这里，deptScopeService.resolveDeptId 仍按当前岗位科室收口，
+    // 非住院岗位只会看到自己科室的床位（通常为空），不存在借这个口子拉全院。
+    @PreAuthorize("isAuthenticated()")
     public Result<BedMapVO> bedMap(@Valid BedMapQueryDTO query) {
         return Result.success(inpatientService.bedMap(query));
     }

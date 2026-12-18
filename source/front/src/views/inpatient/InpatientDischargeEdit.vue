@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" destroy-on-close :title="isAssessOnly ? '出院评估与出院记录' : '出院办理（出院记录 → 证明 → 带药离院）'" top="4vh" width="880px">
+  <el-dialog v-model="visible" destroy-on-close :title="isAssessOnly ? '出院评估与出院记录' : '出院办理'" top="4vh" width="880px">
     <div class="mb-3 text-sm font-medium text-slate-700">
       {{ dischargeForm.patientName }} · {{ dischargeForm.admissionNo }}
     </div>

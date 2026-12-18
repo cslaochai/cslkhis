@@ -25,12 +25,17 @@ public interface PriceFilingService {
     PriceFilingVO detail(Long id);
 
     /**
-     * 备案登记：新建备案件并置「已备案」，锁价 12 个月
+     * 备案登记：新建备案件并置「已备案」，财务复核置「待复核」，锁价 12 个月
      */
     Long save(PriceFilingUpsertDTO dto);
 
     /**
-     * 公示：登记公示渠道与公示期，置「公示中」
+     * 提交财务复核：启动复核流程（财务科负责人审批），复核通过才允许公示
+     */
+    void submitReview(Long id);
+
+    /**
+     * 公示：登记公示渠道与公示期，置「公示中」（须财务复核已通过）
      */
     void publish(PriceFilingPublishDTO dto);
 

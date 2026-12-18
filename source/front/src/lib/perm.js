@@ -13,9 +13,10 @@
  * 那 161 条码就是「角色管理 → 菜单权限」勾选的同一份数据,前端自造码等于永远不匹配(按钮常隐)。
  * 页面上有按钮但**没有对应码**时不要挂:宁可不收敛,也别把业务锁死。
  *
- * 降级口径(与 router/guard.js、lib/permission.js 一致):
- * 集合**还没拉到**时不删节点(先渲染出来,拉完再收敛),**拉失败**时完全不收敛 ——
- * /auth/info 抖动是基础设施问题,此时把医生的「开立医嘱」也藏掉等于医疗事故。
+ * 降级口径（**fail-closed**，与页面入口 `lib/permission.js` 同一口径）：
+ * 页面上的任何权限元素（按钮、入口、卡片、区块）默认都不显示；集合**还没拉到**或**拉取失败**
+ * 一律当作无权限。集合成功到达后按真实权限渲染，模板会重新求值，不必手动刷新。
+ * 反过来「先显示、校验完再藏」的问题：未校验那一瞬露出的入口，点下去就是一次越权尝试。
  */
 import { ref, watch } from 'vue';
 
@@ -25,7 +26,7 @@ const permSet = ref(new Set());
 let readyPromise = null;
 /** 集合是否已知（Header.loadUserInfo 直接 setPermList 也算已知，不必等本模块发过请求） */
 let loaded = false;
-/** 拉取失败标记:失败即放弃收敛(fail-open),见文件头 */
+/** 拉取失败标记：失败即按无权限处理（fail-closed），见文件头 */
 let loadFailed = false;
 
 /** 用 /auth/info 的 permissions 填充集合(Header.loadUserInfo 成功后也会调这里) */
@@ -70,14 +71,23 @@ export function resetPerms() {
  */
 function match(need) {
   const set = permSet.value;
-  // 集合还不知道（还没拉到 / 刚切角色重置）或拉失败 → 放行不收敛，见文件头
-  if (!loaded || loadFailed) return true;
+  // 集合还不知道（还没拉到 / 刚切角色重置）或拉失败 → 不显示，见文件头 fail-closed
+  if (!loaded || loadFailed) return false;
   return Array.isArray(need) ? need.some((c) => set.has(c)) : set.has(need);
 }
 
 /** 判定口径（v-perm 指令内部用；数组=任一命中） */
 export function permMatched(need) {
   return match(need);
+}
+
+/**
+ * 集合是否已到手（v-perm 挂载首帧用）。
+ * 已到手就按真实集合直接渲染，不必先把按钮藏起来再插回（那样每次进页所有按钮都闪一下）。
+ * @returns {boolean}
+ */
+export function permsReady() {
+  return loaded && !loadFailed;
 }
 
 /** 单个码 */
@@ -92,7 +102,7 @@ export function hasAnyPerm(codes) {
   return match(codes);
 }
 
-/** 等权限集合到手后判断（v-perm 指令用）：集合没到之前不删按钮 */
+/** 等权限集合到手后判断（v-perm 指令用）：集合到手前一律 false，到手后按真实集合判定 */
 export async function ensurePerm(need) {
   await ensurePerms();
   return match(need);

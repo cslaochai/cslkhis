@@ -342,15 +342,9 @@ const bedClass = (bed) => {
     return 'bg-slate-100 border-slate-300';
   return 'bg-slate-50/70 border-dashed border-slate-300';
 };
-const bedTypeText = (type) => {
-  if (type === 'ICU')
-    return '重症';
-  if (type === 'VIP')
-    return '特需';
-  if (type === 'normal')
-    return '普通';
-  return type || '普通';
-};
+// 床型文案对齐字典 his_bed_type；急诊另有抢救/留观床
+const BED_TYPE_TEXT = {normal: '普通', RESCUE: '抢救', OBSERVE: '留观', MONITOR: '监护', ICU: '重症', VIP: '特需'};
+const bedTypeText = (type) => BED_TYPE_TEXT[type] || type || '普通';
 const detailVisible = ref(false);
 const detailPatientId = ref('');
 const openPatient = (bed) => {

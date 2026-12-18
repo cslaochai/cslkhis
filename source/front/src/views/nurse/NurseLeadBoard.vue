@@ -152,7 +152,6 @@
       <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
         <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-2.5">
           <span class="font-medium text-slate-700">本科室器械包在途</span>
-          <span class="text-xs text-slate-400">待回收 → 清洗 → 打包 → 灭菌 → 发放 → 签收</span>
           <el-button class="ml-auto" data-testid="lead-cssd-more" link size="small" type="primary"
                      @click="go('/nurse')">去工作区</el-button>
         </div>

@@ -33,7 +33,10 @@ public class EquipmentArchiveController {
      * 用于「设备管理」页查询卡与台账表格。
      */
     @Operation(summary = "设备台账分页")
-    @PreAuthorize("hasAuthority('asset:equipment:list')")
+    // 顶栏「监控大屏」里的资产定位与维保对所有登录岗位开放，台账只用来补型号/最近维保（定位主视图在
+    // biz_iot_device）；页面入口仍由「设备管理」菜单控制，写操作仍按 asset:equipment:add 等原权限。
+    // 注意：出参带采购/折旧等金额字段，登录员工可见——这是墙屏观察台「全部放开」的口径，别再给其它业务页开口子。
+    @PreAuthorize("isAuthenticated()")
     @PostMapping("/listPage")
     public Result<PageResult<EquipmentVO>> listPage(@Valid @RequestBody EquipmentPageQueryDTO dto) {
         var page = equipmentService.listPage(dto);

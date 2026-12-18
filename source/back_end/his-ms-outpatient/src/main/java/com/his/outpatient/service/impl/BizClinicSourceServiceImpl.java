@@ -23,9 +23,11 @@ import com.his.outpatient.mapper.BizScheduleMapper;
 import com.his.outpatient.mapper.QueueMapper;
 import com.his.outpatient.service.*;
 import com.his.outpatient.vo.*;
+import com.his.spi.service.ChargeFacadeService;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.SystemFacadeService;
 import com.his.spi.vo.DeptBriefVO;
+import com.his.spi.vo.PolicyPriceVO;
 import com.his.spi.vo.StopImpactItemVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.BeanUtils;
@@ -73,6 +75,64 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
      * 科室主档：取科室指定的门诊/护理排班审核人
      */
     private final SystemFacadeService systemFacadeService;
+    /**
+     * 诊查费档位金额取价：金额权威在价表（sys_charge_policy_price，政策 OPD_CONSULT），
+     * 排班只决定档位，定不了金额。
+     */
+    private final ChargeFacadeService chargeFacadeService;
+
+    @Override
+    public List<DiagnosisTierPriceVO> diagnosisTierPrices() {
+        List<DiagnosisTierPriceVO> list = new ArrayList<>();
+        int[] tiers = {TitleTierMapping.TIER_GENERAL, TitleTierMapping.TIER_DEPUTY_CHIEF,
+                TitleTierMapping.TIER_CHIEF, TitleTierMapping.TIER_EXPERT};
+        for (int tier : tiers) {
+            PolicyPriceVO price = chargeFacadeService.policyPrice(
+                    ChargeFacadeService.POLICY_OPD_CONSULT, tier);
+            DiagnosisTierPriceVO vo = new DiagnosisTierPriceVO();
+            vo.setTier(tier);
+            vo.setLabel(TitleTierMapping.tierLabel(tier));
+            vo.setAmount(price == null ? null : price.getAmount());
+            vo.setSurcharge(price == null ? null : price.getSurcharge());
+            list.add(vo);
+        }
+        return list;
+    }
+
+    @Override
+    public BigDecimal resolveDiagnosisFee(Integer staffType, Integer diagnosisTier) {
+        if (!StaffTypeEnum.hasSource(staffType)) {
+            return BigDecimal.ZERO;
+        }
+        int tier = TitleTierMapping.isValidTier(diagnosisTier)
+                ? diagnosisTier : TitleTierMapping.TIER_GENERAL;
+        PolicyPriceVO price = chargeFacadeService.policyPrice(
+                ChargeFacadeService.POLICY_OPD_CONSULT, tier);
+        if (price == null || price.getAmount() == null) {
+            throw new BusinessException("门诊诊查费档位价缺失（政策 OPD_CONSULT，档位="
+                    + TitleTierMapping.tierLabel(tier) + "），请先在「价格管理 → 政策价」补配置后再排班");
+        }
+        return price.getAmount();
+    }
+
+    /**
+     * 号源诊查费按档位从价表重算（价格不归排班岗定）。
+     *
+     * <p>排班表只决定「这个号是哪个档位」，金额一律实时读政策价（OPD_CONSULT × tier）。
+     * 价表缺行/停用直接拒存：写 0 会让患者挂到免费号，比报错更糟。
+     * 非医生岗位（护士/药师等）不出门诊诊查费，档位与金额归零。
+     */
+    private void applyPolicyDiagnosisFee(BizClinicSource schedule) {
+        if (!StaffTypeEnum.hasSource(schedule.getStaffType())) {
+            schedule.setDiagnosisFee(BigDecimal.ZERO);
+            schedule.setDiagnosisTier(TitleTierMapping.TIER_GENERAL);
+            return;
+        }
+        int tier = TitleTierMapping.isValidTier(schedule.getDiagnosisTier())
+                ? schedule.getDiagnosisTier() : TitleTierMapping.TIER_GENERAL;
+        schedule.setDiagnosisTier(tier);
+        schedule.setDiagnosisFee(resolveDiagnosisFee(schedule.getStaffType(), tier));
+    }
 
     @Override
     public List<BizClinicSource> listPage(ScheduleQueryDTO queryDTO) {
@@ -184,12 +244,8 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         schedule.setPublishStatus(PublishStatusEnum.DRAFT.getCode());
         schedule.setIsExpert(NumUtil.orZero(schedule.getIsExpert()));
         schedule.setRegistFee(NumUtil.orZero(schedule.getRegistFee()));
-        schedule.setDiagnosisFee(NumUtil.orZero(schedule.getDiagnosisFee()));
-        // 档位为空时兜底普通档（9 元），不留 null：出账与医保对账都要读这一列，
-        //    null 会让「这号适用哪档加收」在报表里变成空白，追责时说不清。
-        if (!TitleTierMapping.isValidTier(schedule.getDiagnosisTier())) {
-            schedule.setDiagnosisTier(TitleTierMapping.TIER_GENERAL);
-        }
+        // 诊查费金额按档位从价表重算（排班岗只能选题档位，不能定价）
+        applyPolicyDiagnosisFee(schedule);
         schedule.setExpertFee(NumUtil.orZero(schedule.getExpertFee()));
     }
 
@@ -266,6 +322,12 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         schedule.setPublishStatus(newPublish);
         bindCoreSchedule(schedule, StaffScheduleSourceEnum.MANUAL);
         applyStaffType(schedule);
+        // 改单没带档位就沿用原号源档位，别让「只改号源数」把主任号降成普通档
+        if (schedule.getDiagnosisTier() == null) {
+            schedule.setDiagnosisTier(existing.getDiagnosisTier());
+        }
+        // 诊查费按档位从价表重算（不认入参金额）
+        applyPolicyDiagnosisFee(schedule);
         checkRoomRequired(schedule);
         checkScheduleOverlap(schedule, schedule.getId());
         // 更新传部分字段时 status 可为空（MP 跳列=保留原值），占用判断按兜底后的生效状态算
@@ -604,7 +666,7 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         schedule.setRoomName(item.getRoomName());
         schedule.setTotalSource(item.getTotalSource());
         schedule.setRegistFee(item.getRegistFee());
-        schedule.setDiagnosisFee(item.getDiagnosisFee());
+        // diagnosis_fee 由 addSchedule → initNewScheduleRow 按档位从价表重算
         schedule.setDiagnosisTier(item.getDiagnosisTier());
         schedule.setIsExpert(item.getIsExpert());
         schedule.setExpertFee(item.getExpertFee());
@@ -734,7 +796,7 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         entity.setShiftId(upsertDTO.getShiftId());
         entity.setTotalSource(upsertDTO.getTotalSource());
         entity.setRegistFee(upsertDTO.getRegistFee());
-        entity.setDiagnosisFee(upsertDTO.getDiagnosisFee());
+        // diagnosis_fee 不由入参决定：落库前由 applyPolicyDiagnosisFee 按档位从价表重算
         entity.setDiagnosisTier(upsertDTO.getDiagnosisTier());
         entity.setRoomId(upsertDTO.getRoomId());
         entity.setRoomName(upsertDTO.getRoomName());

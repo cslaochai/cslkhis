@@ -6,7 +6,6 @@
       <span>患者 <b class="text-sm text-slate-800">{{ snapshot.patientName || '' }}</b></span>
       <span>住院号 {{ snapshot.admissionNo || '' }}</span>
       <span>{{ snapshot.deptName || '' }} {{ snapshot.wardName || '' }} {{ snapshot.bedNo ? snapshot.bedNo + '床' : '' }}</span>
-      <span class="text-slate-400">草稿（医师岗填写）→ 告知医师本人签名签发 → 主治及以上上级医师审签 → 家属签收 → 打印两联回执</span>
       <el-button v-perm="'ipd:criticalNotice:add'" :icon="Plus" class="!ml-auto" data-testid="cn-panel-new"
                  size="small" type="primary" @click="openForm(null)">新建通知单
       </el-button>

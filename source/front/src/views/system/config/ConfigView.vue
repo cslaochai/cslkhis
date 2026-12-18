@@ -162,6 +162,32 @@
           </el-form>
         </el-tab-pane>
 
+        <!-- ==================== 收费 / 欠费（住院欠费提醒与停费闸门共用同一组阈值） ==================== -->
+        <el-tab-pane label="收费 / 欠费" name="arrears">
+          <el-form ref="arrearsFormRef" :model="arrearsConfig" :rules="arrearsRules" class="max-w-xl"
+                   label-width="160px">
+            <el-form-item label="欠费预警线（元）" prop="warnLine">
+              <el-input-number v-model="arrearsConfig.warnLine" :min="0" :precision="2" :step="100"
+                               controls-position="right"/>
+              <div class="form-tip">欠费达到该值才发欠费提醒（站内信 + 告警）；未达线只在账务概览提示，不催缴</div>
+            </el-form-item>
+            <el-form-item label="欠费停费线（元）" prop="stopLine">
+              <el-input-number v-model="arrearsConfig.stopLine" :min="0" :precision="2" :step="100"
+                               controls-position="right"/>
+              <div class="form-tip">欠费达到该值且开启停费管控时，拦截检查 / 检验 / 治疗类新开医嘱</div>
+            </el-form-item>
+            <el-form-item label="停费管控" prop="stopEnabled">
+              <el-switch v-model="arrearsConfig.stopEnabled" :active-value="1" :inactive-value="0"/>
+              <div class="form-tip">关闭时欠费只提示不拦截；药品 / 手术 / 输血任何时候都不拦</div>
+            </el-form-item>
+            <el-form-item>
+              <el-button v-perm="'system:config:add'" :icon="Check" :loading="saving" type="primary"
+                         @click="handleSaveArrears">保存配置
+              </el-button>
+            </el-form-item>
+          </el-form>
+        </el-tab-pane>
+
         <!-- ==================== 医保付费（先选付费方式，再选对应版本） ==================== -->
         <el-tab-pane label="医保付费" name="medpay">
           <el-form ref="medpayFormRef" :model="medpayConfig" :rules="medpayRules" class="max-w-xl" label-width="180px">
@@ -206,12 +232,14 @@ import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
 import {Check} from '@element-plus/icons-vue'
 import {
+  getArrearsConfig,
   getDrgDefaultVersion,
   getEmergencyConfig,
   getHospitalConfig,
   getInpatientConfig,
   getLabCriticalConfig,
   getSignConfig,
+  saveArrearsConfig,
   saveDrgDefaultVersion,
   saveEmergencyConfig,
   saveHospitalConfig,
@@ -380,6 +408,33 @@ const handleSaveSign = async () => {
   }
 }
 
+// ---------------- 收费 / 欠费（charge.arrears.* 键：提醒与停费闸门共用的判定口径） ----------------
+const arrearsFormRef = ref()
+const arrearsConfig = ref({warnLine: undefined, stopLine: undefined, stopEnabled: 0})
+const arrearsRules = {
+  warnLine: [{required: true, message: '请输入欠费预警线', trigger: 'blur'}],
+  stopLine: [{required: true, message: '请输入欠费停费线', trigger: 'blur'}],
+  stopEnabled: [{required: true, message: '请选择停费管控开关', trigger: 'change'}],
+}
+const handleSaveArrears = async () => {
+  if (!requireReason()) return
+  await arrearsFormRef.value.validate()
+  if (Number(arrearsConfig.value.warnLine) > Number(arrearsConfig.value.stopLine)) {
+    ElMessage.warning('欠费预警线不能高于停费线（预警先于停费）')
+    return
+  }
+  saving.value = true
+  try {
+    const res = await saveArrearsConfig(withReason(arrearsConfig.value))
+    if (res.code === 200) {
+      ElMessage.success('欠费管控参数保存成功')
+      changeReason.value = ''
+    }
+  } finally {
+    saving.value = false
+  }
+}
+
 // ---------------- 医保付费（付费方式 + 对应版本 / 点值） ----------------
 const medpayFormRef = ref()
 const medpayConfig = ref({mode: 'DRG', drgVersion: '', dipVersion: '2.0', pointValue: ''})
@@ -428,8 +483,9 @@ const loadMedpayConfig = async () => {
 const loadConfig = async () => {
   loading.value = true
   try {
-    const [hospital, emergency, lab, inpatient, sign] = await Promise.all([
+    const [hospital, emergency, lab, inpatient, sign, arrears] = await Promise.all([
       getHospitalConfig(), getEmergencyConfig(), getLabCriticalConfig(), getInpatientConfig(), getSignConfig(),
+      getArrearsConfig(),
     ])
     if (hospital.code === 200 && hospital.data) {
       hospitalConfig.value = {...hospitalConfig.value, ...hospital.data}
@@ -445,6 +501,11 @@ const loadConfig = async () => {
     }
     if (sign.code === 200 && sign.data) {
       signConfig.value = {...signConfig.value, ...sign.data}
+    }
+    if (arrears.code === 200 && arrears.data) {
+      arrearsConfig.value = {...arrearsConfig.value, ...arrears.data}
+      // 开关只认 1/0：参数被清空时回落到关闭，别让 el-switch 停在 null
+      arrearsConfig.value.stopEnabled = arrearsConfig.value.stopEnabled === 1 ? 1 : 0
     }
     await loadMedpayConfig()
   } catch (e) {

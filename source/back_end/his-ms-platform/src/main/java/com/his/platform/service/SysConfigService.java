@@ -61,11 +61,19 @@ public interface SysConfigService extends IService<SysConfig> {
     void upsertSignConfig(SignConfigUpsertDTO upsertDTO);
 
     /**
-     * 读取系统参数值；key 不存在或值为空时返回 defaultValue。
+     * 读取住院欠费管控参数（charge.arrears.warn_line / stop_line / stop_enabled 键）
      */
-    String getConfigValue(String configKey, String defaultValue);
+    ArrearsConfigVO getArrearsConfig();
 
     /**
+     * 保存住院欠费管控参数（charge.arrears.* 键）；预警线不得高于停费线，开启停费必须设停费线
+     */
+    void upsertArrearsConfig(ArrearsConfigUpsertDTO upsertDTO);
+
+    /**
+     * 读取系统参数值；key 不存在或值为空时返回 defaultValue。
+     */
+    String getConfigValue(String configKey, String defaultValue);    /**
      * 设置系统参数值（存在则更新，不存在则插入），用于运行时修改系统参数。
      */
     void setConfigValue(String configKey, String configName, String configValue);

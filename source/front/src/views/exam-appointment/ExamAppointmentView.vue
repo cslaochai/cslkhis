@@ -47,8 +47,6 @@
             </el-select>
             <el-button :icon="Search" type="primary" @click="pendQuery.pageNum = 1; loadPending()">查询</el-button>
             <el-button :icon="Refresh" @click="loadPending">刷新</el-button>
-            <span
-                class="text-xs text-gray-400">列表只包含「已缴费（或急诊已提交）且没有 in-flight 预约」的申请单，口径由后端给出</span>
           </div>
           <el-table v-loading="pendLoading" :data="pendRows" data-testid="exam-pending-table" size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="申请单号" prop="applyNo" width="180"/>

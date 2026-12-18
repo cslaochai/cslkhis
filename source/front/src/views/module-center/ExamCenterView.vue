@@ -1,6 +1,7 @@
 <template>
   <!-- 无任何模态权限时整页会是空的（tab 全被 v-if 掉），必须给说明，不能留给用户一张白板 -->
-  <div v-if="visibleTabs.length === 0" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+  <div v-if="!permissionsResolved"/>
+  <div v-else-if="visibleTabs.length === 0" class="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
        data-testid="module-no-perm">
     当前岗位未开通检查工作站权限（检查 / 放射 / 超声 / 内镜 / 心电 / 胶片量方）。
     请管理员在「系统管理 → 角色管理 → 菜单权限」里为本岗位勾选对应模块；来自统一待办的检查报告，
@@ -31,7 +32,7 @@
 <script setup>
 import {computed, onMounted, ref} from 'vue';
 import {useRoute} from 'vue-router';
-import {hasPermission, loadPermissions} from '@/lib/permission';
+import {hasPermission, loadPermissions, permissionsResolved} from '@/lib/permission';
 import InspectionView from '@/views/lab/InspectionView.vue';
 import RadioDiagnosisView from '@/views/lab/RadioDiagnosisView.vue';
 import UltrasoundView from '@/views/ultrasound/UltrasoundView.vue';

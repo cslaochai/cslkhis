@@ -303,6 +303,11 @@ export function previewScheduleTemplate(weekOffset, deptId, staffType) {
     return request.get('/scheduleTemplate/preview', {params: {weekOffset, deptId, staffType}})
 }
 
+// 门诊诊查费档位价（政策 OPD_CONSULT × 1~4 档，金额权威在价格管理）
+export function getDiagnosisTierPrices() {
+    return request.get('/schedule/diagnosisTierPrices')
+}
+
 // 停诊影响名单（该班次在挂患者）
 export function getStopImpact(scheduleId) {
     return request.get('/schedule/stopImpact', {params: {scheduleId}})

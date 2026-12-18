@@ -29,9 +29,4 @@ public class ArrearsPolicyVO {
      * 被拦截的医嘱类别（2-检查 3-检验 4-治疗）
      */
     private String stopClasses;
-
-    /**
-     * 备注
-     */
-    private String remark;
 }

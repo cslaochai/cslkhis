@@ -133,23 +133,29 @@ const routes = [
                 meta: {title: '医嘱组套（套餐）维护'}
             },
             // 物联网：设备平台（cs-platform）数据在 HIS 侧的三个入口
+            // 下面这 6 个「监控大屏」页面已从侧栏撤除（sys_menu 590），入口统一到顶栏 BoardConsole 的大弹框。
+            // meta.standalone 让路由守卫放行：菜单树里没有它们，不放行则旧链接、工作台指标卡点进去会被弹回首页。
+            // 只读数据边界仍在服务端（各屏接口 isAuthenticated + 岗位科室收口），这里不是权限口子。
             {
                 path: 'iot-ward',
                 name: 'IotWard',
                 component: () => import('@/views/iot/WardMonitorView.vue'),
-                meta: {title: '病区患者监护'}
+                meta: {title: '病区患者监护', standalone: true}
             },
             {
                 path: 'iot-devices',
                 name: 'IotDevices',
                 component: () => import('@/views/iot/DeviceMonitorView.vue'),
-                meta: {title: '医疗设备监控'}
+                meta: {title: '医疗设备监控', standalone: true}
             },
             {
+                // 顶栏「机器人管理」与设备告警跳转都指向这一页，菜单行 is_visible=0（侧栏不重复出现），
+                // 菜单树里没有它就过不了守卫 —— 标 standalone 放行；派车/取消等写动作仍由服务端
+                // iot:robotDispatch:assign/cancel 收口，管理员（只有 list）进来是只读看车队与任务单
                 path: 'iot-robot-dispatch',
                 name: 'IotRobotDispatch',
                 component: () => import('@/views/iot/RobotDispatchView.vue'),
-                meta: {title: '机器人调度'}
+                meta: {title: '机器人调度', standalone: true}
             },
             {
                 // 设备管理 900 → 430 菜单；站点是基础数据，不在调度台里维护
@@ -162,25 +168,25 @@ const routes = [
                 path: 'pharmacy-coldchain',
                 name: 'PharmacyColdChain',
                 component: () => import('@/views/iot/ColdChainView.vue'),
-                meta: {title: '药房冷链监控'}
+                meta: {title: '药房冷链监控', standalone: true}
             },
             {
                 path: 'iot-gas',
                 name: 'IotGas',
                 component: () => import('@/views/iot/GasMonitorView.vue'),
-                meta: {title: '医用气体监测'}
+                meta: {title: '医用气体监测', standalone: true}
             },
             {
                 path: 'iot-assets',
                 name: 'IotAssets',
                 component: () => import('@/views/iot/AssetTrackingView.vue'),
-                meta: {title: '资产定位与维保'}
+                meta: {title: '资产定位与维保', standalone: true}
             },
             {
                 path: 'iot-events',
                 name: 'IotEvents',
                 component: () => import('@/views/iot/IotEventView.vue'),
-                meta: {title: '设备告警中心'}
+                meta: {title: '设备告警中心', standalone: true}
             },
             // 监控大屏 · 工作区内的屏入口：从侧栏点进来是普通页面（带侧栏，能一路点下去看明细）。
             // 顶层的 /board/* 保留给走廊电视直接访问（独立全屏页，不套 DashboardLayout）。
@@ -197,19 +203,21 @@ const routes = [
                 path: 'screens/opd',
                 name: 'OpdBoardScreen',
                 component: () => import('@/views/board/OpdBoardView.vue'),
-                meta: {title: '门诊候诊屏'}
+                // legacy：菜单随「监控大屏」目录一起撤了（sys_menu 590），墙屏请用 /board/opd；
+                // 留在收藏夹里的旧地址照旧能开，不白屏
+                meta: {title: '门诊候诊屏', legacy: true}
             },
             {
                 path: 'screens/emergency',
                 name: 'EmergencyBoardScreen',
                 component: () => import('@/views/board/EmergencyBoardView.vue'),
-                meta: {title: '急诊大屏'}
+                meta: {title: '急诊大屏', legacy: true}
             },
             {
                 path: 'screens/or',
                 name: 'OrBoardScreen',
                 component: () => import('@/views/board/OrBoardView.vue'),
-                meta: {title: '手术室公告屏'}
+                meta: {title: '手术室公告屏', legacy: true}
             },
             // 导诊服务台：便民借还 + 综合服务登记 + 院内导航（菜单 29657，表见 sql/467、468）
             {
@@ -397,7 +405,7 @@ const routes = [
                 path: 'chronic-record',
                 name: 'ChronicRecord',
                 component: () => import('@/views/chronic/ChronicRecordView.vue'),
-                meta: {title: '慢病建档与认定'}
+                meta: {title: '慢病档案与长处方台账'}
             },
             {path: 'pharmacy', name: 'Pharmacy', component: () => import('@/views/pharmacy/PharmacyView.vue')},
             {
@@ -1012,6 +1020,7 @@ const routes = [
             },
             {path: 'system/user', name: 'SystemUser', component: () => import('@/views/system/user/UserView.vue')},
             {path: 'system/role', name: 'SystemRole', component: () => import('@/views/system/role/RoleView.vue')},
+            {path: 'system/permApply', name: 'SystemPermApply', component: () => import('@/views/system/permApply/PermApplyView.vue')},
             {path: 'system/menu', name: 'SystemMenu', component: () => import('@/views/system/menu/MenuView.vue')},
             {
                 path: 'system/dept',

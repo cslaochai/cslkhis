@@ -47,7 +47,7 @@ public class IotDeviceRentalController {
     }
 
     @Operation(summary = "申请单详情")
-    @PreAuthorize("hasAuthority('asset:deviceRental:list')")
+    @PreAuthorize("hasAnyAuthority('asset:deviceRental:list','workflow:biz:read')")
     @GetMapping("/getDetailById")
     public Result<DeviceRentalOrderVO> getDetailById(@RequestParam Long id) {
         return Result.success(rentalService.getDetail(id));

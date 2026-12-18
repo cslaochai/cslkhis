@@ -69,6 +69,12 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
 
     private static final int BACKFILL_LIMIT = 500;
 
+    /**
+     * 护士校对/执行权限码（sys_menu 2021「护士工作站-修改」）。
+     * 医生只持 ipd:order:*，不持此码：医嘱双签要求开立与校对是两个岗位的人。
+     */
+    private static final String NURSE_VERIFY_PERM = "ipd:nurse:edit";
+
     private final PatientFacadeService patientFacadeService;
     private final RedisSequenceService redisSequenceService;
 
@@ -1038,7 +1044,13 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
         vo.setIsUrgentText(YesOrNoEnum.getLabel(vo.getIsUrgent()));
 
         boolean pendingVerify = Objects.equals(InpatientOrderStatusEnum.PENDING_VERIFY.getCode(), vo.getOrderStatus());
-        vo.setCanVerify(pendingVerify);
+        // 校对是护理执行岗动作：按「当前岗位是否持有 ipd:nurse:edit」判，与 /verify 的闸门同一口径。
+        // 不能只看状态 —— 医生站拿到同一份 VO 时 canVerify 一旦为 true，医生就能自开自校，
+        // 双签当场作废，且校对护士列会写成医生姓名。
+        CurrentUser operator = UserUtils.getCurrentUser();
+        boolean canVerifyByPost = operator != null && operator.getPermissions() != null
+                && operator.getPermissions().contains(NURSE_VERIFY_PERM);
+        vo.setCanVerify(pendingVerify && canVerifyByPost);
         vo.setCanCancel(pendingVerify);
         // 修改与作废同窗口：只有「待校对」能改（一改就作废旧签名重签，护士校对过之后再改等于篡改已核对内容）
         vo.setCanEdit(pendingVerify);

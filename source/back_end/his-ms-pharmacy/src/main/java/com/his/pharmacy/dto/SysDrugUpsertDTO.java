@@ -90,20 +90,10 @@ public class SysDrugUpsertDTO {
      */
     private String categoryName;
 
-    /**
-     * 售价，单位：元
-     */
-    private BigDecimal price;
-
-    /**
-     * 成本价，单位：元
-     */
-    private BigDecimal costPrice;
-
-    /**
-     * 零售价，单位：元
-     */
-    private BigDecimal retailPrice;
+    // 价格三列不随字典 upsert 写入：
+    //   收费价 = retail_price（处方记账/医保对照/医生站都读它），唯一入口是「价格管理」（物价员调价单）；
+    //   cost_price 是采购成本口径；price 在本系统不作计价列。
+    //   药库建字典只管编码/名称/规格，不建价——否则药库能绕过审批直接定价。
 
     /**
      * 是否医保药品（0-否 1-是）

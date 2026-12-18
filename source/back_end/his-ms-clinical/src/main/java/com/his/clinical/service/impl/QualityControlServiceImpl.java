@@ -84,6 +84,10 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
      */
     private static final String QC_HOLDER_PERMISSION = "qc:recordQc:list";
     /**
+     * 科主任角色编码：L3 院级质控跟进必须把它排除（见 {@link #resolveQcHolders()}）。
+     */
+    private static final String DEPT_LEADER_ROLE_CODE = "10037";
+    /**
      * 缺省：超期 N 天升级科室上级/科室医生；配置覆盖（天）。
      */
     private static final int DEFAULT_LEADER_ESCALATE_DAYS = 3;
@@ -559,11 +563,23 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
     }
 
     /**
-     * 质控/医务岗接收人：持病案质控工作台权限、且不是超管角色；无人持有或查询失败返回空列表。
+     * 质控/医务岗接收人：持病案质控工作台权限、不是超管、也不是科主任；无人持有或查询失败返回空列表。
+     *
+     * <p>科主任必须排除：L3 的语义是「科室级督办后仍未闭环 → 交质控/医务纳入考核」，而 L2 已经把
+     * 本科室草稿督到科主任本人了。sys_role_menu 里「病历质控」菜单同时授给科主任（他确实要看本科室
+     * 质控台），谁有查看权不等于谁该接全院 L3 催办——不排除的话每个科主任都会收到全院长期未提交
+     * 病历的每日催办，同一份病历还会当天同时收到 L1/L2/L3 三份措辞不同的提醒。
      */
     private List<EmployeeBriefVO> resolveQcHolders() {
         try {
-            return systemFacadeService.listEmployeesByPermissionExcludingRole(QC_HOLDER_PERMISSION, SYSTEM_ADMIN_ROLE_CODE);
+            List<EmployeeBriefVO> noAdmin = systemFacadeService.listEmployeesByPermissionExcludingRole(QC_HOLDER_PERMISSION, SYSTEM_ADMIN_ROLE_CODE);
+            if (noAdmin.isEmpty()) {
+                return List.of();
+            }
+            Set<Long> notLeader = new HashSet<>(systemFacadeService
+                    .listEmployeesByPermissionExcludingRole(QC_HOLDER_PERMISSION, DEPT_LEADER_ROLE_CODE)
+                    .stream().map(EmployeeBriefVO::getId).toList());
+            return noAdmin.stream().filter(emp -> notLeader.contains(emp.getId())).toList();
         } catch (Exception ex) {
             log.warn("[病历草稿催办] 圈定质控/医务岗失败：{}", ex.getMessage());
             return List.of();

@@ -26,10 +26,15 @@
  * 以及首页 `/`。它们的共同点是「不靠菜单分发」。硬拦它们等于把
  * 「这个页面没上菜单」误判成「这个角色没权限」，会误伤。
  *
- * 所以判定分三层，**只拦最明确的一层**：
+ * 所以判定分三层，**默认不放行，只有明确命中才放行**：
  *  1. 无 token → 放行（登录页、401 由 request.js 处理，守卫不掺和认证）
- *  2. 菜单还没拉到 / 拉失败 → 放行（fail-open，理由见 `lib/permission.js` 文件头）
+ *  2. 菜单还没拉到 / 拉失败 / 返回空 → **按无授权处理**（fail-closed）：只放行首页与
+ *     `meta.standalone / legacy` 的页面，其余挡回首页 + 明确提示。绝不静默放行到目标页。
  *  3. 目标路径在菜单树里 → 放行；不在 → 跳到当前角色的工作台
+ *
+ * 第 2 层为什么不再 fail-open：菜单接口一挂就把整个系统的权限判定置空、任何 URL 都能进，
+ * 等于把「校验不了」当成「全部允许」。现在改为「校验不了 = 不给进」，并且给的是可读提示
+ * 而不是白屏；首页始终可进，用户仍有刷新重试的落点。
  *
  * 第 3 层刻意用「在不在菜单里」而不是「有没有 `meta.permission`」：菜单树是按角色
  * 过滤过的，所以「不在树里」本身就等于「这个角色没配这条菜单」，不需要第二套码。
@@ -82,19 +87,24 @@ export function installRouteGuard(router, notify) {
         const token = localStorage.getItem('token')
         if (!token) return true
 
-        // ③ 拿当前角色可见菜单。拉不到就**放行**：
-        //   菜单接口挂了是基础设施问题，此时把医生挡在医生站外面 = 拿一次网络抖动误伤业务。
-        //   服务端该拦的照样拦得住（403 有明确文案）。
-        let menuTree
+        // ③ 拿当前角色可见菜单。拿不到 = 无法判定 → 按「无授权」处理（fail-closed）：
+        //   只放行首页与 `meta.standalone / legacy` 的页面，其余挡回首页并提示。
+        //   绝不静默放行到目标页（那等于「校验不了就全部允许」）。
+        let menuTree = null
+        let menuReady = true
         try {
             menuTree = await loadMenuTree()
         } catch (e) {
-            console.warn('[route-guard] 菜单不可用，本次不做入口收敛', e)
-            return true
+            menuReady = false
+            console.error('[route-guard] 菜单不可用，按无授权处理（fail-closed）', e)
         }
 
-        // 空菜单树 = 还没配好 / 拿到空结果，同样不收敛
-        if (!Array.isArray(menuTree) || !menuTree.length) return true
+        // 空菜单树同样视为「该角色没有可访问入口」（还没配好 / 拿到空结果）
+        if (!menuReady || !Array.isArray(menuTree) || !menuTree.length) {
+            if (to.path === '/' || to.meta?.standalone || to.meta?.legacy) return true
+            notify?.(menuReady ? '当前角色没有可用菜单，请联系管理员配置' : '权限信息加载失败，请刷新页面重试')
+            return {path: '/', replace: true}
+        }
 
         const menuPaths = collectMenuPaths(menuTree)
         // 命中菜单 → 放行

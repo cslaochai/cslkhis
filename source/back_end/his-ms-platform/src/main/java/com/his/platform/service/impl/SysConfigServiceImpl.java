@@ -16,6 +16,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -190,6 +192,64 @@ public class SysConfigServiceImpl extends ServiceImpl<SysConfigMapper, SysConfig
                 String.valueOf(upsertDTO.getCertAutoIssue()), reason);
         setConfigValue(SystemConfigKeyConst.SIGN_PIN_TTL_MINUTES, "签名PIN免输入时长（分钟）",
                 String.valueOf(upsertDTO.getPinTtlMinutes()), reason);
+    }
+
+    @Override
+    public ArrearsConfigVO getArrearsConfig() {
+        List<String> keys = List.of(SystemConfigKeyConst.CHARGE_ARREARS_WARN_LINE,
+                SystemConfigKeyConst.CHARGE_ARREARS_STOP_LINE,
+                SystemConfigKeyConst.CHARGE_ARREARS_STOP_ENABLED);
+        Map<String, String> valueByKey = selectValues(keys);
+
+        ArrearsConfigVO vo = new ArrearsConfigVO();
+        vo.setWarnLine(toDecimal(valueByKey, SystemConfigKeyConst.CHARGE_ARREARS_WARN_LINE));
+        vo.setStopLine(toDecimal(valueByKey, SystemConfigKeyConst.CHARGE_ARREARS_STOP_LINE));
+        vo.setStopEnabled(toInt(valueByKey, SystemConfigKeyConst.CHARGE_ARREARS_STOP_ENABLED));
+        return vo;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void upsertArrearsConfig(ArrearsConfigUpsertDTO upsertDTO) {
+        BigDecimal warnLine = upsertDTO.getWarnLine();
+        BigDecimal stopLine = upsertDTO.getStopLine();
+        // 业务规则（跨字段）：预警必须先于停费；开停费不能没有线
+        if (warnLine.compareTo(stopLine) > 0) {
+            throw new BusinessException("欠费预警线不能高于停费线（预警先于停费）");
+        }
+        if (upsertDTO.getStopEnabled() == 1 && stopLine.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("开启停费管控必须设置大于 0 的停费线");
+        }
+        String reason = upsertDTO.getReason();
+        setConfigValue(SystemConfigKeyConst.CHARGE_ARREARS_WARN_LINE, "住院欠费预警线（元）",
+                money(warnLine), reason);
+        setConfigValue(SystemConfigKeyConst.CHARGE_ARREARS_STOP_LINE, "住院欠费停费线（元）",
+                money(stopLine), reason);
+        setConfigValue(SystemConfigKeyConst.CHARGE_ARREARS_STOP_ENABLED, "住院欠费停费管控",
+                String.valueOf(upsertDTO.getStopEnabled()), reason);
+    }
+
+    /**
+     * 金额参数统一按两位小数落库：库里的 1000 与 1000.00 在判定上等价，
+     * 但留痕记录要能逐字比对，写法不统一会把"没改"记成"从 1000 改成 1000.00"。
+     */
+    private String money(BigDecimal value) {
+        return value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    /**
+     * 把配置值解析成金额；空值/非法值返回 null（页面回显为空，不误显示 0）。
+     */
+    private BigDecimal toDecimal(Map<String, String> valueByKey, String key) {
+        String v = valueByKey.get(key);
+        if (!TextUtil.hasText(v)) {
+            return null;
+        }
+        try {
+            return new BigDecimal(v.trim());
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /**

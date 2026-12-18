@@ -8,6 +8,7 @@ import com.his.workflow.dto.FlowTaskHandleDTO;
 import com.his.workflow.vo.FlowDispatchResultVO;
 import com.his.workflow.vo.FlowHistoryVO;
 import com.his.workflow.vo.FlowInstanceVO;
+import com.his.workflow.vo.FlowRouteVO;
 import com.his.workflow.vo.FlowTaskVO;
 
 import java.util.List;
@@ -67,6 +68,14 @@ public interface FlowRuntimeService {
     FlowInstanceVO getInstance(Long id);
 
     List<FlowHistoryVO> listHistory(Long instanceId);
+
+    /** 我发起的流程（发起人视角：看进度、催当前审批人） */
+    PageResult<FlowTaskVO> listMyStarted(FlowTaskPageQueryDTO query);
+
+    /**
+     * 审批路径：这条单据走哪些节点、走到哪、下一步交给谁。审批人据此判断该不该签。
+     */
+    FlowRouteVO getRoute(Long instanceId);
 
     /**
      * 按业务单据查实例（业务模块回查自己单据的流程进度）。

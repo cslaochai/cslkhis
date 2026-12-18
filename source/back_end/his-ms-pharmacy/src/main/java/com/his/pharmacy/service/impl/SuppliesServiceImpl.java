@@ -76,7 +76,8 @@ public class SuppliesServiceImpl extends ServiceImpl<BizConsumableStockMapper, B
         entity.setSpecification(dto.getSpecification());
         entity.setUnit(dto.getUnit());
         entity.setManufacturer(dto.getManufacturer());
-        entity.setRetailPrice(dto.getRetailPrice() == null ? BigDecimal.ZERO : dto.getRetailPrice());
+        // 零售价不随字典 upsert 写入：价格唯一入口是「价格管理」（物价员调价单），
+        // 新增耗材先建档案、由财务定价，避免物资岗直接定价绕过审批与调价历史。
         entity.setIsHighValue(dto.getIsHighValue() == null ? 0 : dto.getIsHighValue());
         entity.setUdiDi(TextUtil.hasText(dto.getUdiDi()) ? dto.getUdiDi().trim() : null);
         entity.setRegCertNo(dto.getRegCertNo());

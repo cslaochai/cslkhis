@@ -60,8 +60,11 @@
       </el-table>
     </div>
     <template #footer>
-      <!-- 编辑入口：关掉详情弹框、就地打开编辑弹框（不跳页，不新开页签） -->
-      <el-button v-if="detail && Number(detail.reviewStatus) !== 1" v-perm="'checkup:package:add'" type="primary" @click="toEdit">编辑</el-button>
+      <!-- 统一待办在这里塞「通过/驳回」，不必关掉详情回列表再点 -->
+      <slot name="actions"/>
+      <!-- 编辑入口：关掉详情弹框、就地打开编辑弹框（不跳页，不新开页签）。
+           审批人用只读模式打开（readonly），不给编辑——改价是申请人的事，不是审批人的事。 -->
+      <el-button v-if="!readonly && detail && Number(detail.reviewStatus) !== 1" v-perm="'checkup:package:add'" type="primary" @click="toEdit">编辑</el-button>
       <el-button @click="visible = false">关闭</el-button>
     </template>
   </el-dialog>
@@ -81,6 +84,8 @@ import {getCheckupPackage} from '@/api/checkup';
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
   id: {type: [Number, String], default: null},
+  /** 只读（统一待办审批用）：不给「编辑」，审批人不改申请人的单 */
+  readonly: {type: Boolean, default: false},
   // 列表当前行，过渡期防闪白
   row: {type: Object, default: null},
 });

@@ -7,6 +7,7 @@ import lombok.Data;
 
 import java.io.Serializable;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 待办出参。
@@ -40,6 +41,12 @@ public class FlowTaskVO implements Serializable {
      * 处理人姓名（已办页签的「处理人」列）：即签字的那个人。
      */
     private String assigneeName;
+
+    /**
+     * 该节点全部候选处理人姓名（待办/我发起用）：assigneeName 是「取前 5 个 + 等 N 人」的一句话，
+     * 列表里被列宽一截就只剩两个人名，看不出到底谁该办。这里给全名单，前端悬浮展示、催办也按这份名单说清送给谁。
+     */
+    private List<String> handlerNames;
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime createTime;

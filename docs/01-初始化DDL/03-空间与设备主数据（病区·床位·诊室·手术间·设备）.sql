@@ -437,7 +437,7 @@ CREATE TABLE `sys_bed` (
   `ward_id` bigint NOT NULL COMMENT '病区ID',
   `room_id` bigint COMMENT '病室ID（sys_ward_room.id）',
   `dept_id` bigint NOT NULL DEFAULT '0' COMMENT '科室ID',
-  `bed_type` varchar(32) COMMENT '床位类型',
+  `bed_type` varchar(32) COMMENT '床位类型（normal-普通 RESCUE-抢救 OBSERVE-留观 MONITOR-监护 ICU-重症 VIP-特需）',
   `bed_status` tinyint NOT NULL DEFAULT '1' COMMENT '床位状态（0-维修 1-空闲 2-占用 3-锁定）',
   `patient_id` bigint COMMENT '当前占用患者ID',
   `remark` varchar(500) COMMENT '备注',

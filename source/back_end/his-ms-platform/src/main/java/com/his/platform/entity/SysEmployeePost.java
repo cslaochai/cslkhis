@@ -53,4 +53,18 @@ public class SysEmployeePost extends BaseEntity {
      */
     @JsonFormat(pattern = "yyyy-MM-dd", timezone = "GMT+8")
     private LocalDate expireDate;
+
+    /**
+     * 岗位来源（1-人工配置 2-权限申请临时授权）。
+     *
+     * <p>员工档案保存走「整体替换岗位」，替换时必须跳过 2 —— 临时岗位是带审批凭证的，
+     * 由权限申请单与到期任务负责下线，不能被人事页的一次保存顺手抹掉。
+     */
+    private Integer grantSource;
+
+    /**
+     * 来源权限申请ID（grant_source=2 时非空，回收按它定位）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long applyId;
 }

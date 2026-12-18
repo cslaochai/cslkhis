@@ -74,3 +74,10 @@ export function reviewRecord(recordId, approved, remark, reviewerName) {
 export function printVisitDocs(recordId) {
     return request.get('/emr/printVisitDocs', {params: {recordId}})
 }
+
+// 超时草稿补交：统一待办里就地补写并提交门诊病历。
+// 与结诊不同，它不收口挂号/队列、不重出收费行、不重建病案首页，只定稿病历本身（见后端 EmrService#submitOverdueRecord）。
+// 结诊否决项走 409 二次确认，前端自行处理，故调用方传 {silent:true}。
+export function submitOverdueRecord(data, config) {
+    return request.post('/medicalRecord/recordSupplementSubmit', data, config)
+}

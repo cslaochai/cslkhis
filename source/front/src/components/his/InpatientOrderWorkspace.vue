@@ -66,7 +66,7 @@
     <!-- ===== 右栏：医嘱工作区 ===== -->
     <div class="flex min-w-0 flex-1 flex-col gap-4">
       <div class="shrink-0">
-        <h1 class="text-xl font-semibold text-slate-900">{{ isNurse ? '护士执行站（住院医嘱）' : '住院医生站' }}</h1>
+        <h1 class="text-xl font-semibold text-slate-900">{{ isNurse ? '住院护士工作站' : '住院医生站' }}</h1>
       </div>
 
       <!-- ===== 患者上下文横幅（常驻页头） =====
@@ -257,8 +257,10 @@
               <el-option v-for="t in orderStatusMap" :key="t.value" :label="t.label" :value="t.value"/>
             </el-select>
             <el-button type="primary" @click="loadOrders">查询</el-button>
-            <el-button v-perm="orderPerm('add')" :icon="Plus" class="!ml-auto" data-testid="p1-open-order"
-                       type="primary" @click="openCreate">
+            <!-- 开立是医生动作：护士站（mode=nurse）不渲染入口，码固定 ipd:order:add。
+                 双重闸门：mode 先排除护士站，v-perm 再按按钮码收敛（未拿到集合时默认不显示）。 -->
+            <el-button v-if="!isNurse" v-perm="'ipd:order:add'" :icon="Plus" class="!ml-auto"
+                       data-testid="p1-open-order" type="primary" @click="openCreate">
               开立医嘱
             </el-button>
           </div>
@@ -353,7 +355,9 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="150">
               <template #default="{ row }">
-                <el-button :icon="CircleCheck" v-if="row.canVerify" v-perm="orderPerm('edit')" link type="primary"
+                <!-- 校对是护士岗位动作（ipd:nurse:edit），医生站不出现：
+                     医生自己开、自己校 = 双签形同虚设，且 verify 落库会把医生姓名写进校对护士列。 -->
+                <el-button :icon="CircleCheck" v-if="isNurse && row.canVerify" v-perm="'ipd:nurse:edit'" link type="primary"
                            @click="doVerify([row.id])">校对
                 </el-button>
                 <!-- 修改只对医生开放，且读后端 canEdit（=待校对）：后端 updateOne 早就支持单条改，
@@ -361,18 +365,20 @@
                 <el-button :icon="Edit" v-if="!isNurse && row.canEdit" v-perm="'ipd:order:edit'" data-testid="p1-edit-order" link
                            type="primary" @click="openEdit(row)">修改
                 </el-button>
-                <el-button :icon="VideoPause" v-if="row.canStop" v-perm="'ipd:order:edit'" link type="warning"
+                <el-button :icon="VideoPause" v-if="!isNurse && row.canStop" v-perm="'ipd:order:edit'" link type="warning"
                            @click="doStop(row)">停止
                 </el-button>
-                <el-button :icon="CircleClose" v-if="row.canCancel" v-perm="orderPerm('delete')" link type="danger"
+                <el-button :icon="CircleClose" v-if="!isNurse && row.canCancel" v-perm="'ipd:order:delete'" link type="danger"
                            @click="doCancel(row)">作废
                 </el-button>
-                <span v-if="!row.canVerify && !row.canStop && !row.canCancel && !(!isNurse && row.canEdit)"
+                <span v-if="isNurse ? !row.canVerify : (!row.canEdit && !row.canStop && !row.canCancel)"
                       class="text-xs text-slate-400">—</span>
               </template>
             </el-table-column>
             <template #empty>
-              <div class="py-6 text-sm text-slate-400">该患者暂无医嘱，点右上「开立医嘱」新建</div>
+              <div class="py-6 text-sm text-slate-400">
+                {{ isNurse ? '该患者暂无医嘱' : '该患者暂无医嘱，点右上「开立医嘱」新建' }}
+              </div>
             </template>
           </el-table>
           <div class="mt-3 flex justify-end">
@@ -464,8 +470,9 @@
                 <el-button :icon="CircleCheck" v-perm="orderPerm('edit')" link type="primary" @click="doVerify([row.id])">
                   校对
                 </el-button>
-                <el-button :icon="CircleClose" v-perm="orderPerm('delete')" link type="danger" @click="doCancel(row)">作废
-                </el-button>
+                <!-- 作废是医生的动作（ipd:order:delete 只授医生/科主任）：护士校对时发现医嘱有问题，
+                     走通知开嘱医生处理，不在校对队列里直接作废 —— 原来这里挂 orderPerm('delete')，
+                     护士永远拿不到该码，按钮实际从未出现过。 -->
               </template>
             </el-table-column>
             <template #empty>
@@ -485,9 +492,9 @@
           </div>
         </el-tab-pane>
 
-        <!-- ============== 待执行（护士站主入口；医生站同样保留 —— 护士不在时医生顶班执行，
-             而「待执行」页签原先 v-if="isNurse"，等于执行链在医生站没有入口） ============== -->
-        <el-tab-pane name="exec">
+        <!-- ============== 待执行（护士站主入口）：执行＝给药/处置落地并触发计费，
+             是护理执行岗的动作。医生站不渲染该队列，执行进度看「执行记录」只读页签。 ============== -->
+        <el-tab-pane v-if="isNurse" name="exec">
           <template #label>
           <span class="inline-flex items-center gap-1.5">
             待执行
@@ -664,8 +671,9 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="90">
               <template #default="{ row }">
+                <!-- 输液闭环（开始→巡视→结束）是护理执行动作：医生站看执行记录只读，不给这个入口 -->
                 <el-button :icon="FirstAidKit"
-                    v-if="row.infusion && row.execStatus === 2"
+                    v-if="isNurse && row.infusion && row.execStatus === 2"
                     data-testid="g14-open-infusion" link type="primary"
                     @click="openInfusion(row)"
                 >
@@ -2065,10 +2073,10 @@ const checkPathwayDeviation = async (items) => {
   }
 };
 const reloadAll = async () => {
-  // 待执行队列两侧都拉：医生站现在也开「待执行」页签（护士不在时顶班执行）
-  const tasks = [loadOrders(), loadLogRows(), loadPendingRows(), loadStats()];
+  // 待校对/待执行两个队列只属于护士站；医生站只拉医嘱列表、执行记录与计数（执行进度只读）
+  const tasks = [loadOrders(), loadLogRows(), loadStats()];
   if (isNurse.value)
-    tasks.push(loadVerifyRows());
+    tasks.push(loadVerifyRows(), loadPendingRows());
   await Promise.all(tasks);
 };
 const refreshAll = async () => {

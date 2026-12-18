@@ -30,6 +30,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -136,6 +137,28 @@ public class SysMessageServiceImpl extends ServiceImpl<SysMessageMapper, SysMess
     }
 
     @Override
+    public void closeTodoByMessageId(Long messageId) {
+        SysMessage message = this.getById(messageId);
+        if (message == null) {
+            throw new BusinessException("消息不存在");
+        }
+        if (!Objects.equals(message.getReceiverId(), currentReceiverId())) {
+            throw new BusinessException("只能办结发给自己的待办");
+        }
+        if (message.getHandleStatus() == null) {
+            throw new BusinessException("该消息是通知类，没有待办可办结（已读即闭环）");
+        }
+        // 幂等：重复点不报错，也不改「已关闭(2)」的既有结论
+        if (!Objects.equals(MessageHandleStatusEnum.PENDING.getCode(), message.getHandleStatus())) {
+            return;
+        }
+        message.setHandleStatus(MessageHandleStatusEnum.PROCESSED.getCode());
+        message.setReadStatus(1);
+        message.setReadTime(LocalDateTime.now());
+        this.updateById(message);
+    }
+
+    @Override
     public void markAllRead() {
         LambdaQueryWrapper<SysMessage> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(SysMessage::getReceiverId, currentReceiverId())
@@ -193,11 +216,26 @@ public class SysMessageServiceImpl extends ServiceImpl<SysMessageMapper, SysMess
         if (bizType == null || bizId == null || targetStatus == null) {
             return;
         }
+        // ① 待办型（handle_status=PENDING）：转成调用方要的终态（已处理/已关闭），
+        //    同时视作已读——业务都终结了还标着「未读」，未读角标就永远清不掉
+        //    （实测周海永 502 条全部消息里 691 个未读数，大半是早闭环的急诊升级提醒）。
         this.update(new LambdaUpdateWrapper<SysMessage>()
                 .eq(SysMessage::getBizType, bizType)
                 .eq(SysMessage::getBizId, bizId)
                 .eq(SysMessage::getHandleStatus, MessageHandleStatusEnum.PENDING.getCode())
-                .set(SysMessage::getHandleStatus, targetStatus));
+                .set(SysMessage::getHandleStatus, targetStatus)
+                .set(SysMessage::getReadStatus, 1)
+                .set(SysMessage::getReadTime, LocalDateTime.now()));
+        // ② 通知型（handle_status IS NULL）：没有待办位，闭环只能落在已读上
+        //    —— 不处理的话「全部消息」里永远挂着一条已经办完的事（病历归档了还在催归档），
+        //    每催一天多一行。业务事实不成立了，提醒就不该还标着未读。
+        this.update(new LambdaUpdateWrapper<SysMessage>()
+                .eq(SysMessage::getBizType, bizType)
+                .eq(SysMessage::getBizId, bizId)
+                .isNull(SysMessage::getHandleStatus)
+                .eq(SysMessage::getReadStatus, 0)
+                .set(SysMessage::getReadStatus, 1)
+                .set(SysMessage::getReadTime, LocalDateTime.now()));
     }
 
     @Override

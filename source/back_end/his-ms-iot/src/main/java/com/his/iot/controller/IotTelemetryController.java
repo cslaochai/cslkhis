@@ -32,6 +32,9 @@ import java.util.List;
  * 权限暂时只要求登录：设备总览要在护士站、设备科、运维多个岗位复用，而按钮级权限码还没在
  * {@code sys_menu} 铺底——先挂具体权限码会导致「码不存在 = 任何角色拿不到 = 接口永久 403」。
  * 等页面定稿、权限码入 {@code sql/100} 后再换成 {@code hasAuthority('iot:telemetry:view')}。
+ *
+ * <p>数据口径照旧按岗位科室收口（ICU、护士站这些业务页依赖它：床号只在本病区内唯一）。
+ * 监控大屏要全院数据，走 {@code BoardIotController}（/board/iot/**）的只读副本，别在这条链路上放开。
  */
 @Tag(name = "物联网设备遥测")
 @RestController
@@ -103,3 +106,4 @@ public class IotTelemetryController {
         return Result.success(iotTelemetryService.coldChainSummary(hours));
     }
 }
+

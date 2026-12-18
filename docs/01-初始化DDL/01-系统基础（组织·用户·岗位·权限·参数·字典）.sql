@@ -116,7 +116,7 @@ CREATE TABLE `sys_department` (
   `dept_code` varchar(32) NOT NULL COMMENT '科室编码（唯一）',
   `dept_name` varchar(100) NOT NULL COMMENT '科室名称',
   `display_name` varchar(100) COMMENT '挂号显示名（空表示同科室名；门诊科室显示为XX科门诊）',
-  `dept_type` varchar(20) NOT NULL DEFAULT '' COMMENT '科室类型（1-门诊科室 2-医技科室 3-药房 4-住院科室 5-其他），多个类型逗号分隔',
+  `dept_type` varchar(20) NOT NULL DEFAULT '' COMMENT '科室类型（1-门诊科室 2-医技科室 3-药房 4-住院科室 5-其他 6-急诊科室），多个类型逗号分隔',
   `subject_code` varchar(10) COMMENT '诊疗科目代码（医疗机构诊疗科目名录一级/二级）',
   `node_type` varchar(2) NOT NULL DEFAULT '2' COMMENT '节点类型（0-医疗机构 1-管理片区 2-临床科室 3-医技科室 4-药剂科室 5-行政后勤 6-医疗辅助 7-其他）',
   `parent_id` bigint NOT NULL DEFAULT '0' COMMENT '父科室ID',
@@ -271,6 +271,8 @@ CREATE TABLE `sys_employee_post` (
   `is_primary` tinyint COMMENT '是否主科室（0-否 1-是）',
   `effective_date` date COMMENT '岗位生效日期',
   `expire_date` date COMMENT '岗位失效日期',
+  `grant_source` tinyint NOT NULL DEFAULT '1' COMMENT '岗位来源（1-人工配置 2-权限申请临时授权）',
+  `apply_id` bigint COMMENT '来源权限申请ID',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
   `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
   `update_by` varchar(64) NOT NULL COMMENT '更新人',
@@ -281,7 +283,8 @@ CREATE TABLE `sys_employee_post` (
   UNIQUE KEY `uk_emp_role_dept_date` (`employee_id`,`role_id`,`dept_id`,`effective_date`),
   KEY `idx_user_id` (`employee_id`),
   KEY `idx_dept_id` (`dept_id`),
-  KEY `idx_role_id` (`role_id`)
+  KEY `idx_role_id` (`role_id`),
+  KEY `idx_apply` (`apply_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='员工岗位（角色×科室）';
 
 -- ----------------------------
@@ -709,3 +712,40 @@ CREATE TABLE `sys_user` (
   UNIQUE KEY `uk_openid` (`openid`),
   KEY `idx_emp_id` (`emp_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='用户';
+
+-- ----------------------------
+-- sys_perm_apply  权限申请单（临时授权的审批与到期回收凭证）
+-- ----------------------------
+CREATE TABLE `sys_perm_apply` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `apply_no` varchar(32) NOT NULL COMMENT '申请单号（PA+yyyyMMdd+4位当日序号）',
+  `apply_type` tinyint NOT NULL DEFAULT '1' COMMENT '申请类型（1-临时角色授权）',
+  `employee_id` bigint NOT NULL COMMENT '被授权员工ID',
+  `employee_name` varchar(50) NOT NULL COMMENT '被授权员工姓名（快照）',
+  `dept_id` bigint NOT NULL COMMENT '授权科室ID（岗位落点）',
+  `dept_name` varchar(100) NOT NULL COMMENT '授权科室名称（快照）',
+  `role_id` bigint NOT NULL COMMENT '授权角色ID',
+  `role_name` varchar(50) NOT NULL COMMENT '授权角色名称（快照）',
+  `valid_from` date NOT NULL COMMENT '生效日期',
+  `valid_until` date NOT NULL COMMENT '失效日期（含当日）',
+  `reason` varchar(500) NOT NULL COMMENT '申请理由',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-待审批 2-已生效 3-已驳回 4-已撤销 5-已到期回收 6-已提前回收）',
+  `post_id` bigint COMMENT '落地的员工岗位ID（回收按它下线）',
+  `approver_id` bigint COMMENT '审批人ID',
+  `approver_name` varchar(50) COMMENT '审批人姓名',
+  `approve_time` datetime COMMENT '审批时间',
+  `approve_remark` varchar(500) COMMENT '审批意见',
+  `remind_time` datetime COMMENT '到期提醒发送时间',
+  `recycle_time` datetime COMMENT '回收时间',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_apply_no` (`apply_no`),
+  KEY `idx_emp` (`employee_id`),
+  KEY `idx_status_until` (`status`, `valid_until`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='权限申请单（临时授权的审批与到期回收凭证）';

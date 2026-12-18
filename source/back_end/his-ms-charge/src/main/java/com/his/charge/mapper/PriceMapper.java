@@ -16,10 +16,16 @@ import java.math.BigDecimal;
 public interface PriceMapper {
 
     // 药品字典
+    //
+    // 🔑 药品的「收费价」是 retail_price，不是 price：
+    //   处方记账读 d.retail_price（EmrServiceImpl#savePrescription → drug.getRetailPrice()），
+    //   医保对照读 d.retail_price（BizYbMappingMapper 投影），医生站也用零售价。
+    //   价格管理必须与计价读同一列，否则调价审批走完、实际收费一个数都没变（历史缺陷）。
+    //   price 列在本系统不作计价口径，价格管理页也不读它。
 
     @Select("SELECT 'DRUG' AS itemType, id AS itemId, drug_code AS itemCode, drug_name AS itemName, " +
             "specification AS specification, unit AS unit, manufacturer AS manufacturer, " +
-            "price AS price, cost_price AS costPrice, is_medical_insurance AS medicalInsurance, status AS status " +
+            "retail_price AS price, cost_price AS costPrice, is_medical_insurance AS medicalInsurance, status AS status " +
             "FROM sys_drug " +
             "WHERE del_flag = 0 " +
             "AND (#{keyword} IS NULL OR #{keyword} = '' OR drug_code LIKE CONCAT('%', #{keyword}, '%') " +
@@ -32,11 +38,11 @@ public interface PriceMapper {
 
     @Select("SELECT 'DRUG' AS itemType, id AS itemId, drug_code AS itemCode, drug_name AS itemName, " +
             "specification AS specification, unit AS unit, manufacturer AS manufacturer, " +
-            "price AS price, cost_price AS costPrice, is_medical_insurance AS medicalInsurance, status AS status " +
+            "retail_price AS price, cost_price AS costPrice, is_medical_insurance AS medicalInsurance, status AS status " +
             "FROM sys_drug WHERE id = #{id} AND del_flag = 0")
     PriceItemVO selectDrugById(@Param("id") Long id);
 
-    @Update("UPDATE sys_drug SET price = #{newPrice}, update_time = NOW() WHERE id = #{id} AND del_flag = 0")
+    @Update("UPDATE sys_drug SET retail_price = #{newPrice}, update_time = NOW() WHERE id = #{id} AND del_flag = 0")
     int updateDrugPrice(@Param("id") Long id, @Param("newPrice") BigDecimal newPrice);
 
     // 耗材字典

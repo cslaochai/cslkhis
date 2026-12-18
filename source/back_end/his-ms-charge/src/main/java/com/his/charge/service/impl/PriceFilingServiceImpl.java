@@ -10,12 +10,18 @@ import com.his.charge.mapper.BizPriceFilingMapper;
 import com.his.charge.service.PriceFilingService;
 import com.his.charge.vo.PriceFilingVO;
 import com.his.common.base.PageResult;
+import com.his.common.entity.CurrentUser;
+import com.his.common.enums.PriceFilingReviewStatusEnum;
 import com.his.common.enums.PriceFilingStatusEnum;
 import com.his.common.enums.PriceTypeEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
+import com.his.common.utils.UserUtils;
+import com.his.spi.dto.FlowStartRequestDTO;
+import com.his.spi.service.FlowFacadeService;
 import com.his.spi.service.RedisSequenceService;
+import com.his.charge.constant.ChargeFlowConst;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -68,6 +74,7 @@ public class PriceFilingServiceImpl implements PriceFilingService {
 
     private final BizPriceFilingMapper filingMapper;
     private final RedisSequenceService redisSequenceService;
+    private final FlowFacadeService flowFacadeService;
 
     @Override
     public PageResult<PriceFilingVO> listPage(PriceFilingQueryDTO queryDTO) {
@@ -144,6 +151,8 @@ public class PriceFilingServiceImpl implements PriceFilingService {
         filing.setRemark(dto.getRemark());
         filing.setLockUntil(dto.getFilingDate().plusMonths(LOCK_MONTHS));
         filing.setStatus(PriceFilingStatusEnum.FILED.getCode());
+        // 登记即进入「待复核」：物价员能录备案，但不能自己决定这个价能对外收
+        filing.setReviewStatus(PriceFilingReviewStatusEnum.PENDING.getCode());
         filingMapper.insert(filing);
 
         log.info("市场调节价备案登记：{} {} {} 元，备案机关 {}，锁价至 {}",
@@ -159,6 +168,12 @@ public class PriceFilingServiceImpl implements PriceFilingService {
         if (!PriceFilingStatusEnum.FILED.getCode().equals(filing.getStatus())) {
             throw new BusinessException("只有「已备案」的备案件可以公示，当前状态："
                     + PriceFilingStatusEnum.getLabel(filing.getStatus()));
+        }
+        // 财务复核是公示的硬前置：复核未通过就对外挂价，等于绕开内控把价格定了
+        if (!PriceFilingReviewStatusEnum.APPROVED.getCode().equals(filing.getReviewStatus())) {
+            throw new BusinessException("备案件 " + filing.getFilingNo() + " 财务复核状态为「"
+                    + PriceFilingReviewStatusEnum.getLabelOrUnknown(filing.getReviewStatus())
+                    + "」，须财务科负责人复核通过后才能公示");
         }
         if (dto.getPublishEnd().isBefore(dto.getPublishStart())) {
             throw new BusinessException("公示结束日不能早于开始日");
@@ -179,6 +194,41 @@ public class PriceFilingServiceImpl implements PriceFilingService {
         filingMapper.updateById(filing);
         log.info("价格公示开始：{} 渠道={} 公示期 {} ~ {}（{} 个工作日）",
                 filing.getFilingNo(), dto.getPublishChannel(), dto.getPublishStart(), dto.getPublishEnd(), workdays);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void submitReview(Long id) {
+        BizPriceFiling filing = loadForUpdate(id);
+        if (PriceFilingStatusEnum.EXPIRED.getCode().equals(filing.getStatus())) {
+            throw new BusinessException("备案件已失效，不能提交复核");
+        }
+        if (PriceFilingReviewStatusEnum.APPROVED.getCode().equals(filing.getReviewStatus())) {
+            throw new BusinessException("备案件 " + filing.getFilingNo() + " 已复核通过，无需重复提交");
+        }
+        if (PriceFilingReviewStatusEnum.PENDING.getCode().equals(filing.getReviewStatus())
+                && Objects.nonNull(filing.getReviewSubmitTime())) {
+            throw new BusinessException("备案件 " + filing.getFilingNo() + " 已在财务复核中，请勿重复提交");
+        }
+
+        CurrentUser user = UserUtils.getCurrentUser();
+        filing.setReviewStatus(PriceFilingReviewStatusEnum.PENDING.getCode());
+        filing.setReviewSubmitTime(TimeUtil.nowSeconds());
+        filing.setReviewById(null);
+        filing.setReviewBy(null);
+        filing.setReviewTime(null);
+        filing.setReviewOpinion(null);
+        filingMapper.updateById(filing);
+
+        // 复核动作走统一待办：财务科负责人核对成本测算能否支撑备案价、是否低于成本销售
+        FlowStartRequestDTO request = new FlowStartRequestDTO();
+        request.setFlowCode(ChargeFlowConst.PRICE_FILING_REVIEW);
+        request.setBizType(ChargeFlowConst.PRICE_FILING_REVIEW);
+        request.setBusinessId(String.valueOf(filing.getId()));
+        request.setStartedByUserId(Objects.nonNull(user) ? user.getEmployeeId() : null);
+        request.setStartedByName(Objects.nonNull(user) ? user.getRealName() : null);
+        flowFacadeService.startForBusiness(request);
+        log.info("备案件提交财务复核：{} {}", filing.getFilingNo(), filing.getSubjectName());
     }
 
     @Override
@@ -240,6 +290,7 @@ public class PriceFilingServiceImpl implements PriceFilingService {
         BeanUtils.copyProperties(filing, vo);
         vo.setStatusDesc(PriceFilingStatusEnum.getLabelOrUnknown(filing.getStatus()));
         vo.setPriceTypeDesc(PriceTypeEnum.getLabelOrUnknown(filing.getPriceType()));
+        vo.setReviewStatusDesc(PriceFilingReviewStatusEnum.getLabelOrUnknown(filing.getReviewStatus()));
         vo.setSubjectTypeDesc(Objects.isNull(filing.getSubjectType()) ? ""
                 : (SUBJECT_TREATMENT == filing.getSubjectType() ? "诊疗项目" : "体检套餐"));
         if (Objects.nonNull(filing.getPrice()) && Objects.nonNull(filing.getCostAmount())

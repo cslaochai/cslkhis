@@ -1356,31 +1356,54 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
 
     @Override
     public BedMapVO bedMap(BedMapQueryDTO query) {
+        return bedMap(query, false);
+    }
+
+    @Override
+    public BedMapVO boardBedMap(BedMapQueryDTO query) {
+        return bedMap(query, true);
+    }
+
+    /**
+     * @param hospitalBoard true = 大屏观察台口径（全院，不按岗位科室收口）；false = 业务页（按岗位科室收口）
+     */
+    private BedMapVO bedMap(BedMapQueryDTO query, boolean hospitalBoard) {
         BedMapVO result = new BedMapVO();
 
-        // 1) 科室收口：显式传的 deptId 先过授权校验（越权直接拒，不静默改写）
-        Long deptId = deptScopeService.resolveDeptId(query.getDeptId());
-        if (deptId == null) {
-            // 不受限（data_scope=1）也没指定科室 → 落主岗位科室。
-            // 不退化成"全院 1000+ 张卡"：那样既画不开，也不是任何人关心的视图。
-            CurrentUser user = UserUtils.getCurrentUser();
-            deptId = user == null ? null : user.getDeptId();
-        }
-        if (deptId == null) {
-            throw new BusinessException("当前账号未绑定科室，请在系统管理中维护所属科室或直接指定科室后查看床位图");
+        // 1) 科室收口
+        Long deptId;
+        Set<Long> deptIds;
+        if (hospitalBoard) {
+            // 大屏：传哪个科室看哪个科室；不传就是全院 36 个科室、1998 张床，不做越权拒绝。
+            // 入口权限仍是 isAuthenticated（见 BoardWardController），写操作不在这条链路上。
+            deptId = query.getDeptId();
+            deptIds = deptId == null ? null : deptScopeService.descendantDeptIds(deptId);
+        } else {
+            // 业务页：显式传的 deptId 先过授权校验（越权直接拒，不静默改写）
+            deptId = deptScopeService.resolveDeptId(query.getDeptId());
+            if (deptId == null) {
+                // 不受限（data_scope=1）也没指定科室 → 落主岗位科室。
+                // 不退化成"全院 1000+ 张卡"：那样既画不开，也不是任何人关心的视图。
+                CurrentUser user = UserUtils.getCurrentUser();
+                deptId = user == null ? null : user.getDeptId();
+            }
+            if (deptId == null) {
+                throw new BusinessException("当前账号未绑定科室，请在系统管理中维护所属科室或直接指定科室后查看床位图");
+            }
+            // 选中父科室时按子树聚合：床位/病区都落在「自身 + 后代」科室集合内
+            deptIds = deptScopeService.descendantDeptIds(deptId);
         }
         result.setDeptId(deptId);
-        // 选中父科室时按子树聚合：床位/病区都落在「自身 + 后代」科室集合内
-        Set<Long> deptIds = deptScopeService.descendantDeptIds(deptId);
 
         // 2) 病区收口：病区必须落在已确定科室的子树内，否则视为越界（跨科窥探）
+        //    大屏不传 deptId 时是全院视图，此时只按 wardId 过滤，不做归属校验
         Long wardId = query.getWardId();
         if (wardId != null) {
             BedMapVO.WardOption owner = bedMapMapper.selectWardOwner(wardId);
             if (owner == null) {
                 throw new BusinessException("病区不存在");
             }
-            if (!deptIds.contains(owner.getDeptId())) {
+            if (deptIds != null && !deptIds.contains(owner.getDeptId())) {
                 throw new BusinessException("该病区不属于当前科室，无法查看");
             }
             result.setWardId(wardId);
@@ -1394,12 +1417,18 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
                     ? "未评估" : dictCacheService.getDicDataLabel(DictTypeConst.NURSING_LEVEL, bed.getNursingLevel()));
         }
         result.setBeds(beds);
-        if (!beds.isEmpty()) {
+        if (!beds.isEmpty() && deptId != null) {
             result.setDeptName(beds.get(0).getDeptName());
         }
         result.setSummary(summarize(beds));
-        result.setDeptOptions(resolveDeptOptions(deptId, result.getDeptName()));
-        result.setWardOptions(bedMapMapper.selectWardOptions(deptIds));
+        if (hospitalBoard) {
+            // 大屏的科室下拉要能切到全院，与岗位授权无关
+            result.setDeptOptions(bedMapMapper.selectDeptOptions());
+            result.setWardOptions(bedMapMapper.selectWardOptions(deptIds));
+        } else {
+            result.setDeptOptions(resolveDeptOptions(deptId, result.getDeptName()));
+            result.setWardOptions(bedMapMapper.selectWardOptions(deptIds));
+        }
         return result;
     }
 

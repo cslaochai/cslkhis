@@ -4,7 +4,6 @@
       <div class="flex items-center justify-between mb-3">
         <h2 class="text-lg font-semibold text-slate-800">药房盘点</h2>
         <div class="flex items-center gap-3">
-          <span class="text-sm text-slate-400">建单抓账面快照 → 录实盘 → 复核通过才调整库存</span>
           <el-button v-perm="'pharmacy:stocktake:add'" :icon="Plus" data-testid="stocktake-new-btn" type="primary"
                      @click="openCreate">
             新建盘点单

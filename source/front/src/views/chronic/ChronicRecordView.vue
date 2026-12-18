@@ -51,9 +51,12 @@
         <!-- 主操作区：新增/批量等动作统一靠右，与查询条件视觉分离 -->
         <div class="flex shrink-0 items-start gap-3">
           <span class="muted">本页有效档案 {{ activeInPage }} 条<template v-if="expiringInPage > 0"> · 30 天内到期 {{ expiringInPage }} 条</template></span>
-          <el-button v-perm="'opd:chronicRecord:add'" :icon="Plus" data-testid="chronic-create-btn" type="primary"
-                     @click="onCreate">慢病建档
-          </el-button>
+          <!-- 常规建档在医生站/急诊站结诊就地完成；这里是补录（外院已确诊、历史病人入组）与复审 -->
+          <el-tooltip content="常规路径：医生站/急诊站诊断命中慢病病种时点「去建档认定」就地完成；此处用于补录与复审" placement="bottom">
+            <el-button v-perm="'opd:chronicRecord:add'" :icon="Plus" data-testid="chronic-create-btn" plain
+                       @click="onCreate">补录建档
+            </el-button>
+          </el-tooltip>
         </div>
       </div>
     </el-card>
@@ -128,10 +131,14 @@
 
 <script setup>
 /**
- * 慢病建档与认定（菜单 2051 / 路由 /chronic-record，菜单化见 sql/165）
+ * 慢病档案与长处方台账（菜单 208 / 路由 /chronic-record）
  *
- * 这张表此前只有小程序 M1 在用，桌面端无从查看 —— 结果是「长处方能不能开」这件事
- * 只能靠医生口头判断，而它本来是**唯一的判定依据**（EmrServiceImpl 开方侧校验）。
+ * 定位：**台账 + 复审**，不是建档的唯一入口。建档主路径在医生站/急诊站结诊
+ * （诊断命中慢病病种且无有效档案时弹 ChronicRecordAdd），本页的「补录建档」只服务
+ * 外院已确诊入组、历史病人补录这类场景。所以这个菜单的使用者是：
+ *  - 认定医生：收「慢病档案到期复审」待办后进来复审续期（待办深链按档案编号预筛到这一行）；
+ *  - 公卫医师（role 22）：看在管台账、到期与长处方统计，催各科复审；
+ *  - 管理员：核对医保备案状态与档案口径。
  *
  * 口径（服务端为准，前端不自判）：
  *  - 建档即认定：保存就是 confirmStatus=1，认定医生=当前登录医生、科室=当前科室。
@@ -140,6 +147,7 @@
  *  - 慢病字典 his_chronic_disease 的 dict_value 就是 ICD-10 编码，选中即回填 code+name。
  */
 import {computed, onMounted, reactive, ref} from 'vue'
+import {useRoute} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {CircleClose, Plus, Refresh, RefreshRight, Search} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
@@ -151,6 +159,7 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import ChronicRecordAdd from './ChronicRecordAdd.vue'
 
 const fmtTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '')
+const route = useRoute()
 
 // ---------------- 字典（建档病种字典已随弹框拆到 ChronicRecordAdd.vue 自加载） ----------------
 const confirmStatusDict = ref([])
@@ -344,6 +353,11 @@ const expiringInPage = computed(() => rows.value.filter((r) => {
 }).length)
 
 onMounted(async () => {
+  // 从统一待办「慢病档案到期复审」跳进来时带 bizNo（档案编号）与患者名，先按它筛出一条，别让人在全院列表里翻
+  const bizNo = String(route.query.bizNo || '').trim()
+  const patientName = String(route.query.patientName || '').trim()
+  if (bizNo) query.recordNo = bizNo
+  if (patientName) query.patientName = patientName
   await loadDicts()
   await Promise.all([loadRows(), loadStatistics()])
 })

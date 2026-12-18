@@ -23,7 +23,8 @@
         <el-input v-model="form.manufacturer"/>
       </el-form-item>
       <el-form-item label="零售价">
-        <el-input-number v-model="form.retailPrice" :min="0" :precision="2" style="width: 100%"/>
+        <!-- 价格唯一维护入口是「价格管理」（物价员调价单），这里只读展示 -->
+        <el-input-number v-model="form.retailPrice" :disabled="true" :min="0" :precision="2" style="width: 100%"/>
       </el-form-item>
       <el-form-item label="高值耗材">
         <el-switch v-model="form.isHighValue" :active-value="1" :inactive-value="0" active-text="扫码溯源登记"
@@ -114,7 +115,13 @@ const handleDictSubmit = async () => {
   if (!f.consumableName.trim())
     return ElMessage.warning('耗材名称不能为空');
   try {
-    await consumableUpsert({...f, consumableCode: f.consumableCode.trim(), consumableName: f.consumableName.trim()});
+    // 零售价不随字典提交（价格唯一入口是价格管理），这里只带展示值
+    await consumableUpsert({
+      ...f,
+      retailPrice: undefined,
+      consumableCode: f.consumableCode.trim(),
+      consumableName: f.consumableName.trim()
+    });
     ElMessage.success(f.id ? '字典修改成功' : '字典新增成功');
     visible.value = false;
     emit('saved');

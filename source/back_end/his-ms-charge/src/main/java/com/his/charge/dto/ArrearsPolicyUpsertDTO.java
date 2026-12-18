@@ -33,12 +33,7 @@ public class ArrearsPolicyUpsertDTO {
     private Integer stopEnabled;
 
     /**
-     * 被拦截的医嘱类别（2-检查 3-检验 4-治疗）
+     * 被拦截的医嘱类别（2-检查 3-检验 4-治疗）；不传则沿用当前配置
      */
     private String stopClasses;
-
-    /**
-     * 备注
-     */
-    private String remark;
 }

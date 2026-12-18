@@ -16,6 +16,11 @@ public final class ChargeFlowConst {
      */
     public static final String PRICE_CHANGE_APPROVAL = "PRICE_CHANGE_APPROVAL";
 
+    /**
+     * 市场调节价备案复核：财务科负责人（role:10058）单节点核对成本测算与备案价，通过才允许公示。
+     */
+    public static final String PRICE_FILING_REVIEW = "PRICE_FILING_REVIEW";
+
     private ChargeFlowConst() {
     }
 }

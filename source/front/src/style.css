@@ -145,6 +145,24 @@ body {
     display: none;
 }
 
+/* ---------- 表格数据单元格：单行，不折行 ----------
+   EP 默认 .el-table .cell { white-space: normal; overflow-wrap: break-word }，
+   固定列宽下一串中文被拆成两三行（「日间手术间」被折成「日间手 / 术间」），行高忽高忽低。
+   全站口径：数据单元格单行 + 溢出省略；要看全文的列加 show-overflow-tooltip。
+   只约束 .cell 自身的空白规则，单元格内 div/块级子元素仍各占一行（双行信息卡不受影响）。
+   确需整段换行的列（长备注、医嘱正文）在列上加 class-name="cell-wrap" 显式开。 */
+.el-table .el-table__body-wrapper .cell {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.el-table .el-table__body-wrapper td.cell-wrap .cell {
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-overflow: clip;
+}
+
 /* ---------- 按钮 ---------- */
 .el-button {
     font-weight: 500;
@@ -1103,3 +1121,41 @@ main p, main span, main div {
 
 /* ---------- 患者详情弹框里的临床摘要条 ----------
    高度由内容决定、不参与滚动（patient-detail-fixed）；四列为 lg 断点，窄屏自动叠成一行一列。 */
+
+/* ---------- 顶栏「监控大屏」观察台弹框 ----------
+   96vh：屏按整屏设计（内部 height:100vh / calc(100vh - header - 24)），弹框必须接近满屏，
+   否则内容区比屏的 100vh 小一截，一打开就顶出滚动条。
+   header 48 常驻、body 撑满；body 不额外加 padding —— 各屏页内自己带 p-3/p-4，叠在一起会把内容顶高。
+   必须写全局：el-dialog teleport 到 body，组件 scoped 的 :deep 命中不到。 */
+.board-console-dialog.el-dialog {
+    display: flex;
+    flex-direction: column;
+    height: 96vh;
+    margin-bottom: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+.board-console-dialog .el-dialog__header {
+    flex: none;
+    padding: 0 16px;
+    margin: 0;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.board-console-dialog .el-dialog__header .board-console-head {
+    min-height: 48px;
+}
+
+.board-console-dialog .el-dialog__body {
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+}
+
+/* 墙屏页（门诊/急诊/手术室）按「视口 - 顶栏 - 外边距」算高度，弹框里视口还是弹框外那个，
+   直接用 100% 填满内容区，别再按 100vh 撑出去 */
+.board-console-dialog .board-console-body .board {
+    height: 100%;
+    min-height: 100%;
+}

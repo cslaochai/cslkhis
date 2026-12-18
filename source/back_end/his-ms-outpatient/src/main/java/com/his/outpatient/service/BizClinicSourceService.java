@@ -8,6 +8,7 @@ import com.his.common.enums.StaffScheduleSourceEnum;
 import com.his.outpatient.dto.*;
 import com.his.outpatient.entity.BizClinicSource;
 import com.his.outpatient.vo.BizClinicSourceBatchResultVO;
+import com.his.outpatient.vo.DiagnosisTierPriceVO;
 import com.his.outpatient.vo.OnDutyStaffVO;
 import com.his.outpatient.vo.ScheduleDetailVO;
 import com.his.outpatient.vo.ScheduleSelectListVO;
@@ -56,6 +57,20 @@ public interface BizClinicSourceService extends IService<BizClinicSource> {
      * 目标日期已过或与既有排班重叠的条目跳过并计数。
      */
     BizClinicSourceBatchResultVO replicate(BizClinicSourceReplicateDTO dto);
+
+    /**
+     * 门诊诊查费档位价（政策 OPD_CONSULT × 1~4 档），金额实时取自价表。
+     *
+     * <p>排班页只用它做展示与回显；号源落库的 diagnosis_fee 由服务端按档位重算，
+     * 前端传什么都不认（价格不归排班岗定）。
+     */
+    List<DiagnosisTierPriceVO> diagnosisTierPrices();
+
+    /**
+     * 按岗位类别 + 档位取门诊诊查费金额（政策价 OPD_CONSULT）。非出号岗位返回 0。
+     * 价表缺行直接抛业务异常（写 0 会挂出免费号）。排班模板与本表都走这一处，别各算一遍。
+     */
+    java.math.BigDecimal resolveDiagnosisFee(Integer staffType, Integer diagnosisTier);
 
     /**
      * 查询排班列表

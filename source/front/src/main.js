@@ -9,7 +9,7 @@ import './style.css';
 import App from './App.vue';
 import router from './router';
 import { installRouteGuard } from './router/guard';
-import { ensurePerm, onPermsChange, permMatched } from './lib/perm';
+import { ensurePerm, onPermsChange, permMatched, permsReady } from './lib/perm';
 
 const app = createApp(App);
 app.use(createPinia());
@@ -47,7 +47,7 @@ for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
 // 提示回调由这里注入，避免 lib/router 层直接依赖 UI 库。
 installRouteGuard(router, (msg) => ElMessage.warning(msg));
 
-// v-perm 按钮级权限指令:等权限集合到手后,无权限的节点直接移出文档。
+// v-perm 按钮级权限指令:默认不显示,确认持有该码才插回文档(代码闸门见 lib/perm.js 文件头)。
 // 用法 v-perm="'opd:appointments:add'" 或 v-perm="['a:add','a:edit']"(任一)。
 // 码必须取自 sys_menu 的 menu_type=3 按钮菜单(与「角色管理→菜单权限」同一份数据)。
 //
@@ -74,6 +74,9 @@ app.directive('perm', {
             }
         };
         state.refresh = () => apply(permMatched(state.need));
+        // 挂载即收敛：集合已到手 → 按真实集合渲染；还没到手 → 先移出，确认命中才插回。
+        // 不能等 promise 回来再删：那会先把按钮画出来再抹掉，视觉上仍是「默认显示」。
+        apply(permsReady() ? permMatched(state.need) : false);
         ensurePerm(state.need).then((ok) => {
             apply(ok);
             state.stop = onPermsChange(state.refresh);

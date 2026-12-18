@@ -4,7 +4,7 @@
         :closable="false"
         class="mb-3"
         show-icon
-        title="市场调节价（体检套餐、特需服务等）由医院自主定价，但须「成本可查、价格备案、对外公示」：备案后锁价 12 个月，公示期不少于 7 个工作日，公示期满才能对外执行。"
+        title="市场调节价（体检套餐、特需服务等）由医院自主定价，但须「成本可查、价格备案、对外公示」：登记后先由财务科负责人复核成本测算与备案价，复核通过才能公示；公示期不少于 7 个工作日，公示期满才能对外执行，锁价 12 个月。"
         type="info"
     />
 
@@ -71,6 +71,15 @@
           </div>
         </template>
       </el-table-column>
+      <el-table-column label="财务复核" min-width="130">
+        <template #default="{ row }">
+          <el-tooltip :disabled="!row.reviewOpinion" :content="row.reviewOpinion" placement="top">
+            <el-tag :class="reviewClass(row.reviewStatus)" class="border" effect="plain" size="small">
+              {{ row.reviewStatusDesc }}
+            </el-tag>
+          </el-tooltip>
+        </template>
+      </el-table-column>
       <el-table-column label="状态" width="94">
         <template #default="{ row }">
           <el-tag :class="statusClass(row.status)" class="border" effect="plain" size="small">
@@ -79,9 +88,14 @@
         </template>
       </el-table-column>
       <el-table-column label="锁价至" prop="lockUntil" width="110"/>
-      <el-table-column fixed="right" label="操作" width="150">
+      <el-table-column fixed="right" label="操作" width="210">
         <template #default="{ row }">
-          <el-button :icon="Promotion" v-if="row.status === 1" v-perm="'finance:price:edit'" link type="primary"
+          <el-button :icon="Stamp" v-if="row.status === 1 && row.reviewStatus !== 1" v-perm="'finance:price:edit'" link
+                     type="warning"
+                     @click="handleSubmitReview(row)">{{ row.reviewStatus === 2 ? '重新复核' : '提交复核' }}
+          </el-button>
+          <el-button :icon="Promotion" v-if="row.status === 1 && row.reviewStatus === 1" v-perm="'finance:price:edit'"
+                     link type="primary"
                      @click="openPublish(row)">公示
           </el-button>
           <el-button :icon="CircleCheck" v-if="row.status === 2" v-perm="'finance:price:edit'" link type="primary"
@@ -239,6 +253,11 @@
         <el-descriptions-item label="备案编号">{{ current.extFilingNo || '—' }}</el-descriptions-item>
         <el-descriptions-item label="备案日期">{{ current.filingDate }}</el-descriptions-item>
         <el-descriptions-item label="锁价至">{{ current.lockUntil || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="财务复核">{{ current.reviewStatusDesc }}</el-descriptions-item>
+        <el-descriptions-item label="复核人">
+          {{ current.reviewBy || '—' }}{{ current.reviewTime ? ` · ${current.reviewTime}` : '' }}
+        </el-descriptions-item>
+        <el-descriptions-item :span="2" label="复核意见">{{ current.reviewOpinion || '—' }}</el-descriptions-item>
         <el-descriptions-item label="公示渠道">{{ current.publishChannel || '—' }}</el-descriptions-item>
         <el-descriptions-item label="公示期">
           {{ current.publishStart || '—' }} ~ {{ current.publishEnd || '—' }}
@@ -258,7 +277,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, CircleClose, CircleCheck, Promotion, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, View, CircleClose, CircleCheck, Promotion, MoreFilled, ArrowDown, Stamp} from '@element-plus/icons-vue'
 import {
   effectPriceFiling,
   expirePriceFiling,
@@ -266,6 +285,7 @@ import {
   getPriceList,
   publishPriceFiling,
   savePriceFiling,
+  submitPriceFilingReview,
 } from '@/api/price';
 import {checkupPackageListPage} from '@/api/checkup';
 import {formatMoney} from '@/lib/utils';
@@ -327,6 +347,35 @@ function statusClass(status) {
       return 'bg-rose-100 text-rose-700';
     default:
       return 'bg-slate-200 text-slate-500';
+  }
+}
+
+function reviewClass(reviewStatus) {
+  switch (reviewStatus) {
+    case 1:
+      return 'bg-emerald-100 text-emerald-700';
+    case 2:
+      return 'bg-rose-100 text-rose-700';
+    default:
+      return 'bg-amber-100 text-amber-700';
+  }
+}
+
+async function handleSubmitReview(row) {
+  try {
+    await ElMessageBox.confirm(
+        `将备案件 ${row.filingNo}（${row.subjectName}，备案价 ¥${formatMoney(row.price)}）提交财务科负责人复核？复核通过后才能公示。`,
+        row.reviewStatus === 2 ? '重新提交复核' : '提交财务复核',
+        {confirmButtonText: '提交复核', cancelButtonText: '取消'},
+    );
+  } catch {
+    return;
+  }
+  try {
+    await submitPriceFilingReview(row.id);
+    ElMessage.success('已提交，等待财务科负责人复核');
+    await loadList();
+  } catch (e) {
   }
 }
 
@@ -441,7 +490,7 @@ async function handleSaveFiling() {
   }
   try {
     await savePriceFiling({...filingForm});
-    ElMessage.success('备案登记完成，可继续登记公示');
+    ElMessage.success('备案登记完成，请提交财务复核后再公示');
     filingVisible.value = false;
     await loadList();
   } catch (e) /* 错误已由全局拦截器统一提示 */ {

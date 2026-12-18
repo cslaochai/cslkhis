@@ -107,6 +107,39 @@ public class BizPriceFiling extends BaseEntity {
     private LocalDate lockUntil;
 
     /**
+     * 财务复核状态，见 PriceFilingReviewStatusEnum：0-待复核 1-复核通过 2-复核驳回。
+     * 未通过复核不得对外公示（publish 前置校验），复核动作在统一待办完成。
+     */
+    private Integer reviewStatus;
+
+    /**
+     * 提交复核时间（防重复提交：待复核且已有提交时间即视为在审）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime reviewSubmitTime;
+
+    /**
+     * 复核人ID
+     */
+    private Long reviewById;
+
+    /**
+     * 复核人姓名
+     */
+    private String reviewBy;
+
+    /**
+     * 复核时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime reviewTime;
+
+    /**
+     * 复核意见（驳回时必填，列宽 varchar(500)）
+     */
+    private String reviewOpinion;
+
+    /**
      * 公示快照/附件地址（公示页面 PDF 或截图存档）
      */
     private String attachmentUrl;

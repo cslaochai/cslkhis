@@ -349,10 +349,5 @@ onMounted(async () => {
   loadStats();
   await loadList();
   await applyMsgDeeplink();
-  // 统一待办点「单据」带 ?bizId=<借阅单id> 过来，直接开详情，省掉审批人再搜一遍单号
-  const bizId = route.query.bizId;
-  if (bizId) {
-    openDetail({id: String(bizId)});
-  }
 });
 </script>

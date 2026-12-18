@@ -24,8 +24,11 @@ public class OperationRoomController {
 
     private final OperationRoomService operationRoomService;
 
-    @PreAuthorize("hasAnyAuthority('ipd:surgery:list', 'ipd:anesthesia:list')")
+    @PreAuthorize("isAuthenticated()")
     @Operation(summary = "全部手术间（含停用；手术间管理表格用）")
+    // 顶栏「监控大屏」里的医用气体监测对所有登录岗位开放，覆盖范围要读停用房间（停用不等于拆掉），
+    // 所以这里从「手术/麻醉两条权限」收到登录即可。手术间名称属主数据，不含患者信息；
+    // 写操作在下面各自方法上仍按原权限。
     @GetMapping("/listAll")
     public Result<List<OperationRoomVO>> listAll() {
         return Result.success(operationRoomService.listAll());

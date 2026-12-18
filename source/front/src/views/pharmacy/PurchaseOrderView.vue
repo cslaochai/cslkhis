@@ -261,8 +261,8 @@ const visibleTypes = computed(() => {
   return owned.length ? owned : ALL_TYPES;
 });
 const preferredType = () => (canWriteType(ALL_TYPES[0]) || !canWriteType(ALL_TYPES[1]) ? BIZ_TYPE.DRUG : BIZ_TYPE.EQUIPMENT);
-// 初值留 null：权限集合还没到时 hasPerm 是 fail-open（全放行），据此算初值会让设备科
-// 落到药品页签、首屏拉一屏别人的药品采购单。真正的类型在 onMounted 等 ensurePerms 之后定。
+// 初值留 null：权限集合还没到时 hasPerm 一律 false（fail-closed），据此算初值会把两侧都算成
+// 「无写权限」，首屏会先按默认类型拉一次再跳。真正的类型在 onMounted 等 ensurePerms 之后定。
 const bizType = ref(null);
 const isEquipmentTab = computed(() => Number(bizType.value) === BIZ_TYPE.EQUIPMENT);
 // 按钮权限也跟着页签走：药房用 pharmacy:purchase:*，设备科用 asset:equipment:add

@@ -23,6 +23,7 @@ import com.his.clinical.vo.BizMedicalRecordArchiveVO;
 import com.his.clinical.vo.MedicalRecordArchiveCountVO;
 import com.his.clinical.vo.MessagePayloadVO;
 import com.his.common.enums.BizTypeEnum;
+import com.his.common.enums.MessageHandleStatusEnum;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.SysAuditLogService;
 import com.his.spi.service.SysMessageService;
@@ -228,7 +229,14 @@ public class MedicalRecordArchiveServiceImpl extends ServiceImpl<BizMedicalRecor
 
         archive.setArchiveStatus(ArchiveStatusEnum.ARCHIVED.getCode());
         archive.setArchiveTime(TimeUtil.nowSeconds());
-        return this.updateById(archive);
+        boolean updated = this.updateById(archive);
+        if (updated) {
+            // 归档即闭环：这条病案名下的「病历超期未归档」催办还挂着，收件人度日如年地看见一份
+            // 自己早归档完的病历在催——每份病历每天一条，历史欠账能把收件箱灌满（实测 38 份病历 152 条）。
+            sysMessageService.closeTodoByBiz(BizTypeEnum.EMR_ARCHIVE.getType(), archive.getId(),
+                    MessageHandleStatusEnum.CLOSED.getCode());
+        }
+        return updated;
     }
 
     @Override

@@ -1,6 +1,6 @@
 <template>
   <!-- 签名 PIN 输入（软签二次确认）；口令还是系统下发的初始值时，先换成自己的再签名 -->
-  <el-dialog v-model="visible" :title="title" width="420px" @close="onClose">
+  <el-dialog v-model="visible" :title="title" append-to-body width="420px" @close="onClose">
     <el-form v-if="mustChange" @submit.prevent>
       <p class="mb-3 text-sm text-amber-600">
         这张证书用的还是系统下发的初始签名 PIN，不能直接用于签名，请先改成自己的 PIN。

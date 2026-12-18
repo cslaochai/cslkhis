@@ -99,9 +99,8 @@
       </div>
     </div>
 
-    <!-- 右侧：统一待办 → 叫机器人 → 我的配送单 → 提示音 → 设备告警 → 签退 → 姓名/岗位 → 时钟 → 设置
-         gap-3：整段间距统一 12px（原来 16px，且机器人两个图标是 0 间距，一松一紧）；
-         图标按钮统一 36×36（p-2 + 20px 图标），机器人的两个也一样，间距只由父级 gap 决定，组件内不再另加
+    <!-- 右侧：统一待办 → 提示音 → 监控大屏 → 机器人管理 → 打卡 → 姓名/岗位 → 时钟 → 设置（签退在设置里）
+         gap-3：整段间距统一 12px；图标按钮统一 36×36（p-2 + 20px 图标），机器人与大屏组件内不再另加间距
          shrink-0：这一段是业务入口，宽度不许被中间的搜索区挤掉 -->
     <div class="flex shrink-0 items-center gap-3">
       <!-- 消息：点击进入统一待办（列表/处置闭环都在 /todos 页，顶栏不再开抽屉） -->
@@ -112,35 +111,24 @@
         </button>
       </el-badge>
 
-      <!-- 物流机器人：叫车 + 我的配送单。原先是右下角浮窗，常驻会压住分页条，改挂顶栏 -->
+      <!-- 提示音开关：站内信与设备告警共用一套合成音（lib/alertSound），状态落 localStorage，
+           刷新 / 切页后保持。默认发声，嫌吵点一下就静音，不用再进别的页面找开关 -->
+      <button
+          :class="alertMuted ? 'text-white/40 hover:text-white/80' : 'text-white/70 hover:text-white'"
+          :title="alertMuted ? '提示音已静音，点击开启' : '提示音已开启，点击静音'"
+          class="rounded-lg p-2 transition-colors hover:bg-white/10"
+          data-testid="alert-sound-toggle"
+          @click="toggleAlertMuted"
+      >
+        <Mute v-if="alertMuted" class="h-5 w-5"/>
+        <Headset v-else class="h-5 w-5"/>
+      </button>
+
+      <!-- 监控大屏：原侧栏「监控大屏」整目录移到顶栏，登录即可看 -->
+      <BoardConsole ref="boardConsoleRef"/>
+
+      <!-- 物流机器人：顶栏只留一个「机器人管理」，点开就是我的配送单，单内可发起新的配送 -->
       <RobotCallEntry/>
-
-      <!-- 提示音开关：只控制「响不响」，不影响消息到达与红点。
-           图标用喇叭（开启=喇叭+声波，静音=喇叭+斜杠），刻意不用铃铛——
-           左边「统一待办」已经是铃铛，两个铃铛挨着会让人以为是两个消息入口 -->
-      <button class="rounded-lg p-2 transition-colors hover:bg-white/10"
-              :class="alertMuted ? 'text-white/40' : 'text-white/70 hover:text-white'"
-              :title="alertMuted ? '提示音已静音，点击开启' : '提示音已开启，点击静音'"
-              @click="toggleAlertMuted">
-        <svg v-if="alertMuted" class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
-        </svg>
-        <svg v-else class="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
-        </svg>
-      </button>
-
-      <!-- 设备告警浮层开关：只管「弹不弹浮层」，不影响告警落库、事件列表与铃铛未读。
-           和左边喇叭刻意分开：喇叭管声音，这里管遮挡，安静看数据时不必连提示音一起关 -->
-      <!-- 设备告警开关：只管「弹不弹提示条」，不影响告警落库、事件列表与铃铛未读。
-           和左边喇叭刻意分开：喇叭管声音，这里管遮挡 -->
-      <button class="rounded-lg p-2 transition-colors hover:bg-white/10"
-              :class="iotAlarmMuted ? 'text-white/40' : 'text-white/70 hover:text-white'"
-              :title="iotAlarmMuted ? '设备告警提示已屏蔽，点击恢复' : '设备告警提示已开启，点击屏蔽'"
-              @click="toggleIotAlarmMuted">
-        <MuteNotification v-if="iotAlarmMuted" class="h-5 w-5"/>
-        <WarningFilled v-else class="h-5 w-5"/>
-      </button>
 
       <!-- 自助打卡胶囊按钮：未签到=绿色，已签到未签退=橙色，已签退=灰色 -->
       <div v-if="attendance.visible"
@@ -199,9 +187,10 @@
   <!--
     设备告警提示条：右上角逐条堆叠，每条 5 秒自动消失，不带任何操作按钮。
     同一类告警（设备类型 + 事件码）在存活期内就地合并计数——一台网关掉线会带出几十台设备离线，
-    逐条弹会把屏幕排满。整条可点：跳对应页面看明细（鼠标移上去是手型）。
+    逐条弹会把屏幕排满。整条可点：弹出「监控大屏」同一个大弹框、直接落到对应那块屏看现场，
+    关掉就结束（鼠标移上去是手型）。
   -->
-  <div v-if="!iotAlarmMuted && iotAlarmToasts.length" class="iot-alarm-stack">
+  <div v-if="iotAlarmToasts.length" class="iot-alarm-stack">
     <div
         v-for="a in iotAlarmToasts"
         :key="a.uid"
@@ -416,10 +405,11 @@ import {
   Close,
   Expand,
   Fold,
+  Headset,
   HomeFilled,
   // 改密入口隐藏期间不用；恢复「修改密码」菜单项时一并放开
   // Lock,
-  MuteNotification,
+  Mute,
   Setting,
   Switch,
   SwitchButton,
@@ -437,7 +427,8 @@ import {
 } from '@/api/system'
 import {openMessageStream} from '@/api/messageStream'
 import {openIotAlarmStream} from '@/api/iotAlarmStream'
-// 站内提示音：Web Audio 合成，不引音频文件；开关状态存在 localStorage（见 lib/alertSound）
+// 站内提示音：Web Audio 合成，不引音频文件；静音开关在顶栏（喇叭图标），
+// 状态由 lib/alertSound 落 localStorage，挂载时不再强行覆盖用户的选择
 import {alertLevelOfSeverity, alertMuted, playAlert, toggleAlertMuted} from '@/lib/alertSound'
 import {getMyToday, myCheckIn, myCheckOut} from '@/api/staffAttendance'
 import {encryptPassword} from '@/lib/password'
@@ -458,11 +449,14 @@ import {patientGenderSymbol} from '@/lib/patientGender'
 import PatientSelect from './PatientSelect.vue'
 // 患者详情弹框走通用组件（Header / 患者管理页 / 医生站共用同一份实现与字段口径）
 import PatientDetailDialog from './PatientDetailDialog.vue'
+import BoardConsole from './BoardConsole.vue'
 import RobotCallEntry from './RobotCallEntry.vue'
 import {useCurrentPatientStore} from '@/stores/currentPatient'
 
 const router = useRouter()
 const route = useRoute()
+/** 顶栏「监控大屏」观察台：设备告警提示条点击后按类型直接落到对应那块屏 */
+const boardConsoleRef = ref(null)
 // 全局「当前患者」：患者工作区页面（meta.patientWorkspace）选中患者 = 切换工作对象
 const currentPatientStore = useCurrentPatientStore()
 
@@ -658,13 +652,11 @@ const IOT_WALL_PATHS = new Set(['/iot-gas', '/iot-assets'])
 
 /**
  * 设备告警提示条（取代原先常驻的聚合浮层）：
- * 右上角逐条堆叠、每条 5 秒自动消失、不带「收起 / 清空」这类按钮，整条点击跳明细页；
- * 顶栏 Warning 按钮是一键屏蔽，只屏蔽提示条，不影响告警落库、事件列表与提示音。
+ * 右上角逐条堆叠、每条 5 秒自动消失、不带「收起 / 清空」这类按钮，整条点击跳明细页。
+ * 顶栏不再提供「屏蔽提示」开关（已按要求撤掉）：提示条固定开启，只跳过墙屏页。
  */
-const IOT_ALARM_MUTED_KEY = 'iotAlarmOverlayMuted'
 const IOT_ALARM_TOAST_MAX = 3
 const IOT_ALARM_TOAST_TTL_MS = 5_000
-const iotAlarmMuted = ref(localStorage.getItem(IOT_ALARM_MUTED_KEY) === '1')
 const iotAlarmToasts = ref([])
 let iotAlarmSeq = 0
 /** uid → 自动消失计时器；同类告警再触发时重置，保证「最后一条之后 5 秒」才收 */
@@ -691,12 +683,6 @@ const armIotAlarmDismiss = (uid) => {
   iotAlarmTimers.set(uid, setTimeout(() => dismissIotAlarm(uid), IOT_ALARM_TOAST_TTL_MS))
 }
 
-const toggleIotAlarmMuted = () => {
-  iotAlarmMuted.value = !iotAlarmMuted.value
-  localStorage.setItem(IOT_ALARM_MUTED_KEY, iotAlarmMuted.value ? '1' : '0')
-  if (iotAlarmMuted.value) clearIotAlarms()
-}
-
 /** 同一 key 就地合并计数并置顶（不追加第二条）；超上限先收掉最旧那条，免得屏幕被刷满 */
 const pushIotAlarm = (alarm) => {
   const timeText = new Date().toLocaleTimeString('zh-CN', {hour12: false})
@@ -717,27 +703,30 @@ const pushIotAlarm = (alarm) => {
 }
 
 const openIotAlarm = (alarm) => {
-  router.push({path: iotAlarmPath(alarm.deviceType), query: alarm.deviceNo ? {deviceNo: alarm.deviceNo} : {}})
+  // 先按监控大屏的弹框看一眼对应那块屏（不跳路由，关掉即结束）
+  boardConsoleRef.value?.openAt(iotAlarmBoardKey(alarm.deviceType))
   // 点进去就是看过了，立刻收掉这条，不等 5 秒
   if (alarm.uid) dismissIotAlarm(alarm.uid)
 }
 
-/** 设备告警按类型落到最该看的那一页：资产找设备、气体看压力、机器人看调度，其余进设备监控 */
-const iotAlarmPath = (deviceType) => {
+/** 设备告警按类型落到监控大屏清单里的哪一块：资产找设备、气体看压力、机器人看设备台账，其余进设备监控 */
+const iotAlarmBoardKey = (deviceType) => {
   switch (deviceType) {
     case 'asset':
-      return '/iot-assets'
+      return 'assets'
     case 'gas':
-      return '/iot-gas'
-    case 'robot':
-      return '/iot-robot-dispatch'
+      return 'gas'
     case 'bed':
-      // 床位安全页已并入病区患者监护（sql/449）：床垫离线/离床/体征异常在同一张床位卡上
-      return '/iot-ward'
+    case 'monitor':
+    case 'pump':
+      // 床位/床垫/监护仪/输液泵都在病区患者监护的床位卡上
+      return 'ward'
     case 'coldchain':
-      return '/pharmacy-coldchain'
+      return 'coldchain'
+    case 'robot':
+      return 'devices'
     default:
-      return '/iot-devices'
+      return 'devices'
   }
 }
 
@@ -942,8 +931,6 @@ const roleNameMap = {
   '10012': '系统管理员',
   '10013': '医生',
   '10014': '住院护士',
-  '10056': '门诊输液护士',
-  '10057': '门诊治疗室护士',
   '10016': '药剂师',
   '10011': '其他',
 }
@@ -1062,9 +1049,8 @@ const connectIotAlarmStream = () => {
       const deviceTag = data.deviceNo ? `（${data.deviceNo}）` : ''
       const head = locationText ? `${locationText}${deviceTag}` : (data.deviceNo || '未知设备')
       const typeText = data.deviceTypeLabel || data.deviceType || '设备'
-      // 浮层被屏蔽时连面板都不进：屏蔽等于"别占我视线"，计数也归零，恢复时从下一条开始
-      // 墙屏页（气体、资产定位）也不弹：挂着的屏幕没人点，浮层只会盖住读数，处置去告警中心
-      if (!iotAlarmMuted.value && !IOT_WALL_PATHS.has(route.path)) {
+      // 墙屏页（气体、资产定位）不弹：挂着的屏幕没人点，浮层只会盖住读数，处置去告警中心
+      if (!IOT_WALL_PATHS.has(route.path)) {
         pushIotAlarm({
           key,
           title: data.eventCodeText || '设备告警',
@@ -1185,9 +1171,9 @@ const postKeyword = ref('')
 
 // 只有名下真有第二条生效岗位的人才配「切换岗位」入口：单岗账号（绝大多数医生/护士）点开
 // 也只有一条「当前 ✓」，列在那里等于告诉他自己能切，实际后端只会拒（sys_employee_post 里没有那行）。
-// 默认放行 —— 清单没取回来/取失败时不藏入口，避免网络抖动把多岗账号的入口一起吞掉。
+// 默认不显示 —— 清单没取回来/取失败时不露出入口（fail-closed），确实拿到 >1 条生效岗位才显示。
 const postsLoaded = ref(false)
-const canSwitchPost = computed(() => !postsLoaded.value || userPosts.value.length > 1)
+const canSwitchPost = computed(() => postsLoaded.value && userPosts.value.length > 1)
 
 // 岗位清单一次取回：顶栏「是否显示切换入口」与弹框列表共用，打开弹框不再重复请求
 const loadUserPosts = async () => {

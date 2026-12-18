@@ -41,9 +41,14 @@ export function flowMyTasks(params) {
     return request.get('/workflow/runtime/listMyTasks', {params})
 }
 
-/** 我处理过的流程（通过/驳回），用于统一待办「已办」页签回看 */
+/** 我签过字的流程（已办回看） */
 export function flowMyHandled(params) {
     return request.get('/workflow/runtime/listMyHandled', {params})
+}
+
+/** 我发起、还在等别人签的流程（发起人看进度、催办） */
+export function flowMyStarted(params) {
+    return request.get('/workflow/runtime/listMyStarted', {params})
 }
 
 export function flowApprove(data) {
@@ -69,6 +74,11 @@ export function flowInstance(id) {
 
 export function flowHistory(instanceId) {
     return request.get('/workflow/runtime/listHistory', {params: {instanceId}})
+}
+
+/** 审批路径：走哪些节点、走到哪、下一步交给谁（待办处置框展示） */
+export function flowRoute(instanceId) {
+    return request.get('/workflow/runtime/getRoute', {params: {instanceId}})
 }
 
 export function flowByBusinessId(businessId) {

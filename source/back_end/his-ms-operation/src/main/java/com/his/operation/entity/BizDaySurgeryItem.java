@@ -7,8 +7,6 @@ import com.his.common.base.BaseEntity;
 import lombok.EqualsAndHashCode;
 import lombok.Data;
 
-import java.math.BigDecimal;
-
 /**
  * 日间手术准入目录（术式准入 + 最长滞留小时数）。
  */
@@ -52,11 +50,6 @@ public class BizDaySurgeryItem extends BaseEntity {
      * 麻醉方式（1-局部麻醉 2-椎管内麻醉 3-全身麻醉 4-神经阻滞 5-其他）
      */
     private Integer anesthesiaType;
-
-    /**
-     * 标准费用
-     */
-    private BigDecimal standardFee;
 
     /**
      * 状态（1-启用 0-停用）
