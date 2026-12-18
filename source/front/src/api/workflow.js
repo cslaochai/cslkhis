@@ -41,6 +41,11 @@ export function flowMyTasks(params) {
     return request.get('/workflow/runtime/listMyTasks', {params})
 }
 
+/** 我处理过的流程（通过/驳回），用于统一待办「已办」页签回看 */
+export function flowMyHandled(params) {
+    return request.get('/workflow/runtime/listMyHandled', {params})
+}
+
 export function flowApprove(data) {
     return request.post('/workflow/runtime/approve', data)
 }

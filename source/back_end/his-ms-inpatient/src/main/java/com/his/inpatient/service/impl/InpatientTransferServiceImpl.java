@@ -10,6 +10,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.enums.*;
 import com.his.common.exception.BusinessException;
+import com.his.common.support.WardAdmissionPolicy;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
@@ -280,6 +281,16 @@ public class InpatientTransferServiceImpl extends ServiceImpl<BizInpatientTransf
                                   String acceptRemark, LocalDateTime now, CurrentUser operatorUser, boolean syncIcu) {
         Long oldBedId = admission.getBedId();
         Long oldWardId = admission.getWardId();
+
+        // 0) 转科也要过收治范围：成人转进儿科病区、男性转进产科，从转科入口一样要拦住。
+        // 先把人从原床放出去再发现收不了，床位和医嘱两头都要手工回滚。
+        WardVO toWard = sysBedMapper.selectWardById(newBed.getWardId());
+        if (toWard != null) {
+            PatientMasterVO toPatient = patientFacadeService.getPatient(admission.getPatientId());
+            WardAdmissionPolicy.assertAdmittable(toWard.getWardName(), toWard.getDeptName(),
+                    toPatient == null ? null : toPatient.getBirthDate(),
+                    toPatient == null ? null : toPatient.getGender());
+        }
 
         // 1) 医嘱：先处置，后换科。停不掉的一定写进 order_remark，绝不静默。
         String orderRemark = settleLongOrders(entity);

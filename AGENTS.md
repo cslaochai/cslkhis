@@ -425,6 +425,14 @@ public enum XxxEnum {
   非 admin 全 403，现象「切角色被踢回登录页」）。只要求登录的公共接口写 `@PreAuthorize("isAuthenticated()")`（也在方法上）。
   存量类级注解见 §21，**新代码不再新增**。
 - **401/403 分流**：401 清 token 回登录；403 只弹提示绝不清 token（一个越权请求把人踢出登录是事故）。
+- **审批动作不进业务菜单，一律走「统一待办」**：审批人是终审人，不是业务操作者。他需要的是「在待办里看清这张单」，
+  不需要「拥有这个模块」。做法：待办行点「单据」→ 弹框内嵌**只读详情**（`UnifiedTodoView` 的 `FLOW_BIZ_DETAIL` 映射跳到
+  `views/refund/RefundDetail`、`views/pharmacy/PurchaseOrderDetail`、`views/checkup/CheckupPackageDetail`、
+  `views/price/PriceChangeDetail`），单据详情接口用 `@PreAuthorize("hasAnyAuthority('<清单码>','workflow:biz:read')")`
+  放行，`workflow:biz:read` 是仅授审批角色（role 18 院领导）的**隐藏按钮码**（menu id `5780000000000000001`，`is_visible=0`），
+  业务页菜单本身从审批角色授权里整片删掉（578 号增量 SQL）。这样侧栏不会因「要看单」长出壳目录——菜单即权限，
+  待办按钮 `router.push` 到业务页的准入由 `router/guard.js` 按菜单树判定，授一个页面还得授父目录。
+  新流程接审批前先问一句：审批人是否真需要在该模块里干活？否则只给 `workflow:biz:read` + 待办内详情弹框。
 - **按钮级权限用 `v-perm`**（数据源 `src/lib/perm.js` ← `/auth/info` 的 permissions = `sys_menu.menu_type=3` 按钮码）：
   `v-perm="'opd:appointments:add'"` 或数组任一命中；tab/区块级显隐用 `v-if="hasPerm(...)"`（指令移除节点对 el-tabs 不友好）。
     - **码必须逐字取自 `sys_menu`**：库里没有的码 = 任何角色拿不到 = 按钮永久消失。接线前跑对齐核对（前端引用的码 100% 在

@@ -29,6 +29,11 @@ public interface FlowRuntimeService {
 
     PageResult<FlowTaskVO> listMyTasks(FlowTaskPageQueryDTO query);
 
+    /**
+     * 我已处理的流程（通过/驳回），供统一待办「已办」页签回看。
+     */
+    PageResult<FlowTaskVO> listMyHandled(FlowTaskPageQueryDTO query);
+
     void approve(FlowTaskHandleDTO dto);
 
     void reject(FlowTaskHandleDTO dto);

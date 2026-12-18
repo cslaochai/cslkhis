@@ -1,4 +1,4 @@
--- sys_user  铺底数据：515 行（按主键序 自 dev 库 2026-12-04 导出）
+-- sys_user  铺底数据：513 行（按主键序 自 dev 库 2026-12-04 导出；2026-12-18 删信息科 彭美琳、容薇晴 2 个账号）
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
@@ -451,8 +451,6 @@ VALUES
 (897003441, 'xiameiyi', '$2a$10$wnMHh1IGlx.hjaj6A97Ose7POcAJv4osIBPjvtkrgf1QCS.FLT1ca', '夏美怡', 897001441, 1, NULL, NULL, NULL, '2026-11-28 19:15:32', '0:0:0:0:0:0:0:1', 4, '2026-06-08 09:30:00', 1, 'admin', '2026-05-08 00:00:00', 'system', '2026-06-08 09:30:00', 0, NULL, 1, 1),
 (897003442, 'penglingfang', '$2a$10$wnMHh1IGlx.hjaj6A97Ose7POcAJv4osIBPjvtkrgf1QCS.FLT1ca', '彭玲芳', 897001442, 1, NULL, NULL, NULL, '2026-10-03 21:21:30', '0:0:0:0:0:0:0:1', 1, '2026-06-08 09:30:00', 1, 'admin', '2026-05-08 00:00:00', 'system', '2026-06-08 09:30:00', 0, NULL, 1, 1),
 (897003443, 'lijinxin', '$2a$10$wnMHh1IGlx.hjaj6A97Ose7POcAJv4osIBPjvtkrgf1QCS.FLT1ca', '李金信', 897001443, 1, NULL, NULL, NULL, '2026-12-04 20:38:42', '127.0.0.1', 182, '2026-06-08 09:30:00', 1, 'admin', '2026-05-08 00:00:00', 'system', '2026-06-08 09:30:00', 0, NULL, 1, 1),
-(897003444, 'pengmeilin', '$2a$10$wnMHh1IGlx.hjaj6A97Ose7POcAJv4osIBPjvtkrgf1QCS.FLT1ca', '彭美琳', 897001444, 1, NULL, NULL, NULL, '2026-10-25 19:23:44', '0:0:0:0:0:0:0:1', 2, '2026-06-08 09:30:00', 1, 'admin', '2026-05-08 00:00:00', 'system', '2026-06-08 09:30:00', 0, NULL, 1, 1),
-(897003445, 'rongweiqing', '$2a$10$wnMHh1IGlx.hjaj6A97Ose7POcAJv4osIBPjvtkrgf1QCS.FLT1ca', '容薇晴', 897001445, 1, NULL, NULL, NULL, '2026-10-25 19:23:44', '0:0:0:0:0:0:0:1', 2, '2026-06-08 09:30:00', 1, 'admin', '2026-05-08 00:00:00', 'system', '2026-06-08 09:30:00', 0, NULL, 1, 1),
 (897003446, 'jianglinhao', '$2a$10$wnMHh1IGlx.hjaj6A97Ose7POcAJv4osIBPjvtkrgf1QCS.FLT1ca', '蒋林浩', 897001446, 1, NULL, NULL, NULL, '2026-12-04 20:38:40', '127.0.0.1', 311, '2026-06-08 09:30:00', 1, 'admin', '2026-05-08 00:00:00', 'system', '2026-06-08 09:30:00', 0, NULL, 1, 1),
 (897003447, 'yinrongtang', '$2a$10$wnMHh1IGlx.hjaj6A97Ose7POcAJv4osIBPjvtkrgf1QCS.FLT1ca', '尹荣堂', 897001447, 1, NULL, NULL, NULL, '2026-11-30 17:21:36', '0:0:0:0:0:0:0:1', 4, '2026-06-08 09:30:00', 1, 'admin', '2026-05-08 00:00:00', 'system', '2026-06-08 09:30:00', 0, NULL, 1, 1),
 (897003448, 'xusijun', '$2a$10$wnMHh1IGlx.hjaj6A97Ose7POcAJv4osIBPjvtkrgf1QCS.FLT1ca', '许思骏', 897001448, 1, NULL, NULL, NULL, '2026-11-28 22:15:11', '0:0:0:0:0:0:0:1', 24, '2026-06-08 09:30:00', 1, 'admin', '2026-05-08 00:00:00', 'system', '2026-10-03 21:17:54', 0, NULL, 1, 1),

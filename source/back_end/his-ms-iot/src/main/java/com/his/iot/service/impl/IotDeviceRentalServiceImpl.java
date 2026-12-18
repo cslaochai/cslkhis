@@ -24,6 +24,7 @@ import com.his.iot.mapper.IotDeviceRentalItemMapper;
 import com.his.iot.mapper.IotDeviceRentalOrderMapper;
 import com.his.iot.service.IotDeviceBindService;
 import com.his.iot.service.IotDeviceRentalService;
+import com.his.iot.support.DeviceTypeSchema;
 import com.his.iot.vo.DeviceRentalCatalogVO;
 import com.his.iot.vo.DeviceRentalItemVO;
 import com.his.iot.vo.DeviceRentalOrderVO;
@@ -55,6 +56,13 @@ public class IotDeviceRentalServiceImpl extends ServiceImpl<IotDeviceRentalOrder
         implements IotDeviceRentalService {
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
+    /** 审计文案里的时点口径：到分即可，秒对归还原因没有意义 */
+    private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    /**
+     * 默认借用时长（小时）：申请时没填预计归还时间的按这个兜底。
+     * 输液泵单次使用一般几小时，12 小时足够覆盖跨夜；超期由定时任务收回，护士可再申请。
+     */
+    private static final int DEFAULT_BORROW_HOURS = 12;
 
     private final IotDeviceRentalItemMapper itemMapper;
     private final IotDeviceMapper iotDeviceMapper;
@@ -135,7 +143,10 @@ public class IotDeviceRentalServiceImpl extends ServiceImpl<IotDeviceRentalOrder
         order.setApplicantName(user.getRealName());
         order.setPurpose(TextUtil.trim(dto.getPurpose()));
         order.setUrgency(dto.getUrgency());
-        order.setExpectReturnTime(dto.getExpectReturnTime());
+        // 预计归还时间必落库：它是到点自动归还的唯一依据，留空等于这台泵永远收不回来。
+        // 前台没填就按默认借用时长兜底（输液泵单次一般几小时，跨夜也够）
+        order.setExpectReturnTime(dto.getExpectReturnTime() != null
+                ? dto.getExpectReturnTime() : LocalDateTime.now().plusHours(DEFAULT_BORROW_HOURS));
         order.setDeliveryPlace(TextUtil.trim(dto.getDeliveryPlace()));
         order.setRemark(TextUtil.trim(dto.getRemark()));
         order.setStatus(DeviceRentalOrderStatusEnum.PENDING_APPROVE.getCode());
@@ -321,7 +332,9 @@ public class IotDeviceRentalServiceImpl extends ServiceImpl<IotDeviceRentalOrder
             if (!Objects.equals(item.getStatus(), DeviceRentalItemStatusEnum.PENDING_ACCEPT.getCode())) {
                 continue;
             }
-            if (item.getBindId() != null && TextUtil.hasText(item.getDeviceNo())) {
+            // 绑定可能已被换机/出院回收解掉：此时只补单据状态，别让 unbind 报「没有在用绑定」把验收卡死
+            if (item.getBindId() != null && TextUtil.hasText(item.getDeviceNo())
+                    && iotDeviceBindService.findActiveBind(item.getDeviceNo()) != null) {
                 IotDeviceUnbindDTO unbind = new IotDeviceUnbindDTO();
                 unbind.setDeviceNo(item.getDeviceNo());
                 unbind.setReason("设备共享调配验收：" + order.getOrderNo());
@@ -337,6 +350,52 @@ public class IotDeviceRentalServiceImpl extends ServiceImpl<IotDeviceRentalOrder
         order.setAcceptTime(LocalDateTime.now());
         order.setAcceptRemark(TextUtil.trim(dto.getRemark()));
         baseMapper.updateById(order);
+    }
+
+    @Override
+    public List<Long> listDueReturnOrderIds(int limit) {
+        LocalDateTime now = LocalDateTime.now();
+        // 历史单存在 expect_return_time 为空（早期申请与仿真造数没填）：
+        // 这类按「发放时间 + 默认借用时长」判到期，否则它们永远不进候选、泵永久挂在患者身上
+        LocalDateTime legacyCutoff = now.minusHours(DEFAULT_BORROW_HOURS);
+        Page<IotDeviceRentalOrder> due = page(new Page<>(1, limit),
+                new LambdaQueryWrapper<IotDeviceRentalOrder>()
+                        .eq(IotDeviceRentalOrder::getStatus, DeviceRentalOrderStatusEnum.IN_USE.getCode())
+                        .and(w -> w.le(IotDeviceRentalOrder::getExpectReturnTime, now)
+                                .or(o -> o.isNull(IotDeviceRentalOrder::getExpectReturnTime)
+                                        .le(IotDeviceRentalOrder::getIssueTime, legacyCutoff)))
+                        .orderByAsc(IotDeviceRentalOrder::getExpectReturnTime));
+        return due.getRecords().stream().map(IotDeviceRentalOrder::getId).toList();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void autoReturnOne(Long id) {
+        IotDeviceRentalOrder order = baseMapper.selectById(id);
+        LocalDateTime now = LocalDateTime.now();
+        if (order == null || !Objects.equals(order.getStatus(), DeviceRentalOrderStatusEnum.IN_USE.getCode())) {
+            // 已被人工归还/取消：跳过，重复调度安全
+            return;
+        }
+        boolean due = order.getExpectReturnTime() != null
+                ? !order.getExpectReturnTime().isAfter(now)
+                : order.getIssueTime() != null && !order.getIssueTime().isAfter(now.minusHours(DEFAULT_BORROW_HOURS));
+        if (!due) {
+            // 扫到之后又被改了预计时间（续借）
+            return;
+        }
+        String dueAt = order.getExpectReturnTime() != null
+                ? order.getExpectReturnTime().format(MINUTE)
+                : "未填，按默认 " + DEFAULT_BORROW_HOURS + " 小时";
+        DeviceRentalReturnDTO ret = new DeviceRentalReturnDTO();
+        ret.setId(id);
+        ret.setReason("借用到期（预计归还 " + dueAt + "），系统自动归还");
+        markReturn(ret);
+
+        DeviceRentalActionDTO acc = new DeviceRentalActionDTO();
+        acc.setId(id);
+        acc.setRemark("到点自动验收并解绑（设备未人工送回）");
+        accept(acc);
     }
 
     // ---------------- 内部 ----------------
@@ -425,6 +484,8 @@ public class IotDeviceRentalServiceImpl extends ServiceImpl<IotDeviceRentalOrder
     private List<IotDevice> linkedDevices(Long equipmentId) {
         return iotDeviceMapper.selectList(new LambdaQueryWrapper<IotDevice>()
                 .eq(IotDevice::getEquipmentId, equipmentId)
+                // 定位标签挂在台账上但不是可租设备：算进库存会把 ASSET-01 当输液泵发给患者
+                .ne(IotDevice::getDeviceType, DeviceTypeSchema.ASSET_TYPE)
                 .eq(IotDevice::getEnabled, 1)
                 .eq(IotDevice::getDelFlag, 0)
                 .orderByAsc(IotDevice::getDeviceNo));
@@ -486,6 +547,8 @@ public class IotDeviceRentalServiceImpl extends ServiceImpl<IotDeviceRentalOrder
         }
         return iotDeviceMapper.selectList(new LambdaQueryWrapper<IotDevice>()
                         .in(IotDevice::getEquipmentId, equipmentIds)
+                        // 同上：定位标签不是设备库存
+                        .ne(IotDevice::getDeviceType, DeviceTypeSchema.ASSET_TYPE)
                         .eq(IotDevice::getEnabled, 1)
                         .eq(IotDevice::getDelFlag, 0)
                         .orderByAsc(IotDevice::getDeviceNo))

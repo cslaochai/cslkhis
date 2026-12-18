@@ -11,6 +11,7 @@
       <div class="mb-3 flex items-center justify-between gap-4">
         <div class="flex items-center gap-1.5">
           <button :class="tabClass('TODO')" type="button" @click="switchScope('TODO')">待办</button>
+          <button :class="tabClass('DONE')" type="button" @click="switchScope('DONE')">已办</button>
           <button :class="tabClass('READ')" type="button" @click="switchScope('READ')">待阅</button>
           <button :class="tabClass('MINE')" type="button" @click="switchScope('MINE')">我发起</button>
           <button :class="tabClass('ALL')" type="button" @click="switchScope('ALL')">全部消息</button>
@@ -30,7 +31,7 @@
                  不同类型点「处理」弹的是不同页面，这里选哪一类就只看哪一类 -->
             <el-select v-model="searchForm.source" class="!w-44" clearable filterable placeholder="全部"
                        @change="handleConditionChange">
-              <el-option v-if="isTodo" label="流程待办" value="FLOW"/>
+              <el-option v-if="isTodo || isDone" label="流程待办" value="FLOW"/>
               <el-option v-for="opt in MESSAGE_TYPE_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value"/>
             </el-select>
           </el-form-item>
@@ -109,11 +110,15 @@
         <el-table-column align="center" fixed="right" label="操作" width="170">
           <template #default="{ row }">
             <!-- 流程：单据 / 通过 / 驳回（FlowTaskHandleEdit）。
-                 审批人得先能看单才知道批不批，所以「单据」放在通过/驳回前面。 -->
+                 审批人得先能看单才知道批不批，所以「单据」放在通过/驳回前面。
+                 看单不再跳业务页：审批人（如院领导）没有业务菜单，跳页会被路由守卫弹回工作台。
+                 已办行只留「单据」：签过字的不再给通过/驳回。 -->
             <template v-if="row.source === 'FLOW'">
-              <el-button :icon="Document" v-if="bizRouteOf(row.raw)" link type="primary" @click.stop="openBiz(row.raw)">单据</el-button>
-              <el-button :icon="CircleCheck" link type="success" @click.stop="openFlow(row.raw, 'PASS')">通过</el-button>
-              <el-button :icon="CircleClose" link type="danger" @click.stop="openFlow(row.raw, 'REJECT')">驳回</el-button>
+              <el-button :icon="Document" v-if="canOpenBiz(row.raw)" link type="primary" @click.stop="openBiz(row.raw)">单据</el-button>
+              <template v-if="!isDone">
+                <el-button :icon="CircleCheck" link type="success" @click.stop="openFlow(row.raw, 'PASS')">通过</el-button>
+                <el-button :icon="CircleClose" link type="danger" @click.stop="openFlow(row.raw, 'REJECT')">驳回</el-button>
+              </template>
             </template>
             <!-- 处理/查看统一可点：能不能办由后端按权限与业务规则兜底，
                  列表不再用「请切换岗位」把人挡在门外（处理人一列已写清该谁办）。
@@ -125,7 +130,7 @@
         </el-table-column>
       </el-table>
       <div v-if="displayRows.length === 0 && !loading" class="py-12 text-center text-sm text-slate-400">
-        {{ isArchive ? '暂无消息' : '暂无待办' }}
+        {{ isDone ? '暂无已办' : (isArchive ? '暂无消息' : '暂无待办') }}
       </div>
       <div ref="footerRef" class="list-footer flex items-center justify-end">
         <el-pagination
@@ -142,15 +147,35 @@
 
     <MessageProcessDialog v-model="processVisible" :message="processTarget" @processed="loadData"/>
     <FlowTaskHandleEdit v-model="handleVisible" :mode="handleMode" :task="handleTask" @saved="loadData"/>
+
+    <!-- 流程单据只读详情：审批人从这里看单，不走业务菜单（院领导只有报表统计与待办）。
+         四个弹框常驻挂载、各自一个开关：按 flowCode 打开对应那个，v-if 会在 modelValue 已为 true 时
+         错过组件内的 watch(visible) 首载。 -->
+    <RefundDetail
+        v-model="bizVisible.refund"
+        :apply-status-options="refundDicts.applyStatusOptions"
+        :id="bizIds.refund"
+        :pay-method-options="refundDicts.payMethodOptions"
+        :refund-method-options="refundDicts.refundMethodOptions"
+        :refund-type-options="refundDicts.refundTypeOptions"
+    />
+    <PurchaseOrderDetail
+        v-model="bizVisible.purchase"
+        :approval-dict="purchaseDicts.approvalDict"
+        :category-dict="purchaseDicts.categoryDict"
+        :order-id="bizIds.purchase"
+    />
+    <CheckupPackageDetail v-model="bizVisible.checkupPackage" :id="bizIds.checkupPackage" @edit="openCheckupPackagePage"/>
+    <PriceChangeDetail v-model="bizVisible.priceChange" :id="bizIds.priceChange"/>
   </div>
 </template>
 
 <script lang="js" setup>
-import {computed, onMounted, ref} from 'vue'
+import {computed, onMounted, reactive, ref} from 'vue'
 import {useRoute, useRouter} from 'vue-router'
 import {Refresh, Search, View, CircleClose, CircleCheck, Document} from '@element-plus/icons-vue'
 import {getMessageList, readMessage} from '@/api/system'
-import {flowMyTasks} from '@/api/workflow'
+import {flowMyHandled, flowMyTasks} from '@/api/workflow'
 import {hasAnyPermission, hasPermission, loadPermissions} from '@/lib/permission'
 import {
   MESSAGE_TYPE_OPTIONS,
@@ -164,6 +189,11 @@ import {
 } from '@/lib/messageCatalog'
 import MessageProcessDialog from '@/components/his/MessageProcessDialog.vue'
 import FlowTaskHandleEdit from '@/views/workflow/FlowTaskHandleEdit.vue'
+import RefundDetail from '@/views/refund/RefundDetail.vue'
+import PurchaseOrderDetail from '@/views/pharmacy/PurchaseOrderDetail.vue'
+import CheckupPackageDetail from '@/views/checkup/CheckupPackageDetail.vue'
+import PriceChangeDetail from '@/views/price/PriceChangeDetail.vue'
+import {loadDictDataMap} from '@/lib/dict-cache'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 
@@ -185,8 +215,12 @@ const searchForm = ref({
 })
 const isTodo = computed(() => searchForm.value.scope === 'TODO')
 const isMine = computed(() => searchForm.value.scope === 'MINE')
-// 非「待办」档（待阅 / 我发起 / 全部消息）都走后端分页
-const isArchive = computed(() => !isTodo.value)
+// 已办 = 我签过字的流程（后端按流转轨迹取），与消息档案是两套数据源
+const isDone = computed(() => searchForm.value.scope === 'DONE')
+// 非「待办」档且非「已办」档（待阅 / 我发起 / 全部消息）都是消息档案，走后端分页
+const isArchive = computed(() => !isTodo.value && !isDone.value)
+// 后端分页的档位：档案类 + 已办
+const isPaged = computed(() => isArchive.value || isDone.value)
 
 const rows = ref([])
 const todoMerged = ref([])
@@ -342,6 +376,11 @@ const rowClassName = ({row}) => {
 const onRowClick = (row, column) => {
   if (column?.type === 'selection')
     return
+  // 已办行点行 = 回看单据（只读弹框），不再走审批
+  if (isDone.value && row.source === 'FLOW') {
+    openBiz(row.raw)
+    return
+  }
   if (row.source === 'FLOW' || isMine.value)
     return
   openMessage(row.raw)
@@ -366,9 +405,9 @@ const switchScope = (scope) => {
 const overdueTotal = computed(() => todoMerged.value.filter(r => r.overdue).length)
 const urgentTotal = computed(() => todoMerged.value.filter(r => r.severity === 'urgent').length)
 
-const totalCount = computed(() => (isArchive.value ? pagination.value.total : todoMerged.value.length))
+const totalCount = computed(() => (isPaged.value ? pagination.value.total : todoMerged.value.length))
 const displayRows = computed(() => {
-  if (isArchive.value)
+  if (isPaged.value)
     return rows.value
   const start = (pagination.value.pageNum - 1) * pagination.value.pageSize
   return todoMerged.value.slice(start, start + pagination.value.pageSize)
@@ -402,6 +441,45 @@ const loadTodo = async () => {
   clampPage()
 }
 
+/** 已办行：节点 + 审批意见做副标题，时间列取处理时间，不再有通过/驳回 */
+const normalizeHandled = (t) => ({
+  key: 'H-' + t.taskId,
+  source: 'FLOW',
+  bizType: '',
+  sourceLabel: '流程已办',
+  sourceClass: 'bg-emerald-100 text-emerald-700',
+  title: t.flowName || '(未命名流程)',
+  subtitle: '节点：' + (t.nodeName || '') + (t.handleMessage ? ' · 意见：' + t.handleMessage : ''),
+  sender: '',
+  belongTo: t.assigneeName || '',
+  chipText: '节点：' + (t.nodeName || '') + (t.handleMessage ? ' · 意见：' + t.handleMessage : ''),
+  severity: '',
+  unread: false,
+  readLabel: '',
+  readClass: 'bg-slate-100 text-slate-500',
+  stateLabel: t.statusLabel || '已处理',
+  stateClass: t.taskStatus === 'REJECT' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700',
+  canProcess: false,
+  ownerRole: '',
+  time: t.handleTime || '',
+  deadline: '',
+  overdue: false,
+  deadlineText: '',
+  deadlineClass: '',
+  raw: t,
+  sortTime: t.handleTime || '',
+})
+
+/* ---------- 已办视图：我签过字的流程，后端分页 ---------- */
+const loadDone = async () => {
+  const params = {pageNum: pagination.value.pageNum, pageSize: pagination.value.pageSize}
+  if (searchForm.value.keyword)
+    params.keyword = searchForm.value.keyword
+  const res = await flowMyHandled(params)
+  rows.value = (res.data?.records || []).map(normalizeHandled)
+  pagination.value.total = Number(res.data?.total || 0)
+}
+
 /* ---------- 全部消息视图：后端分页 ---------- */
 const loadArchive = async () => {
   const src = searchForm.value.source
@@ -425,7 +503,9 @@ const loadArchive = async () => {
 const loadData = async () => {
   loading.value = true
   try {
-    if (isArchive.value)
+    if (isDone.value)
+      await loadDone()
+    else if (isArchive.value)
       await loadArchive()
     else
       await loadTodo()
@@ -455,6 +535,9 @@ const handleScopeChange = () => {
   // 流程待办只存在于「待办」范围，切到全部消息时清掉这个来源
   if (isArchive.value && searchForm.value.source === 'FLOW')
     searchForm.value.source = ''
+  // 已办只有流程一种来源，消息类型筛选带过来会让下拉显示的条件与实际查询不符
+  if (isDone.value && searchForm.value.source && searchForm.value.source !== 'FLOW')
+    searchForm.value.source = ''
   pagination.value.pageNum = 1
   loadData()
 }
@@ -466,14 +549,14 @@ const handleReset = () => {
 const handleSizeChange = (val) => {
   pagination.value.pageSize = val
   pagination.value.pageNum = 1
-  if (isArchive.value)
+  if (isPaged.value)
     loadData()
   else
     clampPage()
 }
 const handleCurrentChange = (val) => {
   pagination.value.pageNum = val
-  if (isArchive.value)
+  if (isPaged.value)
     loadData()
 }
 
@@ -519,7 +602,75 @@ const FLOW_BIZ_ROUTE = {
 }
 const router = useRouter()
 const bizRouteOf = (task) => (task?.businessId ? FLOW_BIZ_ROUTE[task.flowCode] || '' : '')
-const openBiz = (task) => {
+
+/**
+ * 有只读详情组件的流程：审批人在这里看单，**不再跳业务页**。
+ * 院领导这类「只审不办」的角色没有任何业务菜单（收费与结算/供应链/体检中心均已收回），
+ * 跳页会被路由守卫判「不属于当前角色」弹回工作台，等于闭眼批单。
+ * 其余流程（药品入库、病案借阅、设备租借）审批人本就持有该模块菜单，保留跳页。
+ */
+const FLOW_BIZ_DETAIL = {
+  REFUND_APPLY: {visible: 'refund', id: 'refund'},
+  PURCHASE_ORDER: {visible: 'purchase', id: 'purchase'},
+  CHECKUP_PACKAGE_PRICE: {visible: 'checkupPackage', id: 'checkupPackage'},
+  PRICE_CHANGE_APPROVAL: {visible: 'priceChange', id: 'priceChange'},
+}
+
+const bizVisible = reactive({refund: false, purchase: false, checkupPackage: false, priceChange: false})
+const bizIds = reactive({refund: null, purchase: null, checkupPackage: null, priceChange: null})
+// 单据详情里的字典：待办页不常驻这几个字典，第一次需要时才拉（按域只拉一次）
+const refundDicts = reactive({
+  applyStatusOptions: [],
+  refundTypeOptions: [],
+  refundMethodOptions: [],
+  payMethodOptions: [],
+})
+const purchaseDicts = reactive({approvalDict: [], categoryDict: []})
+const bizDictLoaded = reactive({refund: false, purchase: false})
+
+const ensureBizDicts = async (flowCode) => {
+  if (flowCode === 'REFUND_APPLY' && !bizDictLoaded.refund) {
+    bizDictLoaded.refund = true
+    const map = await loadDictDataMap('his_refund_apply_type,his_refund_apply_status,his_refund_method,his_pay_method')
+    refundDicts.refundTypeOptions = map.his_refund_apply_type || []
+    refundDicts.applyStatusOptions = map.his_refund_apply_status || []
+    refundDicts.refundMethodOptions = map.his_refund_method || []
+    refundDicts.payMethodOptions = map.his_pay_method || []
+  }
+  if (flowCode === 'PURCHASE_ORDER' && !bizDictLoaded.purchase) {
+    bizDictLoaded.purchase = true
+    const map = await loadDictDataMap('his_purchase_approval_status,his_equipment_category')
+    purchaseDicts.approvalDict = map.his_purchase_approval_status || []
+    purchaseDicts.categoryDict = map.his_equipment_category || []
+  }
+}
+
+const canOpenBiz = (task) => Boolean(task?.businessId) && (Boolean(FLOW_BIZ_DETAIL[task.flowCode]) || Boolean(bizRouteOf(task)))
+
+/**
+ * 体检套餐详情里的「编辑」：套餐编辑要整页表单与明细行，弹框内做不了。
+ * 持有体检菜单的人跳回套餐页继续（走 bizId 直达该单）；没有菜单的角色（院领导）看不到这枚按钮。
+ */
+const openCheckupPackagePage = () => {
+  const id = bizIds.checkupPackage
+  bizVisible.checkupPackage = false
+  if (!id) {
+    return
+  }
+  router.push({path: '/checkup-package', query: {from: 'flow', bizType: 'CHECKUP_PACKAGE_PRICE', bizId: String(id)}})
+}
+
+const openBiz = async (task) => {
+  if (!task?.businessId) {
+    return
+  }
+  const slot = FLOW_BIZ_DETAIL[task.flowCode]
+  if (slot) {
+    bizIds[slot.id] = task.businessId
+    bizVisible[slot.visible] = true
+    await ensureBizDicts(task.flowCode)
+    return
+  }
   const path = bizRouteOf(task)
   if (!path) {
     return

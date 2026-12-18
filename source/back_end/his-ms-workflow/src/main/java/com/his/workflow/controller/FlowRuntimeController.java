@@ -49,6 +49,15 @@ public class FlowRuntimeController {
         return Result.success(flowRuntimeService.listMyTasks(query));
     }
 
+    /**
+     * 我已处理的流程（已办）：审批人签完字之后仍要能回看这张单，否则待办一处理就彻底消失。
+     */
+    @GetMapping("/listMyHandled")
+    @PreAuthorize("hasAuthority('workflow:task:handle')")
+    public Result<PageResult<FlowTaskVO>> listMyHandled(@Valid FlowTaskPageQueryDTO query) {
+        return Result.success(flowRuntimeService.listMyHandled(query));
+    }
+
     @PostMapping("/approve")
     @PreAuthorize("hasAuthority('workflow:task:handle')")
     public Result<Void> approve(@RequestBody @Valid FlowTaskHandleDTO dto) {

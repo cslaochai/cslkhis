@@ -55,6 +55,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -777,6 +778,58 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
                         .eq(FlowInstance::getBusinessId, businessId)
                         .orderByDesc(FlowInstance::getCreateTime))
                 .stream().map(this::toInstanceVO).toList();
+    }
+
+    /**
+     * 我处理过的流程（已办）：事实取流转轨迹 biz_flow_his_task 的 PASS/REJECT 行，
+     * 不能取 biz_flow_task 的终态行——按角色候选建的行里还有别人签的那一份，
+     * 且撤回/作废会把待办行翻成 CANCELED，已办要看的是「我签过字」这件事。
+     */
+    @Override
+    public PageResult<FlowTaskVO> listMyHandled(FlowTaskPageQueryDTO query) {
+        CurrentUser user = UserUtils.getCurrentUser();
+        if (user == null) {
+            throw new BusinessException("未登录");
+        }
+        Long me = operatorId(user);
+        LambdaQueryWrapper<FlowHisTask> wrapper = new LambdaQueryWrapper<FlowHisTask>()
+                .eq(FlowHisTask::getApproverId, me)
+                .in(FlowHisTask::getAction,
+                        FlowTaskStatusEnum.PASS.getCode(), FlowTaskStatusEnum.REJECT.getCode())
+                .orderByDesc(FlowHisTask::getCreateTime);
+        if (TextUtil.hasText(query.getKeyword())) {
+            String kw = query.getKeyword().trim();
+            wrapper.and(w -> w.like(FlowHisTask::getFlowCode, kw)
+                    .or().like(FlowHisTask::getNodeName, kw)
+                    .or().like(FlowHisTask::getBusinessId, kw));
+        }
+        Page<FlowHisTask> page = hisTaskMapper.selectPage(
+                new Page<>(query.getPageNum(), query.getPageSize()), wrapper);
+        // 流程名按页内实例一次捞齐（每行 selectById 是 N+1）；实例已清理时退回流程编码，避免整列空标题
+        Set<Long> instanceIds = page.getRecords().stream()
+                .map(FlowHisTask::getInstanceId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, String> flowNameOf = instanceIds.isEmpty() ? Map.of()
+                : instanceMapper.selectBatchIds(instanceIds).stream()
+                        .collect(Collectors.toMap(FlowInstance::getId, FlowInstance::getFlowName, (a, b) -> a));
+        List<FlowTaskVO> rows = page.getRecords().stream().map(his -> {
+            FlowTaskVO vo = new FlowTaskVO();
+            vo.setTaskId(his.getTaskId());
+            vo.setInstanceId(his.getInstanceId());
+            vo.setFlowCode(his.getFlowCode());
+            String flowName = flowNameOf.get(his.getInstanceId());
+            vo.setFlowName(TextUtil.hasText(flowName) ? flowName : his.getFlowCode());
+            vo.setBusinessId(his.getBusinessId());
+            vo.setNodeCode(his.getNodeCode());
+            vo.setNodeName(his.getNodeName());
+            vo.setNodeType(his.getNodeType());
+            vo.setTaskStatus(his.getAction());
+            vo.setStatusLabel(FlowTaskStatusEnum.getLabel(his.getAction()));
+            vo.setAssigneeName(his.getApproverName());
+            vo.setHandleTime(his.getCreateTime());
+            vo.setHandleMessage(his.getMessage());
+            return vo;
+        }).toList();
+        return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), rows);
     }
 
     // ---------------------------------------------------------------- 公共

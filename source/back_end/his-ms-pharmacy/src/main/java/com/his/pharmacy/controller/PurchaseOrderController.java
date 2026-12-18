@@ -45,8 +45,10 @@ public class PurchaseOrderController {
     /**
      * 采购订单详情：主单连同明细（药品明细或设备明细）一起返回。
      * 用于采购订单详情弹框，也是编辑弹框与「转入库单 / 验收」前的取数口。
+     * <p>workflow:biz:read 是「审批人看单」码：院领导只在统一待办里审 5 万以上的单，
+     * 不持有供应链菜单，详情接口不能只认采购/设备岗的 list 码。</p>
      */
-    @PreAuthorize("hasAnyAuthority('pharmacy:purchase:list','asset:equipment:list')")
+    @PreAuthorize("hasAnyAuthority('pharmacy:purchase:list','asset:equipment:list','workflow:biz:read')")
     @Operation(summary = "获取采购订单详情（含明细）")
     @GetMapping("/getDetailById")
     public Result<PurchaseOrderVO> getDetailById(@RequestParam Long orderId) {

@@ -551,13 +551,18 @@
                 <div class="text-xs text-slate-400">{{ fmtMoney(row.amount) }}</div>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="140">
+            <el-table-column fixed="right" label="操作" width="240">
               <template #default="{ row }">
                 <el-button :icon="VideoPlay" v-perm="orderPerm('edit')" link type="primary" @click="doExecuteOne(row, 2)">
                   执行
                 </el-button>
                 <el-button :icon="DArrowRight" v-perm="orderPerm('edit')" link type="warning" @click="doExecuteOne(row, 3)">
                   跳过
+                </el-button>
+                <!-- 静脉类医嘱才给泵入口：护士执行前先把床旁泵备好（申请 → 设备科审批发放 → 绑定该患者） -->
+                <el-button :icon="FirstAidKit" v-if="isNurse && isInfusionRow(row)" v-perm="'asset:deviceRental:apply'"
+                           link type="primary" @click.stop="openDeviceRental(row)">
+                  申请设备
                 </el-button>
               </template>
             </el-table-column>
@@ -829,7 +834,10 @@
       />
 
       <!-- ============== 检验报告详情（只读：结果明细 + 判定文案来自后端） ============== -->
-      <el-dialog v-model="labDetailDialog" title="检验报告" top="6vh" width="860px">
+      <!-- 临床侧设备借用申请（患者 + 医嘱带入），提交后进设备科统一待办审批 -->
+    <DeviceRentalApplyDialog v-model="deviceRentalVisible" :preset="deviceRentalPreset"/>
+
+    <el-dialog v-model="labDetailDialog" title="检验报告" top="6vh" width="860px">
         <div v-loading="labDetailLoading" class="min-h-[10rem]">
           <template v-if="labDetail">
             <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
@@ -935,6 +943,10 @@
                   size="small">
             {{ INFUSION_PHASE_TEXT[infusionPhase(infusionExec)] }}
           </el-tag>
+          <!-- 输注中才发现要控速（泵入/限滴速）也在这里补申请，不用退出去找菜单 -->
+          <el-button v-perm="'asset:deviceRental:apply'" class="ml-2" size="small" @click="openDeviceRental(infusionExec)">
+            申请输液泵
+          </el-button>
         </div>
 
         <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -1407,6 +1419,7 @@ import {getInpatientListPage, getMyDeptInpatientListPage} from '@/api/inpatient'
 import {getPatientFullDetail} from '@/api/patient';
 import {getInspectionRecordListPage, getLaboratoryDetail, getLaboratoryRecordListPage} from '@/api/medicaltech';
 import PatientDetailDialog from '@/components/his/PatientDetailDialog.vue';
+import DeviceRentalApplyDialog from '@/components/his/DeviceRentalApplyDialog.vue';
 import InpatientDischargeEdit from '@/views/inpatient/InpatientDischargeEdit.vue';
 import InpatientSummaryEdit from '@/views/inpatient/InpatientSummaryEdit.vue';
 import CriticalNoticePanel from '@/views/critical/CriticalNoticePanel.vue';
@@ -2577,6 +2590,35 @@ const doExecute = async (status) => {
 const doExecuteOne = async (row, status) => {
   execSelection.value = [row];
   await doExecute(status);
+};
+/**
+ * 设备借用申请：不设独立菜单，按「患者 + 本条医嘱」从执行链发起。
+ * 入口两处——执行队列（备泵再执行）与输液执行闭环（输注中要控速），都落到 DeviceRentalApplyDialog。
+ * 申请权在护理岗（asset:deviceRental:apply），设备科只审批/发放，医生不下设备单。
+ */
+const deviceRentalVisible = ref(false);
+const deviceRentalPreset = ref({});
+/** 静脉类途径才谈得上床旁输液泵；口径与后端 InpatientInfusionService 识别输液的途径关键字一致 */
+const INFUSION_ROUTE_KEYS = ['静滴', '静注', '静推', '静脉', '泵入'];
+const isInfusionRow = (row) => {
+  const route = String(row?.route || '');
+  return INFUSION_ROUTE_KEYS.some((k) => route.includes(k)) || /输液|输注/.test(String(row?.itemName || ''));
+};
+const openDeviceRental = (row) => {
+  const a = currentAdmission.value || {};
+  const admissionId = row?.admissionId || a.admissionId || '';
+  deviceRentalPreset.value = {
+    admissionId: admissionId ? String(admissionId) : '',
+    patientName: row?.patientName || a.patientName || '',
+    bedNo: row?.bedNo || a.bedNo || '',
+    wardName: row?.wardName || a.wardName || '',
+    purpose: row?.itemName
+        ? `遵医嘱「${row.itemName}」${row.route ? '（' + row.route + '）' : ''}执行，需控速，申请床旁输液泵`
+        : '住院治疗需要床旁设备',
+    equipmentKeyword: '输液泵',
+    urgency: row?.isUrgent === 1 ? 3 : 1,
+  };
+  deviceRentalVisible.value = true;
 };
 const infusionDialog = ref(false);
 const infusionLoading = ref(false);

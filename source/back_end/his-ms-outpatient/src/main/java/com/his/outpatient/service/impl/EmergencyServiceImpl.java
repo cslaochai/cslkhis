@@ -17,6 +17,7 @@ import com.his.outpatient.support.EmergencyObservationPolicy;
 import com.his.outpatient.support.EmergencyWaitPolicy;
 import com.his.common.support.EmergencyMewsRules;
 import com.his.common.support.EmergencyTriageRules;
+import com.his.common.support.WardAdmissionPolicy;
 import com.his.outpatient.vo.*;
 import com.his.common.base.PageResult;
 import com.his.common.enums.EmergencyAssignTypeEnum;
@@ -781,6 +782,14 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
             if (bed.getBedStatus() == null || bed.getBedStatus() != 1) {
                 throw new BusinessException("留观床位不可用：" + bed.getBedStatusText());
             }
+            // 留观床同样要过收治范围：儿科留观床不收成人、新生儿床只收 28 天内、妇产床只收女性。
+            // 以前这里只看床位是否空闲，81 岁心衰能被分到急诊儿科留观床。
+            WardVO obsWard = wardSelectList().stream()
+                    .filter(w -> w.getWardId().equals(statusDTO.getObservationWardId()))
+                    .findFirst().orElse(null);
+            WardAdmissionPolicy.assertAdmittable(obsWard == null ? null : obsWard.getWardName(),
+                    obsWard == null ? null : obsWard.getDeptName(),
+                    emergency.getAge(), null, emergency.getGender());
             // 换床（留观中再次提交）：先把旧床还回去，再占新床
             endObservation(emergency);
             inpatientFacadeService.occupyBedForObservation(bed.getBedId(), emergency.getPatientId());

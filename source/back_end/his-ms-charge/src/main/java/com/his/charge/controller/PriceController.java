@@ -138,7 +138,10 @@ public class PriceController {
 
     /**
      * 浮动定价申请单详情：含区间上下界与浮动幅度，供审批人核对是否越权。
+     * <p>workflow:biz:read 是「审批人看单」码：院领导只在统一待办里审超 5% 幅度的调价单，
+     * 不持有收费与结算菜单，详情接口不能只认物价岗的 list 码。</p>
      */
+    @PreAuthorize("hasAnyAuthority('finance:price:list','workflow:biz:read')")
     @Operation(summary = "浮动定价申请单详情")
     @GetMapping("/floatDetail/{id}")
     public Result<PriceFloatApplyVO> floatDetail(@PathVariable Long id) {

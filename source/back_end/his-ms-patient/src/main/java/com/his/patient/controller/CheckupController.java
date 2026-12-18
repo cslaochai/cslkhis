@@ -65,8 +65,10 @@ public class CheckupController {
     /**
      * 取单个套餐及其项目明细。
      * 用于体检套餐编辑弹框的回显取数。
+     * <p>workflow:biz:read 是「审批人看单」码：院领导只在统一待办里审定新套餐/大额让利，
+     * 不持有体检中心菜单，详情接口不能只认体检岗的 list 码。</p>
      */
-    @PreAuthorize("hasAuthority('checkup:package:list')")
+    @PreAuthorize("hasAnyAuthority('checkup:package:list','workflow:biz:read')")
     @Operation(summary = "套餐详情")
     @GetMapping("/package/getDetailById")
     public Result<CheckupVO.PackageVO> getPackage(@RequestParam Long id) {

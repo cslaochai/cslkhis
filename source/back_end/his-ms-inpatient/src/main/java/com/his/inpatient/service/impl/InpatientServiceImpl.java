@@ -32,6 +32,7 @@ import com.his.spi.service.RedisSequenceService;
 import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
+import com.his.common.support.WardAdmissionPolicy;
 import com.his.inpatient.dto.*;
 import com.his.spi.dto.InpatientAdmitDTO;
 import com.his.inpatient.entity.*;
@@ -512,6 +513,10 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         if (ward == null) {
             throw new BusinessException("病区不存在");
         }
+        // 收治范围硬闸：儿科不收成人、新生儿只收 28 天以内、妇产只收女性。
+        // 早前只在排床页面提示，接口直调（急诊收治、床位中心、仿真）会把成人写进儿科病案。
+        WardAdmissionPolicy.assertAdmittable(ward.getWardName(), ward.getDeptName(),
+                patient.getBirthDate(), patient.getGender());
         Long deptId = dto.getDeptId() != null ? dto.getDeptId() : ward.getDeptId();
         if (deptId == null) {
             throw new BusinessException("病区未绑定科室，无法确定入院科室");

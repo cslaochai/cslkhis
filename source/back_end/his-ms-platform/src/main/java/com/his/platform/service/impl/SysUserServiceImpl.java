@@ -29,6 +29,7 @@ import com.his.platform.utils.PinyinNameUtil;
 import com.his.common.support.FieldSpec;
 import com.his.common.utils.UserUtils;
 import com.his.platform.vo.EmployeePostVO;
+import com.his.platform.vo.EmployeeRoleNameVO;
 import com.his.platform.vo.RoleNameVO;
 import com.his.platform.vo.SysUserListVO;
 import com.his.platform.vo.UserDetailVO;
@@ -43,6 +44,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -105,9 +107,36 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         PageResult<SysUser> result = selectUserPage(
                 queryDTO.getUserName(), queryDTO.getDeptId(), queryDTO.getStatus(),
                 queryDTO.getPageNum(), queryDTO.getPageSize());
-        List<SysUserListVO> voList = result.getRecords().stream().map(user -> {
+        List<SysUser> records = result.getRecords();
+        // 姓名/工号/科室/职称/手机号在员工档案上，用户表只有 emp_id：整页一次批量取回，
+        // 列表页按行查员工会变成 N+1（一页 10 行就是 10 次档案 + 10 次岗位查询）
+        List<Long> empIds = records.stream()
+                .filter(user -> Integer.valueOf(UserTypeEnum.INNER.getCode()).equals(user.getUserType()))
+                .map(SysUser::getEmpId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, SysEmployee> empMap = empIds.isEmpty() ? Collections.emptyMap()
+                : sysEmployeeMapper.selectBatchIds(empIds).stream()
+                .collect(Collectors.toMap(SysEmployee::getId, emp -> emp));
+        Map<Long, String> roleNameMap = empIds.isEmpty() ? Collections.emptyMap()
+                : baseMapper.selectRoleNamesByEmployeeIds(empIds).stream()
+                .collect(Collectors.groupingBy(EmployeeRoleNameVO::getEmployeeId,
+                        Collectors.mapping(EmployeeRoleNameVO::getRoleName, Collectors.joining("、"))));
+
+        List<SysUserListVO> voList = records.stream().map(user -> {
             SysUserListVO vo = new SysUserListVO();
             BeanUtils.copyProperties(user, vo);
+            SysEmployee emp = user.getEmpId() == null ? null : empMap.get(user.getEmpId());
+            if (emp != null) {
+                vo.setEmpCode(emp.getEmpCode());
+                vo.setGender(emp.getGender());
+                vo.setDeptName(emp.getDeptName());
+                vo.setTitle(emp.getTitle());
+                // 手机号只出脱敏值：列表是纯展示口径，明文不出接口
+                vo.setPhoneMasked(SensitiveMaskUtil.maskPhone(emp.getPhone()));
+                vo.setRoleNames(roleNameMap.get(emp.getId()));
+            }
             return vo;
         }).collect(Collectors.toList());
         return PageResult.of(result.getTotal(), result.getPageNum(), result.getPageSize(), result.getPages(), voList);

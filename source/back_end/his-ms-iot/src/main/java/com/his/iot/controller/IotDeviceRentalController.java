@@ -26,8 +26,12 @@ public class IotDeviceRentalController {
 
     private final IotDeviceRentalService rentalService;
 
+    /**
+     * 共享池目录是参照数据：临床护士在医嘱执行时选设备也要读，不挂调配台权限。
+     * 真正的门槛在 create（asset:deviceRental:apply）。
+     */
     @Operation(summary = "共享池目录（含可借数量）")
-    @PreAuthorize("hasAuthority('asset:deviceRental:list')")
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/catalog")
     public Result<List<DeviceRentalCatalogVO>> catalog(@RequestParam(required = false) String keyword) {
         return Result.success(rentalService.listCatalog(keyword));

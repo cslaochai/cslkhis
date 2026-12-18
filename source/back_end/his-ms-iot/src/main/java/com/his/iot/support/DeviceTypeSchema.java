@@ -16,6 +16,12 @@ import java.util.Map;
 public final class DeviceTypeSchema {
 
     /**
+     * 资产定位标签：挂在设备台账上的定位器，**不是可租设备本身**。
+     * 共享池库存/发放选机一律按此类型排除，否则会把标签当输液泵发给患者。
+     */
+    public static final String ASSET_TYPE = "asset";
+
+    /**
      * 列类型。只区分落库时的转义方式，与查询无关
      */
     public enum Kind { DOUBLE, INT, BOOL, STRING }
@@ -61,7 +67,7 @@ public final class DeviceTypeSchema {
         reg("infusion", "输液泵", "st_infusion",
                 d("rate", "rate", "滴速", "滴/分"), d("remaining_ml", "remainingMl", "余量", "ml"),
                 i("battery", "battery", "电量", "%"), b("occluded", "occluded", "管路阻塞", ""));
-        reg("asset", "资产定位标签", "st_asset",
+        reg(ASSET_TYPE, "资产定位标签", "st_asset",
                 s("area", "area", "所在区域", ""), i("rssi", "rssi", "信号强度", "dBm"),
                 i("battery", "battery", "电量", "%"));
         reg("env", "环境监测", "st_env",

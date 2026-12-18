@@ -40,9 +40,47 @@
           :height="tableMaxHeight"
           stripe
       >
-        <el-table-column label="用户名" min-width="120" prop="userName"/>
-        <el-table-column label="姓名" min-width="100" prop="realName"/>
-        <el-table-column label="用户类型" min-width="110" prop="userType">
+        <el-table-column label="用户名" min-width="110" prop="userName"/>
+        <el-table-column label="姓名" min-width="90" prop="realName"/>
+        <el-table-column label="工号" min-width="120" prop="empCode">
+          <template #default="{ row }">
+            {{ row.empCode || '—' }}
+          </template>
+        </el-table-column>
+        <el-table-column align="center" label="性别" min-width="60" prop="gender">
+          <template #default="{ row }">
+            {{ row.gender === 1 ? '男' : row.gender === 2 ? '女' : '—' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="科室" min-width="125" prop="deptName">
+          <template #default="{ row }">
+            {{ row.deptName || '—' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="职称" min-width="105" prop="title">
+          <template #default="{ row }">
+            {{ getDictLabelByValue(titleOptions, row.title) || '—' }}
+          </template>
+        </el-table-column>
+        <!-- 状态是高频判读列，放在首屏可见区，不让它被挤到横向滚动里 -->
+        <el-table-column label="状态" min-width="75" prop="status">
+          <template #default="{ row }">
+            <el-tag :type="row.status == 1 ? 'success' : 'danger'" size="small">
+              {{ getDictLabel(USER_STATUS, row.status) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="手机号" min-width="120" prop="phoneMasked">
+          <template #default="{ row }">
+            {{ row.phoneMasked || '—' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="岗位角色" min-width="160" prop="roleNames">
+          <template #default="{ row }">
+            {{ row.roleNames || '—' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="用户类型" min-width="100" prop="userType">
           <template #default="{ row }">
             <el-tag
                 :type="row.userType === 1 ? 'primary' : row.userType === 2 ? 'success' : row.userType === 3 ? 'warning' : 'info'">
@@ -52,34 +90,17 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="最后登录时间" min-width="180" prop="lastLoginTime">
+        <el-table-column label="最后登录时间" min-width="170" prop="lastLoginTime">
           <template #default="{ row }">
             {{ row.lastLoginTime }}
           </template>
         </el-table-column>
-        <el-table-column label="最后登录IP" min-width="130" prop="lastLoginIp">
-          <template #default="{ row }">
-            {{ row.lastLoginIp }}
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="登录次数" min-width="90" prop="loginCount">
+        <el-table-column align="center" label="登录次数" min-width="85" prop="loginCount">
           <template #default="{ row }">
             {{ row.loginCount }}
           </template>
         </el-table-column>
-        <el-table-column label="密码更新时间" min-width="180" prop="passwordUpdateTime">
-          <template #default="{ row }">
-            {{ row.passwordUpdateTime }}
-          </template>
-        </el-table-column>
-        <el-table-column label="状态" min-width="80" prop="status">
-          <template #default="{ row }">
-            <el-tag :type="row.status == 1 ? 'success' : 'danger'" size="small">
-              {{ getDictLabel(USER_STATUS, row.status) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="创建时间" min-width="180" prop="createTime"/>
+        <el-table-column label="创建时间" min-width="170" prop="createTime"/>
         <el-table-column fixed="right" label="操作" width="340">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click.stop="openUserDialog(row, true)">详情</el-button>
@@ -89,18 +110,17 @@
             <el-button :icon="RefreshLeft" v-if="canManage(row)" v-perm="'system:user:edit'" link type="warning"
                        @click.stop="handleResetPassword(row)">重置密码
             </el-button>
-            <el-dropdown trigger="click">
+            <!-- 「更多」只在真有条目时才出现：整组动作被拦（admin / 患者·其他账号 / 无删除权限）时
+                 连入口一起收掉，不给出一个点开是空白的下拉 -->
+            <el-dropdown v-if="canDelete(row)" trigger="click">
               <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
                 更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
               </el-button>
               <template #dropdown>
                 <el-dropdown-menu>
-                <el-dropdown-item
-                    v-if="(row.userName !== 'admin' && canManage(row)) && hasPerm('system:user:delete')"
-                    :icon="Delete"
-                    @click.stop="handleDelete(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
+                  <el-dropdown-item :icon="Delete" @click.stop="handleDelete(row)">
+                    <span style="color: var(--el-color-danger)">删除</span>
+                  </el-dropdown-item>
                 </el-dropdown-menu>
               </template>
             </el-dropdown>
@@ -141,8 +161,9 @@ import {
   MoreFilled,
   ArrowDown
 } from '@element-plus/icons-vue'
-import {deleteUser, getUserList, resetPassword} from '@/api/system'
+import {deleteUser, getDictDataMapList, getUserList, resetPassword} from '@/api/system'
 import {getDictLabel, USER_STATUS} from '@/lib/dict'
+import {getDictLabelByValue} from '@/lib/doctors'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import UserEdit from './UserEdit.vue'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
@@ -154,6 +175,8 @@ const searchForm = reactive({
   status: '',
 })
 const tableData = ref([])
+// 职称列是码值（sys_hospital_title），页面加载一次映射成中文，不在行内反复查字典
+const titleOptions = ref([])
 const pagination = ref({
   pageNum: 1,
   pageSize: DEFAULT_PAGE_SIZE,
@@ -176,9 +199,25 @@ const canManage = (row) => row.userType !== 3 && row.userType !== 4
 // admin 账号只允许查看详情，编辑入口隐藏（删除本来就有同款拦截）
 const canEdit = (row) => canManage(row) && row.userName !== 'admin'
 
+// 「更多」里的删除：admin 不可删、患者/其他账号不归本页维护、无码不显示
+// 三个条件同时决定「更多」按钮本身出不出现，避免点开是空白菜单
+const canDelete = (row) => canManage(row) && row.userName !== 'admin' && hasPerm('system:user:delete')
+
 onMounted(() => {
   loadData()
+  loadTitleDict()
 })
+
+const loadTitleDict = async () => {
+  try {
+    const res = await getDictDataMapList('sys_hospital_title')
+    if (res.code === 200 && res.data) {
+      titleOptions.value = res.data['sys_hospital_title'] || []
+    }
+  } catch (error) {
+    console.error('加载职称字典失败', error)
+  }
+}
 
 const loadData = async () => {
   loading.value = true

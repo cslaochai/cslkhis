@@ -41,6 +41,36 @@ public class SysUserListVO {
     private Integer userType;
 
     /**
+     * 员工工号（sys_employee.emp_code，非院内用户为空）
+     */
+    private String empCode;
+
+    /**
+     * 性别（1-男 2-女 9-未知）
+     */
+    private Integer gender;
+
+    /**
+     * 主科室名称（sys_employee.dept_name）
+     */
+    private String deptName;
+
+    /**
+     * 职称
+     */
+    private String title;
+
+    /**
+     * 岗位角色名称，多个以「、」连接（sys_employee_post ⋈ sys_role）
+     */
+    private String roleNames;
+
+    /**
+     * 手机号（展示口径，已脱敏；明文不出列表接口）
+     */
+    private String phoneMasked;
+
+    /**
      * 最后登录时间
      * 按 yyyy-MM-dd HH:mm:ss 格式序列化
      */
