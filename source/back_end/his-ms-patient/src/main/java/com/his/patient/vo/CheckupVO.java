@@ -188,13 +188,13 @@ public class CheckupVO {
          */
         private String writeBySignImage;
         /**
-         * 终检医师 / 审核时间 / 审核意见
+         * 终审医师 / 审核时间 / 审核意见
          */
         private String auditBy;
         private LocalDateTime auditTime;
         private String auditOpinion;
         /**
-         * 终检医师手写签名笔迹（base64 PNG，视觉落款）
+         * 终审医师手写签名笔迹（base64 PNG，视觉落款）
          */
         private String auditBySignImage;
         private LocalDateTime issueTime;

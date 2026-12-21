@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.spi.vo.SettlementStateVO;
+import com.his.spi.vo.IcdStdResolveVO;
 import com.his.spi.service.ChargeFacadeService;
 import com.his.spi.service.ClinicalVetoService;
 import com.his.spi.dto.ClinicalFactCheckDTO;
@@ -21,6 +22,7 @@ import com.his.common.enums.BedWaitStatusEnum;
 import com.his.common.enums.BillStatusEnum;
 import com.his.common.enums.BillTypeEnum;
 import com.his.common.enums.EncounterTypeEnum;
+import com.his.common.enums.IcdCodeKindEnum;
 import com.his.common.enums.InpatientSettleStatusEnum;
 import com.his.common.enums.InsuranceMedTypeEnum;
 import com.his.common.enums.InpatientRecordTypeEnum;
@@ -1227,6 +1229,7 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
                 entity.setDiagType(item.getDiagType());
                 entity.setIcdCode(item.getIcdCode());
                 entity.setIcdName(item.getIcdName());
+                entity.setYbCode(resolveYbCode(IcdCodeKindEnum.DIAGNOSIS.getCode(), item.getIcdCode()));
                 entity.setAdmitCondition(item.getAdmitCondition());
                 entity.setCcLevel(item.getCcLevel());
                 entity.setDiagnosisBasis(item.getDiagnosisBasis());
@@ -1284,6 +1287,7 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
                 entity.setIsMain(item.getIsMain());
                 entity.setOperationCode(item.getOperationCode());
                 entity.setOperationName(item.getOperationName());
+                entity.setYbCode(resolveYbCode(IcdCodeKindEnum.OPERATION.getCode(), item.getOperationCode()));
                 entity.setOperationDate(item.getOperationDate());
                 entity.setOperationLevel(item.getOperationLevel());
                 entity.setIncisionLevel(item.getIncisionLevel());
@@ -1665,9 +1669,29 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
             diagnosis.setDiagType(1);
             diagnosis.setIcdCode(summary.getMainDiagnosisCode());
             diagnosis.setIcdName(summary.getMainDiagnosisName());
+            diagnosis.setYbCode(resolveYbCode(IcdCodeKindEnum.DIAGNOSIS.getCode(), summary.getMainDiagnosisCode()));
             diagnosis.setAdmitCondition(1);
             diagnosis.setCcLevel("NONE");
             bizInpatientDiagnosisMapper.insert(diagnosis);
+        }
+    }
+
+    /**
+     * 解析医保版贯标码
+     *
+     * <p>只在解析结果唯一确定（state=1）时返回；一对多需编码员选定、无对应、未维护一律返回 null，
+     * 由结算前的编码规则 A02/A09 拦住，绝不按字符串规则猜码。
+     */
+    private String resolveYbCode(Integer kind, String code) {
+        if (!TextUtil.hasText(code)) {
+            return null;
+        }
+        try {
+            IcdStdResolveVO vo = systemFacadeService.resolveIcdStd(kind, code);
+            return vo != null && Integer.valueOf(1).equals(vo.getState()) ? vo.getYbCode() : null;
+        } catch (Exception e) {
+            log.error("解析医保贯标码失败 kind={} code={}", kind, code, e);
+            return null;
         }
     }
 

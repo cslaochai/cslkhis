@@ -72,12 +72,12 @@ export function checkupConclude(data) {
   return request.post('/patient/checkup/record/conclude', data)
 }
 
-// 终检签发：报告待审核 → 已签发，登记 → 4-已出报告（pin 为签名 PIN，可空）
+// 终审签发：报告待审核 → 已签发，登记 → 4-已出报告（pin 为签名 PIN，可空）
 export function checkupReportAudit(data) {
   return request.post('/patient/checkup/report/audit', data)
 }
 
-// 终检退回：报告待审核 → 已退回，意见必填
+// 终审退回：报告待审核 → 已退回，意见必填
 export function checkupReportReject(data) {
   return request.post('/patient/checkup/report/reject', data)
 }

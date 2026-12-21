@@ -203,6 +203,11 @@
         <ConsultTodoHandle :message="message" @processed="onInnerProcessed"/>
       </template>
 
+      <!-- 病危/重通知上级审签：弹框内本人 PIN 复签（biz_id = 通知单 id），签完后端闭环待办 -->
+      <template v-else-if="isNoticeReview">
+        <CriticalNoticeReviewTodoHandle :message="message" @processed="onInnerProcessed"/>
+      </template>
+
       <!-- 住院文书草稿超时：就地补要素并提交（签名、临床否决项与住院工作台同一套） -->
       <template v-else-if="isInpatDraft">
         <InpatDraftTodoHandle :message="message" @processed="onInnerProcessed"/>
@@ -256,6 +261,7 @@ import {closeTodoMessage, readMessage} from '@/api/system';
 import EmrTodoHandle from '@/components/his/EmrTodoHandle.vue';
 import InpatDraftTodoHandle from '@/components/his/InpatDraftTodoHandle.vue';
 import ConsultTodoHandle from '@/components/his/ConsultTodoHandle.vue';
+import CriticalNoticeReviewTodoHandle from '@/components/his/CriticalNoticeReviewTodoHandle.vue';
 import SignReviewTodoHandle from '@/components/his/SignReviewTodoHandle.vue';
 import MakeupSignTodoHandle from '@/components/his/MakeupSignTodoHandle.vue';
 import EmgHandoverTodoHandle from '@/components/his/EmgHandoverTodoHandle.vue';
@@ -294,6 +300,8 @@ const isInpatDraft = computed(() => bizType.value === 'inpat-draft-overdue');
 const isEmgHo = computed(() => bizType.value === 'emg-ho');
 // 签名资格复核 / 需办证书：biz_id = 员工 id，弹框内可签发或吊销
 const isSignReview = computed(() => bizType.value === 'sign-review');
+// 病危/重通知上级审签：biz_id = 通知单 id，弹框内本人 PIN 复签（收件人多无台账页菜单）
+const isNoticeReview = computed(() => bizType.value === 'notice-review');
 // 病历待补签：biz_id = 病历 id，本人写原因 + PIN 补签
 const isMakeupSign = computed(() => bizType.value === 'sign');
 /** 面板内已经自带动作与办结的类型：footer 不再重复给按钮 */
@@ -301,7 +309,7 @@ const SELF_ACTION_TYPES = [
   'critical', 'duty-call', 'duty-call-esc',
   'emg-wait', 'emg-reeval-up', 'emg-ho',
   'consult', 'inpat-draft-overdue',
-  'sign-review', 'sign',
+  'sign-review', 'sign', 'notice-review',
   ...EMR_BIZ_TYPES,
 ];
 const selfAction = computed(() => SELF_ACTION_TYPES.includes(bizType.value));

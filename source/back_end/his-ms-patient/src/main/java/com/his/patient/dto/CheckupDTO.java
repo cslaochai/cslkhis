@@ -186,7 +186,7 @@ public class CheckupDTO {
     }
 
     /**
-     * 总检提交（写结论/建议，提交终检审核；不再直接出报告）
+     * 总检提交（写结论/建议，提交终审审核；不再直接出报告）
      */
     @Data
     public static class Conclusion {
@@ -208,7 +208,7 @@ public class CheckupDTO {
     }
 
     /**
-     * 终检审核签发
+     * 终审审核签发
      */
     @Data
     public static class ReportAudit {
@@ -225,7 +225,7 @@ public class CheckupDTO {
     }
 
     /**
-     * 终检退回
+     * 终审退回
      */
     @Data
     public static class ReportReject {

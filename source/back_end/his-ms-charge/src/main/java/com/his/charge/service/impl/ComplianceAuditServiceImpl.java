@@ -22,12 +22,14 @@ import com.his.common.base.PageResult;
 import com.his.common.constant.DictTypeConst;
 import com.his.common.entity.CurrentUser;
 import com.his.common.enums.AuditResultStateEnum;
+import com.his.common.enums.IcdCodeKindEnum;
 import com.his.common.enums.RuleCatalogEnum;
 import com.his.common.enums.SysGenderEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.spi.vo.Icd10BriefVO;
+import com.his.spi.vo.IcdStdResolveVO;
 import com.his.spi.vo.LabResultBriefVO;
 import com.his.spi.service.DictCacheService;
 import com.his.spi.service.RedisSequenceService;
@@ -116,6 +118,9 @@ public class ComplianceAuditServiceImpl extends ServiceImpl<BizComplianceAuditMa
                 if (entity.getDiagType() == null) {
                     entity.setDiagType(1);
                 }
+                // 医保码只在能确定时自动写入（一对一已核对）；多选与无对应留空，
+                // 由报盘前的 A02 拦下让编码员处理——保存阶段不阻断草稿
+                entity.setYbCode(resolveYbCode(IcdCodeKindEnum.DIAGNOSIS.getCode(), entity.getIcdCode()));
                 bizSettlementDiagnosisMapper.insert(entity);
             }
         }
@@ -131,6 +136,7 @@ public class ComplianceAuditServiceImpl extends ServiceImpl<BizComplianceAuditMa
                 if (entity.getIsMain() == null) {
                     entity.setIsMain(0);
                 }
+                entity.setYbCode(resolveYbCode(IcdCodeKindEnum.OPERATION.getCode(), entity.getOperCode()));
                 bizSettlementOperationMapper.insert(entity);
             }
         }
@@ -553,6 +559,26 @@ public class ComplianceAuditServiceImpl extends ServiceImpl<BizComplianceAuditMa
     private void fillAuditText(ComplianceAuditVO vo) {
         vo.setRiskLevelText(RuleCatalogEnum.getRiskLabelOrUnknown(vo.getRiskLevel()));
         vo.setAuditTypeText(dictCacheService.getDicDataLabel(DictTypeConst.COMPLIANCE_AUDIT_TYPE, vo.getAuditType()));
+    }
+
+    /**
+     * 临床码 → 医保贯标码：只有「一对一且已核对」才返回码值，其余返回 null。
+     *
+     * <p>不在保存阶段抛错是刻意的：编码员允许先存草稿再补对照；
+     * 真正拦住上传的是报盘前的 A02 规则（见 {@code CodingEvidenceRule}）。
+     */
+    private String resolveYbCode(Integer srcKind, String srcCode) {
+        if (!TextUtil.hasText(srcCode)) {
+            return null;
+        }
+        try {
+            IcdStdResolveVO resolved = systemFacadeService.resolveIcdStd(srcKind, srcCode);
+            return resolved != null && Integer.valueOf(1).equals(resolved.getState()) ? resolved.getYbCode() : null;
+        } catch (RuntimeException e) {
+            // 对照表未建/读取失败不得让编码保存整体失败，但必须留日志：否则整批 yb_code 静默为空
+            log.error("[医保贯标] 解析临床码 {} 失败，本次 yb_code 留空", srcCode, e);
+            return null;
+        }
     }
 
     private Set<String> loadEnabledIcdCodes() {

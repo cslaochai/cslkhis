@@ -41,8 +41,12 @@ spring:
       maximum-pool-size: 10
       minimum-idle: 5
       connection-test-query: SELECT 1
-      # 连接池 MXBean：不开则 hikaricp_connections_* 指标一个都不出现，看板空白且零报错
-      register-mbeans: true
+      # 连接池不注册 JMX MXBean。
+      # dev 开了 spring.main.lazy-initialization，Boot 里「池已自注册就别再导出 dataSource」的补偿
+      # （DataSourceJmxConfiguration.Hikari）是个普通配置类，懒加载下不会被实例化，补偿不执行，
+      # 池自注册 + MBeanExporter 导出 dataSource 就撞同一个 ObjectName。
+      # 指标不受影响：Boot 3 的 hikaricp_* 由 Micrometer 直接从 DataSource 读池统计。
+      register-mbeans: false
   data:
     redis:
       port: 6379
@@ -72,8 +76,10 @@ management:
   endpoints:
     web:
       exposure:
-        # 只要这四类；heapdump/threaddump 这类带敏感数据的端点不对外暴露
-        include: health,info,metrics,prometheus
+        # 只要这几类；heapdump/threaddump 这类带敏感数据的端点不对外暴露。
+        # startup：启动阶段每个 Bean 的创建耗时（BufferingApplicationStartup 采集），
+        # 启动慢时按 duration 排序直接看谁最贵，不用再靠日志时间戳猜。
+        include: health,info,metrics,prometheus,startup
   endpoint:
     health:
       show-details: always

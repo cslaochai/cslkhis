@@ -81,4 +81,16 @@ public class AppointUpsertDTO {
      * 医生由分诊台按当日急诊排班派单。
      */
     private Long deptId;
+
+    /**
+     * 就诊科室指引命中的规则ID（可选）：窗口按主诉取建议后采纳的那一条，仅留痕，不参与业务判断。
+     */
+    private Long triageRuleId;
+
+    /**
+     * 科室选择来源（1-患者自述 2-系统建议 3-导诊建议 4-复诊；可选）。
+     * <p>用于统计建议采纳率与复盘「挂错科」：这一格填的是「这个科是谁定的」，不是业务状态。
+     */
+    @AllowedValues(values = {"1", "2", "3", "4"}, message = "科室选择来源不合法")
+    private Integer deptPickSource;
 }

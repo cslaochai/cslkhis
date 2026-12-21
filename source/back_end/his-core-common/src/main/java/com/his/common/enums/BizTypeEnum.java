@@ -40,6 +40,11 @@ public enum BizTypeEnum {
     CONSULT("consult", "会诊邀请"),
     // 死亡证明已开具但过了上报时限 → 催填表医师上报死因监测（按天幂等，同传染病报卡口径）
     DEATH_CERT("death-cert", "死亡证明上报时限"),
+    // notice-review：病危/病重通知由告知医师电子签发后 → 投「上级审签」待办给同科室主治及以上医师
+    // （职称 201/301/401，且必须持 ipd:criticalNotice:edit，否则收到也签不了），不含告知医师本人。
+    // bizId 是病危通知单 id；上级审签完成 / 家属签收 / 作废时由 CriticalNoticeServiceImpl 闭环。
+    // 与 sign（病历待补签）分码：同一张单在收件箱里不能既算补签又算复签，判重键也会互撞。
+    NOTICE_REVIEW("notice-review", "病危通知上级审签"),
 
     /* ---------- 药房域 ---------- */
     DISPENSE("dispense", "待发药"),

@@ -367,6 +367,7 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         }
 
         operation.setSeqNo(existing.size() + 1);
+        operation.setYbCode(resolveYbCode(IcdCodeKindEnum.OPERATION.getCode(), operation.getOperationCode()));
         bizInpatientOperationMapper.insert(operation);
         SummaryOperationSeq.reseq(bizInpatientOperationMapper, operation.getAdmissionId());
 
@@ -685,9 +686,26 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
             diagnosis.setDiagType(1);
             diagnosis.setIcdCode(summary.getMainDiagnosisCode());
             diagnosis.setIcdName(summary.getMainDiagnosisName());
+            diagnosis.setYbCode(resolveYbCode(IcdCodeKindEnum.DIAGNOSIS.getCode(), summary.getMainDiagnosisCode()));
             diagnosis.setAdmitCondition(1);
             diagnosis.setCcLevel("NONE");
             bizInpatientDiagnosisMapper.insert(diagnosis);
+        }
+    }
+
+    /**
+     * 解析医保版贯标码（只在结果唯一确定时返回，理由见 InpatientServiceImpl 同名方法）
+     */
+    private String resolveYbCode(Integer kind, String code) {
+        if (!TextUtil.hasText(code)) {
+            return null;
+        }
+        try {
+            IcdStdResolveVO vo = systemFacadeService.resolveIcdStd(kind, code);
+            return vo != null && Integer.valueOf(1).equals(vo.getState()) ? vo.getYbCode() : null;
+        } catch (Exception e) {
+            log.error("解析医保贯标码失败 kind={} code={}", kind, code, e);
+            return null;
         }
     }
 

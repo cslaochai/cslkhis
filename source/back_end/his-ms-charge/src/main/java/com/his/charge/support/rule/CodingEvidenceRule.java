@@ -45,13 +45,14 @@ public class CodingEvidenceRule implements ComplianceRule {
         BizSettlementDiagnosis main = ctx.mainDiagnosis();
 
         evaluateA01(ctx, main, findings);
-        evaluateA02(ctx, main, findings);
+        evaluateA02(ctx, findings);
         evaluateA03(ctx, main, findings);
         evaluateA04(ctx, findings);
         evaluateA05(ctx, findings);
         evaluateA06(ctx, findings);
         evaluateA07(ctx, findings);
         evaluateA08(ctx, findings);
+        evaluateA09(ctx, findings);
 
         return findings;
     }
@@ -76,28 +77,79 @@ public class CodingEvidenceRule implements ComplianceRule {
     }
 
     /**
-     * A02 主要诊断编码不在医保目录内
+     * A02 主要诊断编码不在医保目录内，或未完成医保贯标对照
+     *
+     * <p>判「通过」需要两件事同时成立：码在本院启用的医保目录内，且上传时拿得出医保贯标码
+     * （本条 icd_code 本身就是贯标码，或已维护的对照里解析出一对一的 yb_code）。
+     * 只校验「在目录内」是不够的：sys_icd10 里临床版扩展码与医保版贯标码混装，
+     * 历史缩写码也在「启用目录」里，旧码会被判通过并原样传给医保。
      */
-    private void evaluateA02(RuleContext ctx, BizSettlementDiagnosis main, List<RuleFinding> findings) {
-        if (main == null || !TextUtil.hasText(main.getIcdCode())) {
-            findings.add(RuleFinding.na(RuleCatalogEnum.A02, "主诊断未编码，无从校验目录归属"));
+    private void evaluateA02(RuleContext ctx, List<RuleFinding> findings) {
+        if (ctx.getDiagnoses().isEmpty()) {
+            findings.add(RuleFinding.na(RuleCatalogEnum.A02, "清单无诊断明细，无从校验目录归属"));
             return;
         }
         if (CollectionUtils.isEmpty(ctx.getEnabledIcdCodes())) {
             findings.add(RuleFinding.na(RuleCatalogEnum.A02,
-                            "本院启用的医保 ICD-10 目录为空，无法校验编码合法性（目录未启用时不得默认判过）")
-                    .on(1, main.getId(), main.getIcdCode(), main.getIcdName()));
+                    "本院启用的医保 ICD-10 目录为空，无法校验编码合法性（目录未启用时不得默认判过）"));
             return;
         }
-        if (!ctx.getEnabledIcdCodes().contains(main.getIcdCode())) {
-            findings.add(RuleFinding.hit(RuleCatalogEnum.A02,
-                            "主诊断编码 " + main.getIcdCode() + " 不在本院启用的医保目录（共 "
-                                    + ctx.getEnabledIcdCodes().size() + " 条）中")
-                    .on(1, main.getId(), main.getIcdCode(), main.getIcdName()));
+        // 逐条诊断都校验，不只主诊断：其他诊断决定了 CC/MCC 与入组，传错码一样影响结算
+        for (BizSettlementDiagnosis d : ctx.getDiagnoses()) {
+            if (!TextUtil.hasText(d.getIcdCode())) {
+                findings.add(RuleFinding.na(RuleCatalogEnum.A02,
+                                "诊断「" + TextUtil.nullToEmpty(d.getIcdName()) + "」未编码，无从校验目录归属")
+                        .on(1, d.getId(), d.getIcdCode(), d.getIcdName()));
+                continue;
+            }
+            if (!ctx.getEnabledIcdCodes().contains(d.getIcdCode())) {
+                findings.add(RuleFinding.hit(RuleCatalogEnum.A02,
+                                "诊断编码 " + d.getIcdCode() + " 不在本院启用的医保目录（共 "
+                                        + ctx.getEnabledIcdCodes().size() + " 条）中")
+                        .on(1, d.getId(), d.getIcdCode(), d.getIcdName()));
+                continue;
+            }
+            // 口径校验：上传位必须已经拿到贯标码。yb_code 由对照表解析而来（含「自己对自己」的自映射），
+            // 空值只有两种原因——本院未维护对照、或国家目录确实没有对应码，两者都不能把临床码原样传上去。
+            if (!TextUtil.hasText(d.getYbCode())) {
+                findings.add(RuleFinding.hit(RuleCatalogEnum.A02,
+                                "诊断编码 " + d.getIcdCode() + " 未解析出医保版贯标码"
+                                        + "（编码字典→医保对照：一对一自动换码，一对多需编码员选定）")
+                        .on(1, d.getId(), d.getIcdCode(), d.getIcdName()));
+                continue;
+            }
+            findings.add(RuleFinding.pass(RuleCatalogEnum.A02, "诊断上传码 " + d.getYbCode())
+                    .on(1, d.getId(), d.getIcdCode(), d.getIcdName()));
+        }
+    }
+
+    /**
+     * A09 手术操作编码未完成医保贯标
+     *
+     * <p>手术码不做「本身即贯标」的集合判断：手术码表口径同样漂移过，
+     * 唯一可信的依据是 {@code yb_code} 已由解析端口填好（解析时已含「本身即贯标」的自映射）。
+     */
+    private void evaluateA09(RuleContext ctx, List<RuleFinding> findings) {
+        if (ctx.getOperations().isEmpty()) {
+            findings.add(RuleFinding.na(RuleCatalogEnum.A09, "清单无手术操作明细，无需评估"));
             return;
         }
-        findings.add(RuleFinding.pass(RuleCatalogEnum.A02, "主诊断编码在医保目录内")
-                .on(1, main.getId(), main.getIcdCode(), main.getIcdName()));
+        for (BizSettlementOperation o : ctx.getOperations()) {
+            if (!TextUtil.hasText(o.getOperCode())) {
+                findings.add(RuleFinding.na(RuleCatalogEnum.A09,
+                                "手术操作「" + TextUtil.nullToEmpty(o.getOperName()) + "」未编码，无从校验贯标")
+                        .on(2, o.getId(), o.getOperCode(), o.getOperName()));
+                continue;
+            }
+            if (!TextUtil.hasText(o.getYbCode())) {
+                findings.add(RuleFinding.hit(RuleCatalogEnum.A09,
+                                "手术操作编码 " + o.getOperCode() + " 未解析出医保贯标码，上传的将是院内旧码")
+                        .on(2, o.getId(), o.getOperCode(), o.getOperName()));
+                continue;
+            }
+            findings.add(RuleFinding.pass(RuleCatalogEnum.A09, "手术操作上传码 " + o.getYbCode())
+                    .on(2, o.getId(), o.getOperCode(), o.getOperName()));
+        }
     }
 
     /**

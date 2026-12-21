@@ -58,9 +58,9 @@
     <div class="card">
       <div class="main">
         <div class="title">告知医师签发<span class="chip">已签发 notice_status=2 · sign_status=1</span></div>
-        <div class="desc">本人电子签名（签名域 bizType=9），<em>签名锚定告知内容</em>；此后内容锁定，只有「作废 → 重开」一条路。签发即产生告知事实，家属此时还不能签收。</div>
+        <div class="desc">本人电子签名（签名域 bizType=9），<em>签名锚定告知内容</em>；此后内容锁定，只有「作废 → 重开」一条路。签发即产生告知事实，家属此时还不能签收。<br>签发同时<em>推一条统一待办</em>给本科室主治及以上医师（BizTypeEnum.NOTICE_REVIEW，病危=紧急、病重=提醒），上级医师在收件箱里就能看到「等着你复签」。</div>
       </div>
-      <div class="gate"><div class="h">门禁</div>状态须为草稿；签名须本人 PIN（30 分钟免输窗口内直接提交）<br>作废签名 → 连带清空上级审签标记</div>
+      <div class="gate"><div class="h">门禁</div>状态须为草稿；签名须本人 PIN（30 分钟免输窗口内直接提交）<br>作废签名 → 连带清空上级审签标记<br>待办收件人：持 ipd:criticalNotice:edit ＋ 同科室 ＋ 职称 201/301/401 ＋ 非告知医师本人</div>
     </div>
   </div>
 
@@ -69,9 +69,9 @@
     <div class="card sig">
       <div class="main">
         <div class="title">主治及以上上级医师审签<span class="chip">senior_sign_status=1 · scene=14</span></div>
-        <div class="desc">复签是<em>电子病历的上级医师审签</em>（SignSceneEnum.NOTICE_SENIOR_REVIEW），落在 biz_emr_signature，与告知签名是两条独立流水、各自锚点。</div>
+        <div class="desc">复签是<em>电子病历的上级医师审签</em>（SignSceneEnum.NOTICE_SENIOR_REVIEW），落在 biz_emr_signature，与告知签名是两条独立流水、各自锚点。<br>入口在<em>统一待办</em>：弹框内显示患者 / 住院号 / 病区床位 / 类别 / 诊断 / 告知签名，点「上级审签（本人签名）」当场输 PIN 办完，<em>不跳台账页</em>（收件人多数没有该菜单）。</div>
       </div>
-      <div class="gate"><div class="h">门禁</div><span class="ok">✓ 职称 201 主治 / 301 副主任 / 401 主任</span><br><span class="ok">✓ 同科室数据范围</span><br><span class="ok">✗ 不能是告知医师本人　✗ 不能重复签名</span><br>重新签发 → 清空原审签，须重审</div>
+      <div class="gate"><div class="h">门禁</div><span class="ok">✓ 职称 201 主治 / 301 副主任 / 401 主任</span><br><span class="ok">✓ 同科室数据范围</span><br><span class="ok">✗ 不能是告知医师本人　✗ 不能重复签名</span><br>重新签发 → 清空原审签，须重审<br>办完即闭环待办（签收 / 作废同样闭环）</div>
     </div>
   </div>
 
@@ -109,9 +109,10 @@
   </div>
 
   <div class="note">
-    <b>为什么不进 sys_flow_definition：</b>病危通知是「已发生事实的告知」，签署即生效，压一道审批就延误告知时机。系统现有 10 条审批流全部是资金 / 权限类（退费、采购、调价、借阅、租借、入库、套餐定价、备案复核、病历内涵复核、咨询分流），没有一条是临床告知。<br>
-    <b>因此它没有的东西：</b>待办、时限、催办、流转图（FlowRouteBar 那套属于审批流）。若要上级审签变成「有待办提醒」，正解是发统一待办消息（BizTypeEnum），而不是新开一条审批流。<br>
-    <b>未做的：</b>签名验签未接，回执仍印「验签：未校验」；上级审签按钮目前按权限码显示，住院医师点进去才被职称门禁拦下。
+    <b>为什么不开一条审批流：</b>病危通知是「已发生事实的告知」，签署即生效，压一道审批节点就延误告知时机。系统现有 10 条审批流全部是资金 / 权限类（退费、采购、调价、借阅、租借、入库、套餐定价、备案复核、病历内涵复核、咨询分流），没有一条是临床告知，也不必为它新开一条。<br>
+    <b>但「有人等着你签」靠统一待办实现：</b>签发时发一条 BizTypeEnum.NOTICE_REVIEW 的待办型消息（handle_status=0），收件人是同科室主治及以上医师；上级复签、家属签收、单据作废三处都会把该单据下的待办闭环（PROCESSED / CLOSED），不留「早已办完还天天催」。<br>
+    <b>仍然没有的：</b>时限与催办、流转图（FlowRouteBar 属于 sys_flow 审批流）。待办行的「时限」列显示「无时限」——临床告知没有办理时限，硬加一个 SLA 只是给统计口径凑数。<br>
+    <b>未做的：</b>签名验签未接，回执仍印「验签：未校验」；台账/面板的「上级审签」按钮按权限码显示，住院医师点进去才被职称门禁拦下（待办弹框内不会出现该按钮，因为收件人本身就筛过职称）。
   </div>
 </body>
 </html>

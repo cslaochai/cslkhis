@@ -47,6 +47,11 @@ public class BizInpatientDiagnosis extends BaseEntity {
     private String icdCode;
 
     /**
+     * 医保版贯标编码（上传医保用；为空表示尚未解析出对照，不得回退成 icdCode 上传）
+     */
+    private String ybCode;
+
+    /**
      * 诊断名称（必须与病历书写一致）
      */
     private String icdName;

@@ -122,6 +122,59 @@
         </template>
 
         <template v-if="!isSameDayReturn">
+          <!-- 就诊科室指引：窗口的定位是「核对 + 指引」，不是替患者定科。
+               患者报科 → 直接选；说不清 → 录主诉取建议（规则表命中，急症置顶）。
+               采纳哪条由人点，挂号单上用 deptPickSource 留痕，改科了就退回「患者自述」。 -->
+          <div class="mb-4 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+            <div class="mb-2 flex items-center justify-between">
+              <span class="text-xs font-medium text-slate-600">主诉 / 症状（选填）· 说不清挂哪个科时用</span>
+              <el-button :loading="suggestLoading" link size="small" type="primary" @click="handleSuggest">
+                给我建议
+              </el-button>
+            </div>
+            <el-input
+                v-model="symptomText"
+                clearable
+                placeholder="按患者原话记，例如：胸口疼两天 / 孩子发烧咳嗽"
+                @keyup.enter="handleSuggest"
+            />
+            <div v-if="hotSymptoms.length" class="mt-2 flex flex-wrap gap-1">
+              <button
+                  v-for="s in hotSymptoms"
+                  :key="s.symptomCode"
+                  class="cursor-pointer rounded border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-600 hover:border-blue-300 hover:text-blue-600"
+                  type="button"
+                  @click="pickHotSymptom(s)"
+              >{{ s.symptomName }}
+              </button>
+            </div>
+            <div v-if="suggestions.length" class="mt-2 flex flex-col gap-1">
+              <button
+                  v-for="s in suggestions"
+                  :key="s.ruleId"
+                  :class="Number(s.urgent) === 1
+                    ? 'border-red-200 bg-red-50 hover:border-red-300'
+                    : 'border-slate-200 bg-white hover:border-blue-300'"
+                  class="flex cursor-pointer items-center gap-2 rounded border px-2 py-1.5 text-left text-sm"
+                  type="button"
+                  @click="pickSuggestion(s)"
+              >
+                <span :class="Number(s.urgent) === 1 ? 'text-red-600' : 'text-slate-800'" class="font-medium">
+                  {{ s.deptName }}
+                </span>
+                <span class="text-xs text-slate-400">命中「{{ s.symptomName }}」</span>
+                <span v-if="Number(s.urgent) === 1" class="text-xs text-red-500">疑似急症</span>
+              </button>
+              <p v-if="urgentSuggestion" class="mt-1 rounded bg-red-50 px-2 py-1 text-xs leading-5 text-red-600">
+                {{ urgentSuggestion.advice || '疑似急症，请引导患者到急诊分诊台' }}。点上方“急诊医学科”即按急诊号挂号（免号源），
+                患者随后到分诊台测体征定分级。
+              </p>
+            </div>
+            <p v-if="suggestSearched && !suggestions.length" class="mt-2 text-xs text-slate-400">
+              没有匹配到科室 —— 请直接选科室，或让患者到导诊台问一次。
+            </p>
+          </div>
+
           <!-- 科室单列紧跟日期（下方号源 / 时间段都是整行，半栏放科室会和下方的满栏错位） -->
           <el-form-item label="选择科室" required>
             <el-select v-model="newAppointment.deptId" class="w-full" filterable placeholder="选择科室"
@@ -233,8 +286,10 @@ import {ElMessage} from 'element-plus';
 import {
   createRegistration,
   getAvailableSchedule,
+  getDeptSuggest,
   getRevisitRecordSelectList,
   getScheduleSlots,
+  getTriageHotSymptoms,
   previewRevisitFee
 } from '@/api/appoint';
 import {getBillDetailById} from '@/api/settlementBill';
@@ -306,7 +361,67 @@ const newAppointment = ref({
   revisitRecordId: null,
   medicalInsuranceType: '',
   medicalInsuranceNo: '',
+  // 就诊科室指引留痕：命中的规则 + 「这个科是谁定的」（1-患者自述 2-系统建议 3-导诊建议 4-复诊）
+  triageRuleId: null,
+  deptPickSource: null,
 });
+// ========== 就诊科室指引（规则匹配，不是 AI）==========
+const symptomText = ref('');
+const suggestLoading = ref(false);
+const suggestSearched = ref(false);
+const suggestions = ref([]);
+const hotSymptoms = ref([]);
+/** 急症命中项：有值就必须给红色提示，不能静默按普通号挂过去 */
+const urgentSuggestion = computed(() => suggestions.value.find((s) => Number(s.urgent) === 1) || null);
+/**
+ * 点建议后不许 handleDeptChange 把来源改回「患者自述」。
+ * 用普通变量而非 ref：它不参与渲染，只是同一次事件里的开关。
+ */
+let pickSourceLocked = false;
+const handleSuggest = async () => {
+  const text = String(symptomText.value || '').trim();
+  if (!text) {
+    ElMessage.warning('请先录入患者主诉或症状');
+    return;
+  }
+  suggestLoading.value = true;
+  suggestSearched.value = false;
+  try {
+    const res = await getDeptSuggest(text);
+    suggestions.value = res.data || [];
+    suggestSearched.value = true;
+  } catch (error) {
+    // 接口异常已由全局拦截器提示；这里不清空上一次建议，避免操作员以为「刚才那科是瞎给的」
+    console.error('获取就诊科室建议失败:', error);
+  } finally {
+    suggestLoading.value = false;
+  }
+};
+const pickHotSymptom = (s) => {
+  symptomText.value = s.symptomName;
+  void handleSuggest();
+};
+/** 采纳一条建议：回填科室 + 留痕（规则ID 与「系统建议」），号源列表跟着换 */
+const pickSuggestion = (s) => {
+  newAppointment.value.deptId = s.deptId ?? null;
+  newAppointment.value.triageRuleId = s.ruleId ?? null;
+  newAppointment.value.deptPickSource = 2;
+  pickSourceLocked = true;
+  handleDeptChange();
+  if (Number(s.urgent) === 1) {
+    ElMessage.warning('已按急诊科室带出，急诊不排号源，选择日期后即可挂急诊号');
+  }
+};
+const loadHotSymptoms = async () => {
+  if (hotSymptoms.value.length)
+    return;
+  try {
+    const res = await getTriageHotSymptoms();
+    hotSymptoms.value = res.data || [];
+  } catch (error) {
+    console.error('加载常见症状标签失败:', error);
+  }
+};
 // 当前挂号所选患者的费别是否在统筹范围（决定医保卡号是否必填/可填）
 const isAppointmentInsuranceFee = computed(() => isInsuranceFeeType(newAppointment.value.medicalInsuranceType));
 /**
@@ -581,6 +696,12 @@ const validateNewPatientForm = () => {
   return true;
 };
 const handleDeptChange = () => {
+  // 手选科室 = 患者自述，并把上一次的建议留痕清掉（点建议进来的那次不覆盖，见 pickSuggestion）
+  if (!pickSourceLocked) {
+    newAppointment.value.deptPickSource = newAppointment.value.deptId ? 1 : null;
+    newAppointment.value.triageRuleId = null;
+  }
+  pickSourceLocked = false;
   newAppointment.value.scheduleId = null;
   newAppointment.value.slotId = null;
   slotRows.value = [];
@@ -751,6 +872,9 @@ const handleSubmit = async () => {
       revisitRecordId: isRevisit.value ? newAppointment.value.revisitRecordId : undefined,
       medicalInsuranceType: newAppointment.value.medicalInsuranceType,
       medicalInsuranceNo: newAppointment.value.medicalInsuranceNo,
+      // 科室是谁定的：复诊号由后端按「复诊」落 4，这里只在窗口选过科时带
+      triageRuleId: isSameDayReturn.value ? undefined : (newAppointment.value.triageRuleId || undefined),
+      deptPickSource: isSameDayReturn.value ? undefined : (newAppointment.value.deptPickSource || undefined),
     });
     const data = res.data || {};
     ElMessage.success(reused
@@ -823,10 +947,17 @@ const resetForm = () => {
     revisitRecordId: null,
     medicalInsuranceType: '',
     medicalInsuranceNo: '',
+    triageRuleId: null,
+    deptPickSource: null,
   };
   availableSchedules.value = [];
   slotRows.value = [];
   revisitRecords.value = [];
+  // 上一单的主诉与建议留在屏上，会被当成这一单的判断依据
+  symptomText.value = '';
+  suggestions.value = [];
+  suggestSearched.value = false;
+  pickSourceLocked = false;
   // 上一单的预估金额留在屏上，会被当成这一单要收的钱
   revisitPreview.value = null;
   revisitPreviewLoading.value = false;
@@ -897,6 +1028,8 @@ watch(visible, (open) => {
     return;
   if (!medicalInsuranceTypes.value.length)
     loadMedicalInsuranceTypes();
+  // 常见症状标签是导诊词表的镜像，打开时懒加载一次（词表在库里维护，不在前端写死）
+  void loadHotSymptoms();
   // 看板开单：seed 里有科室+日期（有时还有号源/段/医生），走原来的预填链路；
   // 工具栏「新增挂号」没有 seed，开一单干净的空表。
   if (props.seed)

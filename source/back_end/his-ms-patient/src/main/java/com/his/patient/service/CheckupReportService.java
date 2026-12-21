@@ -9,10 +9,10 @@ import com.his.patient.vo.CheckupVO;
 import java.util.List;
 
 /**
- * 体检报告（总检 → 终检两级签发）。
+ * 体检报告（总检 → 终审两级签发）。
  *
  * <p>报告是独立单据：草稿由系统在结果齐全时自动生成，总检医师填结论提交（待审核），
- * 终检医师审核签发（已签发）后才回写登记 4-已出报告。退回只改报告状态，不影响登记进度。</p>
+ * 终审医师审核签发（已签发）后才回写登记 4-已出报告。退回只改报告状态，不影响登记进度。</p>
  */
 public interface CheckupReportService {
 
@@ -39,12 +39,12 @@ public interface CheckupReportService {
     CheckupVO.RecordVO submit(CheckupDTO.Conclusion dto);
 
     /**
-     * 终检审核签发：报告待审核 → 已签发，登记 → 4-已出报告，生成签名 PDF（失败不阻断）。
+     * 终审审核签发：报告待审核 → 已签发，登记 → 4-已出报告，生成签名 PDF（失败不阻断）。
      */
     CheckupVO.RecordVO audit(CheckupDTO.ReportAudit dto);
 
     /**
-     * 终检退回：报告待审核 → 已退回，意见必填，登记保持 3-待总检。
+     * 终审退回：报告待审核 → 已退回，意见必填，登记保持 3-待总检。
      */
     CheckupVO.RecordVO reject(CheckupDTO.ReportReject dto);
 

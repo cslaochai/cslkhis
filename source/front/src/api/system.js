@@ -526,6 +526,43 @@ export function deleteIcd9cm3ById(id) {
     return request.delete('/system/icd9cm3/deleteById', {params: {id}})
 }
 
+// ========== ICD 医保贯标对照 ==========
+
+// 编码字典页「医保对照」页签：临床码 → 医保版贯标码分页
+export function getIcdMappingPage(params) {
+    return request.get('/system/icdMapping/listPage', {params})
+}
+
+// 待维护清单：病案首页真实在用、但还没维护对照的码（按使用次数倒排）
+export function getIcdMappingPendingPage(params) {
+    return request.get('/system/icdMapping/pendingPage', {params})
+}
+
+// 码表全量台账：逐条列出码表里的码并挂对照，未维护的行没有 mappingId
+export function getIcdLedgerPage(params) {
+    return request.get('/system/icdMapping/listLedger', {params})
+}
+
+// 码表对照覆盖率（诊断/手术两张表的总数、已维护、未维护）
+export function getIcdCoverage() {
+    return request.get('/system/icdMapping/coverage')
+}
+
+// 新增/修改一条对照（人工录入即视为已核对）
+export function upsertIcdMapping(data) {
+    return request.post('/system/icdMapping/upsert', data)
+}
+
+// 批量导入对照（CSV 文本：每行「临床码,医保码[,关系]」）
+export function importIcdMapping(data) {
+    return request.post('/system/icdMapping/importCsv', data)
+}
+
+// 删除一条对照（物理删：唯一键不含 del_flag）
+export function deleteIcdMappingById(id) {
+    return request.delete('/system/icdMapping/deleteById', {params: {id}})
+}
+
 // ========== 检查检验项目 ==========
 
 // 查询检查项目列表

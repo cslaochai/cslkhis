@@ -8,15 +8,23 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.LocalDate;
-import java.util.concurrent.atomic.AtomicReference;
-
 /**
- * 日终结转的三条触发路径之一：进页面顺手补跑。
+ * 日终结转的唯一触发点：定时任务。
  *
- * <p>除了门诊的挂号/队列收尾，还顺带把「候诊超过时限仍没人动」的急诊单收口 ——
- * 急诊 24 小时开放，没有「就诊日」概念，所以它跟日终结转绑在同一条维护动作上，
- * 按小时阈值判定，而不是按自然日切。
+ * <p><b>不许再挂到任何查询/页面上（2026-12-21 事故）</b>：结转是批处理写操作 ——
+ * 一次跑几十天、每天四条 UPDATE、逐张作废待支付账单（每条带一次红冲）。
+ * 它原先在「昨天及更早的遗留没收口」时由挂号预约 / 分诊台 / 门诊日志的查询顺手触发，
+ * 并且同步跑在<b>请求线程</b>里、外面还包着 {@code synchronized}：
+ * 于是「今天第一次点开挂号预约」的那一发 {@code /appoint/listPage} 自己变成了结转执行者
+ * （实测 47 张单跑 8 分钟未完，每张 11 秒全表扫），期间所有并发查询全堵在同一把锁上。
+ *
+ * <p>结论：查询只读自己的数据，结转只由 00:10 的定时任务做。代价是<b>服务半夜没开着，
+ * 那一天的结转就空着</b>，要等下一次 00:10 才会一次补齐 —— 这是自觉接受的取舍：
+ * 宁可数据晚半天收口，也不许任何人点页面点出十分钟转圈。
+ * 急用可以走手工重放接口 {@code POST /appoint/dayEndSettle/run}。
+ *
+ * <p>结转范围由 {@link DayEndSettleService#settlePending} 自己算：昨天及以前<b>全部</b>
+ * 还有遗留的日期，不设天数上限。
  */
 @Slf4j
 @Component
@@ -28,53 +36,18 @@ public class DayEndSettleTrigger {
     private final EmergencyStaleCloseJob emergencyStaleCloseJob;
 
     /**
-     * 上次成功触发的自然日；同一天不重复跑
-     */
-    private final AtomicReference<LocalDate> lastTriggered = new AtomicReference<>();
-
-    /**
-     * 进门诊相关页面时调用：把「昨天及更早」的遗留收掉。
-     *
-     * <p>刻意<b>不</b>往外抛异常：这是顺手的维护动作，失败只记日志。
-     */
-    public void ensureSettledUpToYesterday() {
-        LocalDate today = LocalDate.now();
-        LocalDate done = lastTriggered.get();
-        if (done != null && !done.isBefore(today)) {
-            return;
-        }
-        synchronized (this) {
-            done = lastTriggered.get();
-            if (done != null && !done.isBefore(today)) {
-                return;
-            }
-            try {
-                DayEndSettleResultVO r = dayEndSettleService.settlePending(false);
-                if (r.getNoShowCount() + r.getUnvisitedCount() + r.getQueueExpiredCount() > 0) {
-                    log.info("[日终结转] 懒触发补跑 {} ~ {}：{}", r.getFromDate(), r.getToDate(), r.getMessage());
-                }
-                closeStaleEmergency();
-                lastTriggered.set(today);
-            } catch (Exception e) {
-                // 不置标记：下次进页面还能再试
-                log.warn("[日终结转] 懒触发失败（不影响本次请求）：{}", e.getMessage());
-            }
-        }
-    }
-
-    /**
-     * 每天 00:10 结转「刚结束的那一天」。
+     * 每天 00:10 结转「昨天及以前所有还留着的遗留」。
      *
      * <p>时间点的选择：<b>不能是当天 23:5x</b>。门诊结束时间没有硬边界（晚班、留观、加号），
      * 23:50 跑会把还在诊的患者判成「未就诊」。放到次日 00:10，被结转的那一天一定已经过完了，
      * 「不许结转今天」这条护栏也就自然满足。
      *
-     * <p>跑的是 {@code settlePending} 而不是只跑昨天：进程停过几天时会一次性补齐中间每一天，
-     * 单次上限 {@link DayEndSettleService#MAX_BACKFILL_DAYS} 天。
+     * <p>跑的是 {@code settlePending} 而不是只跑昨天：进程停过几天时一次性把中间每一天补齐，
+     * 且不设天数上限（按「有遗留记录的日期」逐日跑，而不是按自然日铺开），
+     * 所以积压多少天就补多少天。
      */
     @Scheduled(cron = "0 10 0 * * ?")
     public void scheduledDayEndSettle() {
-        lastTriggered.set(null);
         try {
             SystemOperatorContext.bindSystemTask();
             DayEndSettleResultVO r = dayEndSettleService.settlePending(false);
@@ -89,8 +62,15 @@ public class DayEndSettleTrigger {
 
     /**
      * 急诊滞留候诊收口。单独 try：收口失败不能把日终结转一起判失败（下一轮还会再扫到）。
+     *
+     * <p>这一步必须排在结转之后：结转刚把挂号置「未就诊」、队列置「已失效」，
+     * 这里紧跟着把还挂在候诊的急诊单收掉，两处口径同时收敛。
      */
     private void closeStaleEmergency() {
-        emergencyStaleCloseJob.closeNow();
+        try {
+            emergencyStaleCloseJob.closeNow();
+        } catch (Exception e) {
+            log.warn("[日终结转] 急诊滞留收口失败（不影响结转）：{}", e.getMessage());
+        }
     }
 }

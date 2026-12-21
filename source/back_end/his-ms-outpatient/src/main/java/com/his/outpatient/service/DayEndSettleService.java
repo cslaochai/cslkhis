@@ -9,11 +9,6 @@ import com.his.outpatient.vo.DayEndSettleResultVO;
 public interface DayEndSettleService {
 
     /**
-     * 单次补跑的最大天数（安全阀）
-     */
-    int MAX_BACKFILL_DAYS = 31;
-
-    /**
      * 结转某一天。{@code settleDate} 为空按 DTO 里的语义由实现决定。
      *
      * @throws com.his.common.exception.BusinessException 当传入的不是过去日期（当天还在营业，不能结转）
@@ -21,10 +16,11 @@ public interface DayEndSettleService {
     DayEndSettleResultVO settle(DayEndSettleDTO settleDTO);
 
     /**
-     * 补跑「所有还留着遗留记录的历史日期」直到昨天。
+     * 补跑「昨天及以前<b>全部</b>还留着遗留记录的就诊日」，不设天数上限。
      *
-     * <p>由 {@code DayEndSettleTrigger} 在门诊相关页面访问时顺手调用，也用于系统停摆几天后的追补。
-     * 单次最多回补 {@link #MAX_BACKFILL_DAYS} 天，避免一个空库被拉到几年前。
+     * <p><b>只许定时任务调用</b>（{@code DayEndSettleTrigger} 每天 00:10），
+     * 任何查询接口都不得顺手调它：它是批处理写操作，会一次改掉几十天的数据，
+     * 挂在查询上就是把读页面变成写任务（2026-12-21 挂号预约首屏卡十几分钟的事故）。
      */
     DayEndSettleResultVO settlePending(boolean dryRun);
 }

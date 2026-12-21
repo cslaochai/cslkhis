@@ -9,6 +9,8 @@ import com.his.spi.dto.RevisitFeePreviewDTO;
 import com.his.outpatient.entity.AppointInfo;
 import com.his.outpatient.vo.AppointStatusCountVO;
 import com.his.spi.vo.BizAppointInfoListVO;
+import com.his.spi.vo.DeptSuggestVO;
+import com.his.spi.vo.TriageSymptomBriefVO;
 import com.his.spi.vo.RevisitFeePreviewVO;
 import com.his.spi.vo.RevisitRecordSelectVO;
 import com.his.common.base.PageResult;
@@ -95,4 +97,17 @@ public interface AppointService extends IService<AppointInfo> {
      * 按主键取挂号详情。
      */
     BizAppointInfoListVO getDetail(AppointQueryDTO appointQueryDTO);
+
+    /**
+     * 就诊科室指引：按主诉给建议科室（规则匹配，急症置顶）。
+     * <p>
+     * 只给建议不给结论——窗口人员的定位是「核对 + 指引」，最终选哪个科仍由人定，
+     * 采纳与否记在挂号单的 dept_pick_source 上。
+     */
+    List<DeptSuggestVO> suggestDept(String description);
+
+    /**
+     * 常见症状快捷标签（导诊词表里的高频主诉，不含急症词）。
+     */
+    List<TriageSymptomBriefVO> triageHotSymptoms();
 }

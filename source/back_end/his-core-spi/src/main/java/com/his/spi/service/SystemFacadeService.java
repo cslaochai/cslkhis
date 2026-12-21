@@ -7,6 +7,7 @@ import com.his.spi.vo.DictItemVO;
 import com.his.spi.vo.EmployeeBriefVO;
 import com.his.spi.vo.EmployeePostBriefVO;
 import com.his.spi.vo.Icd10BriefVO;
+import com.his.spi.vo.IcdStdResolveVO;
 import com.his.spi.vo.RoleBriefVO;
 import com.his.spi.vo.UserBriefVO;
 import com.his.spi.vo.WardBriefVO;
@@ -304,4 +305,18 @@ public interface SystemFacadeService {
      * 码表变更后让系统域的实现缓存立即失效。
      */
     void refreshIcd10Cache();
+
+    // ---------- ICD 医保贯标对照 ----------
+
+    /**
+     * 把临床码解析成医保贯标码，报盘前必须调用。
+     *
+     * <p>只认人工核对过的对照（{@code sys_icd_mapping.verified=1}），不按字符串规则猜码：
+     * 医保版扩展码的顺序由医保局编定，临床版的 {@code .001} 与之并非同一序号。
+     *
+     * @param srcKind 码类别（1-诊断 2-手术操作），见 {@code IcdCodeKindEnum}
+     * @param srcCode 临床码
+     * @return 解析结果，永不返回 null；未维护时 state=4
+     */
+    IcdStdResolveVO resolveIcdStd(Integer srcKind, String srcCode);
 }

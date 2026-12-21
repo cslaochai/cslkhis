@@ -61,7 +61,7 @@ public class PatientCheckupRecordVO {
     private String conclusion;
 
     /**
-     * 总检医生
+     * 总检医师
      */
     private String doctorName;
 

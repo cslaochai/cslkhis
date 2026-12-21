@@ -273,7 +273,7 @@ const withReason = (payload) => ({...payload, reason: changeReason.value.trim()}
 const hospitalFormRef = ref()
 const hospitalConfig = ref({hospitalName: '', hospitalAddress: '', hospitalPhone: '', hospitalEmail: ''})
 const sealList = [
-  {img: '/seal/medical_seal.png', name: '医务专用', use: '检查 / 检验报告'},
+  {img: '/seal/labexam_seal.png', name: '检查检验专用', use: '检查 / 检验报告'},
   {img: '/seal/finance_seal.png', name: '收费专用', use: '收费收据、结算凭证'},
   {img: '/seal/outpatient_seal.png', name: '门诊专用', use: '处方笺、就诊引导单'},
   {img: '/seal/settle_seal.png', name: '结算专用', use: '住院结算单、医保单据'},

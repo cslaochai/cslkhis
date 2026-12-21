@@ -17,7 +17,7 @@
           <span>体检日期：{{ fmtDate(detail.checkupDate) || '' }}</span>
           <span>报告编号：{{ detail.reportNo || '—' }}</span>
           <span>总检医师：{{ detail.writeBy || detail.doctorName || '—' }}</span>
-          <span>终审医生：{{ detail.auditBy || '—' }}</span>
+          <span>终审医师：{{ detail.auditBy || '—' }}</span>
         </div>
       </div>
 
@@ -159,8 +159,8 @@
           <img v-if="detail?.writeBySignImage" class="doctor-sign" :src="detail.writeBySignImage" alt="总检医师签名" />
         </span>
         <span class="sign-person">
-          终审医生：{{ detail?.auditBy || '—' }}
-          <img v-if="detail?.auditBySignImage" class="doctor-sign" :src="detail.auditBySignImage" alt="终审医生签名" />
+          终审医师：{{ detail?.auditBy || '—' }}
+          <img v-if="detail?.auditBySignImage" class="doctor-sign" :src="detail.auditBySignImage" alt="终审医师签名" />
         </span>
         <span class="sign-time">签发时间：{{ fmtDate(detail?.issueTime || detail?.reportTime) || '—' }}</span>
         <img class="seal-stamp" src="/seal/checkup_seal.png" alt="体检中心专用章" />

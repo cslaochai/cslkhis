@@ -19,7 +19,6 @@ import com.his.outpatient.mapper.TriageRecordMapper;
 import com.his.outpatient.mapper.ClincOpdLogMapper;
 import com.his.outpatient.service.QueueService;
 import com.his.outpatient.service.DoctorStatusCacheService;
-import com.his.outpatient.trigger.DayEndSettleTrigger;
 import com.his.outpatient.vo.*;
 import com.his.spi.vo.PatientMasterVO;
 import com.his.spi.vo.PatientQueueVO;
@@ -77,8 +76,6 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
 
     private final TriageRecordMapper triageRecordMapper;
 
-    private final DayEndSettleTrigger dayEndSettleTrigger;
-
     private final DeptScopeService deptScopeService;
 
     private final ClinicSourceFacadeService clinicSourceFacadeService;
@@ -87,7 +84,6 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
 
     @Override
     public List<BizQueueListVO> getTodayQueueList(QueueTodayQueryDTO queueQueryDTO) {
-        dayEndSettleTrigger.ensureSettledUpToYesterday();
         CurrentUser currentUser = UserUtils.getCurrentUser();
         if (currentUser == null || currentUser.getDeptId() == null) {
             return Collections.emptyList();
@@ -1367,7 +1363,6 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
 
     @Override
     public PageResult<OpdLogListVO> listPage(OpdLogPageQueryDTO queryDTO) {
-        dayEndSettleTrigger.ensureSettledUpToYesterday();
         if (!applyOpdLogDeptScope(queryDTO)) {
             return new PageResult<>();
         }

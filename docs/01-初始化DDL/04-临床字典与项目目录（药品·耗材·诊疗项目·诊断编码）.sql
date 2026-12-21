@@ -524,6 +524,36 @@ CREATE TABLE `sys_icd9cm3` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='ICD-9-CM-3 手术编码';
 
 -- ----------------------------
+-- sys_icd_mapping  ICD 医保贯标对照（临床码 → 医保版贯标码）
+-- 码表回答「有哪些码」，本表回答「上传医保时换成哪条码」。
+-- 唯一键不含 del_flag，删除必须物理删。
+-- ----------------------------
+CREATE TABLE `sys_icd_mapping` (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `src_kind` tinyint NOT NULL DEFAULT '1' COMMENT '码类别（1-诊断 2-手术操作）',
+  `src_code` varchar(32) NOT NULL COMMENT '临床码（院内码）',
+  `src_name` varchar(200) COMMENT '临床码名称（快照）',
+  `yb_code` varchar(32) DEFAULT NULL COMMENT '医保版贯标码（无对应码时为空）',
+  `yb_name` varchar(200) COMMENT '医保码名称（快照）',
+  `relation` tinyint NOT NULL DEFAULT '1' COMMENT '对照关系（1-一对一 2-一对多 3-无对应码）',
+  `verified` tinyint NOT NULL DEFAULT '0' COMMENT '确认标志（0-候选待核 1-已核对）',
+  `verifier` varchar(64) COMMENT '核对人',
+  `verify_time` datetime COMMENT '核对时间',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(500) COMMENT '备注',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_icd_map_src` (`src_kind`,`src_code`,`yb_code`),
+  KEY `idx_icd_map_lookup` (`src_kind`,`src_code`,`verified`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+  COMMENT='ICD 医保贯标对照（临床码→医保版贯标码）';
+
+-- ----------------------------
 -- sys_infectious_disease  法定传染病目录
 -- ----------------------------
 CREATE TABLE `sys_infectious_disease` (

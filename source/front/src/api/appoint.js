@@ -48,6 +48,21 @@ export function cancelRegistration(id, reason) {
     return request.post('/appoint/cancelRegist', {registId: id, reason})
 }
 
+/**
+ * 就诊科室指引：窗口人员录患者主诉 → 建议科室（最多 3 条，急症置顶）。
+ *
+ * 只给建议，不建单、不锁科室：采纳哪条由窗口人员点，挂号单上用 deptPickSource 留痕
+ * （1-患者自述 2-系统建议 3-导诊建议 4-复诊）。规则匹配在后端内存完成，不依赖模型服务。
+ */
+export function getDeptSuggest(description) {
+    return request.post('/appoint/deptSuggest', {description})
+}
+
+/** 常见症状快捷标签（高频主诉，一点就填；急症词不在其中） */
+export function getTriageHotSymptoms() {
+    return request.get('/appoint/triageHotSymptoms')
+}
+
 // 修改挂号
 export function updateRegistration(data) {
     return request.post('/appoint/appointUpsert', data)

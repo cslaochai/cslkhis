@@ -40,6 +40,8 @@ CREATE TABLE `biz_appoint_info` (
   `regist_status` tinyint COMMENT '挂号状态（1-已挂号 2-已签到 3-已接诊 4-已就诊 5-已退号 6-已过号 7-爽约 8-未就诊）',
   `revisit_type` tinyint COMMENT '【已废置】改用 visit_type',
   `revisit_record_id` bigint COMMENT '复诊关联的病历ID',
+  `triage_rule_id` bigint COMMENT '就诊科室指引命中的规则ID（biz_triage_rule.id）',
+  `dept_pick_source` tinyint COMMENT '科室选择来源（1-患者自述 2-系统建议 3-导诊建议 4-复诊）',
   `refund_time` datetime COMMENT '退号时间',
   `refund_reason` varchar(200) COMMENT '退号原因',
   `bill_id` bigint COMMENT '挂号费结算账单ID',

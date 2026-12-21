@@ -25,7 +25,6 @@ import com.his.outpatient.mapper.BizClinicSourceSlotMapper;
 import com.his.outpatient.mapper.QueueMapper;
 import com.his.outpatient.service.AppointService;
 import com.his.outpatient.service.RevisitFeePolicyService;
-import com.his.outpatient.trigger.DayEndSettleTrigger;
 import com.his.outpatient.vo.AppointStatusCountVO;
 import com.his.spi.dto.AppointQueryDTO;
 import com.his.spi.dto.AppointUpsertDTO;
@@ -61,8 +60,6 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
 
     private final RevisitFeePolicyService revisitFeePolicyService;
 
-    private final DayEndSettleTrigger dayEndSettleTrigger;
-
     private final PatientFacadeService patientFacadeService;
 
     private final ChargeFacadeService chargeFacadeService;
@@ -74,6 +71,8 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
     private final EmrFacadeService emrFacadeService;
 
     private final SystemFacadeService systemFacadeService;
+
+    private final TriageSuggestFacadeService triageSuggestFacadeService;
 
     private static String visitDatePastReason(AppointInfo regist, String action) {
         LocalDate visitDate = regist.getVisitDate();
@@ -96,7 +95,6 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
 
     @Override
     public PageResult<BizAppointInfoListVO> listPage(AppointQueryDTO queryDTO) {
-        dayEndSettleTrigger.ensureSettledUpToYesterday();
         LambdaQueryWrapper<AppointInfo> wrapper = buildFilter(queryDTO);
         wrapper.orderByDesc(AppointInfo::getCreateTime)
                 .orderByDesc(AppointInfo::getId);
@@ -155,7 +153,6 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
 
     @Override
     public AppointStatusCountVO statusCount(AppointQueryDTO queryDTO) {
-        dayEndSettleTrigger.ensureSettledUpToYesterday();
         // 状态口径必须与 AppointStatusEnum 对齐：1已挂号 2已签到 4已就诊 5已退号 6已过号。
         // 注意 3（已接诊）是流程中间态、7（爽约）/8（未就诊）是收尾态：
         // 六格卡片里没有它们的位置，所以**只统计这五个 + 总数**，不要拿枚举全量去凑。
@@ -233,9 +230,6 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
      */
     @Override
     public List<BizAppointInfoListVO> boardList(AppointBoardQueryDTO queryDTO) {
-        dayEndSettleTrigger.ensureSettledUpToYesterday();
-
-
         LambdaQueryWrapper<AppointInfo> wrapper = new LambdaQueryWrapper<>();
         wrapper.between(AppointInfo::getVisitDate, queryDTO.getStartDate(), queryDTO.getEndDate())
                 .eq(queryDTO.getDeptId() != null, AppointInfo::getDeptId, queryDTO.getDeptId())
@@ -379,6 +373,12 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
         appointInfo.setPatientName(bizPatient.getPatientName());
         appointInfo.setVisitType(upsertDTO.getVisitType());
         appointInfo.setRevisitSource(revisit ? upsertDTO.getRevisitSource() : null);
+        // 就诊科室指引留痕：命中规则与「科是谁定的」。复诊号的科来自原病历，不由窗口判断，
+        // 没传来源时按「复诊」记，否则统计采纳率时会把复诊算成窗口自己挑的。
+        appointInfo.setTriageRuleId(upsertDTO.getTriageRuleId());
+        appointInfo.setDeptPickSource(upsertDTO.getDeptPickSource() != null
+                ? upsertDTO.getDeptPickSource()
+                : (revisit ? AppointDeptPickSourceEnum.REVISIT.getCode() : null));
 
         boolean noSchedule = revisit && RevisitSourceEnum.needsNoSchedule(upsertDTO.getRevisitSource());
         // 急诊科室挂号：急诊不排号源（急诊没有「号」这个概念，来诊即挂），凭科室直接挂急诊号。
@@ -1219,6 +1219,17 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
     @Override
     public BizAppointInfoListVO getDetail(AppointQueryDTO appointQueryDTO) {
         return toRegistVO(this.getById(appointQueryDTO.getPatientId()));
+    }
+
+    @Override
+    public List<DeptSuggestVO> suggestDept(String description) {
+        // 只给建议：本方法不校验、不落库，采纳与否由窗口人员在挂号单上决定（dept_pick_source 留痕）
+        return triageSuggestFacadeService.recommend(description);
+    }
+
+    @Override
+    public List<TriageSymptomBriefVO> triageHotSymptoms() {
+        return triageSuggestFacadeService.hotSymptoms();
     }
 
     /**

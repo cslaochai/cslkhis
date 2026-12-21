@@ -75,24 +75,27 @@ public interface DayEndSettleMapper {
     long countQueueRegistMismatch(@Param("visitDate") LocalDate visitDate);
 
     /**
-     * 最早一天还留着「未收尾」记录的就诊日；没有则返回 null。
+     * 昨天及以前「还留着未收尾记录」的全部就诊日（升序、去重）。没有则返回空列表。
      *
-     * <p>懒触发靠它算出要补跑哪一段，而不是死盯着「昨天」——
-     * 系统停几天再开，中间的每一天都得补上，否则那几天的遗留永远留在库里。
+     * <p>日终结转靠它决定跑哪几天，而不是按自然日从上个月铺到今天 ——
+     * 系统停几天再开，中间每一天都得补上，但空档日不该被拉进循环。
+     * 所以这里返回的是<b>有数据的日期</b>：积压 3 天就跑 3 天，积压 300 天就跑 300 天，
+     * 既不需要「最多回补 N 天」的天数上限，也不会被一条 1970 年的脏数据拖成上万轮空转。
      *
      * <p>判据必须与下面的 UPDATE <b>逐条对齐</b>，否则会出现「永远补不完」：
-     * 查询说这天还有遗留、UPDATE 却一条都不改，于是每次触发都从这里开始。
+     * 查询说这天还有遗留、UPDATE 却一条都不改，于是每轮都会把这一天重新捞出来。
      */
     @Select("""
-            SELECT MIN(visit_date) FROM (
+            SELECT DISTINCT visit_date FROM (
               SELECT visit_date FROM biz_appoint_info
                WHERE del_flag = 0 AND visit_date < CURDATE() AND regist_status IN (1, 2, 3)
               UNION ALL
               SELECT visit_date FROM biz_queue
                WHERE del_flag = 0 AND visit_date < CURDATE() AND queue_status IN (2, 3)
             ) t
+             ORDER BY visit_date
             """)
-    LocalDate selectEarliestUnsettledDate();
+    List<LocalDate> selectUnsettledDates();
 
     /**
      * ① 队列行跟随挂号终态：挂号已退号/已过号，队列还挂着候诊中的，按挂号对齐。

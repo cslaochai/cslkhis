@@ -38,9 +38,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * 体检报告：总检提交 → 终检签发/退回。
+ * 体检报告：总检提交 → 终审签发/退回。
  *
- * <p>硬闸门都在签发这一步：医技结果未审核不签、防疫阳性未开报卡不签、总检人与终检人相同不签。
+ * <p>硬闸门都在签发这一步：医技结果未审核不签、防疫阳性未开报卡不签、总检人与终审人相同不签。
  * 草稿由系统自动建，医生只补结论与建议，不需要从空白报告开始写。</p>
  */
 @Slf4j
@@ -145,7 +145,7 @@ public class CheckupReportServiceImpl implements CheckupReportService {
         BizCheckupReport report = ensureDraft(record);
         Integer status = report.getReportStatus();
         if (Objects.equals(status, CheckupReportStatusEnum.PENDING_AUDIT.getCode())) {
-            throw new BusinessException("报告已提交，等待终检医师审核");
+            throw new BusinessException("报告已提交，等待终审医师审核");
         }
         if (Objects.equals(status, CheckupReportStatusEnum.ISSUED.getCode())) {
             throw new BusinessException("报告已签发，不能重复提交");
@@ -346,7 +346,7 @@ public class CheckupReportServiceImpl implements CheckupReportService {
                 ? report.getWriteById().equals(user.getEmployeeId())
                 : Objects.equals(report.getWriteBy(), user.getRealName());
         if (same) {
-            throw new BusinessException("总检医师与终检医师不能为同一人，请由上级医师审核签发");
+            throw new BusinessException("总检医师与终审医师不能为同一人，请由上级医师审核签发");
         }
     }
 

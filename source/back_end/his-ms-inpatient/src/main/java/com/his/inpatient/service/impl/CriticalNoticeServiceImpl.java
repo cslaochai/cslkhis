@@ -14,12 +14,16 @@ import com.his.inpatient.dto.CriticalNoticeDTO;
 import com.his.inpatient.entity.BizCriticalNotice;
 import com.his.inpatient.mapper.BizCriticalNoticeMapper;
 import com.his.inpatient.service.CriticalNoticeService;
+import com.his.inpatient.vo.CriticalNoticeReviewPayloadVO;
 import com.his.inpatient.vo.CriticalNoticeVO;
 import com.his.spi.dto.SignCommandDTO;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.EmrSignatureFacadeService;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.utils.UserUtils;
+import com.his.spi.service.SysMessageService;
+import com.his.spi.service.SystemFacadeService;
+import com.his.spi.vo.EmployeeBriefVO;
 import com.his.spi.vo.SignatureVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -52,6 +56,11 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
      * 药师/护师系列（302~304、402~404）不参与医疗告知审签。
      */
     private static final Set<String> SENIOR_PHYSICIAN_TITLES = Set.of("201", "301", "401");
+    /**
+     * 上级审签的入口权限码（sys_menu 2621）：收件人既要够职称、也得真有这个码，
+     * 否则收件箱里的「处理」按钮一开就是 403。与 Controller @PreAuthorize 同码。
+     */
+    private static final String PERM_NOTICE_EDIT = "ipd:criticalNotice:edit";
     private final RedisSequenceService redisSequenceService;
 
     private final DeptScopeService deptScopeService;
@@ -59,6 +68,10 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
     private final BizCriticalNoticeMapper bizCriticalNoticeMapper;
 
     private final EmrSignatureFacadeService emrSignatureService;
+
+    private final SystemFacadeService systemFacadeService;
+
+    private final SysMessageService sysMessageService;
 
     @Override
     public PageResult<CriticalNoticeVO.Row> listPage(CriticalNoticeDTO.PageQuery query) {
@@ -255,6 +268,7 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
         notice.setSeniorSignId(null);
         notice.setSeniorSignedTime(null);
         saveNotice(notice, false);
+        notifySeniorReview(notice);
     }
 
     @Override
@@ -316,6 +330,8 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
         notice.setSeniorSignId(sig.getId());
         notice.setSeniorSignedTime(sig.getSignedTime());
         saveNotice(notice, false);
+        // 复签完成 → 同科室所有候选人手里那条「待上级审签」一起收掉（一人签，其余人不必再签）
+        closeReviewTodo(notice.getId(), MessageHandleStatusEnum.PROCESSED.getCode());
     }
 
     @Override
@@ -349,6 +365,8 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
         notice.setAcknowledgeTime(TimeUtil.nowSeconds());
         notice.setNoticeStatus(NoticeStatusEnum.ACKED.getCode());
         saveNotice(notice, false);
+        // 家属都签收了，「待上级审签」不可能还成立（审签是签收的前置门禁，这里兜历史遗留待办）
+        closeReviewTodo(notice.getId(), MessageHandleStatusEnum.CLOSED.getCode());
     }
 
     @Override
@@ -375,6 +393,8 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
         notice.setVoidBy(operatorUser.getRealName());
         notice.setVoidTime(TimeUtil.nowSeconds());
         saveNotice(notice, false);
+        // 单据作废 → 催别人去审签的待办立刻失去对象，必须一起关掉，否则收件箱里永远挂着一张已作废的单
+        closeReviewTodo(notice.getId(), MessageHandleStatusEnum.CLOSED.getCode());
     }
 
     @Override
@@ -394,8 +414,93 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
         saveNotice(notice, false);
     }
 
-    private void applyWitness(BizCriticalNotice notice, Long witnessId, String witnessNameArg) {
-        String name = TextUtil.trimToNull(witnessNameArg);
+    /**
+     * 签发完成 → 给同科室能真签的人投「上级审签」待办。
+     *
+     * <p>收件人三个条件同时成立：① 持 {@code ipd:criticalNotice:edit}（否则点开就是 403）
+     * ② 职称 201/301/401（与 seniorReview 的职称门禁同一口径）③ 主科室 = 通知单开单科室
+     * （数据范围门禁也是按科室判的）。告知医师本人排除——本人不能自审。
+     *
+     * <p>通知型 vs 待办型：这里是**待办型**（handleStatus=0），闭环动作是「复签」而不是「已读」；
+     * 复签 / 家属签收 / 作废三处都会 closeTodoByBiz 收掉，收件箱不会留假待办。
+     * 病危 urgent、病重 warning：病危是「随时可能死亡」的告知，不能排在普通待办后面。
+     *
+     * <p>发送失败只记日志：通知单与签名都已落库，一条站内信不该把临床告知回滚。
+     */
+    private void notifySeniorReview(BizCriticalNotice notice) {
+        try {
+            List<EmployeeBriefVO> receivers = systemFacadeService.listEmployeesByPermission(PERM_NOTICE_EDIT).stream()
+                    .filter(e -> e.getId() != null)
+                    .filter(e -> !Objects.equals(e.getId(), notice.getDoctorId()))
+                    .filter(e -> Objects.equals(e.getDeptId(), notice.getDeptId()))
+                    .filter(e -> TextUtil.hasText(e.getTitle())
+                            && SENIOR_PHYSICIAN_TITLES.contains(e.getTitle().trim()))
+                    // seed 数据里有同 id 多行，去重避免同一个人收两条
+                    .collect(java.util.stream.Collectors.toMap(EmployeeBriefVO::getId, e -> e, (a, b) -> a,
+                            java.util.LinkedHashMap::new))
+                    .values().stream().toList();
+            if (receivers.isEmpty()) {
+                log.warn("[病危通知] 本科室无可审签的上级医师，待办跳过 noticeNo={} deptId={} doctorId={}",
+                        notice.getNoticeNo(), notice.getDeptId(), notice.getDoctorId());
+                return;
+            }
+            String typeText = NoticeTypeEnum.getLabel(notice.getNoticeType(), "病危/病重");
+            String patientName = TextUtil.hasText(notice.getPatientName()) ? notice.getPatientName() : "患者";
+            CriticalNoticeReviewPayloadVO payload = new CriticalNoticeReviewPayloadVO();
+            payload.setPatientId(notice.getPatientId() == null ? null : String.valueOf(notice.getPatientId()));
+            payload.setPatientName(patientName);
+            payload.setAdmissionNo(notice.getAdmissionNo());
+            payload.setNoticeNo(notice.getNoticeNo());
+            payload.setNoticeTypeText(typeText);
+            payload.setDeptName(notice.getDeptName());
+            payload.setWardName(notice.getWardName());
+            payload.setBedNo(notice.getBedNo());
+            payload.setDoctorName(notice.getDoctorName());
+            String payloadJson = cn.hutool.json.JSONUtil.toJsonStr(payload);
+
+            String title = typeText + "通知待上级审签：" + patientName + "（" + notice.getNoticeNo() + "）";
+            String content = String.format(
+                    "%s %s 医师为患者 %s（住院号 %s，%s %s床）开具%s通知并已电子签发。"
+                            + "按规范须由主治及以上职称的上级医师复签后，才能交家属签收。\n目前诊断：%s",
+                    TextUtil.hasText(notice.getDeptName()) ? notice.getDeptName() : "",
+                    notice.getDoctorName(), patientName,
+                    notice.getAdmissionNo() == null ? "—" : notice.getAdmissionNo(),
+                    notice.getWardName() == null ? "" : notice.getWardName(),
+                    notice.getBedNo() == null ? "" : notice.getBedNo(),
+                    typeText,
+                    TextUtil.hasText(notice.getClinicalDiagnosis()) ? notice.getClinicalDiagnosis() : "—");
+            String severity = Objects.equals(NoticeTypeEnum.CRITICAL.getCode(), notice.getNoticeType())
+                    ? "urgent" : "warning";
+            int sent = 0;
+            for (EmployeeBriefVO receiver : receivers) {
+                if (sysMessageService.sendSystemMessage(receiver.getId(),
+                        TextUtil.hasText(receiver.getEmpName()) ? receiver.getEmpName() : "站内用户",
+                        title, content, BizTypeEnum.NOTICE_REVIEW.getType(), notice.getId(),
+                        severity, payloadJson, 0)) {
+                    sent++;
+                }
+            }
+            log.info("[病危通知] 上级审签待办已投递 noticeNo={} 科室={} 收件人={} 成功={}",
+                    notice.getNoticeNo(), notice.getDeptId(), receivers.size(), sent);
+        } catch (Exception ex) {
+            // 通知单已签发落库，站内信失败不回滚临床事实
+            log.warn("[病危通知] 上级审签待办发送失败 noticeNo={}", notice.getNoticeNo(), ex);
+        }
+    }
+
+    /**
+     * 上级审签待办的闭环：1-已处理（复签完成）/ 2-已关闭（作废、已签收）。
+     * 联动失败只记日志，不回滚业务状态。
+     */
+    private void closeReviewTodo(Long noticeId, Integer targetStatus) {
+        try {
+            sysMessageService.closeTodoByBiz(BizTypeEnum.NOTICE_REVIEW.getType(), noticeId, targetStatus);
+        } catch (Exception ex) {
+            log.warn("[病危通知] 上级审签待办闭环失败 noticeId={} targetStatus={}", noticeId, targetStatus, ex);
+        }
+    }
+
+    private void applyWitness(BizCriticalNotice notice, Long witnessId, String witnessNameArg) {        String name = TextUtil.trimToNull(witnessNameArg);
         if (witnessId == null && name == null) {
             notice.setWitnessDoctorId(null);
             notice.setWitnessDoctorName(null);

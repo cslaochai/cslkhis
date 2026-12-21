@@ -170,9 +170,12 @@ public interface DrgSimMapper extends BaseMapper<DrgSimResult> {
      *
      * <p>医保端的分组事实就靠这张明细：只报一条主诊断，其他诊断里的 MCC/CC 丢光，
      * 分出来的组必然比本院预判低一档。
+     *
+     * <p>码取 {@code yb_code}（医保版贯标码）而不是 {@code icd_code}：后者是院内临床码，
+     * 医保端不认。为空时传空串交给上传前校验拦住，不回退临床码冒充贯标码。
      */
     @Select("""
-            SELECT diag_type AS diagType, icd_code AS diagCode, icd_name AS diagName,
+            SELECT diag_type AS diagType, IFNULL(yb_code, '') AS diagCode, icd_name AS diagName,
                    admit_condition AS admitCondition
               FROM biz_inpatient_diagnosis
              WHERE del_flag = 0 AND admission_id = #{admissionId}
@@ -182,9 +185,11 @@ public interface DrgSimMapper extends BaseMapper<DrgSimResult> {
 
     /**
      * 病案手术操作明细（主手术排第一，喂医保 4101 用）
+     *
+     * <p>同诊断：码取 {@code yb_code}，不回退 {@code operation_code}。
      */
     @Select("""
-            SELECT operation_code AS operCode, operation_name AS operName,
+            SELECT IFNULL(yb_code, '') AS operCode, operation_name AS operName,
                    IF(is_main = 1, 1, seq_no) AS operSeq,
                    DATE_FORMAT(operation_date, '%Y-%m-%d') AS operDate
               FROM biz_inpatient_operation

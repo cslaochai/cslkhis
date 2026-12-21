@@ -38,6 +38,11 @@ public class BizSettlementOperation extends BaseEntity {
     private String operCode;
 
     /**
+     * 医保版贯标码（报盘上传用；与 operCode 并存，不覆盖临床码）
+     */
+    private String ybCode;
+
+    /**
      * 手术操作名称
      */
     private String operName;

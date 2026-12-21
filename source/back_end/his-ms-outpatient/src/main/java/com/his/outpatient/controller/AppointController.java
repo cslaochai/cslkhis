@@ -10,6 +10,8 @@ import com.his.outpatient.service.TriageAddNumberService;
 import com.his.spi.dto.AppointAddNumberDTO;
 import com.his.outpatient.vo.AppointStatusCountVO;
 import com.his.spi.vo.BizAppointInfoListVO;
+import com.his.spi.vo.DeptSuggestVO;
+import com.his.spi.vo.TriageSymptomBriefVO;
 import com.his.spi.vo.RevisitFeePreviewVO;
 import com.his.spi.vo.RevisitRecordSelectVO;
 import com.his.common.base.PageResult;
@@ -105,6 +107,29 @@ public class AppointController {
     public Result<BizAppointInfoListVO> addNumberUpsert(@Valid @RequestBody AppointAddNumberDTO addNumberDTO) {
         return Result.success("加号成功，请患者到收费窗口缴费",
                 triageAddNumberService.addNumber(addNumberDTO));
+    }
+
+    /**
+     * 就诊科室指引：窗口人员录患者主诉 → 规则表给建议科室（急症置顶）。
+     * <p>
+     * 只给建议，不建单、不锁科室：真实窗口的定位是「核对 + 指引」，判断哪个科由患者自述或导诊台给，
+     * 采纳与否记在挂号单 dept_pick_source 上。规则匹配纯内存计算，不依赖模型服务。
+     */
+    @PreAuthorize("hasAuthority('opd:appointments:add')")
+    @Operation(summary = "就诊科室指引：按主诉给建议科室（规则匹配，急症置顶）")
+    @PostMapping("/deptSuggest")
+    public Result<List<DeptSuggestVO>> deptSuggest(@RequestBody @Valid DeptSuggestDTO deptSuggestDTO) {
+        return Result.success(appointService.suggestDept(deptSuggestDTO.getDescription()));
+    }
+
+    /**
+     * 常见症状快捷标签：窗口打字慢，高频主诉一点就填（急症词不在此列）。
+     */
+    @PreAuthorize("hasAuthority('opd:appointments:add')")
+    @Operation(summary = "常见症状快捷标签")
+    @GetMapping("/triageHotSymptoms")
+    public Result<List<TriageSymptomBriefVO>> triageHotSymptoms() {
+        return Result.success(appointService.triageHotSymptoms());
     }
 
     @PreAuthorize("hasAuthority('opd:appointments:delete')")

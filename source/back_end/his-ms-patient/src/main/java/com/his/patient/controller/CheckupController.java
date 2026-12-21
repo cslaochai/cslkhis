@@ -193,7 +193,7 @@ public class CheckupController {
     }
 
     /**
-     * 总检提交：写结论与建议，报告进入待审核，等另一名医师终检签发。
+     * 总检提交：写结论与建议，报告进入待审核，等另一名医师终审签发。
      * 用于体检详情的「总检提交」弹框。
      */
     @PreAuthorize("hasAuthority('checkup:record:conclude')")
@@ -204,22 +204,22 @@ public class CheckupController {
     }
 
     /**
-     * 终检审核签发：报告待审核 → 已签发，登记回写 4-已出报告，并生成签名 PDF。
+     * 终审审核签发：报告待审核 → 已签发，登记回写 4-已出报告，并生成签名 PDF。
      * 用于体检管理页「报告待审核」列表的签发动作。
      */
     @PreAuthorize("hasAuthority('checkup:report:audit')")
-    @Operation(summary = "终检签发（待审核 → 已签发）")
+    @Operation(summary = "终审签发（待审核 → 已签发）")
     @PostMapping("/report/audit")
     public Result<CheckupVO.RecordVO> auditReport(@Valid @RequestBody CheckupDTO.ReportAudit dto) {
         return Result.success("报告已签发", checkupReportService.audit(dto));
     }
 
     /**
-     * 终检退回：报告待审核 → 已退回，意见必填，总检医师修改后重新提交。
+     * 终审退回：报告待审核 → 已退回，意见必填，总检医师修改后重新提交。
      * 用于体检管理页「报告待审核」列表的退回动作。
      */
     @PreAuthorize("hasAuthority('checkup:report:reject')")
-    @Operation(summary = "终检退回（待审核 → 已退回）")
+    @Operation(summary = "终审退回（待审核 → 已退回）")
     @PostMapping("/report/reject")
     public Result<CheckupVO.RecordVO> rejectReport(@Valid @RequestBody CheckupDTO.ReportReject dto) {
         return Result.success("已退回总检医师", checkupReportService.reject(dto));

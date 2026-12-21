@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 供报告 / 处方笺 / 值班表 PDF 落款加盖使用。
  *
  * <p>章种 key：medical=医务专用、finance=收费专用、outpatient=门诊专用、
- * settle=结算专用、checkup=体检中心专用。图片字节读取一次后按章种缓存；读取失败返回 null，调用方按「无章可盖」降级，
+ * settle=结算专用、checkup=体检中心专用、labexam=检查检验专用。图片字节读取一次后按章种缓存；读取失败返回 null，调用方按「无章可盖」降级，
  * 不阻断 PDF 生成。
  */
 @Slf4j

@@ -75,33 +75,43 @@ public class DayEndSettleServiceImpl implements DayEndSettleService {
         boolean dryRun = Boolean.TRUE.equals(settleDTO.getDryRun());
         if (settleDTO.getSettleDate() != null) {
             LocalDate target = settleDTO.getSettleDate();
-            return doSettle(target, target, dryRun);
+            return doSettle(List.of(target), dryRun);
         }
         return settlePending(dryRun);
     }
 
+    /**
+     * 补跑「昨天及以前<b>全部</b>还留着遗留的日期」。
+     *
+     * <p>只按「真的有遗留的日期」跑：不按自然日铺开、也不设天数上限。
+     * 按自然日铺开时，一条 1970 年的脏数据会拉出上万天空转（这正是当年加 31 天上限的原因）；
+     * 按有数据的日期跑，积压多少天就补多少天，脏数据最多多跑一天。
+     *
+     * <p>调用方只有 {@code DayEndSettleTrigger} 的 00:10 定时任务。
+     */
     @Override
     @Transactional(rollbackFor = Exception.class)
     public DayEndSettleResultVO settlePending(boolean dryRun) {
-        LocalDate yesterday = LocalDate.now().minusDays(1);
-        LocalDate earliest = dayEndSettleMapper.selectEarliestUnsettledDate();
-        if (earliest == null) {
-            return build(earliest, yesterday, 0, 0, 0, dryRun, "没有需要收尾的遗留记录", true);
+        List<LocalDate> dates = dayEndSettleMapper.selectUnsettledDates();
+        if (dates.isEmpty()) {
+            return build(null, LocalDate.now().minusDays(1), 0, 0, 0, dryRun,
+                    "没有需要收尾的遗留记录", true);
         }
-        // 安全阀：空库/脏数据（例如 1970 年的行）不能把一次请求拖成几万天的循环
-        LocalDate limit = yesterday.minusDays(MAX_BACKFILL_DAYS - 1L);
-        LocalDate from = earliest.isBefore(limit) ? limit : earliest;
-        return doSettle(from, yesterday, dryRun);
+        return doSettle(dates, dryRun);
     }
 
-    private DayEndSettleResultVO doSettle(LocalDate from, LocalDate to, boolean dryRun) {
+    private DayEndSettleResultVO doSettle(List<LocalDate> dates, boolean dryRun) {
+        if (dates == null || dates.isEmpty()) {
+            return build(null, LocalDate.now().minusDays(1), 0, 0, 0, dryRun, "结转区间为空", true);
+        }
         LocalDate today = LocalDate.now();
-        if (to.isAfter(today.minusDays(1))) {
-            throw new BusinessException("日终结转只能结转已经过去的就诊日（不能结转今天，今天的门诊可能还在进行）");
+        for (LocalDate d : dates) {
+            if (!d.isBefore(today)) {
+                throw new BusinessException("日终结转只能结转已经过去的就诊日（不能结转今天，今天的门诊可能还在进行）");
+            }
         }
-        if (from.isAfter(to)) {
-            return build(from, to, 0, 0, 0, dryRun, "结转区间为空", true);
-        }
+        LocalDate from = dates.get(0);
+        LocalDate to = dates.get(dates.size() - 1);
         String operator = currentOperator();
         long noShow = 0;
         long unvisited = 0;
@@ -109,8 +119,7 @@ public class DayEndSettleServiceImpl implements DayEndSettleService {
         long queueAligned = 0;
         long stuck = 0;
         int closedBills = 0;
-        int days = (int) ChronoUnit.DAYS.between(from, to) + 1;
-        for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
+        for (LocalDate d : dates) {
             noShow += dayEndSettleMapper.countNoShow(d);
             unvisited += dayEndSettleMapper.countUnvisited(d);
             queueExpired += dayEndSettleMapper.countOpenQueue(d);
@@ -125,8 +134,8 @@ public class DayEndSettleServiceImpl implements DayEndSettleService {
             }
         }
         if (!dryRun && (noShow > 0 || unvisited > 0 || queueExpired > 0 || queueAligned > 0)) {
-            log.info("[日终结转] {} ~ {}：爽约 {} 未就诊 {}（其中已接诊未结诊 {}）队列失效 {} 队列对齐 {} 作废待支付账单 {}（操作人 {}）",
-                    from, to, noShow, unvisited, stuck, queueExpired, queueAligned, closedBills, operator);
+            log.info("[日终结转] {} ~ {}（{} 个有遗留的日期）：爽约 {} 未就诊 {}（其中已接诊未结诊 {}）队列失效 {} 队列对齐 {} 作废待支付账单 {}（操作人 {}）",
+                    from, to, dates.size(), noShow, unvisited, stuck, queueExpired, queueAligned, closedBills, operator);
         }
         String msg = dryRun
                 ? String.format("试算：爽约 %d、未就诊 %d（含已接诊未结诊 %d）、队列失效 %d、队列对齐 %d（未落库）",
@@ -134,6 +143,8 @@ public class DayEndSettleServiceImpl implements DayEndSettleService {
                 : String.format("结转完成：爽约 %d、未就诊 %d（含已接诊未结诊 %d）、队列失效 %d、队列对齐 %d",
                 noShow, unvisited, stuck, queueExpired, queueAligned);
         DayEndSettleResultVO vo = build(from, to, noShow, unvisited, queueExpired, dryRun, msg, false);
+        // days = 真正跑过的天数（有遗留的日期数），不是日历跨度
+        vo.setDays(dates.size());
         vo.setQueueAlignedCount(queueAligned);
         vo.setStuckConsultingCount(stuck);
         return vo;

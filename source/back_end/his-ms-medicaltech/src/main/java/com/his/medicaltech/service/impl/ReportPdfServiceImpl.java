@@ -130,7 +130,7 @@ public class ReportPdfServiceImpl implements ReportPdfService {
     private byte[] buildInspectionPdf(BizInspectionRecord record) throws Exception {
         com.lowagie.text.Document document = new com.lowagie.text.Document(com.lowagie.text.PageSize.A4, 40, 40, 40, 40);
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        com.lowagie.text.pdf.PdfWriter.getInstance(document, baos);
+        com.lowagie.text.pdf.PdfWriter writer = com.lowagie.text.pdf.PdfWriter.getInstance(document, baos);
         document.open();
 
         com.lowagie.text.Font titleFont = titleFont();
@@ -150,7 +150,7 @@ public class ReportPdfServiceImpl implements ReportPdfService {
         pairs.add(new String[]{"检查项目", nullToDash(record.getInspectionItemName())});
         pairs.add(new String[]{"检查科室", deptName(record.getInspectionDeptId(), record.getInspectionDeptName())});
         pairs.add(new String[]{"检查部位", nullToDash(record.getBodyPart())});
-        pairs.add(new String[]{"检查时间", fmtTime(record.getExecuteTime())});
+        pairs.add(new String[]{"检查时间", fmtDate(record.getExecuteTime())});
         addInfoGrid(document, pairs, normalFont);
 
         document.add(paragraph(" ", normalFont));
@@ -166,7 +166,7 @@ public class ReportPdfServiceImpl implements ReportPdfService {
         addSignArea(document, normalFont,
                 "报告医师（签名）", reporterName, signImageByName(reporterName),
                 "审核医师（签名）", record.getAuditBy(), auditorSignImage(record.getAuditBy()));
-        addSeal(document, "medical");
+        addSeal(document, writer, "labexam");
 
         document.close();
         return baos.toByteArray();
@@ -175,7 +175,7 @@ public class ReportPdfServiceImpl implements ReportPdfService {
     private byte[] buildLaboratoryPdf(BizLaboratoryRecord record, List<BizLabResult> results) throws Exception {
         com.lowagie.text.Document document = new com.lowagie.text.Document(com.lowagie.text.PageSize.A4, 40, 40, 40, 40);
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        com.lowagie.text.pdf.PdfWriter.getInstance(document, baos);
+        com.lowagie.text.pdf.PdfWriter writer = com.lowagie.text.pdf.PdfWriter.getInstance(document, baos);
         document.open();
 
         com.lowagie.text.Font titleFont = titleFont();
@@ -195,7 +195,7 @@ public class ReportPdfServiceImpl implements ReportPdfService {
         pairs.add(new String[]{"检验项目", nullToDash(record.getLaboratoryItemName())});
         pairs.add(new String[]{"检验科室", deptName(record.getLaboratoryDeptId(), record.getLaboratoryDeptName())});
         pairs.add(new String[]{"标本", nullToDash(record.getSpecimenType())});
-        pairs.add(new String[]{"检验时间", fmtTime(record.getExecuteTime())});
+        pairs.add(new String[]{"检验时间", fmtDate(record.getExecuteTime())});
         addInfoGrid(document, pairs, normalFont);
 
         document.add(paragraph(" ", normalFont));
@@ -230,7 +230,7 @@ public class ReportPdfServiceImpl implements ReportPdfService {
         addSignArea(document, normalFont,
                 "检验者（签名）", reporterName, signImageByName(reporterName),
                 "审核者（签名）", record.getAuditBy(), auditorSignImage(record.getAuditBy()));
-        addSeal(document, "medical");
+        addSeal(document, writer, "labexam");
 
         document.close();
         return baos.toByteArray();
@@ -279,23 +279,27 @@ public class ReportPdfServiceImpl implements ReportPdfService {
     }
 
     /**
-     * 落款右侧加盖医院公章：右对齐贴在签名区下方，负向上偏移压到落款行；公章缺失或渲染失败时静默降级。
+     * 落款处加盖检查检验专用章：按签名行落版位置绝对定位，章心压在审核者签名一行右下侧；
+     * 透明底让签名与姓名透出；印章缺失或渲染失败时静默降级，不阻断 PDF 生成。
      */
-    private void addSeal(com.lowagie.text.Document document, String sealKey) {
+    private void addSeal(com.lowagie.text.Document document, com.lowagie.text.pdf.PdfWriter writer, String sealKey) {
         byte[] sealBytes = SealImageLoader.getSealBytes(sealKey);
         if (sealBytes == null) {
+            log.warn("印章资源缺失，本次报告未加盖专用章 sealKey={}", sealKey);
             return;
         }
         try {
+            float size = 96f;
             com.lowagie.text.Image seal = com.lowagie.text.Image.getInstance(sealBytes);
-            seal.scaleToFit(110, 110);
-            com.lowagie.text.Paragraph p = new com.lowagie.text.Paragraph();
-            p.setAlignment(com.lowagie.text.Element.ALIGN_RIGHT);
-            p.setSpacingBefore(-16);
-            p.add(new com.lowagie.text.Chunk(seal, 0, -10));
-            document.add(p);
+            seal.scaleAbsolute(size, size);
+            // 签名表格刚落下：verticalPosition 为表格底边，章心对准签名行中线，压在审核者签名右下侧
+            float lineBottom = writer.getVerticalPosition(true);
+            float centerX = document.right() - 46f;
+            float centerY = lineBottom - 8f;
+            seal.setAbsolutePosition(centerX - size / 2f, centerY - size / 2f);
+            writer.getDirectContent().addImage(seal);
         } catch (Exception e) {
-            log.warn("公章渲染失败，仅保留医师落款", e);
+            log.warn("专用章渲染失败，仅保留医师落款", e);
         }
     }
 
@@ -512,8 +516,9 @@ public class ReportPdfServiceImpl implements ReportPdfService {
         return TextUtil.hasText(value) ? value : "-";
     }
 
-    private String fmtTime(LocalDateTime time) {
-        return time != null ? time.format(DateFormats.DATETIME) : "-";
+    private String fmtDate(LocalDateTime time) {
+        // 报告单落款/检查时间只印年月日，不印时分秒
+        return time != null ? time.format(DateFormats.DATE) : "-";
     }
 
     /**

@@ -690,7 +690,7 @@ public class CheckupServiceImpl extends ServiceImpl<BizCheckupRecordMapper, BizC
     }
 
     /**
-     * 总检提交：写结论/建议 → 报告进入待审核，由另一名医师终检签发。
+     * 总检提交：写结论/建议 → 报告进入待审核，由另一名医师终审签发。
      *
      * <p>这里不再直接把登记置 4——「结果齐」和「报告已出」是两件事，中间的审核环节不能省。</p>
      */

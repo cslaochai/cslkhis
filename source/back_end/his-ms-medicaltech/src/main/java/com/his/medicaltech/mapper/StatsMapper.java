@@ -23,8 +23,15 @@ public interface StatsMapper {
     String NET = "SUM(f.amount)";
 
     String FEE_FROM = "FROM biz_fee_record f WHERE f.del_flag = 0 ";
-    String FEE_RANGE = "AND f.book_time >= CONCAT(#{start}, ' 00:00:00') "
-            + "AND f.book_time &lt;= CONCAT(#{end}, ' 23:59:59') ";
+    /**
+     * 日期区间条件走 {@code book_date}（book_time 的 VIRTUAL 生成列，由 MySQL 自动维护），
+     * 命中 idx_fee_bookdate_main / idx_fee_bookdate_type 的 range。
+     * 原来的 {@code f.book_time >= CONCAT(#{start},' 00:00:00')} 虽然也是范围，
+     * 但 book_time 是 DATETIME，和字符串拼出来的边界比较会放弃索引下推，实测全表扫。
+     * book_date 是 DATE，与 'yyyy-MM-dd' 常量比较是标准用法，索引照走。
+     */
+    String FEE_RANGE = "AND f.book_date >= #{start} "
+            + "AND f.book_date &lt;= #{end} ";
 
     // 门诊（挂号信息，时间轴 visit_date）
     // 口径：regist_status 5-已退号不计入门诊量；初/复诊只认 visit_type（revisit_type 已废弃全 NULL）
@@ -189,9 +196,13 @@ public interface StatsMapper {
     @Select("<script>SELECT IFNULL(ROUND(" + NET + ", 2), 0) " + FEE_FROM + "AND f.encounter_type = 2 " + FEE_RANGE + DEPT_FEE + "</script>")
     BigDecimal sumInpatientRevenue(@Param("start") String start, @Param("end") String end, @Param("deptId") Long deptId);
 
-    @Select("<script>SELECT DATE_FORMAT(f.book_time, '%m-%d') AS d, ROUND(" + NET + ", 2) AS amt "
+    /**
+     * 收入按天趋势：{@code GROUP BY f.book_date} 而不是按 DATE_FORMAT 表达式分组——
+     * 按表达式分组必须建临时表并扫全表，按索引列分组才能吃到 idx_fee_bookdate_main。
+     */
+    @Select("<script>SELECT DATE_FORMAT(f.book_date, '%m-%d') AS d, ROUND(" + NET + ", 2) AS amt "
             + FEE_FROM + FEE_RANGE + DEPT_FEE
-            + " GROUP BY DATE_FORMAT(f.book_time, '%m-%d') ORDER BY DATE_FORMAT(f.book_time, '%m-%d')</script>")
+            + " GROUP BY f.book_date ORDER BY f.book_date</script>")
     List<StatsOverviewVO.DateAmountRow> revTrend(@Param("start") String start, @Param("end") String end, @Param("deptId") Long deptId);
 
     @Select("<script>SELECT CASE f.item_type WHEN 1 THEN '挂号费' WHEN 2 THEN '西药' WHEN 3 THEN '中成药' "
@@ -202,9 +213,16 @@ public interface StatsMapper {
             + " GROUP BY f.item_type ORDER BY f.item_type</script>")
     List<StatsOverviewVO.NameAmountRow> revTypeDist(@Param("start") String start, @Param("end") String end, @Param("deptId") Long deptId);
 
-    @Select("<script>SELECT IFNULL(f.dept_name, '未分配科室') AS name, ROUND(" + NET + ", 2) AS amt "
-            + FEE_FROM + FEE_RANGE + DEPT_FEE
-            + " GROUP BY f.dept_name ORDER BY amt DESC LIMIT 10</script>")
+    /**
+     * 科室收入 TOP10：两段式——内层只按 dept_id 聚合金额（index-only），外层补科室名。
+     * 原来 {@code GROUP BY f.dept_name} 是按 varchar 快照分组，既走不了索引，
+     * 又会让改过名的同一科室拆成两根柱子。
+     */
+    @Select("<script>SELECT COALESCE(NULLIF(TRIM(d.dept_name), ''), '未分配科室') AS name, t.amt FROM ("
+            + "SELECT f.dept_id, ROUND(" + NET + ", 2) AS amt " + FEE_FROM + FEE_RANGE + DEPT_FEE
+            + " GROUP BY f.dept_id) t "
+            + "LEFT JOIN sys_department d ON d.id = t.dept_id AND d.del_flag = 0 "
+            + "ORDER BY t.amt DESC LIMIT 10</script>")
     List<StatsOverviewVO.NameAmountRow> revDeptTop(@Param("start") String start, @Param("end") String end, @Param("deptId") Long deptId);
 
     /**

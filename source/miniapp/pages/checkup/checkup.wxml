@@ -20,7 +20,7 @@
     <view class="kv"><text class="k">套餐</text><text class="v">{{detail.packageName}}</text></view>
     <view class="kv"><text class="k">体检日期</text><text class="v">{{detail.checkupDate}}</text></view>
     <view class="kv"><text class="k">状态</text><text class="v">{{detail.recordStatusText}}</text></view>
-    <view class="kv" wx:if="{{detail.doctorName}}"><text class="k">总检医生</text><text class="v">{{detail.doctorName}}</text></view>
+    <view class="kv" wx:if="{{detail.doctorName}}"><text class="k">总检医师</text><text class="v">{{detail.doctorName}}</text></view>
     <view class="kv" wx:if="{{detail.reportTime}}"><text class="k">报告时间</text><text class="v">{{detail.reportTime}}</text></view>
 
     <view class="block" wx:if="{{detail.conclusion}}">

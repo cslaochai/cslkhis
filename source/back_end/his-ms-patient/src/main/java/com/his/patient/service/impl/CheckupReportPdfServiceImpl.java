@@ -191,7 +191,7 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
         addSignArea(document, normalFont(),
                 "总检医师", TextUtil.trimToEmpty(report.getWriteBy()),
                 systemFacadeService.getEmployeeSignImage(report.getWriteById()),
-                "终审医生", TextUtil.trimToEmpty(report.getAuditBy()),
+                "终审医师", TextUtil.trimToEmpty(report.getAuditBy()),
                 systemFacadeService.getEmployeeSignImage(report.getAuditById()));
         Paragraph time = new Paragraph("签发时间："
                 + (report.getIssueTime() == null ? "" : report.getIssueTime().format(DATE_FMT))
@@ -511,7 +511,7 @@ public class CheckupReportPdfServiceImpl implements CheckupReportPdfService {
     }
 
     /**
-     * 落款签名区：左右两列，总检医师 / 终审医生。有笔迹图就只落笔迹，没有才打印姓名。
+     * 落款签名区：左右两列，总检医师 / 终审医师。有笔迹图就只落笔迹，没有才打印姓名。
      */
     private void addSignArea(Document document, com.lowagie.text.Font normalFont,
                              String reporterLabel, String reporterName, String reporterImage,

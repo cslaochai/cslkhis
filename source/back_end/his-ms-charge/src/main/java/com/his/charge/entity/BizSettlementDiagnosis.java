@@ -41,6 +41,11 @@ public class BizSettlementDiagnosis extends BaseEntity {
     private String icdCode;
 
     /**
+     * 医保版贯标码（报盘上传用；与 icdCode 并存，不覆盖临床码）
+     */
+    private String ybCode;
+
+    /**
      * 诊断名称
      */
     private String icdName;

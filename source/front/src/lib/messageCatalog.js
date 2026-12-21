@@ -298,6 +298,15 @@ const CATALOG = {
         severity: 'info', kind: 'notify',
         owner: '', permissions: ['portal:messages:view'],
     },
+    // 接通发送方（CriticalNoticeServiceImpl.notifySeniorReview）：病危/重通知由告知医师电子签发后
+    // → 投「上级审签」待办给同科室、持 ipd:criticalNotice:edit、职称 201/301/401 的上级医师（排除告知医师本人）。
+    // 待办型：闭环动作是「本人复签」，点已读不算签；复签 / 家属签收 / 作废三处后端 closeTodoByBiz 收口。
+    // urgent 取目录口径：这一条挡着家属签收，病危单晚一小时复签，告知事实就晚一小时成立。
+    'notice-review': {
+        label: '病危通知上级审签', tagClass: 'bg-rose-100 text-rose-700',
+        severity: 'urgent', kind: 'task',
+        owner: '主治及以上上级医师', permissions: ['ipd:criticalNotice:edit'],
+    },
     // 接通发送方（DeathCertificateServiceImpl.notifyOverdue）：已开具且逾院内上报时限仍未上报
     // → 每日一条提醒病案/防保科补报（定时 09:00 + POST /patient/death/cert/notifyOverdue 补跑）。
     // 上报动作在死亡证明工作台上报台账完成 → 通知型。
@@ -393,6 +402,9 @@ const PAYLOAD_FIELD_LABELS = {
     reportNo: '检验号',
     deadlineTime: '处理时限',
     overdue: '是否超时',
+    noticeNo: '通知单号',
+    noticeTypeText: '通知类别',
+    doctorName: '告知医师',
 }
 
 /** payload 是 JSON 字符串（SysMessageVO.payload 为 String），脏数据不能把详情表打断 */
@@ -535,6 +547,8 @@ const PAYLOAD_KEYS = [
     ['overdueDays', '超期天数'],
     ['verifyNurse', '校对护士'],
     ['arrears', '欠费'],
+    ['noticeNo', '通知单号'],
+    ['noticeTypeText', '类别'],
 ]
 
 /**

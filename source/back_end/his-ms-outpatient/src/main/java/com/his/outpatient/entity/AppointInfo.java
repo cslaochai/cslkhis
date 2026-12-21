@@ -177,6 +177,16 @@ public class AppointInfo extends BaseEntity {
     private Long revisitRecordId;
 
     /**
+     * 就诊科室指引命中的规则ID（biz_triage_rule.id）；患者直接报科、复诊号为空。
+     */
+    private Long triageRuleId;
+
+    /**
+     * 科室选择来源（1-患者自述 2-系统建议 3-导诊建议 4-复诊）。
+     */
+    private Integer deptPickSource;
+
+    /**
      * 退号时间
      */
     private LocalDateTime refundTime;

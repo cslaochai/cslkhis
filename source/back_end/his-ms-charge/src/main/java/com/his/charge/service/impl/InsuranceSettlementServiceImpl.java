@@ -44,6 +44,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -1016,10 +1017,12 @@ public class InsuranceSettlementServiceImpl
             diags.addAll(drgSimMapper.selectDiagRows(admissionId));
             payload.setOpers(drgSimMapper.selectOperRows(admissionId));
         }
+        // 清单主诊断的贯标码：病案明细（上面那批）为空时用它兜底，绝不回退成临床码
+        String mainYbCode = loadMainDiagYbCode(s.getId());
         if (diags.isEmpty() && TextUtil.hasText(s.getDiagnosisCode())) {
             InsuranceUploadPayloadVO.Diag main = new InsuranceUploadPayloadVO.Diag();
             main.setDiagType(1);
-            main.setDiagCode(s.getDiagnosisCode());
+            main.setDiagCode(mainYbCode);
             main.setDiagName(TextUtil.hasText(s.getDiagnosisName()) ? s.getDiagnosisName() : s.getDiagnosis());
             diags.add(main);
         }
@@ -1028,12 +1031,56 @@ public class InsuranceSettlementServiceImpl
         if (!hasMain && TextUtil.hasText(s.getDiagnosisCode())) {
             InsuranceUploadPayloadVO.Diag main = new InsuranceUploadPayloadVO.Diag();
             main.setDiagType(1);
-            main.setDiagCode(s.getDiagnosisCode());
+            main.setDiagCode(mainYbCode);
             main.setDiagName(TextUtil.hasText(s.getDiagnosisName()) ? s.getDiagnosisName() : s.getDiagnosis());
             diags.add(0, main);
         }
         payload.setDiags(diags);
+        // 报文头的主诊断码同步成贯标码：医保端校验头与明细一致，头是临床码会被判「主诊断不符」
+        if (TextUtil.hasText(mainYbCode)) {
+            visit.setDiagnosisCode(mainYbCode);
+        }
+        // 上传前的口径闸门：4101 的编码位只认医保版贯标码
+        assertAllCodesStd(diags, payload.getOpers());
         return toPrettyJson(payload);
+    }
+
+    /** 清单主诊断的医保贯标码（无明细或无贯标码时返回 null） */
+    private String loadMainDiagYbCode(Long settlementId) {
+        List<BizSettlementDiagnosis> rows = bizSettlementDiagnosisMapper.selectList(
+                new LambdaQueryWrapper<BizSettlementDiagnosis>()
+                        .eq(BizSettlementDiagnosis::getSettlementId, settlementId));
+        BizSettlementDiagnosis main = rows.stream()
+                .filter(d -> Objects.equals(1, d.getDiagType()))
+                .findFirst()
+                .orElse(rows.isEmpty() ? null : rows.get(0));
+        return main == null ? null : main.getYbCode();
+    }
+
+    /**
+     * 上传前口径闸门：任一条诊断/手术没有贯标码就整单拦下
+     *
+     * <p>不拦的后果是报盘「成功」、医保端回「编码不存在」或分到低权重组，医院少收钱且查不出原因。
+     */
+    private void assertAllCodesStd(List<InsuranceUploadPayloadVO.Diag> diags,
+                                   List<InsuranceUploadPayloadVO.Oper> opers) {
+        List<String> unmapped = new ArrayList<>();
+        for (InsuranceUploadPayloadVO.Diag d : diags) {
+            if (!TextUtil.hasText(d.getDiagCode())) {
+                unmapped.add("诊断「" + TextUtil.nullToEmpty(d.getDiagName()) + "」");
+            }
+        }
+        if (opers != null) {
+            for (InsuranceUploadPayloadVO.Oper o : opers) {
+                if (!TextUtil.hasText(o.getOperCode())) {
+                    unmapped.add("手术「" + TextUtil.nullToEmpty(o.getOperName()) + "」");
+                }
+            }
+        }
+        if (!unmapped.isEmpty()) {
+            throw new BusinessException("医保上传被拦截：" + String.join("、", unmapped)
+                    + " 未解析出医保版贯标码。请到「编码字典→医保对照」补一对多选定或改选贯标码后重试");
+        }
     }
 
     // 内部：杂项

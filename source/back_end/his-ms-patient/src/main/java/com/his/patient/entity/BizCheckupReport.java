@@ -12,7 +12,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
- * 体检报告（总检 → 终检两级签发）。
+ * 体检报告（总检 → 终审两级签发）。
  *
  * <p>与体检登记一对一：登记 3 只代表结果齐了，报告能否出具看本表状态。
  * 已签发的 PDF 与签名元数据留在本表，退回重出只升 version，不覆盖历史结论。</p>
@@ -61,6 +61,7 @@ public class BizCheckupReport extends BaseEntity {
     /** 防疫/传染病项目阳性汇总 */
     private String infectiousSummary;
 
+    /** 总检医师（提交人） */
     private String writeBy;
 
     @JsonSerialize(using = ToStringSerializer.class)
@@ -68,6 +69,7 @@ public class BizCheckupReport extends BaseEntity {
 
     private LocalDateTime writeTime;
 
+    /** 终审医师（审核签发人） */
     private String auditBy;
 
     @JsonSerialize(using = ToStringSerializer.class)

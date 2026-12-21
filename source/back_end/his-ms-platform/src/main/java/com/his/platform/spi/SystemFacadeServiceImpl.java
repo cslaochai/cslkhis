@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.his.common.enums.DeptNodeTypeEnum;
 import com.his.common.enums.DeptTypeEnum;
 import com.his.common.enums.EnableStatusEnum;
+import com.his.common.enums.IcdStdRelationEnum;
 import com.his.common.enums.YesOrNoEnum;
 import com.his.spi.dto.PatientAccountCreateDTO;
 import com.his.spi.service.SystemFacadeService;
@@ -13,6 +14,7 @@ import com.his.spi.vo.DictItemVO;
 import com.his.spi.vo.EmployeeBriefVO;
 import com.his.spi.vo.EmployeePostBriefVO;
 import com.his.spi.vo.Icd10BriefVO;
+import com.his.spi.vo.IcdStdResolveVO;
 import com.his.spi.vo.RoleBriefVO;
 import com.his.spi.vo.UserBriefVO;
 import com.his.spi.vo.WardBriefVO;
@@ -23,6 +25,7 @@ import com.his.platform.entity.SysDictData;
 import com.his.platform.entity.SysEmployee;
 import com.his.platform.entity.SysEmployeePost;
 import com.his.platform.entity.SysIcd10;
+import com.his.platform.entity.SysIcdMapping;
 import com.his.platform.entity.SysRole;
 import com.his.platform.entity.SysUser;
 import com.his.platform.entity.SysWard;
@@ -37,6 +40,7 @@ import com.his.platform.mapper.SysWardMapper;
 import com.his.platform.service.DeptCacheService;
 import com.his.platform.service.DictCacheService;
 import com.his.platform.service.Icd10Service;
+import com.his.platform.service.IcdStdMappingService;
 import com.his.platform.service.SysUserService;
 import com.his.common.util.TextUtil;
 import lombok.RequiredArgsConstructor;
@@ -80,6 +84,8 @@ public class SystemFacadeServiceImpl implements SystemFacadeService {
     private final DeptCacheService deptCacheService;
 
     private final Icd10Service icd10Service;
+
+    private final IcdStdMappingService icdStdMappingService;
 
     @Override
     public DeptBriefVO findDepartment(Long deptId) {
@@ -476,6 +482,52 @@ public class SystemFacadeServiceImpl implements SystemFacadeService {
     @Override
     public void refreshIcd10Cache() {
         icd10Service.refreshCache();
+    }
+
+    /**
+     * 临床码 → 医保贯标码。只认已核对对照，绝不按字符串规则猜：
+     * 临床版 {@code J18.001} 与医保版 {@code J18.000x001} 的扩展序号由医保局编定，非同一序列。
+     */
+    @Override
+    public IcdStdResolveVO resolveIcdStd(Integer srcKind, String srcCode) {
+        IcdStdResolveVO vo = new IcdStdResolveVO();
+        vo.setSrcCode(srcCode);
+        List<SysIcdMapping> rows = icdStdMappingService.resolve(srcKind, srcCode);
+        if (rows.isEmpty()) {
+            // 未维护不是「无对应」：前者是本院还没做对照，后者是国家目录里确实没有。
+            // 不在这里按 code_std 或码长猜「本身就是贯标码」——码表 code_std 已漂移（J18.001/J18.000/J18.000x001
+            // 同标 1），猜出来的结果比不判更危险。本身即贯标码的，由编码员在「医保对照」页录一条自己对自己的对照。
+            vo.setState(4);
+            vo.setStateText("未维护医保对照");
+            vo.setCandidates(List.of());
+            return vo;
+        }
+        boolean noMatch = rows.stream()
+                .anyMatch(r -> Objects.equals(IcdStdRelationEnum.NO_MATCH.getCode(), r.getRelation()));
+        if (noMatch) {
+            vo.setState(3);
+            vo.setStateText("医保目录无对应码");
+            vo.setCandidates(List.of());
+            return vo;
+        }
+        List<String> codes = rows.stream()
+                .map(SysIcdMapping::getYbCode)
+                .filter(TextUtil::hasText)
+                .distinct()
+                .toList();
+        if (codes.size() == 1 && rows.size() == 1
+                && Objects.equals(IcdStdRelationEnum.ONE_TO_ONE.getCode(), rows.get(0).getRelation())) {
+            vo.setState(1);
+            vo.setStateText("已确定医保码");
+            vo.setYbCode(codes.get(0));
+            vo.setCandidates(codes);
+            return vo;
+        }
+        // 一对多，或数据上出现多行（含一对一却配了多条）一律交编码员选，程序不代选
+        vo.setState(2);
+        vo.setStateText("医保码存在多选，需编码员确认");
+        vo.setCandidates(codes);
+        return vo;
     }
 
     private List<DeptBriefVO> toDeptBriefList(List<SysDepartment> departments) {

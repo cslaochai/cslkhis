@@ -191,6 +191,7 @@ CREATE TABLE `biz_fee_record` (
   `orig_fee_id` bigint COMMENT '红冲双向指针',
   `refunded_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '累计已冲金额',
   `book_time` datetime NOT NULL DEFAULT (now()) COMMENT '记账时间',
+  `book_date` date GENERATED ALWAYS AS (date(`book_time`)) VIRTUAL COMMENT '记账日期（book_time 的日期部分）',
   `book_by_id` bigint COMMENT '记账人员工ID',
   `book_by_name` varchar(64) COMMENT '记账人姓名（快照）',
   `bill_id` bigint COMMENT '所属结算账单ID',
@@ -204,12 +205,11 @@ CREATE TABLE `biz_fee_record` (
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_fee_no` (`fee_no`),
-  KEY `idx_fee_patient` (`patient_id`,`book_time`),
   KEY `idx_fee_encounter` (`encounter_type`,`encounter_id`),
-  KEY `idx_fee_settle` (`fee_status`,`bill_id`),
-  KEY `idx_fee_dept_time` (`dept_id`,`book_time`),
   KEY `idx_fee_source` (`source_type`,`source_id`),
-  KEY `idx_fee_book_time` (`book_time`)
+  KEY `idx_fee_dept_date` (`dept_id`,`book_date`,`amount`,`del_flag`),
+  KEY `idx_fee_bookdate_main` (`book_date`,`dept_id`,`encounter_type`,`amount`,`del_flag`),
+  KEY `idx_fee_bookdate_type` (`book_date`,`item_type`,`amount`,`del_flag`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='费用记账流水';
 
 -- ----------------------------

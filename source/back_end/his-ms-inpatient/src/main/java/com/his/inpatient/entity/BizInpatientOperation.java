@@ -61,6 +61,11 @@ public class BizInpatientOperation extends BaseEntity {
     private String operationCode;
 
     /**
+     * 医保版贯标编码（上传医保用；为空表示尚未解析出对照，不得回退成 operationCode 上传）
+     */
+    private String ybCode;
+
+    /**
      * 手术操作名称
      */
     private String operationName;
