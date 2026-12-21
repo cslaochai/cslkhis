@@ -57,6 +57,7 @@ import com.his.inpatient.service.BedTeamService;
 import com.his.inpatient.service.InpatientService;
 import com.his.inpatient.support.SummaryOperationSeq;
 import com.his.inpatient.support.InpatientTransferConst;
+import com.his.inpatient.support.BedScopeOptions;
 import com.his.inpatient.vo.*;
 import com.his.spi.vo.BedVO;
 import com.his.spi.vo.WardVO;
@@ -1075,8 +1076,21 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         summary.setDischargeWay(dto.getDischargeWay());
         summary.setDeathFlag(deathFlag);
         summary.setReadmit31d(readmit31d ? 1 : 0);
-        if (summary.getSummaryStatus() == null || summary.getSummaryStatus() == SummaryStatusEnum.DRAFT.getCode()) {
-            summary.setSummaryStatus(SummaryStatusEnum.SUBMITTED.getCode());
+        // 首页「已提交」的门槛是这份病案齐套：出院记录已签名 + 主诊断 ICD 编码已录。
+        // 缺项就留在草稿，由病案室补齐后再提交 —— 真实医院首页本来就是编码员提交的，
+        // 出院那一刻无条件置「已提交」等于自己给自己的病案签字，归档时才发现缺出院记录。
+        boolean recordSigned = dischargeRecordId != null;
+        boolean diagnosisCoded = TextUtil.hasText(summary.getMainDiagnosisCode());
+        if (summary.getSummaryStatus() == null
+                || Objects.equals(SummaryStatusEnum.DRAFT.getCode(), summary.getSummaryStatus())) {
+            if (recordSigned && diagnosisCoded) {
+                summary.setSummaryStatus(SummaryStatusEnum.SUBMITTED.getCode());
+            } else {
+                summary.setSummaryStatus(SummaryStatusEnum.DRAFT.getCode());
+                summary.setRemark((recordSigned ? "" : "出院记录未签名；")
+                        + (diagnosisCoded ? "" : "主诊断ICD编码未录入；")
+                        + "首页保持草稿，补齐后由病案室提交");
+            }
         }
         bizInpatientSummaryMapper.updateById(summary);
 
@@ -1386,6 +1400,10 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
     private BedMapVO bedMap(BedMapQueryDTO query, boolean hospitalBoard) {
         BedMapVO result = new BedMapVO();
 
+        // 下拉数据一次取回：科室下拉与病区下拉原本各打一条全表聚合（两条 SQL 扫同一张 sys_bed），
+        // 现在一条「科室 × 病区」分组查询，两个下拉在内存里折叠
+        List<BedScopeCountVO> scopeRows = bedMapMapper.selectBedScopeCounts();
+
         // 1) 科室收口
         Long deptId;
         Set<Long> deptIds;
@@ -1439,11 +1457,11 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         result.setSummary(summarize(beds));
         if (hospitalBoard) {
             // 大屏的科室下拉要能切到全院，与岗位授权无关
-            result.setDeptOptions(bedMapMapper.selectDeptOptions());
-            result.setWardOptions(bedMapMapper.selectWardOptions(deptIds));
+            result.setDeptOptions(BedScopeOptions.deptOptions(scopeRows));
+            result.setWardOptions(BedScopeOptions.wardOptions(scopeRows, deptIds));
         } else {
-            result.setDeptOptions(resolveDeptOptions(deptId, result.getDeptName()));
-            result.setWardOptions(bedMapMapper.selectWardOptions(deptIds));
+            result.setDeptOptions(resolveDeptOptions(scopeRows, deptId, result.getDeptName()));
+            result.setWardOptions(BedScopeOptions.wardOptions(scopeRows, deptIds));
         }
         return result;
     }
@@ -1508,10 +1526,11 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
     /**
      * 科室下拉：按授权范围收口，且只保留真的有床位的科室
      */
-    private List<BedMapVO.DeptOption> resolveDeptOptions(Long currentDeptId, String currentDeptName) {
+    private List<BedMapVO.DeptOption> resolveDeptOptions(List<BedScopeCountVO> scopeRows,
+                                                        Long currentDeptId, String currentDeptName) {
         Set<Long> allowed = deptScopeService.allowedDeptIds();
         List<BedMapVO.DeptOption> options = new ArrayList<>();
-        for (BedMapVO.DeptOption option : bedMapMapper.selectDeptOptions()) {
+        for (BedMapVO.DeptOption option : BedScopeOptions.deptOptions(scopeRows)) {
             if (allowed == null || allowed.contains(option.getDeptId())) {
                 options.add(option);
             }

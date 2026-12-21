@@ -291,7 +291,7 @@ public class MedicalRecordSaveDTO {
         private Boolean isLongPrescription;
 
         /**
-         * 长处方用药天数（1~90），isLongPrescription=true 时必填
+         * 长处方用药天数（1~84，最长 12 周），isLongPrescription=true 时必填
          */
         private Integer longPrescriptionDays;
 

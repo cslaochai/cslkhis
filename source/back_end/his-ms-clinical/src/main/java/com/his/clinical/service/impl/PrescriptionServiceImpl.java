@@ -199,7 +199,7 @@ public class PrescriptionServiceImpl extends ServiceImpl<BizMedicalRecordMapper,
             throw new BusinessException("处方 " + p.getPrescriptionNo() + " 为长处方（用药 " + longDays
                     + " 天，超过 4 周），签发前须确认：病历已记录评估、患者已签字确认、3 个月内复诊/随访记录齐全");
         }
-        // 留痕：意见进药师签名 remark 与审方流水，事后能回答「这张 90 天的方是谁核的、核了什么」
+        // 留痕：意见进药师签名 remark 与审方流水，事后能回答「这张长期处方是谁核的、核了什么」
         if (longOver) {
             opinion = (TextUtil.hasText(opinion) ? opinion.trim() + "；" : "")
                     + "长处方专项已核对（用药 " + longDays + " 天）";

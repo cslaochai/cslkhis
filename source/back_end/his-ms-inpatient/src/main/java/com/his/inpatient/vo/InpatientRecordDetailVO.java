@@ -256,6 +256,21 @@ public class InpatientRecordDetailVO implements Serializable {
     private String diagnosisCode;
 
     /**
+     * 入院诊断编码（出院记录展示用，取入院登记时录入的入院诊断）
+     */
+    private String admitDiagnosisCode;
+
+    /**
+     * 入院诊断名称
+     */
+    private String admitDiagnosisName;
+
+    /**
+     * 出院诊断明细（主诊断 + 其他诊断，均带 ICD 编码；来自文书自身的诊断快照）
+     */
+    private List<DiagnosisVO> diagnoses;
+
+    /**
      * 诊疗计划 / 处理意见
      */
     private String treatmentPlan;
@@ -374,6 +389,72 @@ public class InpatientRecordDetailVO implements Serializable {
      * 让前端不必自己拼这段话（后端给文案，前端只展示 —— 与 P1 医嘱按钮同一口径）
      */
     private String signLockHint;
+
+    /**
+     * 上级审签医师姓名（主治医师及以上，未审签时为 null）
+     */
+    private String seniorDoctorName;
+
+    /**
+     * 上级审签状态（0-未签名 1-已签名 2-签名已失效）
+     */
+    private Integer seniorSignStatus;
+
+    /**
+     * 上级审签状态文案
+     */
+    private String seniorSignStatusText;
+
+    /**
+     * 上级审签签名ID
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long seniorSignId;
+
+    /**
+     * 上级审签时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime seniorReviewTime;
+
+    /**
+     * 上级审签签名时刻
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime seniorSignedTime;
+
+    /**
+     * 是否可提交上级审签（本文书已由书写医师签名、且尚无有效上级审签时为 true；
+     * 职称/科室等硬条件仍由服务端在提交时校验）
+     */
+    private Boolean canSeniorReview;
+
+    /**
+     * 出院诊断明细行
+     */
+    @Data
+    public static class DiagnosisVO implements Serializable {
+
+        /**
+         * 诊断类型（1-主要诊断 2-其他诊断）
+         */
+        private Integer diagType;
+
+        /**
+         * 诊断类型文案
+         */
+        private String diagTypeText;
+
+        /**
+         * ICD-10 编码
+         */
+        private String icdCode;
+
+        /**
+         * 诊断名称
+         */
+        private String icdName;
+    }
 
     /**
      * 单个结构化要素的明细

@@ -37,6 +37,11 @@ export function archiveInpatientRecord(data, config) {
     return request.post('/patient/inpatient/record/archive', data, config)
 }
 
+// 出院记录 / 死亡记录上级审签（书写医师签名后，由主治医师及以上职称的上级医师复核签名）
+export function seniorReviewInpatientRecord(data) {
+    return request.post('/patient/inpatient/record/seniorReview', data)
+}
+
 // 修改日志分页（docType / recordId / recordNo / admissionId）
 export function getInpatientRecordLogs(params) {
     return request.get('/patient/inpatient/record/logs', {params})

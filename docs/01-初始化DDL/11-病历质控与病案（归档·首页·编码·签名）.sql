@@ -286,7 +286,8 @@ CREATE TABLE `biz_emr_signature` (
   KEY `idx_sig_biz` (`biz_type`,`biz_id`,`chain_no`),
   KEY `idx_sig_signer` (`signer_id`,`signed_time`),
   KEY `idx_sig_status` (`sign_status`,`verify_status`),
-  KEY `idx_sig_time` (`signed_time`)
+  KEY `idx_sig_time` (`signed_time`),
+  KEY `idx_sig_sum` (`del_flag`,`biz_type`,`sign_status`,`verify_status`,`signed_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='电子签名证据';
 
 -- ----------------------------
@@ -407,6 +408,13 @@ CREATE TABLE `biz_inpatient_record` (
   `sign_status` tinyint NOT NULL DEFAULT '0' COMMENT '签名状态（0-未签名 1-已签名 2-签名已失效）',
   `sign_id` bigint COMMENT '当前有效签名ID',
   `signed_time` datetime COMMENT '最近一次签名时刻',
+  `diagnosis_list` text COMMENT '出院诊断明细快照（JSON：诊断类型/ICD编码/诊断名称）',
+  `senior_doctor_id` bigint COMMENT '上级审签医师ID',
+  `senior_doctor_name` varchar(64) COMMENT '上级审签医师姓名',
+  `senior_review_time` datetime COMMENT '上级审签时间',
+  `senior_sign_status` tinyint NOT NULL DEFAULT '0' COMMENT '上级审签状态（0-未签名 1-已签名 2-签名已失效）',
+  `senior_sign_id` bigint COMMENT '上级审签签名ID',
+  `senior_signed_time` datetime COMMENT '上级审签签名时刻',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
   `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
   `update_by` varchar(64) NOT NULL COMMENT '更新人',

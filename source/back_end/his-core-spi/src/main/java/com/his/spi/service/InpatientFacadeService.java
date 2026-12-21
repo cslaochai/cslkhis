@@ -101,6 +101,12 @@ public interface InpatientFacadeService {
     boolean isSummaryArchived(Long admissionId);
 
     /**
+     * 首页就绪快照（出院结算齐套校验用）：主诊断 ICD 编码是结算/医保上传/DRG 分组的依据，
+     * 没有编码的病例不能办理出院结算。首页不存在返回 {@code null}。
+     */
+    com.his.spi.vo.InpatientSummaryBriefVO findSummaryBrief(Long admissionId);
+
+    /**
      * 把首页标记为「输血病例」；首页尚不存在时静默跳过
      */
     void markSummaryTransfused(Long admissionId);

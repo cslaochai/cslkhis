@@ -3,8 +3,7 @@ package com.his.clinical.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.clinical.entity.BizSurveyDispatch;
-import com.his.clinical.vo.SurveyChannelStatVO;
-import com.his.clinical.vo.SurveyDispatchCountVO;
+import com.his.clinical.vo.SurveyDispatchStatRowVO;
 import com.his.clinical.vo.SurveyDispatchVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -74,71 +73,37 @@ public interface BizSurveyDispatchMapper extends BaseMapper<BizSurveyDispatch> {
                                      @Param("templateId") Long templateId);
 
     /**
-     * 回收状态分布（key=dispatch_status，c=条数）
+     * 看板发放侧的一次聚合：按「渠道 × 状态」分组，同时给出区间内条数与超截止条数。
+     *
+     * <p>看板原来打三条 SQL（状态分布 / 渠道分布 / 超截止未回收），三条都扫同一张
+     * {@code biz_survey_dispatch}。合并成一条分组查询后：
+     * 状态合计 = 同状态各行 cntInRange 相加；渠道合计 = 同渠道各行相加；超截止 = 各行 overdue 相加。
+     * 注意超截止与日期区间无关（原 countOverdue 就不带日期条件），所以它在 CASE 里单独算，不吃区间过滤。
      */
     @Select("""
             <script>
-            SELECT d.dispatch_status AS k, COUNT(*) AS c
+            SELECT d.channel AS channel,
+                   d.dispatch_status AS status,
+                   COUNT(CASE WHEN (#{dateFrom} IS NULL OR d.create_time &gt;= #{dateFrom})
+                                AND (#{dateTo} IS NULL
+                                     OR d.create_time &lt;= CONCAT(#{dateTo}, ' 23:59:59'))
+                         THEN 1 END) AS cntInRange,
+                   COUNT(CASE WHEN d.dispatch_status &lt; 3 AND d.expire_time IS NOT NULL
+                                AND d.expire_time &lt; NOW() THEN 1 END) AS overdue
               FROM biz_survey_dispatch d
              WHERE d.del_flag = 0
                <if test="templateId != null"> AND d.template_id = #{templateId}</if>
                <if test="sourceType != null"> AND d.source_type = #{sourceType}</if>
-               <if test="dateFrom != null and dateFrom != ''"> AND d.create_time &gt;= #{dateFrom}</if>
-               <if test="dateTo != null and dateTo != ''"> AND d.create_time &lt;= CONCAT(#{dateTo}, ' 23:59:59')</if>
                <if test="scopeDeptIds != null and scopeDeptIds.size() > 0">
                  AND d.dept_id IN
                  <foreach collection="scopeDeptIds" item="sd" open="(" separator="," close=")">#{sd}</foreach>
                </if>
-             GROUP BY d.dispatch_status
+             GROUP BY d.channel, d.dispatch_status
             </script>
             """)
-    List<SurveyDispatchCountVO> countByStatus(@Param("templateId") Long templateId,
-                                             @Param("sourceType") Integer sourceType,
-                                             @Param("dateFrom") String dateFrom,
-                                             @Param("dateTo") String dateTo,
-                                             @Param("scopeDeptIds") List<Long> scopeDeptIds);
-
-    /**
-     * 超截止仍未回收的条数（看板「待催办」）
-     */
-    @Select("""
-            <script>
-            SELECT COUNT(*) FROM biz_survey_dispatch d
-             WHERE d.del_flag = 0 AND d.dispatch_status &lt; 3
-               AND d.expire_time IS NOT NULL AND d.expire_time &lt; NOW()
-               <if test="templateId != null"> AND d.template_id = #{templateId}</if>
-               <if test="sourceType != null"> AND d.source_type = #{sourceType}</if>
-               <if test="scopeDeptIds != null and scopeDeptIds.size() > 0">
-                 AND d.dept_id IN
-                 <foreach collection="scopeDeptIds" item="sd" open="(" separator="," close=")">#{sd}</foreach>
-               </if>
-            </script>
-            """)
-    Long countOverdue(@Param("templateId") Long templateId,
-                      @Param("sourceType") Integer sourceType,
-                      @Param("scopeDeptIds") List<Long> scopeDeptIds);
-
-    /**
-     * 按渠道的发放/回收（把「发出去永远收不回」的渠道显式暴露出来）
-     */
-    @Select("""
-            <script>
-            SELECT d.channel AS k, COUNT(*) AS total,
-                   SUM(CASE WHEN d.dispatch_status = 3 THEN 1 ELSE 0 END) AS recycled
-              FROM biz_survey_dispatch d
-             WHERE d.del_flag = 0
-               <if test="templateId != null"> AND d.template_id = #{templateId}</if>
-               <if test="dateFrom != null and dateFrom != ''"> AND d.create_time &gt;= #{dateFrom}</if>
-               <if test="dateTo != null and dateTo != ''"> AND d.create_time &lt;= CONCAT(#{dateTo}, ' 23:59:59')</if>
-               <if test="scopeDeptIds != null and scopeDeptIds.size() > 0">
-                 AND d.dept_id IN
-                 <foreach collection="scopeDeptIds" item="sd" open="(" separator="," close=")">#{sd}</foreach>
-               </if>
-             GROUP BY d.channel ORDER BY d.channel
-            </script>
-            """)
-    List<SurveyChannelStatVO> countByChannel(@Param("templateId") Long templateId,
-                                              @Param("dateFrom") String dateFrom,
-                                              @Param("dateTo") String dateTo,
-                                              @Param("scopeDeptIds") List<Long> scopeDeptIds);
+    List<SurveyDispatchStatRowVO> statDashboard(@Param("templateId") Long templateId,
+                                                @Param("sourceType") Integer sourceType,
+                                                @Param("dateFrom") String dateFrom,
+                                                @Param("dateTo") String dateTo,
+                                                @Param("scopeDeptIds") List<Long> scopeDeptIds);
 }

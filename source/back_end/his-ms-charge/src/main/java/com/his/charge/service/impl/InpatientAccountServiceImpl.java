@@ -28,6 +28,7 @@ import com.his.spi.service.SysMessageService;
 import com.his.spi.service.SystemFacadeService;
 import com.his.spi.vo.AdmissionBriefVO;
 import com.his.spi.vo.EmployeeBriefVO;
+import com.his.spi.vo.InpatientSummaryBriefVO;
 import com.his.spi.vo.PatientBriefVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -188,6 +189,9 @@ public class InpatientAccountServiceImpl extends ServiceImpl<BizAlertMapper, Biz
     public InpatientSettlementVO settle(InpatientSettlementUpsertDTO dto) {
         // 试算里已经做了"已结算不能再结"与"没有待结算费用"的校验，这里复用，不复制一份规则
         preview(dto.getAdmissionId(), dto.getSettleMode());
+        // 出院结算的真实前置：首页主诊断 ICD 编码。医保上传、DRG/DIP 分组、结算清单都拿它当主键口径，
+        // 没有编码的病例结了账也传不上去（窗口只能退单重来），所以在出账这一步硬拦，不放行到事后补。
+        assertSummaryDiagnosisCoded(dto.getAdmissionId());
         AdmissionBriefVO admission = requireAdmission(dto.getAdmissionId());
         PatientBriefVO patient = patientFacadeService.findPatient(admission.getPatientId());
 
@@ -206,9 +210,26 @@ public class InpatientAccountServiceImpl extends ServiceImpl<BizAlertMapper, Biz
         return toSettlementVO(settled, arrears);
     }
 
+    /**
+     * 出院结算的前置校验：病案首页存在且有主诊断 ICD 编码。
+     *
+     * <p>为什么卡在这里而不是卡出院：患者离院是护士站的事，人不能因为医生没写完病历走不了；
+     * 但<b>钱和医保</b>必须等诊断编码齐了才能结 —— 医保上传、DRG/DIP 分组、结算清单都以主诊断编码为准，
+     * 先结了再补编码，窗口就得退单重结。这是三甲 HIS 里真正会拦人的那一道。
+     */
+    private void assertSummaryDiagnosisCoded(Long admissionId) {
+        InpatientSummaryBriefVO summary = inpatientFacadeService.findSummaryBrief(admissionId);
+        if (summary == null) {
+            throw new BusinessException("该患者病案首页尚未生成，不能办理出院结算");
+        }
+        if (!TextUtil.hasText(summary.getMainDiagnosisCode())) {
+            throw new BusinessException("该患者病案首页主诊断尚未录入 ICD 编码，不能办理出院结算"
+                    + "（医保上传与 DRG/DIP 分组都以主诊断编码为准）；请先在病案首页补齐主要诊断后再结算");
+        }
+    }
+
     @Override
-    public InpatientSettlementVO settlementDetail(Long admissionId) {
-        BizSettlementBill bill = settlementBillService.latestDischargeBill(admissionId);
+    public InpatientSettlementVO settlementDetail(Long admissionId) {        BizSettlementBill bill = settlementBillService.latestDischargeBill(admissionId);
         if (bill == null) {
             return null;
         }

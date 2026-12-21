@@ -17,6 +17,7 @@ import com.his.common.util.TimeUtil;
 import com.his.inpatient.dto.*;
 import com.his.inpatient.entity.*;
 import com.his.inpatient.mapper.*;
+import com.his.inpatient.support.BedScopeOptions;
 import com.his.inpatient.service.BedCenterService;
 import com.his.inpatient.service.InpatientService;
 import com.his.inpatient.vo.*;
@@ -758,7 +759,9 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
     @Override
     public BedMapVO bedMap(BedMapQueryDTO query) {
         BedMapVO result = new BedMapVO();
-        List<BedMapVO.DeptOption> deptOptions = bedMapMapper.selectDeptOptions();
+        // 科室下拉与病区下拉共用这一份「科室 × 病区」床位数：原来两个下拉各扫一次 sys_bed
+        List<BedScopeCountVO> scopeRows = bedMapMapper.selectBedScopeCounts();
+        List<BedMapVO.DeptOption> deptOptions = BedScopeOptions.deptOptions(scopeRows);
         result.setDeptOptions(deptOptions);
 
         // 1) 科室：本域刻意不调 DeptScopeProvider —— 它的存在意义就是跨科找床，按岗位收口等于瞎。
@@ -823,7 +826,7 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
         if (!beds.isEmpty()) {
             result.setDeptName(beds.get(0).getDeptName());
         }
-        result.setWardOptions(bedMapMapper.selectWardOptions(deptIds));
+        result.setWardOptions(BedScopeOptions.wardOptions(scopeRows, deptIds));
         result.setSummary(summarizeMap(beds));
         return result;
     }

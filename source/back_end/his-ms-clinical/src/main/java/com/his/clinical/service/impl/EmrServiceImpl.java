@@ -71,6 +71,12 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
      * 无签结诊催办按权限码圈接收人时按此编码排除，不把业务待办发给超管。
      */
     private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
+    /**
+     * 抗结核药豁免名（《长期处方管理规范（试行）》第五条：抗微生物药物不得用于长期处方，
+     * 但「治疗结核等慢性细菌真菌感染性疾病的药物除外」）。命中即视为慢性感染治疗用药，放行。
+     */
+    private static final java.util.regex.Pattern LONG_RX_ANTI_INFECT_EXEMPT = java.util.regex.Pattern.compile(
+            "异烟肼|利福平|利福喷丁|乙胺丁醇|吡嗪酰胺|链霉素|抗结核|伏立康唑|伊曲康唑|氟康唑");
     private final BizPrescriptionMapper bizPrescriptionMapper;
     private final BizPrescriptionDetailMapper bizPrescriptionDetailMapper;
     private final BizPrescriptionAuditLogMapper bizPrescriptionAuditLogMapper;
@@ -1860,7 +1866,7 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                         detail.setComboGroup(detailDTO.getComboGroup());
                         detail.setIsSkinTest(detailDTO.getIsSkinTest());
                         // 长处方：整张方按同一天数给药。医生上一次留下的 7 天疗程若不归一，
-                        // 「处方 90 天 / 明细 7 天」会让发药、统计、审方各算一套，长处方等于只写了个标签。
+                        // 「处方 84 天 / 明细 7 天」会让发药、统计、审方各算一套，长处方等于只写了个标签。
                         // 饮片按剂数算疗程，天数不参与，保持原值。
                         detail.setDuration(longRxDays != null && !tcmDecoctionRx
                                 ? longRxDays : detailDTO.getDuration());
@@ -1891,6 +1897,23 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                                     : drug.getRetailPrice();
                             detail.setPrice(price);
                             detail.setAmount(TcmGramUnits.amountOf(price, detail.getQuantity()));
+                        }
+
+                        // 《长期处方管理规范（试行）》第五条：医疗用毒性药品、放射性药品、易制毒药品、
+                        // 麻醉药品、第一类和第二类精神药品、抗微生物药物（治疗结核等慢性细菌真菌感染的除外）
+                        // 不得用于长期处方。药品档案没维护标志的（null/0）不参与拦截，避免脏数据卡死正常方。
+                        if (longRxDays != null && drug != null) {
+                            Integer specialFlag = drug.getSpecialFlag();
+                            if (specialFlag != null && specialFlag > 0) {
+                                throw new BusinessException("「" + detailDTO.getDrugName()
+                                        + "」属特殊管理药品（毒/麻/精/放），按《长期处方管理规范（试行）》第五条不得用于长期处方");
+                            }
+                            Integer antiLevel = drug.getAntibioticLevel();
+                            if (antiLevel != null && antiLevel > 0
+                                    && !LONG_RX_ANTI_INFECT_EXEMPT.matcher(String.valueOf(detailDTO.getDrugName())).find()) {
+                                throw new BusinessException("「" + detailDTO.getDrugName()
+                                        + "」为抗菌药物，不得用于长期处方（抗结核等慢性感染治疗除外）");
+                            }
                         }
 
                         // 长处方药量闸：勾了 N 天就得备够 N 天的药，否则患者还是得半个月后再挂一次号，

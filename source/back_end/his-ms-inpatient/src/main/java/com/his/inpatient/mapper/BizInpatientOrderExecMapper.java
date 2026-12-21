@@ -79,18 +79,6 @@ public interface BizInpatientOrderExecMapper extends BaseMapper<BizInpatientOrde
     IPage<InpatientOrderExecVO> selectExecPage(IPage<InpatientOrderExecVO> page, @Param("q") OrderExecPageQueryDTO query);
 
     /**
-     * 该医嘱累计已生成多少次计划（用于 exec_seq）
-     */
-    @Select("SELECT COUNT(*) FROM biz_inpatient_order_exec WHERE del_flag = 0 AND order_id = #{orderId}")
-    long countByOrder(@Param("orderId") Long orderId);
-
-    /**
-     * 该医嘱在指定日期是否已有计划行（补计划时幂等判定；与唯一索引互为双保险）
-     */
-    @Select("SELECT COUNT(*) FROM biz_inpatient_order_exec WHERE del_flag = 0 AND order_id = #{orderId} AND plan_date = #{planDate}")
-    long countByOrderAndDate(@Param("orderId") Long orderId, @Param("planDate") java.time.LocalDate planDate);
-
-    /**
      * 补当天计划行的批量取数（一次问清「这批医嘱今天哪些已有计划行、各自已有多少执行行」）。
      *
      * <p>原实现逐条医嘱两次 count（200 条医嘱 = 400 次单行查询，实测 execPendingList 1.2 秒）；

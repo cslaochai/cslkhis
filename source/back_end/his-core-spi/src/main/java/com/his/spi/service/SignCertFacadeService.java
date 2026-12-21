@@ -53,22 +53,13 @@ public interface SignCertFacadeService {
     /**
      * 证书总张数（含已吊销），签名概览卡片的分母。
      */
-    long countAllCerts();
-
     /**
-     * 按证书状态计张数。
+     * 证书概览计数：总张数（含吊销）、有效、已吊销、自动签发、已持证员工数。
+     *
+     * <p>签名概览卡片一次取回全部档位：原来按档位各发一条 count，且「已持证员工」把有效证书整表
+     * selectList 进内存去重，一次看板刷新要打 4 条库。
      */
-    long countByStatus(Integer certStatus);
-
-    /**
-     * 自动签发（签名时按需补发）的证书张数。
-     */
-    long countAutoIssued();
-
-    /**
-     * 已持有有效证书的员工数。
-     */
-    long countActiveEmployees();
+    SignCertCountVO countSnapshot();
 
     /**
      * 内容摘要（十六进制小写）。

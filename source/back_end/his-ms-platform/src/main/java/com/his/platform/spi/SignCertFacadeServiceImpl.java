@@ -115,23 +115,9 @@ public class SignCertFacadeServiceImpl implements SignCertFacadeService {
     }
 
     @Override
-    public long countAllCerts() {
-        return sysSignCertMapper.selectCount(null);
-    }
-
-    @Override
-    public long countByStatus(Integer certStatus) {
-        return signCertService.countByStatus(certStatus);
-    }
-
-    @Override
-    public long countAutoIssued() {
-        return signCertService.countAutoIssued();
-    }
-
-    @Override
-    public long countActiveEmployees() {
-        return signCertService.countActiveEmployees();
+    public SignCertCountVO countSnapshot() {
+        SignCertCountVO counts = sysSignCertMapper.selectCountSnapshot();
+        return counts == null ? new SignCertCountVO() : counts;
     }
 
     @Override

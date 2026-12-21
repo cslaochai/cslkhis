@@ -84,6 +84,18 @@ public class InpatientRecordController {
     }
 
     /**
+     * 出院记录 / 死亡记录上级审签：书写医师签名后，由主治医师及以上职称的上级医师复核签名。
+     * 用于出院记录弹框的「提交上级审签」，也用于病案质控里的科内审签。
+     */
+    @PreAuthorize("hasAuthority('ipd:record:edit')")
+    @Operation(summary = "病历上级审签（主治医师及以上复核签名；须书写医师先签名，且不能自审）")
+    @PostMapping("/seniorReview")
+    public Result<Void> seniorReview(@RequestBody @Valid InpatientRecordSeniorReviewDTO dto) {
+        inpatientRecordService.seniorReview(dto, dto.getPin());
+        return Result.success("上级审签完成", null);
+    }
+
+    /**
      * 修改日志分页：可按单份文书查，也可按住院次查本次住院全部文书的改动轨迹。
      * 用于住院病历文书页的修改留痕面板。
      */

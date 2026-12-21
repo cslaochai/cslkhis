@@ -136,4 +136,10 @@ public interface BizInpatientRecordMapper extends BaseMapper<BizInpatientRecord>
     List<InpatMissingDischargeRecordVO> selectMissingDischargeRecordCandidates(@Param("limit") int limit,
                                                                               @Param("lookbackDays") int lookbackDays);
 
+    /**
+     * 员工职称码（上级审签的职称门禁 + 签名人 signerTitle 留档）
+     */
+    @Select("SELECT title FROM sys_employee WHERE id = #{employeeId} AND del_flag = 0")
+    String selectEmployeeTitle(@Param("employeeId") Long employeeId);
+
 }

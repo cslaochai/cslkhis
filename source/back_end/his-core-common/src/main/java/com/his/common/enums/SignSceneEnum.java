@@ -84,7 +84,13 @@ public enum SignSceneEnum {
     /**
      * 病危重通知上级审签：主治及以上上级医师复核签名（与告知医师分离，sql/547）
      */
-    NOTICE_SENIOR_REVIEW(14, "上级审签签名", true);
+    NOTICE_SENIOR_REVIEW(14, "上级审签签名", true),
+
+    /**
+     * 出院记录 / 死亡记录上级审签：主治医师及以上复核签名
+     * （《病历书写基本规范》要求出院记录由经治医师书写、上级医师审签，与书写医师分离）
+     */
+    RECORD_SENIOR_REVIEW(15, "病历上级审签", true);
 
     private final int code;
     private final String label;

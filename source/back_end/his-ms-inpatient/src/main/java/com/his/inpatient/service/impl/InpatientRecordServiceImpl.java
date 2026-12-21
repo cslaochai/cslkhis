@@ -94,6 +94,13 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
     private final BizDischargeMapper bizDischargeMapper;
     private final SysBedMapper sysBedMapper;
     /**
+     * 病案首页 + 首页诊断明细：出院记录上录的诊断要能自动带进首页，
+     * 否则医生写完出院记录还得去首页再录一遍，结算闸门（首页主诊断编码）就卡在"没人录"上。
+     * <p>回填**只填空位**：编码员已录/已修订的编码一律不动（那是医保上传口径，不能被临床文本覆盖）。
+     */
+    private final BizInpatientSummaryMapper bizInpatientSummaryMapper;
+    private final BizInpatientDiagnosisMapper bizInpatientDiagnosisMapper;
+    /**
      * 电子签名（P5.5）：提交即签名、归档补签、签名即锁定
      */
     private final EmrSignatureFacadeService signatureService;
@@ -234,6 +241,7 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
         record.setRecordTime(TimeUtil.toSeconds(dto.getRecordTime() != null ? dto.getRecordTime() : LocalDateTime.now()));
 
         applyContent(record, dto);
+        applyDiagnosisList(record, dto);
         record.setRecordStatus(RecordStatusEnum.DRAFT.getCode());
         record.setDoctorId(operatorUser.getEmployeeId());
         record.setDoctorName(operatorUser.getRealName());
@@ -287,6 +295,7 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
         }
         record.setRemark(dto.getRemark());
         applyContent(record, dto);
+        applyDiagnosisList(record, dto);
 
         validateContent(record);
         bizInpatientRecordMapper.updateById(record);
@@ -335,6 +344,109 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
         record.setDiagnosisCode(dto.getDiagnosisCode());
         record.setTreatmentPlan(dto.getTreatmentPlan());
         record.setCourseNote(dto.getCourseNote());
+    }
+
+    /**
+     * 出院 / 死亡记录的诊断处理（三步，顺序不能换）：
+     * <ol>
+     *   <li>把「主诊断 + 其他诊断」规范化后存成本文书的 <b>诊断快照</b>（diagnosis_list）——
+     *       签名后内容冻结，打印要能复现当时那张纸；病案首页上的诊断会被编码员继续修订，不能直接借读；</li>
+     *   <li>主诊断回填到 {@code diagnosis_code / diagnosis_name}——列表行、DRG 预分组、历史打印都读这两列；</li>
+     *   <li>病案首页的**空位**顺手带过去（主诊断编码为空才填、诊断明细为空才插）——
+     *       编码员已录/已修订的医保贯标编码一律不动，那是上传医保的口径，不能被临床文本覆盖。</li>
+     * </ol>
+     */
+    private void applyDiagnosisList(BizInpatientRecord record, InpatientRecordUpsertDTO dto) {
+        if (!InpatientRecordTypeEnum.isDischargeOrDeath(record.getRecordType())) {
+            return;
+        }
+        List<InpatientRecordDiagnosisItemDTO> raw = dto.getDiagnoses();
+        List<InpatientRecordDiagnosisItemDTO> items = new ArrayList<>();
+        if (raw != null) {
+            for (InpatientRecordDiagnosisItemDTO item : raw) {
+                if (item == null || !TextUtil.hasText(item.getIcdName())) {
+                    continue;
+                }
+                InpatientRecordDiagnosisItemDTO one = new InpatientRecordDiagnosisItemDTO();
+                one.setDiagType(Objects.equals(2, item.getDiagType()) ? 2 : 1);
+                one.setIcdCode(TextUtil.cutToNull(item.getIcdCode(), 32));
+                one.setIcdName(TextUtil.cut(item.getIcdName(), 200));
+                items.add(one);
+            }
+        }
+        // 老前端只传单条 diagnosisName / diagnosisCode：按主诊断单条处理，别把已填的诊断清掉
+        if (items.isEmpty() && TextUtil.hasText(record.getDiagnosisName())) {
+            InpatientRecordDiagnosisItemDTO one = new InpatientRecordDiagnosisItemDTO();
+            one.setDiagType(1);
+            one.setIcdCode(TextUtil.cutToNull(record.getDiagnosisCode(), 32));
+            one.setIcdName(TextUtil.cut(record.getDiagnosisName(), 200));
+            items.add(one);
+        }
+        if (items.isEmpty()) {
+            record.setDiagnosisList(null);
+            return;
+        }
+        // 主诊断只留一条：多条标 1 的取第一条降级为其他诊断，避免首页出现两个"主要诊断"
+        InpatientRecordDiagnosisItemDTO main = null;
+        for (InpatientRecordDiagnosisItemDTO item : items) {
+            if (Objects.equals(1, item.getDiagType())) {
+                if (main == null) {
+                    main = item;
+                } else {
+                    item.setDiagType(2);
+                }
+            }
+        }
+        if (main == null) {
+            main = items.get(0);
+            main.setDiagType(1);
+        }
+        record.setDiagnosisList(JSONUtil.toJsonStr(items));
+        record.setDiagnosisName(main.getIcdName());
+        record.setDiagnosisCode(main.getIcdCode());
+        backfillSummaryDiagnosis(record.getAdmissionId(), items);
+    }
+
+    /**
+     * 把出院记录的诊断带进病案首页（**只填空位**）。
+     *
+     * <p>为什么需要这一步：结算闸门卡的是首页 {@code main_diagnosis_code}，而这个字段归病案室编码。
+     * 医生在出院记录上已经写清楚了主诊断，首页却空着，就会出现"病历写完了、结算办不了"。
+     * 反过来，如果编码员已经录过（含医保贯标 ybCode、CC/MCC 级别），一个字都不能动。
+     */
+    private void backfillSummaryDiagnosis(Long admissionId, List<InpatientRecordDiagnosisItemDTO> items) {
+        if (admissionId == null || items.isEmpty()) {
+            return;
+        }
+        InpatientRecordDiagnosisItemDTO main = items.stream()
+                .filter(i -> Objects.equals(1, i.getDiagType())).findFirst().orElse(items.get(0));
+        BizInpatientSummary summary = bizInpatientSummaryMapper.selectOne(
+                new LambdaQueryWrapper<BizInpatientSummary>()
+                        .eq(BizInpatientSummary::getAdmissionId, admissionId)
+                        .last("LIMIT 1"));
+        if (summary != null && !TextUtil.hasText(summary.getMainDiagnosisCode())
+                && TextUtil.hasText(main.getIcdCode())) {
+            summary.setMainDiagnosisCode(main.getIcdCode());
+            summary.setMainDiagnosisName(main.getIcdName());
+            bizInpatientSummaryMapper.updateById(summary);
+        }
+        // 明细只在整份为空时补：有行说明编码员在编，逐行改会把 ccLevel / 入院病情一起洗掉
+        Long existing = bizInpatientDiagnosisMapper.selectCount(
+                new LambdaQueryWrapper<BizInpatientDiagnosis>()
+                        .eq(BizInpatientDiagnosis::getAdmissionId, admissionId));
+        if (existing != null && existing > 0) {
+            return;
+        }
+        int seq = 1;
+        for (InpatientRecordDiagnosisItemDTO item : items) {
+            BizInpatientDiagnosis row = new BizInpatientDiagnosis();
+            row.setAdmissionId(admissionId);
+            row.setSeqNo(Objects.equals(1, item.getDiagType()) ? 1 : ++seq);
+            row.setDiagType(item.getDiagType());
+            row.setIcdCode(item.getIcdCode());
+            row.setIcdName(item.getIcdName());
+            bizInpatientDiagnosisMapper.insert(row);
+        }
     }
 
     /**
@@ -538,11 +650,66 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
         vo.setSignId(r.getSignId());
         vo.setSignedTime(r.getSignedTime());
         vo.setSignLockHint(signLockHint(r));
+        fillDischargeExtra(vo, r);
         fillStructured(r, vo::setStructuredFilled, vo::setStructuredTotal,
                 vo::setStructuredRate, vo::setStructuredRateText, vo::setMissingLabels);
         vo.setElements(elementDetails(r));
         fillButtons(vo::setCanEdit, vo::setCanSubmit, vo::setCanArchive, r.getRecordStatus(), r.getSignStatus());
         return vo;
+    }
+
+    /**
+     * 出院 / 死亡记录的补充出参：入院诊断（来自入院登记）、出院诊断明细（文书快照）、上级审签状态。
+     * <p>其他文书类型不填：这几项是出院环节文书专有，不该出现在日常病程的详情里。
+     */
+    private void fillDischargeExtra(InpatientRecordDetailVO vo, BizInpatientRecord r) {
+        if (!InpatientRecordTypeEnum.isDischargeOrDeath(r.getRecordType())) {
+            vo.setCanSeniorReview(false);
+            return;
+        }
+        BizAdmission admission = r.getAdmissionId() == null ? null : bizAdmissionMapper.selectById(r.getAdmissionId());
+        if (admission != null) {
+            vo.setAdmitDiagnosisCode(admission.getAdmitDiagnosisCode());
+            vo.setAdmitDiagnosisName(TextUtil.hasText(admission.getAdmitDiagnosisName())
+                    ? admission.getAdmitDiagnosisName() : admission.getDiagnosis());
+        }
+        List<InpatientRecordDetailVO.DiagnosisVO> diagnoses = new ArrayList<>();
+        if (TextUtil.hasText(r.getDiagnosisList())) {
+            try {
+                for (Object obj : JSONUtil.parseArray(r.getDiagnosisList())) {
+                    cn.hutool.json.JSONObject row = (cn.hutool.json.JSONObject) obj;
+                    InpatientRecordDetailVO.DiagnosisVO d = new InpatientRecordDetailVO.DiagnosisVO();
+                    Integer diagType = row.getInt("diagType");
+                    d.setDiagType(diagType);
+                    d.setDiagTypeText(CdrDiagTypeEnum.getLabel(diagType));
+                    d.setIcdCode(row.getStr("icdCode"));
+                    d.setIcdName(row.getStr("icdName"));
+                    diagnoses.add(d);
+                }
+            } catch (Exception ex) {
+                log.warn("[病历详情] 诊断快照解析失败 recordNo={} 原文={}", r.getRecordNo(), r.getDiagnosisList(), ex);
+            }
+        }
+        // 历史文书只有单条诊断：照样渲染成一行主诊断，前端不必再写一套兜底
+        if (diagnoses.isEmpty() && TextUtil.hasText(r.getDiagnosisName())) {
+            InpatientRecordDetailVO.DiagnosisVO d = new InpatientRecordDetailVO.DiagnosisVO();
+            d.setDiagType(CdrDiagTypeEnum.MAIN.getCode());
+            d.setDiagTypeText(CdrDiagTypeEnum.MAIN.getLabel());
+            d.setIcdCode(r.getDiagnosisCode());
+            d.setIcdName(r.getDiagnosisName());
+            diagnoses.add(d);
+        }
+        vo.setDiagnoses(diagnoses);
+        vo.setSeniorDoctorName(r.getSeniorDoctorName());
+        vo.setSeniorSignStatus(r.getSeniorSignStatus());
+        vo.setSeniorSignStatusText(ObjectSignStatusEnum.getLabel(r.getSeniorSignStatus()));
+        vo.setSeniorSignId(r.getSeniorSignId());
+        vo.setSeniorReviewTime(r.getSeniorReviewTime());
+        vo.setSeniorSignedTime(r.getSeniorSignedTime());
+        // 已归档的文书不再提示审签：归档是既成事实，追签只会让存量记录全变成"待审签"噪音
+        vo.setCanSeniorReview(Objects.equals(1, r.getSignStatus())
+                && !InpatientRecordStatusEnum.isArchived(r.getRecordStatus())
+                && !Objects.equals(ObjectSignStatusEnum.SIGNED.getCode(), r.getSeniorSignStatus()));
     }
 
     private String vitalText(BizInpatientRecord r) {
@@ -630,6 +797,13 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
                 r.setSignStatus(1);
                 r.setSignId(sig.getId());
                 r.setSignedTime(sig.getSignedTime());
+                // 重新签名 = 内容变了，原上级审签审的是旧版本，一并失效（须由上级医师重新复签）
+                r.setSeniorDoctorId(null);
+                r.setSeniorDoctorName(null);
+                r.setSeniorReviewTime(null);
+                r.setSeniorSignStatus(ObjectSignStatusEnum.UNSIGNED.getCode());
+                r.setSeniorSignId(null);
+                r.setSeniorSignedTime(null);
                 bizInpatientRecordMapper.updateById(r);
                 backfillDischargeRecord(r);
                 // 出院记录补齐签名 → 闭环「出院记录超时未建」催办。
@@ -720,6 +894,78 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
         log.info("归档病历文书 {} 份：{}", records.size(),
                 records.stream().map(BizInpatientRecord::getRecordNo).toList());
         return records.size();
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void seniorReview(InpatientRecordSeniorReviewDTO dto, String pin) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        BizInpatientRecord record = bizInpatientRecordMapper.selectById(dto.getId());
+        if (record == null) {
+            throw new BusinessException("病历文书不存在");
+        }
+        if (!InpatientRecordTypeEnum.isDischargeOrDeath(record.getRecordType())) {
+            throw new BusinessException("只有出院记录 / 死亡记录需要上级审签，当前文书为「"
+                    + InpatientRecordTypeEnum.getLabel(record.getRecordType(), "—") + "」");
+        }
+        if (!Objects.equals(1, record.getSignStatus())) {
+            throw new BusinessException("须先由书写医师完成电子签名，才能提交上级审签");
+        }
+        if (Objects.equals(ObjectSignStatusEnum.SIGNED.getCode(), record.getSeniorSignStatus())) {
+            throw new BusinessException("该文书已完成上级审签（" + record.getSeniorDoctorName() + "），不能重复签名");
+        }
+        Long me = operatorUser.getEmployeeId();
+        String myName = operatorUser.getRealName();
+        if (me == null || !TextUtil.hasText(myName)) {
+            throw new BusinessException("当前登录账号未绑定员工档案，无法以上级医师身份审签");
+        }
+        // 自审无效：书写医师不能给自己的文书做上级审签
+        if (Objects.equals(record.getDoctorId(), me)) {
+            throw new BusinessException("上级审签医师不能是书写医师本人（须由主治医师及以上职称的上级医师复签）");
+        }
+        deptScopeService.assertDeptAccessible(record.getDeptId());
+        String title = bizInpatientRecordMapper.selectEmployeeTitle(me);
+        if (!EmpTitleCode.isPhysicianSenior(title)) {
+            throw new BusinessException("上级审签须由主治医师及以上职称的医师完成，当前登录医师职称不符合");
+        }
+
+        SignCommandDTO cmd = new SignCommandDTO();
+        cmd.setBizType(SignBizTypeEnum.INPATIENT_RECORD.getCode());
+        cmd.setBizId(record.getId());
+        cmd.setSignScene(SignSceneEnum.RECORD_SENIOR_REVIEW.getCode());
+        cmd.setSignerId(me);
+        cmd.setSignerName(TextUtil.cut(myName, 50));
+        cmd.setSignerDeptId(operatorUser.getDeptId());
+        cmd.setSignerDeptName(operatorUser.getDeptName());
+        cmd.setSignerTitle(TextUtil.cutToNull(title, 50));
+        cmd.setClientIp(dto.getClientIp());
+        cmd.setRemark("病历上级审签（" + record.getRecordNo() + "）");
+        // PIN 走签名域校验：明文只在这一层流过，不落库、不进日志
+        cmd.setPin(pin);
+        SignatureVO sig;
+        try {
+            sig = signatureService.sign(cmd);
+        } catch (BusinessException e) {
+            throw new BusinessException("上级审签失败（" + record.getRecordNo() + "）：" + e.getMessage());
+        }
+        record.setSeniorDoctorId(me);
+        record.setSeniorDoctorName(TextUtil.cut(myName, 50));
+        record.setSeniorReviewTime(TimeUtil.nowSeconds());
+        record.setSeniorSignStatus(ObjectSignStatusEnum.SIGNED.getCode());
+        record.setSeniorSignId(sig.getId());
+        record.setSeniorSignedTime(sig.getSignedTime());
+        bizInpatientRecordMapper.updateById(record);
+
+        BizInpatientRecordLog row = actionLog(record, "上级审签");
+        row.setUserId(me);
+        row.setUserName(myName);
+        row.setRemark(TextUtil.hasText(dto.getRemark()) ? dto.getRemark() : "上级医师复核签名");
+        bizInpatientRecordLogMapper.insert(row);
+        log.info("病历上级审签 recordNo={} 书写医师={} 审签医师={} 职称={}",
+                record.getRecordNo(), record.getDoctorName(), myName, title);
     }
 
     /**

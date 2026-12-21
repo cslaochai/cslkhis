@@ -69,4 +69,16 @@ public class DrugBriefVO {
      * 禁忌症文本
      */
     private String contraindication;
+
+    /**
+     * 特殊管理药品标志（0-无 1-麻醉 2-精神 3-麻醉/精一 4-毒性；与 sys_drug.special_flag 同义）
+     * <p>长期处方判定要用：《长期处方管理规范（试行）》第五条禁用于长期处方。
+     */
+    private Integer specialFlag;
+
+    /**
+     * 抗菌药物级别（0-非抗菌 1-非限制 2-限制 3-特殊使用）
+     * <p>抗菌药物原则上不得用于长期处方（抗结核等慢性感染除外）。
+     */
+    private Integer antibioticLevel;
 }

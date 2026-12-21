@@ -58,6 +58,9 @@ public class DrugMasterFacadeServiceImpl implements DrugMasterFacadeService {
         vo.setRetailPrice(drug.getRetailPrice());
         vo.setIsSkinTest(drug.getIsSkinTest());
         vo.setContraindication(drug.getContraindication());
+        // 长期处方禁用判定要用：毒麻精放标志与抗菌药级别（规范第五条）
+        vo.setSpecialFlag(drug.getSpecialFlag());
+        vo.setAntibioticLevel(drug.getAntibioticLevel());
         return vo;
     }
 }

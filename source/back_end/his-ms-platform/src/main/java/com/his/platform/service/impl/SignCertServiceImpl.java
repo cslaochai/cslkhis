@@ -47,6 +47,7 @@ import com.his.spi.vo.SignCaApplyVO;
 import com.his.spi.vo.SignCaStatusVO;
 import com.his.spi.vo.SignCaPushResultVO;
 import com.his.spi.vo.SignCertChainCheckVO;
+import com.his.spi.vo.SignCertCountVO;
 import com.his.spi.vo.SignCertEmpTimelineVO;
 import com.his.spi.vo.SignPreCheckVO;
 import lombok.RequiredArgsConstructor;
@@ -1486,26 +1487,12 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
     }
 
     @Override
-    public long countByStatus(Integer certStatus) {
-        return sysSignCertMapper.selectCount(new LambdaQueryWrapper<SysSignCert>()
-                .eq(SysSignCert::getCertStatus, certStatus));
+    public SignCertCountVO countSnapshot() {
+        SignCertCountVO counts = sysSignCertMapper.selectCountSnapshot();
+        return counts == null ? new SignCertCountVO() : counts;
     }
 
     // 私有辅助
-
-    @Override
-    public long countAutoIssued() {
-        return sysSignCertMapper.selectCount(new LambdaQueryWrapper<SysSignCert>()
-                .eq(SysSignCert::getIssuedMode, CertIssuedModeEnum.AUTO.getCode()));
-    }
-
-    @Override
-    public long countActiveEmployees() {
-        List<SysSignCert> list = sysSignCertMapper.selectList(new LambdaQueryWrapper<SysSignCert>()
-                .select(SysSignCert::getEmpId)
-                .eq(SysSignCert::getCertStatus, CertStatusEnum.ACTIVE.getCode()));
-        return list.stream().map(SysSignCert::getEmpId).filter(Objects::nonNull).distinct().count();
-    }
 
     /**
      * 入参优先，其次系统参数，最后取配置 his.sign.default-valid-days；未配置即报错，不内联兜底值

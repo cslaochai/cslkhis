@@ -98,7 +98,7 @@ const patientTable = (admission, extraRows = '') => `
 `
 
 /** 出院记录的患者信息：按真实病历文书排版，一行排开，不画表格框线；住院时间只到日 */
-const patientInfoPlain = (admission, diagnosisName) => `
+const patientInfoPlain = (admission) => `
   <div class="info-line">
     <span><em>姓名</em>${text(admission?.patientName)}</span>
     <span><em>性别</em>${text(patientGenderText(admission?.gender))}</span>
@@ -110,9 +110,6 @@ const patientInfoPlain = (admission, diagnosisName) => `
     <span><em>床号</em>${text(admission?.bedNo)}</span>
     <span><em>入院时间</em>${dateOnly(admission?.admitTime)}</span>
     <span><em>出院时间</em>${dateOnly(admission?.dischargeTime)}</span>
-  </div>
-  <div class="info-line">
-    <span><em>出院诊断</em>${text(diagnosisName)}</span>
   </div>
 `
 
@@ -169,15 +166,36 @@ export function printDischargeRecord(record, admission, hospitalName, meta, guid
       ? `${reportRows}
          <div class="foot" style="margin-top:2mm">以上为本次住院期间已发布报告结论；影像胶片/原始报告按放射科、检验科规定另附。</div>`
       : '<div class="para plain">本次住院期间无已发布检查/检验报告。</div>'
+  const diagnoses = Array.isArray(record.diagnoses) ? record.diagnoses : []
+  const mainDiag = diagnoses.find((d) => d.diagType === 1) || null
+  const otherDiags = diagnoses.filter((d) => d.diagType !== 1)
+  // 诊断行统一带 ICD 编码：医保与病案核对都按编码，不按名称
+  const diagLine = (d) => `${text(d.icdName)}${d.icdCode ? `（${esc(d.icdCode)}）` : ''}`
+  const diagBlock = (mainDiag || otherDiags.length)
+      ? [
+        mainDiag ? `<div class="para plain">主要诊断：${diagLine(mainDiag)}</div>` : '',
+        ...otherDiags.map((d, i) => `<div class="para plain">其他诊断${otherDiags.length > 1 ? i + 1 : ''}：${diagLine(d)}</div>`),
+      ].filter(Boolean).join('')
+      : '<div class="para plain">—</div>'
+  const admitDiagText = record.admitDiagnosisName
+      || admission?.admitDiagnosisName || admission?.diagnosis || ''
+  const seniorLine = record.seniorDoctorName
+      ? `<span>上级医师（审签）：${esc(record.seniorDoctorName)}</span>
+         <span>审签时间：${dateOnly(record.seniorReviewTime || record.seniorSignedTime)}</span>`
+      : '<span>上级医师（审签）：________________</span>'
   const body = `
     ${header(hospitalName, title)}
-    ${patientInfoPlain({...admission, dischargeTime: admission?.dischargeTime || record.recordTime}, record.diagnosisName)}
+    ${patientInfoPlain({...admission, dischargeTime: admission?.dischargeTime || record.recordTime})}
     <div class="section">入院情况</div>
     <div class="para plain">${text(record.presentIllness, '')}</div>
+    <div class="section">入院诊断</div>
+    <div class="para plain">${text(admitDiagText, '')}</div>
     <div class="section">诊疗经过</div>
     <div class="para plain">${text(record.courseNote, '')}</div>
     <div class="section">重要检查 / 检验结果</div>
     ${reportBlock}
+    <div class="section">出院诊断</div>
+    ${diagBlock}
     <div class="section">出院情况</div>
     <div class="para plain">${text(record.treatmentPlan, '')}</div>
     <div class="section">出院医嘱 / 注意事项</div>
@@ -185,6 +203,9 @@ export function printDischargeRecord(record, admission, hospitalName, meta, guid
     <div class="sign">
       <span>记录医师（签名）：${signatureImage(meta?.attendingDoctorSignature || record.doctorSignature)}</span>
       <span>签名时间：${dateOnly(record.signedTime || record.recordTime)}</span>
+    </div>
+    <div class="sign">
+      ${seniorLine}
     </div>
   `
   return openPrintWindow(title.replace(/\s/g, ''), body, admission)

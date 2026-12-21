@@ -325,6 +325,38 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         return summary != null && Objects.equals(SummaryStatusEnum.ARCHIVED.getCode(), summary.getSummaryStatus());
     }
 
+    /**
+     * 首页就绪快照：结算/医保上传要看的是首页主诊断编码，而不是出院单上手填的诊断文本
+     * （出院单那一列造数与历史数据基本没填，拿它做闸门等于全卡死）。
+     */
+    @Override
+    public InpatientSummaryBriefVO findSummaryBrief(Long admissionId) {
+        if (admissionId == null) {
+            return null;
+        }
+        BizInpatientSummary summary = bizInpatientSummaryMapper.selectOne(new LambdaQueryWrapper<BizInpatientSummary>()
+                .eq(BizInpatientSummary::getAdmissionId, admissionId)
+                .orderByDesc(BizInpatientSummary::getId)
+                .last("LIMIT 1"));
+        if (summary == null) {
+            return null;
+        }
+        InpatientSummaryBriefVO vo = new InpatientSummaryBriefVO();
+        vo.setSummaryId(summary.getId());
+        vo.setSummaryStatus(summary.getSummaryStatus());
+        vo.setMainDiagnosisCode(summary.getMainDiagnosisCode());
+        vo.setMainDiagnosisName(summary.getMainDiagnosisName());
+        vo.setDischargeTime(summary.getDischargeTime());
+        BizInpatientRecord record = bizInpatientRecordMapper.selectOne(new LambdaQueryWrapper<BizInpatientRecord>()
+                .eq(BizInpatientRecord::getAdmissionId, admissionId)
+                .eq(BizInpatientRecord::getRecordType, InpatientRecordTypeEnum.DISCHARGE_RECORD.getCode())
+                .eq(BizInpatientRecord::getSignStatus, 1)
+                .orderByDesc(BizInpatientRecord::getId)
+                .last("LIMIT 1"));
+        vo.setDischargeRecordId(record == null ? null : record.getId());
+        return vo;
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void markSummaryTransfused(Long admissionId) {

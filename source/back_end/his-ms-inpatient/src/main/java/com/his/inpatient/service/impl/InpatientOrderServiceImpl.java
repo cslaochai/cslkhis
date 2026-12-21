@@ -993,6 +993,20 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
     // 展示态
 
     /**
+     * 单条医嘱补当天计划行（校对即补的路径）：两次批量查询只查这一条，口径与列表补计划一致。
+     */
+    private boolean ensurePlanForToday(BizInpatientOrder order, LocalDateTime now) {
+        LocalDate today = now.toLocalDate();
+        List<Long> ids = List.of(order.getId());
+        Set<Long> hasPlanToday = new HashSet<>(bizInpatientOrderExecMapper.selectOrderIdsWithPlan(today, ids));
+        Map<Long, Long> seqCounts = new HashMap<>();
+        for (OrderExecCountVO row : bizInpatientOrderExecMapper.countSeqByOrders(ids)) {
+            seqCounts.put(row.getOrderId(), row.getCnt());
+        }
+        return ensurePlanForToday(order, now, today, hasPlanToday, seqCounts);
+    }
+
+    /**
      * 幂等地生成「今天」的计划行（「今天是否已有计划行」「已有执行行数」由调用方批量预取）。
      *
      * @return 是否真的新建了一行
@@ -1013,7 +1027,7 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
         exec.setOrderId(order.getId());
         exec.setAdmissionId(order.getAdmissionId());
         exec.setPatientId(order.getPatientId());
-        exec.setExecSeq((int) seqCounts.getOrDefault(order.getId(), 0L) + 1);
+        exec.setExecSeq(seqCounts.getOrDefault(order.getId(), 0L).intValue() + 1);
         exec.setPlanDate(today);
         exec.setPlanTime(planTimeOf(order, now));
         exec.setExecStatus(ExecStatusEnum.PENDING.getCode());

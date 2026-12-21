@@ -45,36 +45,27 @@ public interface BizEmrSignatureMapper extends BaseMapper<BizEmrSignature> {
     String selectMaxSignNoByPrefix(@Param("prefix") String prefix);
 
     /**
-     * 今天新增签名数
-     */
-    @Select("SELECT COUNT(*) FROM biz_emr_signature WHERE del_flag = 0 AND signed_time >= #{from}")
-    long countSignedAfter(@Param("from") java.time.LocalDateTime from);
-
-    @Select("SELECT MAX(signed_time) FROM biz_emr_signature WHERE del_flag = 0")
-    java.time.LocalDateTime selectLastSignedTime();
-
-    /**
-     * 签名看板的一次性聚合（总条数 / 有效 / 作废 / 待验签 / 验签失败 / 业务类型数）。
+     * 签名看板的按业务类型聚合：一行一个 biz_type，Java 侧相加即总数。
      *
-     * <p>原实现 selectList 把全表签名行捞进 Java 再循环统计（实测 1.1~1.3s），这里改成一次扫表。
+     * <p>原来看板打 4 条 SQL（整体聚合 / DISTINCT biz_type / 当日新增 / 最后签名时间），
+     * 其中 `SELECT DISTINCT biz_type` 没有 (del_flag, biz_type) 前导索引，走全表 + filesort（实测 611ms）；
+     * 合并成一条分组聚合后由覆盖索引 idx_sig_sum 一次扫完：各组相加 = 总数，
+     * SUM(signed_time >= dayStart) = 当日新增，MAX(signed_time) = 最后签名时间。
      * 码值口径：sign_status=1 有效、verify_status 0 未校验 / 2 失败（SignStatusEnum / SignVerifyStatusEnum）。
      */
     @Select("""
-            SELECT COUNT(*) AS total,
+            SELECT biz_type AS bizType,
+                   COUNT(*) AS total,
                    IFNULL(SUM(CASE WHEN sign_status = 1 THEN 1 ELSE 0 END), 0) AS valid,
                    IFNULL(SUM(CASE WHEN sign_status <> 1 THEN 1 ELSE 0 END), 0) AS invalid,
                    IFNULL(SUM(CASE WHEN sign_status = 1 AND verify_status = 0 THEN 1 ELSE 0 END), 0) AS unchecked,
                    IFNULL(SUM(CASE WHEN sign_status = 1 AND verify_status = 2 THEN 1 ELSE 0 END), 0) AS failed,
-                   COUNT(DISTINCT biz_type) AS bizTypeCount
+                   IFNULL(SUM(CASE WHEN signed_time >= #{dayStart} THEN 1 ELSE 0 END), 0) AS todayCount,
+                   MAX(signed_time) AS lastSignedTime
             FROM biz_emr_signature
             WHERE del_flag = 0
+            GROUP BY biz_type
             """)
-    com.his.clinical.vo.SignatureSummaryCountVO selectSummaryCount();
-
-    /**
-     * 看板「已签业务类型」清单（去重后通常 ≤9 条，用于拼业务类型名）。
-     */
-    @Select("SELECT DISTINCT biz_type FROM biz_emr_signature WHERE del_flag = 0 AND biz_type IS NOT NULL "
-            + "ORDER BY biz_type")
-    java.util.List<Integer> selectDistinctBizTypes();
+    java.util.List<com.his.clinical.vo.SignatureBizTypeStatVO> selectSummaryByBizType(
+            @Param("dayStart") java.time.LocalDateTime dayStart);
 }

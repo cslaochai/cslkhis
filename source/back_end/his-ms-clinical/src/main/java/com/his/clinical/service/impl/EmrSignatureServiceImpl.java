@@ -11,11 +11,13 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.enums.*;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.DateFormats;
+import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.spi.dto.SignCommandDTO;
 import com.his.spi.service.SignCertFacadeService;
 import com.his.spi.vo.SignCertBriefVO;
+import com.his.spi.vo.SignCertCountVO;
 import com.his.clinical.dto.SignaturePageQueryDTO;
 import com.his.clinical.entity.BizEmrSignature;
 import com.his.clinical.mapper.BizEmrSignatureMapper;
@@ -467,31 +469,49 @@ public class EmrSignatureServiceImpl extends ServiceImpl<BizEmrSignatureMapper, 
     public SignatureSummaryVO summary() {
         SignatureSummaryVO vo = new SignatureSummaryVO();
 
-        // 一次聚合出全部档位：原实现把全表签名行 selectList 进内存再循环（实测 1.1~1.3 秒）
-        com.his.clinical.vo.SignatureSummaryCountVO counts = bizEmrSignatureMapper.selectSummaryCount();
-        vo.setTotalSign(NumUtil.orZero(counts.getTotal()));
-        vo.setValidSign(NumUtil.orZero(counts.getValid()));
-        vo.setInvalidSign(NumUtil.orZero(counts.getInvalid()));
-        vo.setVerifyUnchecked(NumUtil.orZero(counts.getUnchecked()));
-        vo.setVerifyFailed(NumUtil.orZero(counts.getFailed()));
-        List<Integer> types = bizEmrSignatureMapper.selectDistinctBizTypes();
-        vo.setTodaySign(bizEmrSignatureMapper.countSignedAfter(TimeUtil.dayStart(LocalDate.now())));
-        vo.setLastSignTime(bizEmrSignatureMapper.selectLastSignedTime());
-        vo.setBizTypeCount(NumUtil.orZero(counts.getBizTypeCount()));
+        // 一条分组聚合出全局档位 + 业务类型清单 + 当日新增 + 最后签名时间：
+        // 原来这四件事各打一条 SQL，其中 DISTINCT biz_type 走全表 + filesort（实测 611ms）
+        List<SignatureBizTypeStatVO> typeStats = bizEmrSignatureMapper.selectSummaryByBizType(TimeUtil.dayStart(LocalDate.now()));
+        long totalSign = 0L;
+        long validSign = 0L;
+        long invalidSign = 0L;
+        long verifyUnchecked = 0L;
+        long verifyFailed = 0L;
+        long todaySign = 0L;
+        LocalDateTime lastSignTime = null;
         StringBuilder tb = new StringBuilder();
-        for (Integer t : types) {
+        for (SignatureBizTypeStatVO stat : typeStats) {
+            totalSign += NumUtil.orZero(stat.getTotal());
+            validSign += NumUtil.orZero(stat.getValid());
+            invalidSign += NumUtil.orZero(stat.getInvalid());
+            verifyUnchecked += NumUtil.orZero(stat.getUnchecked());
+            verifyFailed += NumUtil.orZero(stat.getFailed());
+            todaySign += NumUtil.orZero(stat.getTodayCount());
+            if (stat.getLastSignedTime() != null && (lastSignTime == null || stat.getLastSignedTime().isAfter(lastSignTime))) {
+                lastSignTime = stat.getLastSignedTime();
+            }
             if (tb.length() > 0) {
                 tb.append(" / ");
             }
-            tb.append(SignBizTypeEnum.getLabel(t));
+            tb.append(SignBizTypeEnum.getLabel(stat.getBizType()));
         }
-        vo.setBizTypeTexts(tb.length() == 0 ? "" : tb.toString());
+        vo.setTotalSign(totalSign);
+        vo.setValidSign(validSign);
+        vo.setInvalidSign(invalidSign);
+        vo.setVerifyUnchecked(verifyUnchecked);
+        vo.setVerifyFailed(verifyFailed);
+        vo.setTodaySign(todaySign);
+        vo.setLastSignTime(lastSignTime);
+        vo.setBizTypeCount(typeStats.size());
+        vo.setBizTypeTexts(tb.toString());
 
-        vo.setCertTotal(certTotal());
-        vo.setCertActive(signCertFacadeService.countByStatus(CertStatusEnum.ACTIVE.getCode()));
-        vo.setCertRevoked(signCertFacadeService.countByStatus(CertStatusEnum.REVOKED.getCode()));
-        vo.setCertAutoIssued(signCertFacadeService.countAutoIssued());
-        vo.setCertEmployeeCount(signCertFacadeService.countActiveEmployees());
+        // 证书计数一次聚合取回（原来总张数/有效/吊销/自动签发/持证员工各打一条，且持证员工是全表入内存去重）
+        SignCertCountVO certCounts = signCertFacadeService.countSnapshot();
+        vo.setCertTotal(NumUtil.orZero(certCounts.getTotal()));
+        vo.setCertActive(NumUtil.orZero(certCounts.getActive()));
+        vo.setCertRevoked(NumUtil.orZero(certCounts.getRevoked()));
+        vo.setCertAutoIssued(NumUtil.orZero(certCounts.getAutoIssued()));
+        vo.setCertEmployeeCount(NumUtil.orZero(certCounts.getActiveEmployees()));
 
         // 覆盖率：按业务类型分别统计，分母为 0 时显示"—"（不显示 0%，也不显示 100%）
         List<SignatureSummaryVO.Coverage> coverages = new ArrayList<>();
@@ -728,10 +748,6 @@ public class EmrSignatureServiceImpl extends ServiceImpl<BizEmrSignatureMapper, 
             }
         }
         return null;
-    }
-
-    private long certTotal() {
-        return signCertFacadeService.countAllCerts();
     }
 
     private String nextSignNo() {

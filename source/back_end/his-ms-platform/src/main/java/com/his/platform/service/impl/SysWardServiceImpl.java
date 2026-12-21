@@ -82,8 +82,11 @@ public class SysWardServiceImpl extends ServiceImpl<SysWardMapper, SysWard> impl
                     .orderByAsc(SysWard::getWardCode));
             // 下拉候选按本位科室做数据范围收口：全院角色恒放行，受限角色只留授权科室所属病区。
             // 病区权限折算口径与 6 处既有判定一致，统一认 sys_ward.dept_id 本位科室列。
+            // 授权科室集合只解析一次：原来逐行调 canAccessDept，每行都要查一次角色表（145 个病区 = 145 次单表查询）。
+            Set<Long> allowedDeptIds = deptScopeService.isScoped() ? deptScopeService.allowedDeptIds() : null;
             wards = wards.stream()
-                    .filter(w -> deptScopeService.canAccessDept(w.getDeptId()))
+                    .filter(w -> allowedDeptIds == null
+                            || (w.getDeptId() != null && allowedDeptIds.contains(w.getDeptId())))
                     .collect(Collectors.toList());
         } else {
             // 指定科室先过越权门禁，再走多对多取该科室可收治的病区

@@ -7,6 +7,7 @@ import lombok.Data;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 住院病历文书新增 / 修改入参（命名遵循 AGENTS.md：增改用 `xxxUpsertDTO`）。
@@ -173,6 +174,14 @@ public class InpatientRecordUpsertDTO implements Serializable {
      * 诊断编码
      */
     private String diagnosisCode;
+
+    /**
+     * 出院诊断明细（主诊断 diagType=1 + 其他诊断 diagType=2，均带 ICD 编码）。
+     *
+     * <p>只对出院记录 / 死亡记录生效；不传或为空时按单诊断（diagnosisCode / diagnosisName）处理，
+     * 兼容历史文书与只填一个诊断的老前端。
+     */
+    private List<InpatientRecordDiagnosisItemDTO> diagnoses;
 
     /**
      * 诊疗计划 / 处理意见

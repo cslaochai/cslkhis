@@ -3,12 +3,11 @@ package com.his.clinical.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.clinical.entity.BizSurveyAnswer;
+import com.his.clinical.vo.SurveyAnswerStatVO;
 import com.his.clinical.vo.SurveyAnswerVO;
 import com.his.clinical.vo.SurveyDayTrendVO;
 import com.his.clinical.vo.SurveyDeptScoreVO;
 import com.his.clinical.vo.SurveyDimensionStatVO;
-import com.his.clinical.vo.SurveyNpsStatVO;
-import com.his.clinical.vo.SurveyOverallStatVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -67,24 +66,41 @@ public interface BizSurveyAnswerMapper extends BaseMapper<BizSurveyAnswer> {
     SurveyAnswerVO selectAnswerById(@Param("id") Long id);
 
     /**
-     * 总览：有效卷数、均分、百分制、满意率、低分数、已转投诉数、作废数
+     * 看板答卷侧的一次聚合：总览 + NPS 的全部档位。
+     *
+     * <p>原来总览与 NPS 各打一条 SQL 扫同一张 {@code biz_survey_answer}，两条只差两点：
+     * ① 总览带 scene 筛选、NPS 不带；② NPS 只看「有效卷 + 有 nps 值」。
+     * 合并后 WHERE 不再按 scene 过滤（scene 收进各 CASE 条件），于是同一行集里：
+     * 总览各项带 `scene 匹配`，NPS 各项不带 —— 两边数字与合并前逐条一致。
+     * 总览的「低分卷」原为逐卷 EXISTS 跑题目表（244 卷 = 244 次子查询），改成
+     * 先按 answer_id 聚合的低分卷集合 LEFT JOIN，一次取回。
      */
     @Select("""
             <script>
-            SELECT COUNT(CASE WHEN a.answer_status = 1 THEN 1 END) AS total,
-                   ROUND(AVG(CASE WHEN a.answer_status = 1 THEN a.avg_score END), 2)  AS avgScore,
-                   ROUND(AVG(CASE WHEN a.answer_status = 1 THEN a.score_100 END), 2)  AS avgScore100,
-                   COUNT(CASE WHEN a.answer_status = 1 AND a.avg_score >= 4 THEN 1 END) AS satisfied,
-                   COUNT(CASE WHEN a.answer_status = 1 AND (a.score_100 &lt; 60
-                        OR EXISTS (SELECT 1 FROM biz_survey_answer_item i
-                                    WHERE i.answer_id = a.id AND i.del_flag = 0
-                                      AND i.question_type = 1 AND i.score &lt;= 2)) THEN 1 END) AS lowScore,
-                   COUNT(CASE WHEN a.answer_status = 1 AND a.dispute_case_id IS NOT NULL THEN 1 END) AS disputed,
-                   COUNT(CASE WHEN a.answer_status = 2 THEN 1 END) AS voided
+            SELECT COUNT(CASE WHEN a.answer_status = 1 AND (#{scene} IS NULL OR a.scene = #{scene})
+                         THEN 1 END) AS total,
+                   ROUND(AVG(CASE WHEN a.answer_status = 1 AND (#{scene} IS NULL OR a.scene = #{scene})
+                         THEN a.avg_score END), 2)  AS avgScore,
+                   ROUND(AVG(CASE WHEN a.answer_status = 1 AND (#{scene} IS NULL OR a.scene = #{scene})
+                         THEN a.score_100 END), 2)  AS avgScore100,
+                   COUNT(CASE WHEN a.answer_status = 1 AND (#{scene} IS NULL OR a.scene = #{scene})
+                         AND a.avg_score &gt;= 4 THEN 1 END) AS satisfied,
+                   COUNT(CASE WHEN a.answer_status = 1 AND (#{scene} IS NULL OR a.scene = #{scene})
+                         AND (a.score_100 &lt; 60 OR low.answer_id IS NOT NULL) THEN 1 END) AS lowScore,
+                   COUNT(CASE WHEN a.answer_status = 1 AND (#{scene} IS NULL OR a.scene = #{scene})
+                         AND a.dispute_case_id IS NOT NULL THEN 1 END) AS disputed,
+                   COUNT(CASE WHEN a.answer_status = 2 AND (#{scene} IS NULL OR a.scene = #{scene})
+                         THEN 1 END) AS voided,
+                   COUNT(CASE WHEN a.answer_status = 1 AND a.nps IS NOT NULL THEN 1 END) AS rated,
+                   COUNT(CASE WHEN a.answer_status = 1 AND a.nps &gt;= 9 THEN 1 END) AS promoter,
+                   COUNT(CASE WHEN a.answer_status = 1 AND a.nps BETWEEN 7 AND 8 THEN 1 END) AS passive,
+                   COUNT(CASE WHEN a.answer_status = 1 AND a.nps &lt;= 6 THEN 1 END) AS detractor
               FROM biz_survey_answer a
+              LEFT JOIN (SELECT DISTINCT answer_id FROM biz_survey_answer_item
+                          WHERE del_flag = 0 AND question_type = 1 AND score &lt;= 2) low
+                     ON low.answer_id = a.id
              WHERE a.del_flag = 0
                <if test="templateId != null"> AND a.template_id = #{templateId}</if>
-               <if test="scene != null"> AND a.scene = #{scene}</if>
                <if test="dateFrom != null and dateFrom != ''"> AND a.fill_time &gt;= #{dateFrom}</if>
                <if test="dateTo != null and dateTo != ''"> AND a.fill_time &lt;= CONCAT(#{dateTo}, ' 23:59:59')</if>
                <if test="scopeDeptIds != null and scopeDeptIds.size() > 0">
@@ -93,36 +109,11 @@ public interface BizSurveyAnswerMapper extends BaseMapper<BizSurveyAnswer> {
                </if>
             </script>
             """)
-    SurveyOverallStatVO statOverall(@Param("templateId") Long templateId,
-                                    @Param("scene") Integer scene,
-                                    @Param("dateFrom") String dateFrom,
-                                    @Param("dateTo") String dateTo,
-                                    @Param("scopeDeptIds") List<Long> scopeDeptIds);
-
-    /**
-     * NPS 分档（推荐者 9-10 / 中立 7-8 / 贬损者 0-6），只认有效卷
-     */
-    @Select("""
-            <script>
-            SELECT COUNT(a.nps) AS rated,
-                   COUNT(CASE WHEN a.nps >= 9 THEN 1 END) AS promoter,
-                   COUNT(CASE WHEN a.nps BETWEEN 7 AND 8 THEN 1 END) AS passive,
-                   COUNT(CASE WHEN a.nps &lt;= 6 THEN 1 END) AS detractor
-              FROM biz_survey_answer a
-             WHERE a.del_flag = 0 AND a.answer_status = 1 AND a.nps IS NOT NULL
-               <if test="templateId != null"> AND a.template_id = #{templateId}</if>
-               <if test="dateFrom != null and dateFrom != ''"> AND a.fill_time &gt;= #{dateFrom}</if>
-               <if test="dateTo != null and dateTo != ''"> AND a.fill_time &lt;= CONCAT(#{dateTo}, ' 23:59:59')</if>
-               <if test="scopeDeptIds != null and scopeDeptIds.size() > 0">
-                 AND a.dept_id IN
-                 <foreach collection="scopeDeptIds" item="sd" open="(" separator="," close=")">#{sd}</foreach>
-               </if>
-            </script>
-            """)
-    SurveyNpsStatVO statNps(@Param("templateId") Long templateId,
-                             @Param("dateFrom") String dateFrom,
-                             @Param("dateTo") String dateTo,
-                             @Param("scopeDeptIds") List<Long> scopeDeptIds);
+    SurveyAnswerStatVO statDashboard(@Param("templateId") Long templateId,
+                                     @Param("scene") Integer scene,
+                                     @Param("dateFrom") String dateFrom,
+                                     @Param("dateTo") String dateTo,
+                                     @Param("scopeDeptIds") List<Long> scopeDeptIds);
 
     /**
      * 维度均分（升序 = 短板在前）。

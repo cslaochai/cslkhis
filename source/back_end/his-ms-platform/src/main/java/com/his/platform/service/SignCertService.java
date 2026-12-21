@@ -15,6 +15,7 @@ import com.his.spi.vo.SignCaApplyVO;
 import com.his.spi.vo.SignCaStatusVO;
 import com.his.spi.vo.SignCaPushResultVO;
 import com.his.spi.vo.SignCertChainCheckVO;
+import com.his.spi.vo.SignCertCountVO;
 import com.his.spi.vo.SignCertEmpTimelineVO;
 import com.his.spi.vo.SignPreCheckVO;
 
@@ -167,18 +168,9 @@ public interface SignCertService {
     void changeOwnPin(SignPinChangeDTO dto);
 
     /**
-     * 有效证书总数 / 自动签发数等统计给概览用
+     * 证书概览计数：总张数（含吊销）、有效、已吊销、自动签发、已持证员工数。
+     *
+     * <p>签名概览卡片一次取回全部档位，避免逐档各打一条 count。
      */
-    long countByStatus(Integer certStatus);
-
-    /**
-     * 自动签发的证书张数：即签名时按需补发的那一批，非人工签发。
-     * 用于签名概览卡片区，衡量证书是人工铺底还是靠按需签发兜住。
-     */
-    long countAutoIssued();
-
-    /**
-     * 已有有效证书的员工数
-     */
-    long countActiveEmployees();
+    SignCertCountVO countSnapshot();
 }

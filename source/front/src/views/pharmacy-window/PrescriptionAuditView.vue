@@ -264,12 +264,12 @@ const openDetail = (row) => {
 /** 审方通过：确认后由后端签署药师签名并把处方置为「已审核」 */
 const handleAudit = async (row) => {
   try {
-    // 长处方专项核对（>30 天）：药师是这张 90 天方唯一的责任节点，
+    // 长处方专项核对（超过 4 周=28 天）：药师是这张长处方唯一的责任节点，
     // 未确认时后端同样会拒（longRxEvalConfirmed），前端先把要核对的东西讲清楚再取签名 PIN。
     let longRxEvalConfirmed = false;
-    if (Number(row.isLongPrescription) === 1 && Number(row.longPrescriptionDays) > 30) {
+    if (Number(row.isLongPrescription) === 1 && Number(row.longPrescriptionDays) > 28) {
       await ElMessageBox.confirm(
-          `处方 ${row.prescriptionNo}（${row.patientName || ''}）为长处方，用药 ${row.longPrescriptionDays} 天，超过 4 周。\n\n按《长期处方管理规范》，签发前须核对两项：① 首诊评估记录齐全；② 3 个月内有复诊/随访记录。\n\n确认齐全后继续签发，该结论会写入审方流水。`,
+          `处方 ${row.prescriptionNo}（${row.patientName || ''}）为长处方，用药 ${row.longPrescriptionDays} 天，超过 4 周。\n\n按《长期处方管理规范（试行）》第十一条，超过 4 周的长期处方须在病历中记录评估、由患者签字确认。签发前请核对：① 首诊评估记录齐全；② 患者签字确认在案；③ 3 个月内有复诊/随访记录。\n\n确认齐全后继续签发，该结论会写入审方流水。`,
           '长处方专项核对', {
             confirmButtonText: '已核对，继续签发',
             cancelButtonText: '取消',

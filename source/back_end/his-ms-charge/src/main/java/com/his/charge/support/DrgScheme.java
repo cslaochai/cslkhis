@@ -140,6 +140,11 @@ public record DrgScheme(Header header,
     /**
      * 引用命中判定：MCC/CC 两个伪集合按目录级别判，其余按集合表的精确码判。
      *
+     * <p><b>CC 伪集合必须把 MCC 也算命中</b>：MCC 是「严重并发症合并症」，本身是并发症合并症的更重一档。
+     * 官方目录里大量 ADRG 只有「伴合并症或并发症 / 不伴合并症或并发症」两档（规则写 {@code QTZD in CC}），
+     * 若把 MCC 排除在外，一个合并了呼吸衰竭（MCC）的病例反而落进「不伴合并症」低权重组 —— 组别与病情方向相反。
+     * 三档 ADRG（MCC / CC / 无）不受影响：那里的 MCC 档走 {@code in MCC}，仍只认 MCC。
+     *
      * <p>码为空串（该维度首页没填）一律不命中——没数据不等于落在集合里。
      */
     public boolean matchRef(String ref, String code, String mainDiag) {
@@ -150,7 +155,8 @@ public record DrgScheme(Header header,
             return ccLevel(code, mainDiag) == DrgCcLevelEnum.MCC;
         }
         if (REF_CC.equals(ref)) {
-            return ccLevel(code, mainDiag) == DrgCcLevelEnum.CC;
+            DrgCcLevelEnum level = ccLevel(code, mainDiag);
+            return level == DrgCcLevelEnum.MCC || level == DrgCcLevelEnum.CC;
         }
         return members(ref).contains(code);
     }

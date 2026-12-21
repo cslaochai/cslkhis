@@ -31,4 +31,22 @@ public interface SysSignCertMapper extends BaseMapper<SysSignCert> {
      */
     @Select("SELECT * FROM sys_sign_cert WHERE del_flag = 0 AND emp_id = #{empId} ORDER BY id DESC LIMIT 1")
     SysSignCert selectLatestByEmp(@Param("empId") Long empId);
+
+    /**
+     * 证书概览计数：一条聚合出总张数 / 有效 / 已吊销 / 自动签发 / 已持证员工数。
+     *
+     * <p>码值口径：cert_status 1-有效 2-已吊销（CertStatusEnum），issued_mode 1-自动签发
+     * （CertIssuedModeEnum）。「已持证员工」用 COUNT(DISTINCT ...) 只算有效证书的持有人，
+     * 不再把有效证书整表 selectList 进内存去重。
+     */
+    @Select("""
+            SELECT COUNT(*) AS total,
+                   IFNULL(SUM(CASE WHEN cert_status = 1 THEN 1 ELSE 0 END), 0) AS active,
+                   IFNULL(SUM(CASE WHEN cert_status = 2 THEN 1 ELSE 0 END), 0) AS revoked,
+                   IFNULL(SUM(CASE WHEN issued_mode = 1 THEN 1 ELSE 0 END), 0) AS autoIssued,
+                   COUNT(DISTINCT CASE WHEN cert_status = 1 THEN emp_id END) AS activeEmployees
+            FROM sys_sign_cert
+            WHERE del_flag = 0
+            """)
+    com.his.spi.vo.SignCertCountVO selectCountSnapshot();
 }

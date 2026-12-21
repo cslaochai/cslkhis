@@ -1,6 +1,8 @@
 package com.his.inpatient.mapper;
 
 import com.his.inpatient.vo.DeptCountRowVO;
+import com.his.inpatient.vo.VteEventCountVO;
+import com.his.inpatient.vo.VteInHospitalStatVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -129,85 +131,54 @@ public interface VteStatMapper {
 
     // 看板（在院视角："今天该干什么"；deptIds=科室数据权限收口集合，null 不限）
 
-    @Select("""
-            <script>
-            SELECT COUNT(*) FROM biz_admission a WHERE a.del_flag = 0 AND a.admit_status = 1
-              <if test="deptIds != null"> AND a.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach></if>
-            </script>
-            """)
-    long countInHospital(@Param("deptIds") List<Long> deptIds);
-
-    @Select("""
-            <script>
-            SELECT COUNT(*) FROM biz_admission a
-             WHERE a.del_flag = 0 AND a.admit_status = 1
-               AND EXISTS (SELECT 1 FROM biz_nursing_assessment x
-                            WHERE x.del_flag = 0 AND x.assess_type = 4 AND x.admission_id = a.admission_id)
-              <if test="deptIds != null"> AND a.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach></if>
-            </script>
-            """)
-    long countInHospitalAssessed(@Param("deptIds") List<Long> deptIds);
-
-    @Select("""
-            <script>
-            SELECT COUNT(*) FROM biz_admission a
-             WHERE a.del_flag = 0 AND a.admit_status = 1
-               AND EXISTS (SELECT 1 FROM (
-                        SELECT t.* FROM (
-                          SELECT x.*, ROW_NUMBER() OVER (PARTITION BY x.admission_id
-                                 ORDER BY x.assess_time DESC, x.id DESC) rn
-                            FROM biz_nursing_assessment x
-                           WHERE x.del_flag = 0 AND x.assess_type = 4
-                        ) t WHERE t.rn = 1
-                     ) la WHERE la.admission_id = a.admission_id AND la.risk_level >= 2)
-              <if test="deptIds != null"> AND a.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach></if>
-            </script>
-            """)
-    long countInHospitalHighRisk(@Param("deptIds") List<Long> deptIds);
-
     /**
-     * 在院中高危且一条措施都没落实的人数（今天要干的事）
+     * 在院视角四个数一次取回：在院人数 / 已评估 / 中高危 / 中高危未落实。
+     *
+     * <p>原来这四条各打一次 {@code biz_admission} 全表 + EXISTS 追护理评估表，
+     * 合并后一次扫表、四个 CASE 分别计数；「最近一次评估」只算一次
+     * （{@code ROW_NUMBER() OVER (PARTITION BY admission_id ORDER BY assess_time DESC, id DESC)}），
+     * 中高危与未落实共用同一份 newest 派生表，不再各跑一遍窗口函数。
      */
     @Select("""
             <script>
-            SELECT COUNT(*) FROM biz_admission a
+            SELECT COUNT(*) AS inHospital,
+                   COUNT(CASE WHEN EXISTS (SELECT 1 FROM biz_nursing_assessment x
+                                            WHERE x.del_flag = 0 AND x.assess_type = 4
+                                              AND x.admission_id = a.admission_id) THEN 1 END) AS assessed,
+                   COUNT(CASE WHEN newest.risk_level &gt;= 2 THEN 1 END) AS highRisk,
+                   COUNT(CASE WHEN newest.risk_level &gt;= 2
+                                AND NOT EXISTS (SELECT 1 FROM biz_vte_prevent v
+                                                 WHERE v.del_flag = 0 AND v.admission_id = a.admission_id
+                                                   AND v.execute_status = 1) THEN 1 END) AS pending
+              FROM biz_admission a
+              LEFT JOIN (SELECT t.admission_id, t.risk_level FROM (
+                            SELECT x.admission_id, x.risk_level,
+                                   ROW_NUMBER() OVER (PARTITION BY x.admission_id
+                                        ORDER BY x.assess_time DESC, x.id DESC) rn
+                              FROM biz_nursing_assessment x
+                             WHERE x.del_flag = 0 AND x.assess_type = 4
+                         ) t WHERE t.rn = 1) newest
+                     ON newest.admission_id = a.admission_id
              WHERE a.del_flag = 0 AND a.admit_status = 1
-               AND EXISTS (SELECT 1 FROM (
-                        SELECT t.* FROM (
-                          SELECT x.*, ROW_NUMBER() OVER (PARTITION BY x.admission_id
-                                 ORDER BY x.assess_time DESC, x.id DESC) rn
-                            FROM biz_nursing_assessment x
-                           WHERE x.del_flag = 0 AND x.assess_type = 4
-                        ) t WHERE t.rn = 1
-                     ) la WHERE la.admission_id = a.admission_id AND la.risk_level >= 2)
-               AND NOT EXISTS (SELECT 1 FROM biz_vte_prevent v
-                                WHERE v.del_flag = 0 AND v.admission_id = a.admission_id AND v.execute_status = 1)
               <if test="deptIds != null"> AND a.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach></if>
             </script>
             """)
-    long countHighRiskPending(@Param("deptIds") List<Long> deptIds);
+    VteInHospitalStatVO selectInHospitalCounts(@Param("deptIds") List<Long> deptIds);
 
     /**
-     * 自然月内院内新发 VTE 患者数（按确诊日期归月）
+     * 本月事件两个数一次取回：院内新发 VTE 人数 / 出血人数（按确诊日期归月，按患者去重）。
      */
     @Select("""
             <script>
-            SELECT COUNT(DISTINCT e.admission_id) FROM biz_vte_event e
-             WHERE e.del_flag = 0 AND e.event_type IN (1, 2) AND e.onset_type = 1
-               AND e.diagnose_date BETWEEN #{from} AND #{to}
+            SELECT COUNT(DISTINCT CASE WHEN e.event_type IN (1, 2) AND e.onset_type = 1
+                                  THEN e.admission_id END) AS vteCount,
+                   COUNT(DISTINCT CASE WHEN e.event_type = 3
+                                  THEN e.admission_id END) AS bleedCount
+              FROM biz_vte_event e
+             WHERE e.del_flag = 0 AND e.diagnose_date BETWEEN #{from} AND #{to}
               <if test="deptIds != null"> AND e.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach></if>
             </script>
             """)
-    long countVteEventByDiagnoseDate(@Param("from") LocalDate from, @Param("to") LocalDate to,
-                                     @Param("deptIds") List<Long> deptIds);
-
-    @Select("""
-            <script>
-            SELECT COUNT(DISTINCT e.admission_id) FROM biz_vte_event e
-             WHERE e.del_flag = 0 AND e.event_type = 3 AND e.diagnose_date BETWEEN #{from} AND #{to}
-              <if test="deptIds != null"> AND e.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach></if>
-            </script>
-            """)
-    long countBleedByDiagnoseDate(@Param("from") LocalDate from, @Param("to") LocalDate to,
-                                  @Param("deptIds") List<Long> deptIds);
+    VteEventCountVO selectEventCounts(@Param("from") LocalDate from, @Param("to") LocalDate to,
+                                      @Param("deptIds") List<Long> deptIds);
 }

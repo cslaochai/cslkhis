@@ -307,6 +307,47 @@ public class BizInpatientRecord extends BaseEntity implements Serializable {
     private LocalDateTime signedTime;
 
     /**
+     * 出院诊断明细快照（JSON 数组：[{"diagType":1,"icdCode":"I10.x00","icdName":"高血压"}]）。
+     * <p>为什么要快照：出院记录签名后内容冻结，打印要能复现当时的诊断。
+     * 病案首页上的诊断会被编码员继续修订，若直接读首页，患者手里的纸和系统里的会不一致。
+     */
+    private String diagnosisList;
+
+    /**
+     * 上级审签医师ID（主治医师及以上，且不能是书写医师本人）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long seniorDoctorId;
+
+    /**
+     * 上级审签医师姓名
+     */
+    private String seniorDoctorName;
+
+    /**
+     * 上级审签时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime seniorReviewTime;
+
+    /**
+     * 上级审签状态（0-未签名 1-已签名 2-签名已失效）
+     */
+    private Integer seniorSignStatus;
+
+    /**
+     * 上级审签签名ID
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long seniorSignId;
+
+    /**
+     * 上级审签签名时刻
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime seniorSignedTime;
+
+    /**
      * 逻辑删除标志（0 未删除 1 已删除）
      */
     @TableLogic

@@ -23,7 +23,7 @@ public interface BizPrescriptionMapper extends BaseMapper<BizPrescription> {
     @Select("SELECT "
             + "CAST(COUNT(*) AS SIGNED) AS rxTotal90d, "
             + "CAST(COALESCE(SUM(CASE WHEN is_long_prescription = 1 THEN 1 ELSE 0 END), 0) AS SIGNED) AS longRx90d, "
-            + "CAST(COALESCE(SUM(CASE WHEN is_long_prescription = 1 AND long_prescription_days > 30 THEN 1 ELSE 0 END), 0) AS SIGNED) AS longRxOver30d "
+            + "CAST(COALESCE(SUM(CASE WHEN is_long_prescription = 1 AND long_prescription_days > 28 THEN 1 ELSE 0 END), 0) AS SIGNED) AS longRxOver30d "
             + "FROM biz_prescription "
             + "WHERE del_flag = 0 AND prescription_status IN (2, 3, 4) "
             + "AND create_time >= DATE_SUB(CURDATE(), INTERVAL 90 DAY)")

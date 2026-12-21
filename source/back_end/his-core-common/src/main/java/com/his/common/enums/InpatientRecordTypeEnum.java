@@ -46,6 +46,15 @@ public enum InpatientRecordTypeEnum {
     }
 
     /**
+     * 是否为「出院记录 / 死亡记录」：出院环节的两份总结性文书。
+     * <p>共同点决定它们共用同一套规则——诊断要主诊断 + 其他诊断（带 ICD）、
+     * 须由经治医师签名后交上级医师审签，且出院后 24 小时内必须完成。
+     */
+    public static boolean isDischargeOrDeath(Integer code) {
+        return code != null && (code == DISCHARGE_RECORD.code || code == DEATH_RECORD.code);
+    }
+
+    /**
      * 是否为"病程类"文书（正文写在 courseNote）
      */
     public static boolean isCourseRecord(Integer code) {

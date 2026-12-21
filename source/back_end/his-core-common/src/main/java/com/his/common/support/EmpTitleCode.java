@@ -36,6 +36,26 @@ public final class EmpTitleCode {
                     "301", "302", "303", "304", "401", "402", "403", "404"));
 
     /**
+     * 医师系列「主治医师及以上」：201 主治医师 / 301 副主任医师 / 401 主任医师。
+     *
+     * <p>与 {@link #SENIOR} 的区别：SENIOR 是"副高及以上"，且含药师/护师/技师（302~304、402~404）；
+     * 病历文书（出院记录、病危重通知）的上级审签要求"上级**医师**"，药师/护师职称不能代签医师文书，
+     * 所以另立医师系列口径（含主治，不含非医师系列）。
+     */
+    public static final List<String> PHYSICIAN_SENIOR =
+            Collections.unmodifiableList(Arrays.asList("201", "301", "401"));
+
+    /**
+     * 职称码是否为「主治医师及以上」（医师系列 201/301/401）。null / 空 / 其他系列一律 false。
+     */
+    public static boolean isPhysicianSenior(String titleCode) {
+        if (!TextUtil.hasText(titleCode)) {
+            return false;
+        }
+        return PHYSICIAN_SENIOR.contains(titleCode.trim());
+    }
+
+    /**
      * 职称码是否为副高及以上（3xx/4xx）。null / 空 / 非卫技系列（5xx 及以上）一律 false。
      */
     public static boolean isSenior(String titleCode) {

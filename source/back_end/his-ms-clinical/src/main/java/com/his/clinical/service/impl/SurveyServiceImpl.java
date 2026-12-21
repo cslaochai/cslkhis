@@ -446,21 +446,29 @@ public class SurveyServiceImpl extends ServiceImpl<BizSurveyAnswerMapper, BizSur
         List<Long> scope = deptScopeService.scopedDeptIds(null);
         SurveyStatVO vo = new SurveyStatVO();
 
-        long pendingPush = 0, pushed = 0, recycled = 0, expired = 0, refused = 0;
-        for (SurveyDispatchCountVO row : bizSurveyDispatchMapper.countByStatus(templateId, null, from, to, scope)) {
-            int k = NumUtil.orZero(row.getK());
-            long c = NumUtil.orZero(row.getC());
+        long pendingPush = 0, pushed = 0, recycled = 0, expired = 0, refused = 0, overdue = 0;
+        // 发放侧一次分组查询（渠道 × 状态）：状态合计、渠道合计、超截止都从这一份行集折出来
+        Map<Integer, long[]> channelTotals = new TreeMap<>();
+        for (SurveyDispatchStatRowVO row : bizSurveyDispatchMapper.statDashboard(templateId, null, from, to, scope)) {
+            int k = NumUtil.orZero(row.getStatus());
+            long c = NumUtil.orZero(row.getCntInRange());
             if (k == SurveyDispatchStatusEnum.PENDING_PUSH.getCode()) {
-                pendingPush = c;
+                pendingPush += c;
             } else if (k == SurveyDispatchStatusEnum.PUSHED.getCode()) {
-                pushed = c;
+                pushed += c;
             } else if (k == SurveyDispatchStatusEnum.RECYCLED.getCode()) {
-                recycled = c;
+                recycled += c;
             } else if (k == SurveyDispatchStatusEnum.EXPIRED.getCode()) {
-                expired = c;
+                expired += c;
             } else if (k == SurveyDispatchStatusEnum.REFUSED.getCode()) {
-                refused = c;
+                refused += c;
             }
+            long[] acc = channelTotals.computeIfAbsent(NumUtil.orZero(row.getChannel()), key -> new long[2]);
+            acc[0] += c;
+            if (k == SurveyDispatchStatusEnum.RECYCLED.getCode()) {
+                acc[1] += c;
+            }
+            overdue += NumUtil.orZero(row.getOverdue());
         }
         long dispatchTotal = pendingPush + pushed + recycled + expired + refused;
         vo.setDispatchTotal(dispatchTotal);
@@ -469,33 +477,24 @@ public class SurveyServiceImpl extends ServiceImpl<BizSurveyAnswerMapper, BizSur
         vo.setRecycledCount(recycled);
         vo.setRefusedCount(refused);
         // 过期是派生态：状态列里没有 4 也照样可能已过截止，看板必须现算
-        vo.setOverdueCount(NumUtil.orZero(bizSurveyDispatchMapper.countOverdue(templateId, null, scope)));
+        vo.setOverdueCount(overdue);
         vo.setRecycleRate(rate(recycled, dispatchTotal));
 
-        SurveyOverallStatVO overall = bizSurveyAnswerMapper.statOverall(templateId, scene, from, to, scope);
-        if (overall != null) {
-            long total = NumUtil.orZero(overall.getTotal());
-            vo.setAnswerTotal(total);
-            vo.setVoidCount(NumUtil.orZero(overall.getVoided()));
-            vo.setAvgScore(overall.getAvgScore());
-            vo.setAvgScore100(overall.getAvgScore100());
-            vo.setLowScoreCount(NumUtil.orZero(overall.getLowScore()));
-            vo.setDisputedCount(NumUtil.orZero(overall.getDisputed()));
-            vo.setSatisfiedRate(rate(NumUtil.orZero(overall.getSatisfied()), total));
-        } else {
-            vo.setAnswerTotal(0L);
-            vo.setSatisfiedRate(BigDecimal.ZERO);
-        }
+        // 答卷侧一次聚合：总览各项（带场景条件）与 NPS 各档（不带场景）都在同一条 SQL 里
+        SurveyAnswerStatVO answerStats = bizSurveyAnswerMapper.statDashboard(templateId, scene, from, to, scope);
+        long answerTotal = NumUtil.orZero(answerStats.getTotal());
+        vo.setAnswerTotal(answerTotal);
+        vo.setVoidCount(NumUtil.orZero(answerStats.getVoided()));
+        vo.setAvgScore(answerStats.getAvgScore());
+        vo.setAvgScore100(answerStats.getAvgScore100());
+        vo.setLowScoreCount(NumUtil.orZero(answerStats.getLowScore()));
+        vo.setDisputedCount(NumUtil.orZero(answerStats.getDisputed()));
+        vo.setSatisfiedRate(rate(NumUtil.orZero(answerStats.getSatisfied()), answerTotal));
 
-        SurveyNpsStatVO nps = bizSurveyAnswerMapper.statNps(templateId, from, to, scope);
-        if (nps != null) {
-            long rated = NumUtil.orZero(nps.getRated());
-            vo.setNps(rated == 0 ? BigDecimal.ZERO
-                    : BigDecimal.valueOf(NumUtil.orZero(nps.getPromoter()) - NumUtil.orZero(nps.getDetractor()))
-                    .multiply(HUNDRED).divide(BigDecimal.valueOf(rated), 1, RoundingMode.HALF_UP));
-        } else {
-            vo.setNps(BigDecimal.ZERO);
-        }
+        long rated = NumUtil.orZero(answerStats.getRated());
+        vo.setNps(rated == 0 ? BigDecimal.ZERO
+                : BigDecimal.valueOf(NumUtil.orZero(answerStats.getPromoter()) - NumUtil.orZero(answerStats.getDetractor()))
+                .multiply(HUNDRED).divide(BigDecimal.valueOf(rated), 1, RoundingMode.HALF_UP));
 
         List<SurveyStatItemVO> byDimension = new ArrayList<>();
         for (SurveyDimensionStatVO row : bizSurveyAnswerMapper.statByDimension(templateId, from, to, scope)) {
@@ -517,12 +516,13 @@ public class SurveyServiceImpl extends ServiceImpl<BizSurveyAnswerMapper, BizSur
         vo.setByDeptBottom(byDept);
 
         List<SurveyStatItemVO> byChannel = new ArrayList<>();
-        for (SurveyChannelStatVO row : bizSurveyDispatchMapper.countByChannel(templateId, from, to, scope)) {
-            int k = NumUtil.orZero(row.getK());
-            long total = NumUtil.orZero(row.getTotal());
+        for (Map.Entry<Integer, long[]> entry : channelTotals.entrySet()) {
+            int k = NumUtil.orZero(entry.getKey());
+            long total = entry.getValue()[0];
+            long recycledByChannel = entry.getValue()[1];
             SurveyStatItemVO item = new SurveyStatItemVO(String.valueOf(k),
                     SurveyChannelEnum.getLabel(k), total);
-            item.setRate(rate(NumUtil.orZero(row.getRecycled()), total));
+            item.setRate(rate(recycledByChannel, total));
             byChannel.add(item);
         }
         vo.setByChannel(byChannel);

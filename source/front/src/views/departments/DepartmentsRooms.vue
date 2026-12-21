@@ -68,10 +68,9 @@
     <template #footer>
       <div class="flex items-center justify-end">
         <div class="flex items-center gap-2">
-          <!-- 只有勾到未绑定诊室才可点：这一步是把诊室挂到当前科室，不是编辑诊室本身 -->
-          <el-button v-perm="'org:clinicRoom:add'" :disabled="!selectedRows.length" type="primary"
-                     @click="bindSelected">
-            建立关联{{ selectedRows.length ? `（${selectedRows.length}）` : '' }}
+          <!-- 勾了未绑定诊室才出现这个动作（不置灰）；没权限的人从头到尾看不到 -->
+          <el-button v-if="selectedRows.length" v-perm="'org:clinicRoom:add'" type="primary" @click="bindSelected">
+            建立关联（{{ selectedRows.length }}）
           </el-button>
           <el-button @click="visible = false">关闭</el-button>
         </div>

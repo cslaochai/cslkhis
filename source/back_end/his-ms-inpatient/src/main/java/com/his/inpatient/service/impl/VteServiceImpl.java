@@ -11,6 +11,7 @@ import com.his.common.constant.DictTypeConst;
 import com.his.common.enums.*;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.DateFormats;
+import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.inpatient.dto.*;
@@ -80,21 +81,24 @@ public class VteServiceImpl extends ServiceImpl<BizVteEventMapper, BizVteEvent> 
     public VteOverviewVO overview() {
         List<Long> deptIds = deptScopeService.scopedDeptIds(null);
         VteOverviewVO vo = new VteOverviewVO();
-        long inHospital = vteStatMapper.countInHospital(deptIds);
-        long assessed = vteStatMapper.countInHospitalAssessed(deptIds);
-        long highRisk = vteStatMapper.countInHospitalHighRisk(deptIds);
-        long pending = vteStatMapper.countHighRiskPending(deptIds);
+        // 六个计数合并成两次聚合：在院视角一条、本月事件一条（原来各打三条 SQL 扫同一批表）
+        VteInHospitalStatVO inHospitalStats = vteStatMapper.selectInHospitalCounts(deptIds);
+        long inHospital = NumUtil.orZero(inHospitalStats.getInHospital());
+        long assessed = NumUtil.orZero(inHospitalStats.getAssessed());
+        long highRisk = NumUtil.orZero(inHospitalStats.getHighRisk());
+        long pending = NumUtil.orZero(inHospitalStats.getPending());
         LocalDate now = LocalDate.now();
         LocalDate monthBegin = now.withDayOfMonth(1);
         LocalDate monthEnd = now.withDayOfMonth(now.lengthOfMonth());
+        VteEventCountVO eventStats = vteStatMapper.selectEventCounts(monthBegin, monthEnd, deptIds);
         vo.setInHospitalCount((int) inHospital);
         vo.setInHospitalAssessedCount((int) assessed);
         vo.setInHospitalHighRiskCount((int) highRisk);
         vo.setHighRiskPendingCount((int) pending);
         vo.setHighRiskPreventRate(rate(highRisk - pending, highRisk));
         vo.setMissedAssessCount((int) Math.max(0, inHospital - assessed));
-        vo.setMonthVteEventCount((int) vteStatMapper.countVteEventByDiagnoseDate(monthBegin, monthEnd, deptIds));
-        vo.setMonthBleedCount((int) vteStatMapper.countBleedByDiagnoseDate(monthBegin, monthEnd, deptIds));
+        vo.setMonthVteEventCount((int) NumUtil.orZero(eventStats.getVteCount()));
+        vo.setMonthBleedCount((int) NumUtil.orZero(eventStats.getBleedCount()));
         return vo;
     }
 

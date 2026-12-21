@@ -52,6 +52,17 @@ public interface InpatientRecordService {
     int archive(InpatientRecordArchiveDTO dto, String pin);
 
     /**
+     * 出院记录 / 死亡记录上级审签：书写医师签名后，由主治医师及以上职称的上级医师复核签名。
+     *
+     * <p>审签不阻塞结算与打印（真实流程是出院即给患者出院小结、归档前完成科内审签），
+     * 但审签前病历完整性不达标，病案室归档时应提示。
+     *
+     * @param dto 审签入参（文书ID + 客户端IP + 可选意见）
+     * @param pin 签名人本次输入的 PIN（明文不入库）
+     */
+    void seniorReview(InpatientRecordSeniorReviewDTO dto, String pin);
+
+    /**
      * 修改日志分页（可按单据查，也可按入院查"这次住院所有文书的修改轨迹"）
      */
     IPage<InpatientRecordLogVO> logPage(InpatientRecordLogPageQueryDTO query);
