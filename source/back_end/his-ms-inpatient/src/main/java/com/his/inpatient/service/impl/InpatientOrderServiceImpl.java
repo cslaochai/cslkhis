@@ -35,6 +35,7 @@ import com.his.inpatient.support.InpatientOrderItemRules;
 import com.his.inpatient.support.OrderChargeInvoker;
 import com.his.inpatient.vo.InpatientOrderExecVO;
 import com.his.inpatient.vo.InpatientOrderVO;
+import com.his.inpatient.vo.OrderExecCountVO;
 import com.his.inpatient.vo.InpatientOrderVerifyNotifyPayloadVO;
 import com.his.spi.vo.WardVO;
 import com.his.spi.dto.TechAuthGateDTO;
@@ -968,9 +969,19 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
         if (actives.isEmpty()) {
             return;
         }
+        // 逐条 count「今天已有计划行」与「已有执行行数」是 400 次单行查询（实测 1.2 秒）：改成两次批量取数
+        LocalDate today = now.toLocalDate();
+        List<Long> orderIds = actives.stream().map(BizInpatientOrder::getId).toList();
+        Set<Long> hasPlanToday = new HashSet<>(bizInpatientOrderExecMapper.selectOrderIdsWithPlan(today, orderIds));
+        Map<Long, Long> seqCounts = new HashMap<>();
+        for (OrderExecCountVO row : bizInpatientOrderExecMapper.countSeqByOrders(orderIds)) {
+            if (row.getOrderId() != null) {
+                seqCounts.put(row.getOrderId(), row.getCnt());
+            }
+        }
         int created = 0;
         for (BizInpatientOrder order : actives) {
-            if (ensurePlanForToday(order, now)) {
+            if (ensurePlanForToday(order, now, today, hasPlanToday, seqCounts)) {
                 created++;
             }
         }
@@ -982,12 +993,12 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
     // 展示态
 
     /**
-     * 幂等地生成「今天」的计划行。
+     * 幂等地生成「今天」的计划行（「今天是否已有计划行」「已有执行行数」由调用方批量预取）。
      *
      * @return 是否真的新建了一行
      */
-    private boolean ensurePlanForToday(BizInpatientOrder order, LocalDateTime now) {
-        LocalDate today = now.toLocalDate();
+    private boolean ensurePlanForToday(BizInpatientOrder order, LocalDateTime now, LocalDate today,
+                                       Set<Long> hasPlanToday, Map<Long, Long> seqCounts) {
         if (order.getStartTime() != null && order.getStartTime().toLocalDate().isAfter(today)) {
             // 明天才开始：今天不该有这次执行
             return false;
@@ -995,14 +1006,14 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
         if (order.getPlanEndTime() != null && !order.getPlanEndTime().isAfter(now)) {
             return false;
         }
-        if (bizInpatientOrderExecMapper.countByOrderAndDate(order.getId(), today) > 0) {
+        if (hasPlanToday.contains(order.getId())) {
             return false;
         }
         BizInpatientOrderExec exec = new BizInpatientOrderExec();
         exec.setOrderId(order.getId());
         exec.setAdmissionId(order.getAdmissionId());
         exec.setPatientId(order.getPatientId());
-        exec.setExecSeq((int) bizInpatientOrderExecMapper.countByOrder(order.getId()) + 1);
+        exec.setExecSeq((int) seqCounts.getOrDefault(order.getId(), 0L) + 1);
         exec.setPlanDate(today);
         exec.setPlanTime(planTimeOf(order, now));
         exec.setExecStatus(ExecStatusEnum.PENDING.getCode());
