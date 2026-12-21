@@ -13,6 +13,7 @@ import com.his.charge.entity.*;
 import com.his.charge.mapper.*;
 import com.his.charge.service.ComplianceAuditService;
 import com.his.charge.service.SettlementEvidenceService;
+import com.his.charge.support.IcdStdCodeResolver;
 import com.his.charge.support.SettlementEvidence;
 import com.his.charge.support.rule.ComplianceRule;
 import com.his.charge.support.rule.RuleContext;
@@ -62,6 +63,8 @@ public class ComplianceAuditServiceImpl extends ServiceImpl<BizComplianceAuditMa
     private final RegistFacadeService registFacadeService;
 
     private final SystemFacadeService systemFacadeService;
+
+    private final IcdStdCodeResolver icdStdCodeResolver;
 
     private final BizSettlementDiagnosisMapper bizSettlementDiagnosisMapper;
 
@@ -571,14 +574,8 @@ public class ComplianceAuditServiceImpl extends ServiceImpl<BizComplianceAuditMa
         if (!TextUtil.hasText(srcCode)) {
             return null;
         }
-        try {
-            IcdStdResolveVO resolved = systemFacadeService.resolveIcdStd(srcKind, srcCode);
-            return resolved != null && Integer.valueOf(1).equals(resolved.getState()) ? resolved.getYbCode() : null;
-        } catch (RuntimeException e) {
-            // 对照表未建/读取失败不得让编码保存整体失败，但必须留日志：否则整批 yb_code 静默为空
-            log.error("[医保贯标] 解析临床码 {} 失败，本次 yb_code 留空", srcCode, e);
-            return null;
-        }
+        // 已存草稿允许 code 未定，落库时能给到确定码就落，给不到留空（报盘前的 A02 规则会拦）
+        return icdStdCodeResolver.resolveCode(srcKind, srcCode, null);
     }
 
     private Set<String> loadEnabledIcdCodes() {
@@ -669,6 +666,14 @@ public class ComplianceAuditServiceImpl extends ServiceImpl<BizComplianceAuditMa
         vo.setAdmitConditionText(dictCacheService.getDicDataLabel(DictTypeConst.ADMIT_CONDITION, entity.getAdmitCondition()));
         // 三态中文一律走 getText，禁止在这里拼「通过」
         vo.setEvidenceStatusText(AuditResultStateEnum.getLabel(entity.getEvidenceStatus()));
+        // 医保口径：清单与报文都只认医保版码和医保版名称。库里 yb_code 为空（早于对照表落库的行）时按对照表现解析，
+        // 解析不出来就如实标未对照，由报盘闸门拦下——绝不拿临床码顶替。
+        IcdStdResolveVO std = icdStdCodeResolver.resolve(
+                IcdCodeKindEnum.DIAGNOSIS.getCode(), entity.getIcdCode(), entity.getYbCode());
+        vo.setYbCode(std.getYbCode());
+        vo.setYbName(std.getYbName());
+        vo.setStdState(std.getState());
+        vo.setStdStateText(std.getStateText());
         return vo;
     }
 
@@ -676,6 +681,12 @@ public class ComplianceAuditServiceImpl extends ServiceImpl<BizComplianceAuditMa
         SettlementOperationVO vo = new SettlementOperationVO();
         BeanUtils.copyProperties(entity, vo);
         vo.setEvidenceStatusText(AuditResultStateEnum.getLabel(entity.getEvidenceStatus()));
+        IcdStdResolveVO std = icdStdCodeResolver.resolve(
+                IcdCodeKindEnum.OPERATION.getCode(), entity.getOperCode(), entity.getYbCode());
+        vo.setYbCode(std.getYbCode());
+        vo.setYbName(std.getYbName());
+        vo.setStdState(std.getState());
+        vo.setStdStateText(std.getStateText());
         return vo;
     }
 

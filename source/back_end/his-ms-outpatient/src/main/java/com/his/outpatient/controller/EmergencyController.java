@@ -149,14 +149,14 @@ public class EmergencyController {
 
     @Operation(summary = "交班台账分页")
     @PostMapping("/handoverListPage")
-    @PreAuthorize("hasAnyAuthority('opd:emergency:list', 'opd:emergencyDoctor:list', 'qc:clinicalPath:list')")
+    @PreAuthorize("hasAnyAuthority('opd:emergency:list', 'opd:emergencyDoctor:list', 'opd:emergency:handoverLedger:list')")
     public Result<PageResult<EmergencyHandoverVO>> handoverListPage(@Valid @RequestBody EmergencyHandoverPageQueryDTO queryDTO) {
         return Result.success(emergencyService.handoverListPage(queryDTO));
     }
 
     @Operation(summary = "交班单详情（抬头 + 逐条明细凭证）")
     @GetMapping("/handoverGetDetailById")
-    @PreAuthorize("hasAnyAuthority('opd:emergency:list', 'opd:emergencyDoctor:list', 'qc:clinicalPath:list')")
+    @PreAuthorize("hasAnyAuthority('opd:emergency:list', 'opd:emergencyDoctor:list', 'opd:emergency:handoverLedger:list')")
     public Result<EmergencyHandoverDetailVO> handoverGetDetailById(@RequestParam Long id) {
         return Result.success(emergencyService.handoverDetailById(id));
     }

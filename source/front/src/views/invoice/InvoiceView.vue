@@ -9,7 +9,7 @@
                 :prefix-icon="Search"
                 class="!w-72"
                 clearable
-                placeholder="发票号 / 收费单号 / 患者姓名"
+                placeholder="发票号 / 账单号 / 患者姓名"
                 @keyup.enter="handleSearch"
             />
           </el-form-item>
@@ -39,8 +39,8 @@
             <span class="text-slate-800">{{ row.patientName || '' }}</span>
           </template>
         </el-table-column>
-        <el-table-column class-name="font-mono" label="收费单号" min-width="180" prop="chargeNo">
-          <template #default="{ row }">{{ row.chargeNo || '' }}</template>
+        <el-table-column class-name="font-mono" label="结算账单号" min-width="180">
+          <template #default="{ row }">{{ row.chargeNo || row.billNo || '' }}</template>
         </el-table-column>
         <el-table-column label="发票类型" width="110">
           <template #default="{ row }">{{ invoiceTypeText(row.invoiceType) }}</template>
@@ -81,19 +81,21 @@
     </el-card>
 
     <InvoiceDetail :id="detailRow?.id" v-model="detailVisible" :row="detailRow"/>
+    <InvoiceDoc v-model="invoiceVisible" :id="invoiceRow?.id" :row="invoiceRow" @printed="loadList"/>
   </div>
 </template>
 
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
-import {CircleClose, Printer, Refresh, Search, View} from '@element-plus/icons-vue'
+import {CircleClose, Refresh, Search, Tickets, View} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {getInvoiceList, issueInvoice, printInvoice, voidInvoice} from '@/api/invoice';
+import {getInvoiceList, issueInvoice, voidInvoice} from '@/api/invoice';
 import {INVOICE_STATUS_OPTIONS, invoiceStatusTagClass, invoiceStatusText, invoiceTypeText,} from '@/lib/invoiceStatus';
 import {formatMoney} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import InvoiceDetail from './InvoiceDetail.vue';
+import InvoiceDoc from './InvoiceDoc.vue';
 import {hasPerm} from '@/lib/perm';
 import OpCell from '@/components/his/OpCell.vue';
 
@@ -109,6 +111,9 @@ const pagination = reactive({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0})
 const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight();
 const detailVisible = ref(false);
 const detailRow = ref(null);
+// 票面预览（打印入口也在这里：已打印的票只给「查看发票」，不再挂一个重复的「打印」）
+const invoiceVisible = ref(false);
+const invoiceRow = ref(null);
 
 async function loadList() {
   loading.value = true;
@@ -158,23 +163,9 @@ function openDetail(row) {
   detailVisible.value = true;
 }
 
-async function handlePrint(row) {
-  try {
-    await ElMessageBox.confirm(`确认打印发票 ${row.invoiceNo}？`, '打印发票', {
-      type: 'info',
-      confirmButtonText: '确认打印',
-      cancelButtonText: '取消',
-    });
-  } catch {
-    return;
-  }
-  try {
-    await printInvoice(row.id);
-    ElMessage.success('打印已记录');
-    loadList();
-  } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */ {
-
-  }
+function openInvoice(row) {
+  invoiceRow.value = row;
+  invoiceVisible.value = true;
 }
 
 async function handleVoid(row) {
@@ -213,9 +204,10 @@ async function handleReissue(row) {
 onMounted(loadList);
 
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+// 「发票」= 票面预览 + 打印入口。已打印的票只留这一处，不再单挂会误导人的「打印」按钮。
 const opActions = (row) => [
   {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
-  {label: '打印', icon: Printer, type: 'primary', on: () => handlePrint(row)},
+  {label: '发票', icon: Tickets, type: 'primary', on: () => openInvoice(row)},
   {label: '作废', icon: CircleClose, type: 'danger', show: (row.invoiceStatus !== 3) && (hasPerm('finance:invoice:delete')), on: () => handleVoid(row)},
   {label: '重开', icon: Refresh, show: (row.invoiceStatus === 3 && row.billId) && hasPerm('finance:invoice:add'), on: () => handleReissue(row)},
 ];

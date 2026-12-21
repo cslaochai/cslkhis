@@ -25,7 +25,7 @@
               v-model="loginForm.username"
               :prefix-icon="User"
               class="login-input"
-              placeholder="请输入用户名/工号"
+              placeholder="请输入姓名全拼"
               size="large"
           />
         </el-form-item>
@@ -590,7 +590,7 @@ onMounted(() => {
 const handleLogin = async () => {
   if (loading.value) return
   if (!loginForm.username) {
-    ElMessage.warning('请输入用户名')
+    ElMessage.warning('请输入姓名全拼')
     return
   }
   if (!loginForm.password) {

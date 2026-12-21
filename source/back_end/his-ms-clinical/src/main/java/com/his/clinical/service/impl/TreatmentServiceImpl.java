@@ -20,6 +20,7 @@ import com.his.common.util.TimeUtil;
 import com.his.clinical.dto.TreatmentDTO;
 import com.his.clinical.entity.BizTreatmentApply;
 import com.his.clinical.entity.BizTreatmentRecord;
+import com.his.clinical.entity.SysTreatmentItem;
 import com.his.common.enums.TreatmentApplyPayStatusEnum;
 import com.his.common.enums.TreatmentApplySourceEnum;
 import com.his.common.enums.TreatmentExecStatusEnum;
@@ -114,8 +115,15 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
     }
 
     public PageResult<TreatmentVO.ApplyVO> listPageApplies(TreatmentDTO.ApplyQuery q) {
-        // 治疗申请按开单科室收口；执行流水（无科室列）在 execPage 里经申请单收口
-        List<Long> scope = deptScopeService.scopedDeptIds(null);
+        // 治疗申请按开单科室收口；执行流水（无科室列）在 execPage 里经申请单收口。
+        // 例外：按工位类别（stationKind=7 治疗室）查询时走全院口径 —— 门诊治疗室是公共执行区，
+        // 各科门诊患者都来换药/拆线，按护士本科室切会把别科的单整片滤掉（表现为"治疗室永远没单"）。
+        boolean stationMode = q.getStationKind() != null;
+        List<Long> scope = stationMode ? null : deptScopeService.scopedDeptIds(null);
+        List<String> stationCodes = stationMode ? stationItemCodes(q.getStationKind()) : null;
+        if (stationMode && stationCodes.isEmpty()) {
+            return PageResult.of(0, q.getPageNum(), q.getPageSize(), 0, new ArrayList<>());
+        }
         LambdaQueryWrapper<BizTreatmentApply> w = new LambdaQueryWrapper<>();
         String kw = TextUtil.trim(q.getKeyword());
         w.and(TextUtil.hasText(kw), x -> x.like(BizTreatmentApply::getPatientName, kw)
@@ -125,6 +133,7 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
                 .eq(q.getPatientId() != null, BizTreatmentApply::getPatientId, q.getPatientId())
                 .eq(q.getRegistId() != null, BizTreatmentApply::getRegistId, q.getRegistId())
                 .in(scope != null, BizTreatmentApply::getDeptId, scope)
+                .in(stationMode, BizTreatmentApply::getItemCode, stationCodes)
                 .eq(q.getApplyStatus() != null, BizTreatmentApply::getApplyStatus, q.getApplyStatus())
                 .eq(q.getTreatmentItemId() != null, BizTreatmentApply::getTreatmentItemId, q.getTreatmentItemId())
                 .ge(q.getStartDate() != null, BizTreatmentApply::getStartDate, q.getStartDate())
@@ -136,6 +145,17 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
             records.add(toApplyVo(a));
         }
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
+    }
+
+    /**
+     * 工位类别 → 项目编码集合（项目归口在字典表 sys_treatment_item.station_kind 上，疗程表只存 item_code）。
+     * 空集合时调用方必须把结果集直接判空返回，不能让 {@code in} 退化。
+     */
+    private List<String> stationItemCodes(Integer stationKind) {
+        return sysTreatmentItemMapper.selectList(new LambdaQueryWrapper<SysTreatmentItem>()
+                        .select(SysTreatmentItem::getItemCode)
+                        .eq(SysTreatmentItem::getStationKind, stationKind))
+                .stream().map(SysTreatmentItem::getItemCode).toList();
     }
 
     public TreatmentVO.ApplyDetailVO getDetail(Long applyId) {
@@ -186,23 +206,35 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         return out;
     }
 
-    public TreatmentVO.StatsVO stats() {
+    /**
+     * 治疗台统计。{@code stationKind} 给了就按该工位项目归口收口（治疗室页面传 7），
+     * 不给沿用原口径（按登录人科室范围）。
+     */
+    public TreatmentVO.StatsVO stats(Integer stationKind) {
         LocalDate today = LocalDate.now();
         TreatmentVO.StatsVO v = new TreatmentVO.StatsVO();
-        v.setRunningApplies(bizTreatmentApplyMapper.selectCount(new LambdaQueryWrapper<BizTreatmentApply>()
-                .eq(BizTreatmentApply::getApplyStatus, TreatmentExecStatusEnum.PENDING.getCode())));
-        Page<BizTreatmentRecord> todayPlan = execPage(queryOf(null, today, null), 1, 1);
+        List<String> stationCodes = stationKind == null ? null : stationItemCodes(stationKind);
+        if (stationCodes != null && stationCodes.isEmpty()) {
+            return v;
+        }
+        LambdaQueryWrapper<BizTreatmentApply> running = new LambdaQueryWrapper<BizTreatmentApply>()
+                .eq(BizTreatmentApply::getApplyStatus, TreatmentExecStatusEnum.PENDING.getCode());
+        if (stationCodes != null) {
+            running.in(BizTreatmentApply::getItemCode, stationCodes);
+        }
+        v.setRunningApplies(bizTreatmentApplyMapper.selectCount(running));
+        Page<BizTreatmentRecord> todayPlan = execPage(queryOf(stationKind, null, today, null), 1, 1);
         v.setTodayPlan(todayPlan.getTotal());
-        v.setTodayDone(execPage(queryOf(TreatmentExecStatusEnum.DONE.getCode(), today, null), 1, 1).getTotal());
-        v.setTodayPending(execPage(queryOf(TreatmentExecStatusEnum.PENDING.getCode(), today, null), 1, 1).getTotal());
-        TreatmentDTO.ExecQuery overdue = queryOf(TreatmentExecStatusEnum.PENDING.getCode(), null, null);
+        v.setTodayDone(execPage(queryOf(stationKind, TreatmentExecStatusEnum.DONE.getCode(), today, null), 1, 1).getTotal());
+        v.setTodayPending(execPage(queryOf(stationKind, TreatmentExecStatusEnum.PENDING.getCode(), today, null), 1, 1).getTotal());
+        TreatmentDTO.ExecQuery overdue = queryOf(stationKind, TreatmentExecStatusEnum.PENDING.getCode(), null, null);
         overdue.setOverdueOnly(true);
         v.setOverduePending(execPage(overdue, 1, 1).getTotal());
-        TreatmentDTO.ExecQuery unbilled = queryOf(TreatmentExecStatusEnum.DONE.getCode(), null, null);
+        TreatmentDTO.ExecQuery unbilled = queryOf(stationKind, TreatmentExecStatusEnum.DONE.getCode(), null, null);
         unbilled.setUnbilledOnly(true);
         v.setUnbilled(execPage(unbilled, 1, 1).getTotal());
-        v.setChargeFail(execPage(queryOf(null, null, BillingStatusEnum.FAILED.getCode()), 1, 1).getTotal());
-        v.setTodayAmount(sumTodayChargeAmount(today));
+        v.setChargeFail(execPage(queryOf(stationKind, null, null, BillingStatusEnum.FAILED.getCode()), 1, 1).getTotal());
+        v.setTodayAmount(sumTodayChargeAmount(today, stationCodes));
         return v;
     }
 
@@ -234,6 +266,7 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
             v.setPrice(row.getPrice());
             v.setDuration(row.getDuration());
             v.setUsageMethod(row.getUsageMethod());
+            v.setStationKind(row.getStationKind());
             v.setExecDeptId(row.getExecDeptId());
             v.setExecDeptName(row.getExecDeptName());
             out.add(v);
@@ -267,14 +300,18 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         if (regist.getRefundTime() != null || Integer.valueOf(5).equals(regist.getRegistStatus())) {
             throw new BusinessException("该挂号已退号/已取消，不能在已作废的就诊上开治疗");
         }
-        // 开单科室取挂号科室：受限岗位只能给本科室就诊开治疗
-        deptScopeService.assertDeptAccessible(regist.getDeptId());
+        // 开单科室取挂号科室：受限岗位默认只能给本科室就诊开治疗（治疗室项目的例外见下）
         TreatmentItemSnapshotVO item = sysTreatmentItemMapper.selectApplySnapshot(dto.getTreatmentItemId());
         if (item == null || item.getItemId() == null) {
             throw new BusinessException("治疗项目不存在或已删除：" + dto.getTreatmentItemId());
         }
         if (Integer.valueOf(0).equals(item.getStatus())) {
             throw new BusinessException("治疗项目「" + item.getItemName() + "」已停用，请改用其他项目");
+        }
+        // 治疗室项目是全院公共执行区，护理岗要给各科门诊患者登记/代录，不能再按本科室拦
+        if (item.getStationKind() == null
+                || item.getStationKind() != OpdStationKindEnum.TREATMENT.getCode()) {
+            deptScopeService.assertDeptAccessible(regist.getDeptId());
         }
         // 本页是门诊治疗室：注射/输液/采血/康复各自有工位与计费口，替别的工位开单 = 账记到错的执行地。
         // 只管新开：存量疗程（早期按输液项目开的）允许继续重排收尾，不在半路卡住。
@@ -770,8 +807,9 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
 
     private Page<BizTreatmentRecord> execPage(TreatmentDTO.ExecQuery q, int pageNum, int pageSize) {
         LambdaQueryWrapper<BizTreatmentRecord> w = new LambdaQueryWrapper<>();
-        // 流水表无科室列：按申请单开单科室收口（分页/状态分布/统计共用本方法，口径天然一致）
-        List<Long> scope = deptScopeService.scopedDeptIds(null);
+        // 流水表无科室列：按申请单开单科室收口（分页/状态分布/统计共用本方法，口径天然一致）。
+        // 按工位类别（stationKind=7 治疗室）查询时不切科室，改为按项目归口收口 —— 见 listPageApplies 注释。
+        List<Long> scope = q.getStationKind() == null ? deptScopeService.scopedDeptIds(null) : null;
         if (scope != null) {
             List<Long> scopedApplyIds = bizTreatmentApplyMapper.selectList(new LambdaQueryWrapper<BizTreatmentApply>()
                             .select(BizTreatmentApply::getApplyId).in(BizTreatmentApply::getDeptId, scope))
@@ -780,6 +818,18 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
                 return new Page<>(pageNum, pageSize);
             }
             w.in(BizTreatmentRecord::getApplyId, scopedApplyIds);
+        }
+        if (q.getStationKind() != null) {
+            List<String> stationCodes = stationItemCodes(q.getStationKind());
+            List<Long> stationApplyIds = stationCodes.isEmpty() ? List.of()
+                    : bizTreatmentApplyMapper.selectList(new LambdaQueryWrapper<BizTreatmentApply>()
+                            .select(BizTreatmentApply::getApplyId)
+                            .in(BizTreatmentApply::getItemCode, stationCodes))
+                    .stream().map(BizTreatmentApply::getApplyId).toList();
+            if (stationApplyIds.isEmpty()) {
+                return new Page<>(pageNum, pageSize);
+            }
+            w.in(BizTreatmentRecord::getApplyId, stationApplyIds);
         }
         w.eq(q.getApplyId() != null, BizTreatmentRecord::getApplyId, q.getApplyId())
                 .eq(q.getExecStatus() != null, BizTreatmentRecord::getExecStatus, q.getExecStatus())
@@ -842,12 +892,24 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         return map;
     }
 
-    private BigDecimal sumTodayChargeAmount(LocalDate today) {
-        List<BizTreatmentRecord> rows = bizTreatmentRecordMapper.selectList(new LambdaQueryWrapper<BizTreatmentRecord>()
+    private BigDecimal sumTodayChargeAmount(LocalDate today, List<String> stationCodes) {
+        LambdaQueryWrapper<BizTreatmentRecord> w = new LambdaQueryWrapper<BizTreatmentRecord>()
                 .select(BizTreatmentRecord::getChargeAmount)
                 .eq(BizTreatmentRecord::getExecStatus, TreatmentExecStatusEnum.DONE.getCode())
                 .eq(BizTreatmentRecord::getChargeStatus, BillingStatusEnum.BILLED.getCode())
-                .eq(BizTreatmentRecord::getPlanDate, today));
+                .eq(BizTreatmentRecord::getPlanDate, today);
+        if (stationCodes != null) {
+            List<Long> ids = stationCodes.isEmpty() ? List.of()
+                    : bizTreatmentApplyMapper.selectList(new LambdaQueryWrapper<BizTreatmentApply>()
+                            .select(BizTreatmentApply::getApplyId)
+                            .in(BizTreatmentApply::getItemCode, stationCodes))
+                    .stream().map(BizTreatmentApply::getApplyId).toList();
+            if (ids.isEmpty()) {
+                return BigDecimal.ZERO.setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
+            }
+            w.in(BizTreatmentRecord::getApplyId, ids);
+        }
+        List<BizTreatmentRecord> rows = bizTreatmentRecordMapper.selectList(w);
         BigDecimal sum = BigDecimal.ZERO;
         for (BizTreatmentRecord r : rows) {
             if (r.getChargeAmount() != null) {
@@ -857,8 +919,9 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         return sum.setScale(AMOUNT_SCALE, RoundingMode.HALF_UP);
     }
 
-    private TreatmentDTO.ExecQuery queryOf(Integer execStatus, LocalDate planDate, Integer chargeStatus) {
+    private TreatmentDTO.ExecQuery queryOf(Integer stationKind, Integer execStatus, LocalDate planDate, Integer chargeStatus) {
         TreatmentDTO.ExecQuery q = new TreatmentDTO.ExecQuery();
+        q.setStationKind(stationKind);
         q.setExecStatus(execStatus);
         q.setPlanDate(planDate);
         q.setChargeStatus(chargeStatus);
@@ -889,8 +952,29 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         if (a == null) {
             throw new BusinessException("治疗申请单不存在：" + applyId);
         }
-        deptScopeService.assertDeptAccessible(a.getDeptId());
+        assertApplyScope(a);
         return a;
+    }
+
+    /**
+     * 单据科室门禁。治疗室项目（station_kind=7）是全院公共执行区：
+     * 各科门诊患者都到同一间治疗室换药/拆线/雾化，护理岗按本科室收口就会出现
+     * 「看得见单、点打卡报科室不在数据范围内」。输液(3)/注射(4)/采血(5) 仍按本科室收口。
+     */
+    private void assertApplyScope(BizTreatmentApply a) {
+        if (!isTreatmentRoomItem(a.getItemCode())) {
+            deptScopeService.assertDeptAccessible(a.getDeptId());
+        }
+    }
+
+    private boolean isTreatmentRoomItem(String itemCode) {
+        if (!TextUtil.hasText(itemCode)) {
+            return false;
+        }
+        SysTreatmentItem item = sysTreatmentItemMapper.selectOne(new LambdaQueryWrapper<SysTreatmentItem>()
+                .eq(SysTreatmentItem::getItemCode, itemCode).last("LIMIT 1"));
+        return item != null
+                && Integer.valueOf(OpdStationKindEnum.TREATMENT.getCode()).equals(item.getStationKind());
     }
 
     private BizTreatmentRecord requireExec(Long recordId) {

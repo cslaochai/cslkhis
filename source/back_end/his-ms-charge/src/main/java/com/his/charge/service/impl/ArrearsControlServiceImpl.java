@@ -11,11 +11,18 @@ import com.his.charge.vo.ArrearsPatientVO;
 import com.his.charge.vo.ArrearsPolicyVO;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
+import com.his.spi.service.GreenChannelFacadeService;
+import com.his.spi.vo.GreenChannelBriefVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 
 /**
@@ -33,6 +40,8 @@ public class ArrearsControlServiceImpl implements ArrearsControlService {
 
     private final ArrearsPolicySettings arrearsPolicySettings;
 
+    private final GreenChannelFacadeService greenChannelFacadeService;
+
     @Override
     public ArrearsPolicyVO getPolicy() {
         ArrearsPolicyVO vo = new ArrearsPolicyVO();
@@ -40,6 +49,7 @@ public class ArrearsControlServiceImpl implements ArrearsControlService {
         vo.setStopLine(arrearsPolicySettings.stopLine());
         vo.setStopEnabled(arrearsPolicySettings.stopEnabled() ? 1 : 0);
         vo.setStopClasses(arrearsPolicySettings.stopClassesText());
+        vo.setGreenChannelExempt(arrearsPolicySettings.greenChannelExempt() ? 1 : 0);
         return vo;
     }
 
@@ -59,7 +69,7 @@ public class ArrearsControlServiceImpl implements ArrearsControlService {
         int stopEnabled = dto.getStopEnabled() == null
                 ? (arrearsPolicySettings.stopEnabled() ? 1 : 0) : dto.getStopEnabled();
         arrearsPolicySettings.save(warnLine, stopLine, stopEnabled,
-                TextUtil.hasText(dto.getStopClasses()) ? dto.getStopClasses() : null);
+                TextUtil.hasText(dto.getStopClasses()) ? dto.getStopClasses() : null, dto.getGreenChannelExempt());
         return getPolicy();
     }
 
@@ -69,6 +79,28 @@ public class ArrearsControlServiceImpl implements ArrearsControlService {
         if (kw != null && kw.isEmpty()) {
             kw = null;
         }
-        return bizArrearsPolicyMapper.selectArrearsBoard(new Page<>(query.getPageNum(), query.getPageSize()), kw);
+        IPage<ArrearsPatientVO> page = bizArrearsPolicyMapper.selectArrearsBoard(
+                new Page<>(query.getPageNum(), query.getPageSize()), kw);
+        fillGreenChannel(page.getRecords());
+        return page;
+    }
+
+    /**
+     * 绿色通道批量回填：只查当前页的入院ID（一次 IN 查询），页面据此显示「绿色通道·不停费」。
+     */
+    private void fillGreenChannel(List<ArrearsPatientVO> records) {
+        if (records == null || records.isEmpty()) {
+            return;
+        }
+        List<Long> admissionIds = records.stream()
+                .map(ArrearsPatientVO::getAdmissionId).filter(Objects::nonNull).collect(Collectors.toList());
+        if (admissionIds.isEmpty()) {
+            return;
+        }
+        Map<Long, String> channelMap = new HashMap<>();
+        for (GreenChannelBriefVO brief : greenChannelFacadeService.listGreenChannel(admissionIds)) {
+            channelMap.put(brief.getAdmissionId(), brief.getGreenChannel());
+        }
+        records.forEach(vo -> vo.setGreenChannel(channelMap.get(vo.getAdmissionId())));
     }
 }

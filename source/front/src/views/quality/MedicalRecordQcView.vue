@@ -1,62 +1,26 @@
 <template>
   <div class="space-y-6">
-    <!-- 概览 -->
-    <div v-if="overview" v-loading="overviewLoading" class="grid grid-cols-2 gap-4 lg:grid-cols-5"
-         data-testid="p5-qc-overview">
-      <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-xs text-slate-500">质控单总数</p>
-        <p class="mt-1 text-2xl font-semibold text-slate-900" data-testid="p5-qc-stat-total">{{ overview.total }}</p>
-        <p class="mt-1 text-xs text-slate-400">待处理 {{ overview.pendingCount }} 份</p>
+    <!--
+      概览 8 张卡（5 统计 + 3 维度）一次渲染成一条：不再整体 v-if="overview"。
+      取数要 1~2s，整块延迟插入会把下面的页签整体下推，就是「页面跳一下」；未取到数时显示 0。
+    -->
+    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8" data-testid="p5-qc-overview">
+      <div v-for="c in statCards" :key="c.key" class="rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm">
+        <p class="truncate text-[11px] leading-tight text-slate-500" :title="c.label">{{ c.label }}</p>
+        <p :class="c.valueClass" :data-testid="`p5-qc-stat-${c.key}`"
+           class="mt-0.5 text-lg font-semibold leading-tight">{{ c.value }}</p>
+        <p class="truncate text-[11px] leading-tight text-slate-400" :title="c.foot">{{ c.foot }}</p>
       </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-xs text-slate-500">不通过</p>
-        <p class="mt-1 text-2xl font-semibold text-red-600" data-testid="p5-qc-stat-failed">{{
-            overview.failedCount
-          }}</p>
-        <p class="mt-1 text-xs text-slate-400">通过 {{ overview.passedCount }} 份</p>
-      </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-xs text-slate-500">平均分</p>
-        <p class="mt-1 text-2xl font-semibold text-slate-900" data-testid="p5-qc-stat-avg">
-          {{ overview.avgScore === null ? '无样本' : overview.avgScore }}</p>
-        <p class="mt-1 text-xs text-slate-400">
-          综合质控已评分 {{ overview.scoredCount }} 份 · 无得分的单 {{ overview.unscoredCount }} 份（旧版 / AI 内涵质控，不计入）
+      <div v-for="d in dimCards" :key="`dim-${d.dimension}`" :data-testid="`p5-qc-dim-${d.dimension}`"
+           class="rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm">
+        <p class="flex items-center gap-1 truncate text-[11px] leading-tight text-slate-500">
+          <span :style="{ background: dimColor[d.dimension] }" class="inline-block h-1.5 w-1.5 shrink-0 rounded-full"></span>
+          {{ d.dimensionText }}
         </p>
-      </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-xs text-slate-500">甲级率</p>
-        <p class="mt-1 text-2xl font-semibold text-emerald-600" data-testid="p5-qc-stat-gradea">
-          {{ rateText(overview.gradeARate) }}</p>
-        <p class="mt-1 text-xs text-slate-400">
-          甲 {{ overview.gradeACount }} · 乙 {{ overview.gradeBCount }} · 丙 {{ overview.gradeCCount }}（综合质控）
-        </p>
-      </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-xs text-slate-500">问题明细</p>
-        <p class="mt-1 text-2xl font-semibold text-amber-600" data-testid="p5-qc-stat-issues">{{
-            overview.issueCount
+        <p :style="{ color: dimColor[d.dimension] }" class="mt-0.5 text-lg font-semibold leading-tight">{{
+            d.deductTotal
           }}</p>
-        <p class="mt-1 text-xs text-slate-400">涉及 {{ overview.issueRecordCount }} 份病历</p>
-      </div>
-    </div>
-
-    <!-- 维度分布 -->
-    <div v-if="overview" class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-      <div
-          v-for="d in dimensions"
-          :key="d.dimension"
-          :data-testid="`p5-qc-dim-${d.dimension}`"
-          class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
-      >
-        <div class="flex items-center justify-between">
-          <span class="text-sm font-medium text-slate-900">{{ d.dimensionText }}</span>
-          <span :style="{ background: `${dimColor[d.dimension]}1A`, color: dimColor[d.dimension] }"
-                class="rounded px-1.5 py-0.5 text-xs">
-            {{ num(d.issueCount) }} 条
-          </span>
-        </div>
-        <p :style="{ color: dimColor[d.dimension] }" class="mt-2 text-2xl font-semibold">{{ num(d.deductTotal) }}</p>
-        <p class="mt-1 text-xs text-slate-400">累计扣分</p>
+        <p class="truncate text-[11px] leading-tight text-slate-400">扣分 · {{ d.issueCount }} 条问题</p>
       </div>
     </div>
 
@@ -266,8 +230,19 @@
                 <span v-else class="text-xs text-slate-300">—</span>
               </template>
             </el-table-column>
-            <el-table-column label="终审定级" width="90">
-              <template #default="{ row }">{{ flowGradeText(row.grade) }}</template>
+            <el-table-column label="终审定级" width="96">
+              <template #default="{ row }">
+                <el-tag v-if="row.grade" :data-testid="`g18-grade-${row.id}`" :type="gradeTagByCode(row.grade)" size="small">
+                  {{ flowGradeText(row.grade) }}
+                </el-tag>
+                <span v-else class="text-xs text-slate-400">未定级</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="终审人" width="110">
+              <template #default="{ row }">
+                <span v-if="row.finalBy" class="text-xs">{{ row.finalBy }}</span>
+                <span v-else class="text-xs text-slate-300">—</span>
+              </template>
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="90">
               <template #default="{ row }">
@@ -810,7 +785,33 @@ const switchSource = (source) => {
 // ---------------- 展示辅助 ----------------
 const rateText = (v) => (v === null || v === undefined ? '无样本' : `${Number(v).toFixed(1)}%`);
 const gradeTag = (g) => (g === '甲' ? 'success' : g === '乙' ? 'warning' : g === '丙' ? 'danger' : 'info');
-const dimensions = computed(() => overview.value?.dimensionIssues || []);
+// 流转单的定级是码值（1/2/3），不是质控单的「甲/乙/丙」文本，别混着用
+const gradeTagByCode = (g) => (Number(g) === 1 ? 'success' : Number(g) === 2 ? 'warning' : Number(g) === 3 ? 'danger' : 'info');
+// 概览卡：数据没回来就按 0 渲染（不 v-if），否则整块晚 1~2s 插入会把页签整体推下去
+const statCards = computed(() => {
+  const o = overview.value || {};
+  return [
+    {key: 'total', label: '质控单总数', value: num(o.total), foot: `待处理 ${num(o.pendingCount)} 份`, valueClass: 'text-slate-900'},
+    {key: 'failed', label: '不通过', value: num(o.failedCount), foot: `通过 ${num(o.passedCount)} 份`, valueClass: 'text-red-600'},
+    {key: 'avg', label: '平均分', value: o.avgScore ?? 0, foot: `已评分 ${num(o.scoredCount)} 份 · 未评分 ${num(o.unscoredCount)} 份`, valueClass: 'text-slate-900'},
+    {key: 'gradea', label: '甲级率', value: rateText(o.gradeARate), foot: `甲 ${num(o.gradeACount)} · 乙 ${num(o.gradeBCount)} · 丙 ${num(o.gradeCCount)}`, valueClass: 'text-emerald-600'},
+    {key: 'issues', label: '问题明细', value: num(o.issueCount), foot: `涉及 ${num(o.issueRecordCount)} 份病历`, valueClass: 'text-amber-600'},
+  ];
+});
+// 维度固定三档（完整性/规范性/逻辑性），无数据也占位，卡片数不随加载进度变化
+const DIM_TEXT = {1: '完整性', 2: '规范性', 3: '逻辑性'};
+const dimCards = computed(() => {
+  const rows = overview.value?.dimensionIssues || [];
+  return [1, 2, 3].map((dim) => {
+    const hit = rows.find((r) => r.dimension === dim);
+    return {
+      dimension: dim,
+      dimensionText: hit?.dimensionText || DIM_TEXT[dim],
+      issueCount: num(hit?.issueCount),
+      deductTotal: num(hit?.deductTotal),
+    };
+  });
+});
 // ---------------- 三级质控流转（G18） ----------------
 // 状态机在后端收口；本页按 flow.flowStatus / currentLevel 只做按钮显隐，
 // 不在前端判断「谁有权限」，操作人由服务端记录。

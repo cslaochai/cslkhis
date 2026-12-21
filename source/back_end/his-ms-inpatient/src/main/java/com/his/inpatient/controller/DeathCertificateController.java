@@ -8,6 +8,7 @@ import com.his.inpatient.service.DeathCertificateService;
 import com.his.inpatient.service.DeathRegistrationService;
 import com.his.inpatient.vo.DeathCertificateVO;
 import com.his.inpatient.vo.DeathRegisterVO;
+import com.his.spi.vo.ReportPreviewVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -183,6 +184,17 @@ public class DeathCertificateController {
     @PostMapping("/cert/notifyOverdue")
     public Result<Integer> notifyOverdue() {
         return Result.success("催报完成", deathCertificateService.notifyOverdue());
+    }
+
+    /**
+     * 报文预览：按死因监测系统录入界面口径分段给出死者、死亡、死因链与报告信息，并列出缺失项。
+     * 用于「死亡证明与登记」页的报文弹框，人工带到监测系统录入时照此抄录。
+     */
+    @PreAuthorize("hasAuthority('ipd:deathCertificate:list')")
+    @Operation(summary = "报文预览（分段字段 + 死因链明细 + 缺失项提醒，不改状态）")
+    @GetMapping("/cert/preview")
+    public Result<ReportPreviewVO> certPreview(@RequestParam Long id) {
+        return Result.success(deathCertificateService.preview(id));
     }
 
     // 死亡登记

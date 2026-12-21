@@ -29,4 +29,9 @@ public class ArrearsPolicyVO {
      * 被拦截的医嘱类别（2-检查 3-检验 4-治疗）
      */
     private String stopClasses;
+
+    /**
+     * 绿色通道免停费（0-关 1-开）：胸痛/卒中/创伤中心患者住院期间不停费、不催缴
+     */
+    private Integer greenChannelExempt;
 }

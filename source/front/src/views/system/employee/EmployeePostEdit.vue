@@ -94,7 +94,12 @@ const handleSubmit = async () => {
   try {
     const res = await saveEmployeePosts({id: props.row.id, posts: postsToPayload(postRows.value)})
     if (res.code === 200) {
-      ElMessage.success('岗位保存成功')
+      // data 非空 = 被移出/失效的科室里还挂着未来排班：保存成功但要人回去清班，给长停留
+      if (res.data) {
+        ElMessage({type: 'warning', message: res.data, duration: 8000, showClose: true})
+      } else {
+        ElMessage.success('岗位保存成功')
+      }
       visible.value = false
       emit('saved')
     }

@@ -7,6 +7,7 @@ import com.his.clinical.dto.PublicHealthPageQueryDTO;
 import com.his.clinical.dto.PublicHealthSubmitDTO;
 import com.his.clinical.service.PublicHealthReportService;
 import com.his.clinical.vo.BizPublicHealthReportVO;
+import com.his.spi.vo.ReportPreviewVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -75,5 +76,16 @@ public class PublicHealthReportController {
         boolean success = publicHealthReportService.auditReport(
                 auditDTO.getId(), auditDTO.getApproved(), auditDTO.getAuditBy(), auditDTO.getRemark());
         return success ? Result.success("审核成功", null) : Result.error("审核失败");
+    }
+
+    /**
+     * 报文预览：按上报类型给出患者、诊断、上报内容分段与缺失项提醒，供人工录入对方系统时照此抄录。
+     * 只读，不改上报状态、不触发任何外发。
+     */
+    @PreAuthorize("hasAuthority('emr:publicHealth:list')")
+    @Operation(summary = "报文预览（分段字段 + 缺失项提醒，不改状态）")
+    @GetMapping("/preview")
+    public Result<ReportPreviewVO> preview(@RequestParam Long id) {
+        return Result.success(publicHealthReportService.preview(id));
     }
 }

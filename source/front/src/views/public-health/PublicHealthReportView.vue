@@ -61,10 +61,13 @@
           <template #default="{ row }">{{ fmtTime(row.reportTime) }}</template>
         </el-table-column>
         <el-table-column label="审核人" prop="auditBy" width="100"/>
-        <el-table-column fixed="right" label="操作" width="170">
+        <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
             <el-button :data-testid="`ph-view-${row.reportNo}`" :icon="View" link type="primary"
                        @click.stop="openDetail(row)">详情
+            </el-button>
+            <el-button :data-testid="`ph-payload-${row.reportNo}`" :icon="Document" link type="primary"
+                       @click.stop="showPayload(row)">报文
             </el-button>
             <template v-if="Number(row.reportStatus) === 1">
               <el-button v-perm="'emr:publicHealth:edit'" :data-testid="`ph-pass-${row.reportNo}`" :icon="CircleCheck" link
@@ -94,6 +97,9 @@
 
     <!-- 填报（已拆至 PublicHealthReportAdd.vue） -->
     <PublicHealthReportAdd v-model="openVisible" :type-dict="typeDict" @saved="loadRows"/>
+
+    <!-- 报文预览：分段字段 + 可复制等宽全文，人工带到公卫/疾控系统照抄 -->
+    <ReportPayloadPreview v-model="payloadVisible" :preview="payloadData" :loading="payloadLoading"/>
   </div>
 </template>
 
@@ -114,15 +120,16 @@
  */
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {CircleCheck, CircleClose, Plus, Refresh, Search, View} from '@element-plus/icons-vue'
+import {CircleCheck, CircleClose, Document, Plus, Refresh, Search, View} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import {getDictDataMapList} from '@/api/system'
 import {DICT_TYPE} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
-import {auditPublicHealth, getPublicHealthList} from '@/api/publicHealth'
+import {auditPublicHealth, getPublicHealthList, getPublicHealthPreview} from '@/api/publicHealth'
 import PublicHealthReportDetail from './PublicHealthReportDetail.vue'
 import PublicHealthReportAdd from './PublicHealthReportAdd.vue'
+import ReportPayloadPreview from '@/components/his/ReportPayloadPreview.vue'
 
 const fmtTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '')
 
@@ -196,6 +203,25 @@ const openDetail = (row) => {
 const openVisible = ref(false)
 const onCreate = () => {
   openVisible.value = true
+}
+
+// ---------------- 报文预览（只读；可复制文本由 ReportPayloadPreview 内部拼） ----------------
+const payloadVisible = ref(false)
+const payloadLoading = ref(false)
+const payloadData = ref(null)
+const showPayload = async (row) => {
+  payloadData.value = null
+  payloadVisible.value = true
+  payloadLoading.value = true
+  try {
+    const res = await getPublicHealthPreview(String(row.id))
+    payloadData.value = res.code === 200 ? res.data : null
+  } catch (e) {
+    // 报错由 request.js 统一提示，这里只留痕
+    console.error('load public health preview failed', e)
+  } finally {
+    payloadLoading.value = false
+  }
 }
 
 // ---------------- 审核（通过 / 驳回都要写意见） ----------------

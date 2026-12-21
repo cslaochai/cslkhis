@@ -66,13 +66,13 @@
             <div class="text-xs text-slate-400">{{ row.admissionNo || '' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="科室/病区/床位" min-width="220" show-overflow-tooltip>
+        <el-table-column label="科室/病区/床位" min-width="240" show-overflow-tooltip>
           <template #default="{ row }">{{ row.deptName || '' }} / {{ row.wardName || '' }} / {{
               row.bedNo || ''
             }}
           </template>
         </el-table-column>
-        <el-table-column label="类别" min-width="130">
+        <el-table-column label="类别" min-width="160" show-overflow-tooltip>
           <template #default="{ row }">{{ typeText(row.leaveType) }}</template>
         </el-table-column>
         <el-table-column label="去向" min-width="160" prop="destination" show-overflow-tooltip/>

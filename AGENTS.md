@@ -437,6 +437,10 @@ public enum XxxEnum {
   `sys_employee_name_fix3_bak_20261221`（5）；
   `sys_login_log`/`sys_audit_log` 里的旧登录名是审计留档，不跟着改。
   验收口径：全库 `toUserNameBase(real_name) == user_name`（唯一豁免 `admin`），同音分组数 = 账号数。
+  **登录页「测试账号」凭据是前端快照，改名/改账号必须跟着重导**：`source/front/src/views/login/credAccounts.js` 由
+  `node workspace/_gen_login_cred_accounts.mjs` 从 dev 库导出（2421 行/一行一岗位），忘了重跑就是「库里叫 jiangwenyan、
+  弹框里还写着 jianghuilan1」；姓名出现新汉字还要同步首拼字典 `source/front/src/lib/pinyinData.js`
+  （`workspace/_gen_pinyin_dict.java`，缺字则该人按首拼搜不到）。登录框 placeholder 与校验提示统一「请输入姓名全拼」。
 
 ### 8.1 权限
 

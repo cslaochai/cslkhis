@@ -57,9 +57,12 @@ public class SysClinicRoomServiceImpl extends ServiceImpl<SysClinicRoomMapper, S
 
     private LambdaQueryWrapper<SysClinicRoom> buildWrapper(ClinicRoomQueryDTO queryDTO) {
         LambdaQueryWrapper<SysClinicRoom> wrapper = new LambdaQueryWrapper<>();
+        // 编号是科室内部顺序号（A01、A02…），单按 code 排会把各科室的 A01 混在一起；
+        // 先按所属科室再按编号，列表读起来才是「一个科室连着几间」
         wrapper.like(TextUtil.hasText(queryDTO.getName()), SysClinicRoom::getName, queryDTO.getName())
                 .eq(queryDTO.getDeptId() != null, SysClinicRoom::getDeptId, queryDTO.getDeptId())
                 .eq(queryDTO.getStatus() != null, SysClinicRoom::getStatus, queryDTO.getStatus())
+                .orderByAsc(SysClinicRoom::getDeptId)
                 .orderByAsc(SysClinicRoom::getCode);
         return wrapper;
     }

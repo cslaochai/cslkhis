@@ -61,8 +61,9 @@ export function getTreatmentExecStatusCount(params) {
   return request.post('/emr/treatment/execStatusCount', params)
 }
 
-export function getTreatmentStats() {
-  return request.get('/emr/treatment/stats')
+// 治疗台看板统计（传 stationKind=7 时只统计治疗室项目，且不再按登录人科室切数据）
+export function getTreatmentStats(params) {
+  return request.get('/emr/treatment/stats', { params })
 }
 
 // 单次改期（只挪未执行的那一次，reason 必填）

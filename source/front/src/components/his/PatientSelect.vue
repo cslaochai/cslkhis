@@ -3,9 +3,9 @@
       v-model="selectedId"
       :clearable="clearable"
       :disabled="disabled"
-      :fit-input-width="false"
+      fit-input-width
       :loading="loading"
-      :no-data-text="keyword ? '未找到匹配的患者' : '输入姓名 / 患者号 / 手机号 / 身份证号搜索'"
+      :no-data-text="noDataText"
       :placeholder="placeholder"
       :remote-method="handleSearch"
       :size="size"
@@ -137,9 +137,9 @@
 </template>
 
 <script lang="js" setup>
-import {computed, ref, watch} from 'vue'
+import {computed, onBeforeUnmount, ref, watch} from 'vue'
 import {Search} from '@element-plus/icons-vue'
-import {getPatientList} from '@/api/patient'
+import {getPatientSelectList} from '@/api/patient'
 import {patientAvatarTone, patientGenderSymbol} from '@/lib/patientGender'
 import {tagChipText} from '@/lib/patientTag'
 
@@ -154,6 +154,13 @@ const props = defineProps({
   searchIcon: {type: Boolean, default: false},
   /** 直达回显用的已选患者明文 `{id, patientName, patientNo}`；搜索结果集已含该患者时不重复注入 */
   selectedPatient: {type: Object, default: null},
+  /**
+   * 输入防抖窗口（毫秒）。打字期间每个按键都会调 remote-method，不去抖就是
+   * 「一敲一个 /patient/listPage」——该接口要按角色算今日就诊队列、回填标签与预约次数，
+   * 单次 100~300ms，连打三四个字就把后端压成排队，用户看到的是「越打越慢」。
+   * 350ms 是停顿即出结果的常用档位（再长会让扫患者号/身份证的人等一个明显的空档）。
+   */
+  debounce: {type: Number, default: 350},
 })
 
 const emit = defineEmits(['update:modelValue', 'select', 'clear'])
@@ -196,21 +203,65 @@ watch(selectedId, v => {
 })
 
 /* ---------- 搜索 ---------- */
-const handleSearch = async (query) => {
-  keyword.value = query || ''
-  if (!query) {
-    results.value = [];
-    return
-  }
+/*
+ * 三条约束，缺一条都会「慢 + 结果乱跳」：
+ * ① 防抖：连续输入只在停顿 debounce 毫秒后发一次请求（props.debounce，默认 350ms）；
+ * ② 竞态丢弃：请求带自增序号，晚到的旧响应不许覆盖新结果（打字快时后端返回可能乱序，
+ *    否则会出现「已经停在张三，列表又跳回张」）；
+ * ③ 同关键字复用：同一个关键字在本页内命中过就不再请求（退格再打回来是高频动作）。
+ *    缓存按角色丢掉（reset），因为置顶与分组是后端按当前岗位算的。
+ */
+let searchTimer = null
+let reqSeq = 0
+const cache = new Map()
+const CACHE_MAX = 30
+/** 已排队、尚未发请求：用于把「未找到」换成「正在匹配」，避免防抖窗口里闪一句假结论 */
+const pending = ref(false)
+
+const noDataText = computed(() => {
+  if (pending.value) return '正在匹配患者…'
+  return keyword.value ? '未找到匹配的患者' : '输入姓名 / 患者号 / 手机号 / 身份证号搜索'
+})
+
+const runSearch = async (query) => {
+  const seq = ++reqSeq
+  pending.value = false
   loading.value = true
   try {
-    const res = await getPatientList({keyword: query, pageNum: 1, pageSize: props.pageSize})
-    results.value = res.data?.records || []
+    const res = await getPatientSelectList({keyword: query, pageNum: 1, pageSize: props.pageSize})
+    if (seq !== reqSeq) return
+    const records = res.data || []
+    cache.set(query, records)
+    if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value)
+    results.value = records
   } catch (e) {
-    console.error('搜索患者失败:', e)
+    // 旧请求失败不打扰当前这次搜索：只有最新一次才把错误落日志
+    if (seq === reqSeq) console.error('搜索患者失败:', e)
   } finally {
-    loading.value = false
+    if (seq === reqSeq) loading.value = false
   }
+}
+
+const handleSearch = (query) => {
+  keyword.value = query || ''
+  clearTimeout(searchTimer)
+  pending.value = false
+  if (!query) {
+    // 清空立即收口：已经排队的请求一起作废，避免清空后列表又跳回上一次结果
+    reqSeq++
+    loading.value = false
+    results.value = []
+    return
+  }
+  const hit = cache.get(query)
+  if (hit) {
+    reqSeq++ // 作废在途请求，防止它晚到覆盖缓存命中
+    loading.value = false
+    results.value = hit
+    return
+  }
+  pending.value = true
+  searchTimer = setTimeout(() => runSearch(query), props.debounce)
 }
 
 /**
@@ -242,6 +293,10 @@ const handleSelect = (patientId) => {
 }
 
 const handleClear = () => {
+  clearTimeout(searchTimer)
+  reqSeq++
+  pending.value = false
+  loading.value = false
   results.value = []
   keyword.value = ''
   emit('clear')
@@ -256,12 +311,19 @@ const handleClear = () => {
  * 不在这里重新请求：此时关键字往往已清空，白打一次接口；下次输入自然会按新身份取数。
  */
 const reset = () => {
+  clearTimeout(searchTimer)
+  reqSeq++
+  pending.value = false
+  cache.clear() // 结果集带岗位口径（今日就诊分组/置顶），换角色必须连缓存一起丢
   results.value = []
   keyword.value = ''
   loading.value = false
 }
 
 defineExpose({reset})
+
+// 弹框每开一次就新建一个组件实例：定时器不随卸载清掉，就会在组件已销毁后打接口
+onBeforeUnmount(() => clearTimeout(searchTimer))
 
 /* ---------- 展示辅助 ---------- */
 const calcAge = (birthDate) => {

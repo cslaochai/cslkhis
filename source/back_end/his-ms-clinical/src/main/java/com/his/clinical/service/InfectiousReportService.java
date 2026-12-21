@@ -4,6 +4,7 @@ import com.his.common.base.PageResult;
 import com.his.clinical.dto.InfectiousReportDTO;
 import com.his.clinical.dto.InfectiousReportPageQueryDTO;
 import com.his.clinical.vo.InfectiousReportVO;
+import com.his.spi.vo.ReportPreviewVO;
 
 import java.util.List;
 
@@ -59,6 +60,12 @@ public interface InfectiousReportService {
      * 用于「传染病报告卡」页报卡列表行的直报操作；对接疾控时在本节点外发同一份报文。
      */
     String directReport(Long id);
+
+    /**
+     * 报文预览：按疾控录入界面的字段口径分段给出患者/病种/就诊/临床信息，并列出缺失项。
+     * 用于「传染病报告卡」页的报文弹框，人工带到国家直报系统录入时照此抄录。
+     */
+    ReportPreviewVO preview(Long id);
 
     /**
      * 超时限催报：扫逾期未审核的卡向填报人发站内信，一张卡每天最多催一条，返回本轮发送条数。

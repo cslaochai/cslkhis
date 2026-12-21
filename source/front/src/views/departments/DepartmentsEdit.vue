@@ -20,8 +20,11 @@
       </div>
     </div>
 
-    <div v-loading="loading" class="min-h-0 flex-1 overflow-auto px-4 py-3">
-      <el-form v-if="ready" ref="formRef" :model="form" :rules="rules" label-width="96px">
+    <!-- 页签沿用「系统管理 → 日志审计」那套 el-tabs 默认 line 型（选中蓝字 + 2px 下划线），全站同一种页签面孔 -->
+    <div v-loading="loading" class="flex min-h-0 flex-1 flex-col">
+      <el-tabs v-model="activeTab" class="dept-tabs" :class="{ 'no-header': !hasRoomTab }">
+        <el-tab-pane label="基本信息" name="base">
+          <el-form v-if="ready" ref="formRef" class="dept-pane" :model="form" :rules="rules" label-width="96px">
         <div class="grid grid-cols-2 gap-x-6">
           <el-form-item label="上级科室">
             <el-tree-select
@@ -125,41 +128,57 @@
         <el-form-item label="科室简介">
           <el-input v-model="form.deptDesc" :rows="3" placeholder="科室简介" type="textarea"/>
         </el-form-item>
+          </el-form>
+        </el-tab-pane>
 
-        <!-- 诊室是科室自己的物理房间，就该挂在科室下面看：单开一个菜单查诊室，科室与诊室必然走散 -->
-        <div v-if="form.id && serviceScopeEnabled" class="mt-1 border-t border-gray-100 pt-3">
-          <div class="mb-2 flex items-center justify-between">
-            <span class="text-sm text-slate-700">
-              诊室
-              <span class="ml-1 text-xs font-normal text-slate-400">{{ rooms.length }} 间</span>
-            </span>
-            <el-button link size="small" type="primary" @click="goClinicRooms">维护诊室</el-button>
+        <!-- 诊室是科室自己的物理房间，就挂在科室下面看；维护动作在弹窗内完成，不再跳去另一个页面 -->
+        <el-tab-pane label="诊室" name="rooms">
+          <div v-if="ready" class="dept-pane gap-2">
+            <div class="flex shrink-0 items-center justify-between">
+              <span class="text-sm text-slate-500">共 {{ rooms.length }} 间</span>
+              <!-- 看诊室是只读动作，进得来科室管理就能看；新增/建立关联/删除在弹窗内按按钮码收口 -->
+              <el-button size="small" type="primary" @click="roomsDialog = true">
+                维护诊室
+              </el-button>
+            </div>
+            <el-table v-loading="roomsLoading" :data="rooms" class="min-h-0 flex-1" empty-text="该科室未建诊室"
+                      height="100%" size="small">
+              <el-table-column label="诊室名称" min-width="180" prop="name"/>
+              <el-table-column label="地理位置" min-width="180" prop="location"/>
+              <el-table-column label="诊室编号" min-width="160" prop="code"/>
+              <el-table-column label="状态" width="80">
+                <template #default="{ row }">
+                  <el-tag :type="row.status === 1 ? 'success' : 'info'" effect="plain" size="small">
+                    {{ row.status === 1 ? '启用' : '停用' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="备注" min-width="160" prop="remark"/>
+            </el-table>
           </div>
-          <el-table v-loading="roomsLoading" :data="rooms" :max-height="220" empty-text="该科室未建诊室" size="small">
-            <el-table-column label="诊室名称" min-width="150" prop="name"/>
-            <el-table-column label="地理位置" min-width="150" prop="location"/>
-            <el-table-column label="状态" width="72">
-              <template #default="{ row }">
-                <el-tag :type="row.status === 1 ? 'success' : 'info'" effect="plain" size="small">
-                  {{ row.status === 1 ? '启用' : '停用' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-          </el-table>
-        </div>
-      </el-form>
+        </el-tab-pane>
+      </el-tabs>
     </div>
+
+    <!-- 维护诊室：本科室的诊室列表与增删改都在这个弹窗里，不走路由 -->
+    <DepartmentsRooms
+        v-if="form.id"
+        v-model="roomsDialog"
+        :dept-id="form.id"
+        :dept-name="form.deptName"
+        @changed="loadRooms"
+    />
   </div>
 </template>
 
 <script setup>
 import {computed, nextTick, reactive, ref, watch} from 'vue';
-import {useRouter} from 'vue-router';
-import {ElMessage, ElMessageBox} from 'element-plus';
+import {ElMessage} from 'element-plus';
 import {createDepartment, getClinicRoomList, getDepartmentDetail, updateDepartment} from '@/api/system';
 import {deptTypeToArray} from '@/lib/deptType';
 import {DEPT_NODE_TYPE_OPTIONS, hasServiceScope} from '@/lib/deptNodeType';
 import EmployeeSelect from '@/components/his/EmployeeSelect.vue';
+import DepartmentsRooms from './DepartmentsRooms.vue';
 
 /**
  * 科室维护面板：右侧常驻表单，新增与修改同一份（deptId 为空即新增，parentId 定上级）。
@@ -175,7 +194,6 @@ const props = defineProps({
   deptTypeOptions: {type: Array, default: () => []},
 });
 const emit = defineEmits(['saved', 'dirty-change']);
-const router = useRouter();
 
 const formRef = ref(null);
 const loading = ref(false);
@@ -228,6 +246,14 @@ const dirty = computed(() => ready.value && serialize() !== snapshot.value);
 watch(dirty, v => emit('dirty-change', v));
 
 const serviceScopeEnabled = computed(() => hasServiceScope(form.nodeType));
+
+/** 页签：基本信息 / 诊室。诊室只存在于已保存的业务科室上（新增态、片区/机构没有房间可看） */
+const activeTab = ref('base');
+const hasRoomTab = computed(() => !!form.id && serviceScopeEnabled.value);
+watch(hasRoomTab, (v) => {
+  if (!v)
+    activeTab.value = 'base';
+});
 const rules = computed(() => ({
   deptName: [{required: true, message: '请输入科室名称', trigger: 'blur'}],
   nodeType: [{required: true, message: '请选择节点类型', trigger: 'change'}],
@@ -329,21 +355,8 @@ const loadRooms = async () => {
   }
 };
 
-/** 去诊室管理继续维护：带上 deptId，落地即按本科室过滤（诊室管理页读 query.deptId） */
-const goClinicRooms = async () => {
-  if (dirty.value) {
-    try {
-      await ElMessageBox.confirm('当前科室有未保存的修改，离开后将丢失，是否继续？', '未保存提示', {
-        type: 'warning',
-        confirmButtonText: '放弃修改',
-        cancelButtonText: '继续编辑',
-      });
-    } catch (error) {
-      return;
-    }
-  }
-  router.push({path: '/system/clinicRoom', query: {deptId: String(form.id)}});
-};
+/** 维护诊室：开弹窗就地维护（不再跳 /system/clinicRoom 那个页面，该路由与页面一并下线） */
+const roomsDialog = ref(false);
 
 const resetForm = () => {
   form.id = null;
@@ -493,3 +506,42 @@ const handleSubmit = async () => {
   }
 };
 </script>
+
+<style scoped>
+/* 页签沿用日志审计的 el-tabs 默认 line 型，只做两件事：撑满右栏高度、无诊室页签时收掉页签行 */
+.dept-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.dept-tabs :deep(.el-tabs__header) {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 16px;
+}
+
+.dept-tabs :deep(.el-tabs__content) {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.dept-tabs :deep(.el-tab-pane) {
+  height: 100%;
+}
+
+/* 新增态 / 片区 / 机构没有诊室可看：不留一条只有「基本信息」的页签行 */
+.dept-tabs.no-header :deep(.el-tabs__header) {
+  display: none;
+}
+
+.dept-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 12px 16px 16px;
+  overflow: auto;
+}
+</style>

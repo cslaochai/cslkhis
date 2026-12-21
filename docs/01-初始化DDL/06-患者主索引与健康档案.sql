@@ -20,10 +20,10 @@ CREATE TABLE `biz_chronic_record` (
   `dept_name` varchar(100) COMMENT '认定科室名称',
   `confirm_status` tinyint NOT NULL DEFAULT '0' COMMENT '认定状态（0-待认定 1-已认定 2-已取消）',
   `confirm_time` datetime COMMENT '认定时间',
-  `valid_from` date DEFAULT NULL COMMENT '有效期起始日（认定日）',
-  `valid_to` date DEFAULT NULL COMMENT '有效期截止日（到期未复审即失去长处方资格）',
+  `valid_from` date COMMENT '有效期起始日（认定日）',
+  `valid_to` date COMMENT '有效期截止日（到期未复审即失去长处方资格）',
   `review_count` int NOT NULL DEFAULT '0' COMMENT '累计复审次数',
-  `last_review_time` datetime DEFAULT NULL COMMENT '最近一次复审时间',
+  `last_review_time` datetime COMMENT '最近一次复审时间',
   `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
   `remark` varchar(500) COMMENT '备注',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
@@ -96,8 +96,11 @@ CREATE TABLE `biz_patient` (
   KEY `idx_phone` (`phone`),
   KEY `idx_card_no` (`card_no`),
   KEY `idx_patient_master` (`master_id`),
-  KEY `idx_patient_idcard` (`id_card`),
-  KEY `idx_patient_phone` (`phone`)
+  KEY `idx_merge_status` (`merge_status`,`del_flag`,`id`),
+  KEY `idx_merge_idcard` (`merge_status`,`del_flag`,`id_card`),
+  KEY `idx_merge_phone` (`merge_status`,`del_flag`,`phone`),
+  KEY `idx_merge_ngb` (`merge_status`,`del_flag`,`patient_name`,`gender`,`birth_date`),
+  KEY `idx_patient_create` (`del_flag`,`create_time`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='患者基本信息';
 
 -- ----------------------------

@@ -20,14 +20,22 @@ import com.his.clinical.mapper.SysInfectiousDiseaseMapper;
 import com.his.clinical.service.InfectiousReportService;
 import com.his.clinical.vo.*;
 import com.his.spi.service.DeptScopeService;
+import com.his.spi.vo.ReportFieldVO;
+import com.his.spi.vo.ReportPreviewVO;
+import com.his.spi.vo.ReportSectionVO;
+import com.his.common.enums.ReportChannelModeEnum;
+import com.his.common.enums.ReportTargetEnum;
+import com.his.common.enums.SysGenderEnum;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
@@ -255,11 +263,92 @@ public class InfectiousReportServiceImpl extends ServiceImpl<BizInfectiousReport
             throw new BusinessException(statusText(r.getReportStatus()) + "的卡不能直报（须先审核通过）");
         }
         String payload = buildDirectPayload(r);
+        // 外发缺口：疾控通道未接入，此处只留一行日志 + 落报文，不冒充「已发送到疾控」
+        log.info("[外发缺口] 目标={} 单据={} 方式={} 报文{}字节 —— 通道未接入，仅落库不发送",
+                ReportTargetEnum.CDC_INFECTIOUS.getLabel(), r.getReportNo(),
+                ReportChannelModeEnum.MANUAL.getLabel(), payload.getBytes(StandardCharsets.UTF_8).length);
         r.setReportStatus(InfectiousReportStatusEnum.DIRECT.getCode());
         r.setDirectPayload(payload);
         r.setDirectTime(TimeUtil.nowSeconds());
         bizInfectiousReportMapper.updateById(r);
         return payload;
+    }
+
+    @Override
+    public ReportPreviewVO preview(Long id) {
+        BizInfectiousReport r = requireCard(id);
+        ReportPreviewVO vo = new ReportPreviewVO();
+        vo.setTargetCode(ReportTargetEnum.CDC_INFECTIOUS.getCode());
+        vo.setTargetLabel(ReportTargetEnum.CDC_INFECTIOUS.getLabel());
+        vo.setTitle("传染病报告卡");
+        vo.setBizNo(pv(r.getReportNo()));
+        vo.setChannelMode(ReportChannelModeEnum.MANUAL.getCode());
+        vo.setChannelModeLabel(ReportChannelModeEnum.MANUAL.getLabel());
+        vo.getHead().add(new ReportFieldVO("卡片编号", pv(r.getReportNo())));
+        vo.getHead().add(new ReportFieldVO("报告状态", statusText(r.getReportStatus())));
+        vo.getHead().add(new ReportFieldVO("报卡次数", r.getReportCount() == null ? "1" : String.valueOf(r.getReportCount())));
+        vo.getHead().add(new ReportFieldVO("报告时间", pvTime(r.getReportTime())));
+
+        ReportSectionVO patient = previewSection("患者");
+        patient.getFields().add(new ReportFieldVO("姓名", pv(r.getPatientName())));
+        patient.getFields().add(new ReportFieldVO("性别", SysGenderEnum.getLabel(r.getGender())));
+        patient.getFields().add(new ReportFieldVO("年龄", r.getAge() == null ? "" : r.getAge() + " 岁"));
+        patient.getFields().add(new ReportFieldVO("患者编号", pv(r.getPatientNo())));
+        vo.getSections().add(patient);
+
+        ReportSectionVO disease = previewSection("病种");
+        disease.getFields().add(new ReportFieldVO("病种名称", pv(r.getDiseaseName())));
+        disease.getFields().add(new ReportFieldVO("病种类别", classText(r.getInfectiousClass())));
+        disease.getFields().add(new ReportFieldVO("病种编码", pv(r.getDiseaseCode())));
+        disease.getFields().add(new ReportFieldVO("ICD-10", pv(r.getIcd10())));
+        vo.getSections().add(disease);
+
+        ReportSectionVO visit = previewSection("就诊");
+        visit.getFields().add(new ReportFieldVO("就诊类型", r.getInpId() != null ? "住院" : "门诊"));
+        visit.getFields().add(new ReportFieldVO("就诊科室", pv(r.getVisitDeptName())));
+        visit.getFields().add(new ReportFieldVO("门诊就诊ID", pv(r.getRegistId())));
+        visit.getFields().add(new ReportFieldVO("住院记录ID", pv(r.getInpId())));
+        vo.getSections().add(visit);
+
+        ReportSectionVO clinical = previewSection("临床");
+        clinical.getFields().add(new ReportFieldVO("临床诊断摘要", pv(r.getClinicalDesc())));
+        vo.getSections().add(clinical);
+
+        ReportSectionVO report = previewSection("报告");
+        report.getFields().add(new ReportFieldVO("报告人", pv(r.getReportByName())));
+        report.getFields().add(new ReportFieldVO("报卡截止", pvTime(r.getReportDeadline())));
+        report.getFields().add(new ReportFieldVO("审核人", pv(r.getAuditByName())));
+        vo.getSections().add(report);
+
+        if (!TextUtil.hasText(r.getDiseaseCode())) {
+            vo.getGaps().add("缺少病种编码：直报系统按编码检索病种");
+        }
+        if (!TextUtil.hasText(r.getIcd10())) {
+            vo.getGaps().add("缺少 ICD-10 编码：疾控按病种码核对，缺码容易退卡");
+        }
+        if (!TextUtil.hasText(r.getClinicalDesc())) {
+            vo.getGaps().add("未填临床诊断摘要：直报系统要求症状与体征描述");
+        }
+        if (isOverdue(r)) {
+            long lateHours = ChronoUnit.HOURS.between(r.getReportDeadline(), LocalDateTime.now());
+            vo.getGaps().add("已超过报卡时限 " + lateHours + " 小时（甲类 2 小时、乙类/丙类 24 小时）");
+        }
+        vo.setSubmitHint("疾控通道未接入：请按以上字段到国家传染病网络直报系统录入，录入后回填对方卡片编号与回执时间。");
+        return vo;
+    }
+
+    private static ReportSectionVO previewSection(String name) {
+        ReportSectionVO section = new ReportSectionVO();
+        section.setName(name);
+        return section;
+    }
+
+    private static String pv(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static String pvTime(LocalDateTime time) {
+        return time == null ? "" : time.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 
     @Override

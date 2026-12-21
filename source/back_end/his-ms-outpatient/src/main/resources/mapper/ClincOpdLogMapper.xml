@@ -2,14 +2,37 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.his.outpatient.mapper.ClincOpdLogMapper">
 
-    <sql id="logBase">
-        FROM biz_appoint_info r
+    <sql id="logQueueJoin">
+        <!-- 最新排队行：一次就诊可能重排多次，取 id 最大那条。
+             刻意用「PK 单行回查」的相关子查询而不用 GROUP BY 派生表：
+             分页/计数只对真正命中的行求值，走 (regist_id, del_flag, id) 覆盖索引每次 2~5µs；
+             派生表会先把整张 biz_queue 分组一遍再开始干活。 -->
         LEFT JOIN biz_queue q ON q.id = (
         SELECT MAX(q2.id) FROM biz_queue q2 WHERE q2.regist_id = r.id AND q2.del_flag = 0
         )
-        <!-- 挂号费账单状态只读直连（biz_settlement_bill 属收费域，医疗域统计 mapper 同此模式）。
-             bill_id 一对一左连不放大行数；免收号没有账单，b.* 全为 NULL -->
-        LEFT JOIN biz_settlement_bill b ON b.id = r.bill_id AND b.del_flag = 0
+    </sql>
+
+    <sql id="logBase">
+        FROM biz_appoint_info r
+        <include refid="logQueueJoin"/>
+        <!-- 账单不再左连：只有 regist_status=1（待结清）那一支才用得上 bill_status，
+             全表满足该条件的只有百来行，用标量子查询比让 1 万行逐行回查账单主键便宜得多 -->
+        WHERE r.del_flag = 0
+    </sql>
+
+    <!-- 关键字 count 专用：关键字要匹配 q.queue_no，而 queue_no 不在覆盖索引里，
+         只能回表取 —— 但至少「最新排队行」去重只做一次（实测关键字 count 3.4s → 1s） -->
+    <sql id="logBaseStatsKey">
+        FROM biz_appoint_info r
+        LEFT JOIN (
+        SELECT w.id, w.regist_id, w.queue_no, w.queue_status
+        FROM (
+        SELECT id, regist_id, queue_no, queue_status,
+        ROW_NUMBER() OVER (PARTITION BY regist_id ORDER BY id DESC) AS rn
+        FROM biz_queue WHERE del_flag = 0
+        ) w
+        WHERE w.rn = 1
+        ) q ON q.regist_id = r.id
         WHERE r.del_flag = 0
     </sql>
 
@@ -26,13 +49,17 @@
         WHEN r.regist_status = 3 THEN 3
         WHEN r.regist_status = 2 THEN 1
         <!-- 与 QueueServiceImpl#isRegistFeeSettled 同口径：无账单=免收没有欠账，直接待签到；
-             有账单必须 bill_status=3（BillStatusEnum.PAID 已支付）才算结清，否则是未缴费 -->
-        WHEN r.regist_status = 1 THEN (CASE WHEN r.bill_id IS NULL OR b.bill_status = 3 THEN 1 ELSE 0 END)
+             有账单必须 bill_status=3（BillStatusEnum.PAID 已支付）才算结清，否则是未缴费。
+             标量子查询只在 regist_status=1 这一支才求值（CASE 顺序短路） -->
+        WHEN r.regist_status = 1 THEN (CASE
+        WHEN r.bill_id IS NULL THEN 1
+        WHEN (SELECT b.bill_status FROM biz_settlement_bill b WHERE b.id = r.bill_id AND b.del_flag = 0) = 3 THEN 1
+        ELSE 0 END)
         ELSE NULL
         END
     </sql>
 
-    <!-- 常规筛选（不含就诊状态——那一条要筛派生值，见 logStatusWhere） -->
+    <!-- 常规筛选（不含就诊状态） -->
     <sql id="logCommonWhere">
         <if test="q.startDate != null and q.startDate != ''">
             AND r.visit_date &gt;= #{q.startDate}
@@ -56,6 +83,9 @@
         <if test="q.revisitType != null">
             AND r.visit_type = #{q.revisitType}
         </if>
+        <if test="q.settlementType != null">
+            AND r.settlement_type = #{q.settlementType}
+        </if>
         <if test="q.keyword != null and q.keyword != ''">
             AND (r.patient_name LIKE CONCAT('%', #{q.keyword}, '%')
             OR r.regist_no LIKE CONCAT('%', #{q.keyword}, '%')
@@ -65,20 +95,23 @@
         </if>
     </sql>
 
-    <sql id="logStatusWhere">
+    <!-- 就诊状态筛选：只认冗余列 r.log_status（由 OpdLogStatusService 在状态变更时同步、
+         对账任务兜底），不再逐行跑 logStatusExpr —— 那是「本月+已就诊」604ms 的根因，
+         现在走 idx_log_status_id / idx_visit_date_status，实测 8~9ms -->
+    <sql id="logStatusFilter">
         <if test="q.statusCodes != null and q.statusCodes.size() &gt; 0">
-            WHERE t.log_status IN (
+            AND r.log_status IN (
             <foreach collection="q.statusCodes" item="c" separator=",">#{c}</foreach>
             )
         </if>
     </sql>
 
     <select id="selectOpdLogPage" resultType="com.his.outpatient.vo.OpdLogListVO">
-        SELECT t.* FROM (
         SELECT
         r.id AS regist_id,
         r.regist_no, r.visit_date, r.regist_time, r.regist_status,
         (r.bill_id IS NOT NULL) AS charged,
+        r.settlement_type,
         r.patient_id, r.patient_no, r.patient_name, r.gender, r.age,
         r.dept_id, r.dept_name, r.room_id, r.room_name, r.doctor_id, r.doctor_name,
         r.regist_type, r.regist_source, r.slot_time,
@@ -91,39 +124,156 @@
         q.is_overdue, q.overdue_time, q.overdue_reason,
         TIMESTAMPDIFF(MINUTE, q.arrive_time, q.start_time) AS wait_minutes,
         TIMESTAMPDIFF(MINUTE, q.start_time, q.end_time) AS visit_minutes,
-        <include refid="logStatusExpr"/> AS log_status
+        <!-- 就诊状态直接读冗余列（同步口径见 logStatusExpr，两处共用同一段表达式） -->
+        r.log_status AS log_status
         <include refid="logBase"/>
         <include refid="logCommonWhere"/>
-        ) t
-        <include refid="logStatusWhere"/>
-        ORDER BY t.visit_date DESC, t.arrive_time DESC, t.regist_time DESC
+        <include refid="logStatusFilter"/>
+        <!-- 排序只认挂号主键倒排：雪花 id 单调增长，id 倒排 = 最新挂号在最上，
+             与「就诊日期」无关（预约号今天挂、次日看，按就诊日期排会把明天的号顶到首屏）。
+             主表 PK 倒扫，凑够一页即停；历史月份的区间筛选由 WHERE 兜住，不需要靠排序列定位区间 -->
+        ORDER BY r.id DESC
     </select>
 
-    <select id="selectOpdLogStats" resultType="com.his.outpatient.vo.OpdLogStatsVO">
-        SELECT
-        COUNT(*) AS total,
-        SUM(CASE WHEN t.log_status = 0 THEN 1 ELSE 0 END) AS unpaid,
-        SUM(CASE WHEN t.log_status = 1 THEN 1 ELSE 0 END) AS wait_check_in,
-        SUM(CASE WHEN t.log_status = 2 THEN 1 ELSE 0 END) AS waiting,
-        SUM(CASE WHEN t.log_status = 3 THEN 1 ELSE 0 END) AS consulting,
-        SUM(CASE WHEN t.log_status = 4 THEN 1 ELSE 0 END) AS completed,
-        SUM(CASE WHEN t.log_status = 5 THEN 1 ELSE 0 END) AS cancelled,
-        SUM(CASE WHEN t.log_status = 6 THEN 1 ELSE 0 END) AS overdue,
-        SUM(CASE WHEN t.log_status = 7 THEN 1 ELSE 0 END) AS unvisited,
-        SUM(CASE WHEN t.log_status = 8 THEN 1 ELSE 0 END) AS no_show,
-        SUM(CASE WHEN t.log_status IS NULL THEN 1 ELSE 0 END) AS unrecognized,
-        ROUND(AVG(CASE WHEN TIMESTAMPDIFF(MINUTE, t.arrive_time, t.start_time) BETWEEN 0 AND 720
-        THEN TIMESTAMPDIFF(MINUTE, t.arrive_time, t.start_time) END)) AS avg_wait_minutes,
-        ROUND(AVG(CASE WHEN TIMESTAMPDIFF(MINUTE, t.start_time, t.end_time) BETWEEN 1 AND 720
-        THEN TIMESTAMPDIFF(MINUTE, t.start_time, t.end_time) END)) AS avg_visit_minutes
-        FROM (
-        SELECT
-        <include refid="logStatusExpr"/> AS log_status,
-        q.arrive_time, q.start_time, q.end_time
-        <include refid="logBase"/>
-        <include refid="logCommonWhere"/>
-        ) t
-        <include refid="logStatusWhere"/>
+    <!-- 列表 count（service 里 page.setSearchCount(false) 后单独调用）：
+         状态筛选已落在 r.log_status 上，普通计数不再需要队列关联；
+         只有关键字分支还要匹配 q.queue_no，才走带队列的窗口去重派生表 -->
+    <select id="countOpdLogPage" resultType="long">
+        <choose>
+            <when test="q.keyword != null and q.keyword != ''">
+                SELECT COUNT(*)
+                <include refid="logBaseStatsKey"/>
+                <include refid="logCommonWhere"/>
+                <include refid="logStatusFilter"/>
+            </when>
+            <otherwise>
+                SELECT COUNT(*) FROM biz_appoint_info r WHERE r.del_flag = 0
+                <include refid="logCommonWhere"/>
+                <include refid="logStatusFilter"/>
+            </otherwise>
+        </choose>
     </select>
+
+    <!-- 统计条·各状态计数：状态全落在冗余列 r.log_status 上，纯主表聚合即可，
+         不再为「平均时长」把 1.9 万行逐行拉队列时间（实测 1s 级 → 40~60ms）。
+         平均时长拆到 selectOpdLogAvgMinutes，两条结果在 service 里合并 -->
+    <select id="selectOpdLogStats" resultType="com.his.outpatient.vo.OpdLogStatsVO">
+        <choose>
+            <when test="q.keyword != null and q.keyword != ''">
+                SELECT COUNT(*) AS total,
+                SUM(CASE WHEN t.log_status = 0 THEN 1 ELSE 0 END) AS unpaid,
+                SUM(CASE WHEN t.log_status = 1 THEN 1 ELSE 0 END) AS wait_check_in,
+                SUM(CASE WHEN t.log_status = 2 THEN 1 ELSE 0 END) AS waiting,
+                SUM(CASE WHEN t.log_status = 3 THEN 1 ELSE 0 END) AS consulting,
+                SUM(CASE WHEN t.log_status = 4 THEN 1 ELSE 0 END) AS completed,
+                SUM(CASE WHEN t.log_status = 5 THEN 1 ELSE 0 END) AS cancelled,
+                SUM(CASE WHEN t.log_status = 6 THEN 1 ELSE 0 END) AS overdue,
+                SUM(CASE WHEN t.log_status = 7 THEN 1 ELSE 0 END) AS unvisited,
+                SUM(CASE WHEN t.log_status = 8 THEN 1 ELSE 0 END) AS no_show,
+                SUM(CASE WHEN t.log_status IS NULL THEN 1 ELSE 0 END) AS unrecognized
+                FROM (
+                SELECT r.log_status
+                <include refid="logBaseStatsKey"/>
+                <include refid="logCommonWhere"/>
+                <include refid="logStatusFilter"/>
+                ) t
+            </when>
+            <otherwise>
+                SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN r.log_status = 0 THEN 1 ELSE 0 END) AS unpaid,
+                SUM(CASE WHEN r.log_status = 1 THEN 1 ELSE 0 END) AS wait_check_in,
+                SUM(CASE WHEN r.log_status = 2 THEN 1 ELSE 0 END) AS waiting,
+                SUM(CASE WHEN r.log_status = 3 THEN 1 ELSE 0 END) AS consulting,
+                SUM(CASE WHEN r.log_status = 4 THEN 1 ELSE 0 END) AS completed,
+                SUM(CASE WHEN r.log_status = 5 THEN 1 ELSE 0 END) AS cancelled,
+                SUM(CASE WHEN r.log_status = 6 THEN 1 ELSE 0 END) AS overdue,
+                SUM(CASE WHEN r.log_status = 7 THEN 1 ELSE 0 END) AS unvisited,
+                SUM(CASE WHEN r.log_status = 8 THEN 1 ELSE 0 END) AS no_show,
+                SUM(CASE WHEN r.log_status IS NULL THEN 1 ELSE 0 END) AS unrecognized
+                FROM biz_appoint_info r
+                WHERE r.del_flag = 0
+                <include refid="logCommonWhere"/>
+                <include refid="logStatusFilter"/>
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 统计条·平均候诊/平均就诊：这两个均值只对「真被接诊过」的队列行有意义，
+         于是直接从 biz_queue 单表算，不再回查挂号主表（每行一次 PK 回查 = 1.1s）。
+         走 idx_queue_visit_time 覆盖索引（visit_date, queue_status, del_flag, 三个时间），
+         索引区间就同时吃掉了日期范围 + queue_status=4 + del_flag=0，实测 6~24ms。
+         ⚠ FORCE INDEX 必须留：优化器会误选 idx_queue_status 而逐行回表，成本差 30 倍。
+         口径：日期区间 + 科室 + 医生（队列表自带这三列）；挂号类型/关键字不参与均值筛选 -->
+    <select id="selectOpdLogAvgMinutes" resultType="com.his.outpatient.vo.OpdLogStatsVO">
+        SELECT
+        ROUND(AVG(CASE WHEN TIMESTAMPDIFF(MINUTE, q.arrive_time, q.start_time) BETWEEN 0 AND 720
+        THEN TIMESTAMPDIFF(MINUTE, q.arrive_time, q.start_time) END)) AS avg_wait_minutes,
+        ROUND(AVG(CASE WHEN TIMESTAMPDIFF(MINUTE, q.start_time, q.end_time) BETWEEN 1 AND 720
+        THEN TIMESTAMPDIFF(MINUTE, q.start_time, q.end_time) END)) AS avg_visit_minutes
+        FROM biz_queue q FORCE INDEX (idx_queue_visit_time)
+        WHERE q.del_flag = 0
+        AND q.queue_status = 4
+        AND q.start_time IS NOT NULL
+        AND q.end_time IS NOT NULL
+        <if test="q.startDate != null and q.startDate != ''">
+            AND q.visit_date &gt;= #{q.startDate}
+        </if>
+        <if test="q.endDate != null and q.endDate != ''">
+            AND q.visit_date &lt;= #{q.endDate}
+        </if>
+        <if test="q.deptId != null or (q.deptIds != null and q.deptIds.size() &gt; 0)">
+            AND q.dept_id IN (
+            <if test="q.deptId != null">#{q.deptId}</if>
+            <if test="q.deptId != null and q.deptIds != null and q.deptIds.size() &gt; 0">,</if>
+            <foreach collection="q.deptIds" item="d" separator=",">#{d}</foreach>
+            )
+        </if>
+        <if test="q.doctorId != null">
+            AND q.doctor_id = #{q.doctorId}
+        </if>
+    </select>
+
+    <!-- ================= 就诊状态冗余列同步 =================
+         把 logStatusExpr 的结果写回 biz_appoint_info.log_status。查询侧与写入侧 include 同一段表达式，
+         口径只有一处（改 CASE 就两边一起变）。四路入口：
+         ① 按挂号主键 —— 挂号/签到/叫号接诊/完诊/过号/退号/改状态，每次状态流转一条；
+         ② 按账单 —— 缴费、退费、作废（钱的状态一变，「未缴费」可能翻成「待签到」）；
+         ③ 按就诊日 —— 日终结转把整天的候诊/未接诊批量收口；
+         ④ 近 N 小时 —— 对账任务兜底，防止漏点导致冗余列与事实漂移。 -->
+    <update id="syncLogStatusByIds">
+        UPDATE biz_appoint_info r
+        <include refid="logQueueJoin"/>
+        SET r.log_status = (<include refid="logStatusExpr"/>)
+        WHERE r.del_flag = 0
+        AND r.id IN
+        <foreach collection="registIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </update>
+
+    <update id="syncLogStatusByBill">
+        UPDATE biz_appoint_info r
+        <include refid="logQueueJoin"/>
+        SET r.log_status = (<include refid="logStatusExpr"/>)
+        WHERE r.del_flag = 0
+        AND r.bill_id = #{billId}
+    </update>
+
+    <update id="syncLogStatusByVisitDate">
+        UPDATE biz_appoint_info r
+        <include refid="logQueueJoin"/>
+        SET r.log_status = (<include refid="logStatusExpr"/>)
+        WHERE r.del_flag = 0
+        AND r.visit_date = #{visitDate}
+    </update>
+
+    <!-- 对账兜底：只重算「近几天就诊日」的行（走 idx_visit_date_log），
+         整表重算要 18s，对账任务每 10 分钟跑不起；窗口内的活号才是会漂的那些 -->
+    <update id="syncLogStatusSince">
+        UPDATE biz_appoint_info r
+        <include refid="logQueueJoin"/>
+        SET r.log_status = (<include refid="logStatusExpr"/>)
+        WHERE r.del_flag = 0
+        AND r.visit_date &gt;= #{fromDate}
+    </update>
 
 </mapper>

@@ -37,7 +37,9 @@ CREATE TABLE `biz_appoint_info` (
   `settlement_type` tinyint COMMENT '结算方式（1-全自费 2-医保联网）',
   `medical_insurance_type` varchar(50) COMMENT '费别快照（取自患者主档：自费/城镇职工医保/城乡居民医保/公费医疗/商业医疗保险）',
   `medical_insurance_no` varchar(50) COMMENT '医保卡号（快照自患者主档）',
+  `mdtrt_id` varchar(64) COMMENT '医保就医登记号：挂号时2201下发',
   `regist_status` tinyint COMMENT '挂号状态（1-已挂号 2-已签到 3-已接诊 4-已就诊 5-已退号 6-已过号 7-爽约 8-未就诊）',
+  `log_status` tinyint COMMENT '门诊日志状态（0-未缴费 1-待签到 2-候诊中 3-就诊中 4-已就诊 5-已退号 6-已过号 7-未就诊 8-爽约）',
   `revisit_type` tinyint COMMENT '【已废置】改用 visit_type',
   `revisit_record_id` bigint COMMENT '复诊关联的病历ID',
   `triage_rule_id` bigint COMMENT '就诊科室指引命中的规则ID（biz_triage_rule.id）',
@@ -56,15 +58,14 @@ CREATE TABLE `biz_appoint_info` (
   `remark` varchar(500) COMMENT '备注',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_regist_no` (`regist_no`),
-  KEY `idx_patient_id` (`patient_id`),
-  KEY `idx_patient_no` (`patient_no`),
-  KEY `idx_dept_id` (`dept_id`),
-  KEY `idx_doctor_id` (`doctor_id`),
-  KEY `idx_visit_date` (`visit_date`),
   KEY `idx_regist_status` (`regist_status`),
-  KEY `idx_slot_id` (`slot_id`),
-  KEY `idx_revisit_record_id` (`revisit_record_id`),
-  KEY `idx_appoint_bill` (`bill_id`)
+  KEY `idx_appoint_bill` (`bill_id`),
+  KEY `idx_patient_visit` (`patient_id`,`visit_date`),
+  KEY `idx_dept_visit` (`dept_id`,`visit_date`),
+  KEY `idx_doctor_visit` (`doctor_id`,`visit_date`),
+  KEY `idx_schedule_id` (`schedule_id`),
+  KEY `idx_visit_log` (`visit_date`,`del_flag`,`regist_status`,`log_status`,`id`),
+  KEY `idx_status_visit` (`log_status`,`del_flag`,`visit_date`,`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='挂号信息';
 
 -- ----------------------------
@@ -322,7 +323,10 @@ CREATE TABLE `biz_frontdesk_location` (
   `floor` varchar(20) COMMENT '楼层',
   `room_no` varchar(50) COMMENT '房间号/窗口号',
   `route_tip` varchar(500) COMMENT '路线指引',
-  `service_time` varchar(100) COMMENT '服务时间',
+  `am_start` varchar(5) COMMENT '上午开诊（HH:mm）',
+  `am_end` varchar(5) COMMENT '上午结束（HH:mm）',
+  `pm_start` varchar(5) COMMENT '下午开诊（HH:mm）',
+  `pm_end` varchar(5) COMMENT '下午结束（HH:mm）',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-启用 0-停用）',
   `sort_no` int NOT NULL DEFAULT '0' COMMENT '排序号',
   `remark` varchar(500) COMMENT '备注',
@@ -569,7 +573,7 @@ CREATE TABLE `biz_opd_station_assignment` (
   `assign_date` date NOT NULL COMMENT '上岗日期',
   `station_id` bigint NOT NULL COMMENT '工位ID（biz_opd_station.id）',
   `station_name` varchar(64) NOT NULL COMMENT '工位名称快照',
-  `station_kind` tinyint NOT NULL DEFAULT '0' COMMENT '工位类别快照（1总导诊 2分诊台 3输液室 4注射室 5采血室 6发药窗口 8挂号收费窗口 9其他）',
+  `station_kind` tinyint NOT NULL DEFAULT '0' COMMENT '工位类别快照（1总导诊 2分诊台 3输液室 4注射室 5采血室 6发药窗口 7治疗室 8挂号收费窗口 9其他）',
   `employee_id` bigint NOT NULL COMMENT '上岗员工ID',
   `employee_name` varchar(50) NOT NULL COMMENT '上岗员工姓名快照',
   `emp_code` varchar(32) COMMENT '员工工号快照',
@@ -666,12 +670,11 @@ CREATE TABLE `biz_queue` (
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
-  KEY `idx_regist_id` (`regist_id`),
-  KEY `idx_patient_id` (`patient_id`),
   KEY `idx_dept_id` (`dept_id`),
   KEY `idx_doctor_id` (`doctor_id`),
   KEY `idx_queue_status` (`queue_status`),
-  KEY `idx_queue_triage_order` (`visit_date`,`queue_status`,`triage_level`,`sequence_no`)
+  KEY `idx_queue_regist_log` (`regist_id`,`del_flag`,`id`,`queue_status`,`arrive_time`,`start_time`,`end_time`),
+  KEY `idx_queue_visit_time` (`visit_date`,`queue_status`,`del_flag`,`arrive_time`,`start_time`,`end_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='候诊队列';
 
 -- ----------------------------

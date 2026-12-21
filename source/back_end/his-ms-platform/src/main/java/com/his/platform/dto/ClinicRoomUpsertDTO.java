@@ -39,4 +39,9 @@ public class ClinicRoomUpsertDTO {
      */
     @AllowedValues(values = {"0", "1"}, message = "诊室状态取值不合法")
     private Integer status;
+
+    /**
+     * 备注信息
+     */
+    private String remark;
 }

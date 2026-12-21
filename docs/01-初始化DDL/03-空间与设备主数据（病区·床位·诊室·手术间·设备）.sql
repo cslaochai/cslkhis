@@ -1,5 +1,5 @@
 -- 领域：03-空间与设备主数据（病区·床位·诊室·手术间·设备）
--- 库：hn_biz_his    表数：16
+-- 库：hn_biz_his    表数：20
 -- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
@@ -242,10 +242,10 @@ CREATE TABLE `biz_iot_device` (
   `dept_name` varchar(64) NOT NULL,
   `location` varchar(128) NOT NULL DEFAULT '',
   `point_level` tinyint NOT NULL DEFAULT '1' COMMENT '点位层级（1-区域报警 2-终端监测）',
-  `area_type` tinyint NOT NULL DEFAULT '11' COMMENT '气体区域类型（1-手术部 2-重症医学科 3-抢救室 4-麻醉恢复室 5-内镜中心 6-产房 7-新生儿科 8-血液透析 9-介入导管室 10-高压氧 11-普通病区 12-气源站）',
-  `room_id` bigint DEFAULT NULL COMMENT '手术间ID（sys_operation_room.id，区域点为空）',
-  `point_no` varchar(32) DEFAULT NULL COMMENT '点位位号（支路/吊塔/治疗带）',
-  `supply_source` varchar(64) DEFAULT NULL COMMENT '气源支路（二级减压箱/立管）',
+  `area_type` tinyint COMMENT '气体区域类型（1-手术部 2-重症医学科 3-抢救室 4-麻醉恢复室 5-内镜中心 6-产房 7-新生儿科 8-血液透析 9-介入导管室 10-高压氧 11-普通病区 12-气源站）',
+  `room_id` bigint COMMENT '手术间ID（sys_operation_room.id，区域点为空）',
+  `point_no` varchar(32) COMMENT '点位位号（支路/吊塔/治疗带）',
+  `supply_source` varchar(64) COMMENT '气源支路（二级减压箱/立管）',
   `bed_no` varchar(32) COMMENT '固定安装床位号（床垫/在床监测类设备专用，其他类型为空）',
   `equipment_id` bigint COMMENT '资产台账绑定的设备台账ID（asset 标签类与 robot 物流机器人共用）',
   `bind_type` varchar(32),
@@ -433,7 +433,7 @@ CREATE TABLE `biz_robot_station` (
 -- ----------------------------
 CREATE TABLE `sys_bed` (
   `bed_id` bigint NOT NULL COMMENT '床位ID',
-  `bed_no` varchar(16) NOT NULL COMMENT '床位号（房间号-床序，如 101-1）',
+  `bed_no` varchar(16) NOT NULL COMMENT '床位号',
   `ward_id` bigint NOT NULL COMMENT '病区ID',
   `room_id` bigint COMMENT '病室ID（sys_ward_room.id）',
   `dept_id` bigint NOT NULL DEFAULT '0' COMMENT '科室ID',
@@ -451,8 +451,8 @@ CREATE TABLE `sys_bed` (
   PRIMARY KEY (`bed_id`),
   UNIQUE KEY `uk_bed_no` (`ward_id`,`bed_no`),
   KEY `idx_ward_id` (`ward_id`),
-  KEY `idx_bed_room` (`room_id`),
-  KEY `idx_bed_status` (`bed_status`)
+  KEY `idx_bed_status` (`bed_status`),
+  KEY `idx_bed_room` (`room_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='床位';
 
 -- ----------------------------
@@ -462,7 +462,7 @@ CREATE TABLE `sys_clinic_room` (
   `id` bigint NOT NULL COMMENT '主键ID',
   `name` varchar(100) NOT NULL COMMENT '诊室名称',
   `queue_prefix` varchar(2) COMMENT '呼叫代号（队列号前缀，如A/B/C…）',
-  `code` varchar(100) NOT NULL DEFAULT '' COMMENT '诊室编号（ABCD）',
+  `code` varchar(100) NOT NULL DEFAULT '' COMMENT '诊室编号（科室内部顺序号 A01、A02…）',
   `location` varchar(200) NOT NULL DEFAULT '' COMMENT '地理位置',
   `dept_id` bigint NOT NULL DEFAULT '0' COMMENT '所属科室ID',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '诊室状态（1-启用 0-停用）',
@@ -489,13 +489,13 @@ CREATE TABLE `sys_equipment` (
   `dept_name` varchar(100) COMMENT '使用科室名称',
   `brand` varchar(100) COMMENT '品牌',
   `model` varchar(100) COMMENT '型号',
-  `serial_no` varchar(64) DEFAULT NULL COMMENT '设备序列号（一机一号）',
+  `serial_no` varchar(64) COMMENT '设备序列号（一机一号）',
   `supplier_id` bigint COMMENT '供应商ID',
   `supplier_name` varchar(128) COMMENT '供应商名称（快照）',
   `purchase_date` date COMMENT '购置日期',
   `purchase_price` decimal(14,2) COMMENT '购置价格(元)',
-  `purchase_order_id` bigint DEFAULT NULL COMMENT '来源采购订单ID（采购验收生成时写入）',
-  `purchase_detail_id` bigint DEFAULT NULL COMMENT '来源采购明细ID',
+  `purchase_order_id` bigint COMMENT '来源采购订单ID（采购验收生成时写入）',
+  `purchase_detail_id` bigint COMMENT '来源采购明细ID',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-在用 2-停用 3-维修中 4-报废）',
   `rentable` tinyint NOT NULL DEFAULT '0' COMMENT '是否进入共享池（0-否 1-是）',
   `maintain_cycle_days` int COMMENT '维保周期(天)',
@@ -590,7 +590,7 @@ CREATE TABLE `sys_ward_room` (
   `ward_id` bigint NOT NULL COMMENT '病区ID（sys_ward.ward_id）',
   `dept_id` bigint NOT NULL COMMENT '科室ID',
   `room_no` varchar(16) NOT NULL COMMENT '房间号（病区内唯一）',
-  `room_name` varchar(64) NOT NULL DEFAULT '' COMMENT '房间名称',
+  `room_name` varchar(64) NOT NULL COMMENT '房间名称',
   `room_type` tinyint NOT NULL DEFAULT '3' COMMENT '房间类型（1-单人间 2-双人间 3-三人间 4-四人间及以上 5-隔离间）',
   `sort_no` int NOT NULL DEFAULT '0' COMMENT '排序号（病区内展示顺序）',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（0-停用 1-启用）',
@@ -606,3 +606,30 @@ CREATE TABLE `sys_ward_room` (
   UNIQUE KEY `uk_ward_room_no` (`ward_id`,`room_no`),
   KEY `idx_room_ward_sort` (`ward_id`,`sort_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='病室（病区下的空间单元）';
+
+-- ----------------------------
+-- sys_ward_nurse_bed  责任护士包干床位（按床位分片到人，可按班次分套）
+-- ----------------------------
+CREATE TABLE `sys_ward_nurse_bed` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花）',
+  `ward_id` bigint NOT NULL COMMENT '病区ID',
+  `bed_id` bigint NOT NULL COMMENT '床位ID',
+  `bed_no` varchar(16) NOT NULL COMMENT '床位号（快照）',
+  `nurse_id` bigint NOT NULL COMMENT '责任护士ID（员工ID）',
+  `nurse_name` varchar(50) NOT NULL COMMENT '责任护士姓名（快照）',
+  `shift` tinyint NOT NULL DEFAULT '0' COMMENT '班次（0-不限 1-白班 2-夜班）',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-生效 0-停用）',
+  `effective_time` datetime COMMENT '生效时间',
+  `expire_time` datetime COMMENT '失效时间',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(500) COMMENT '备注',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_nurse_bed_shift` (`ward_id`,`bed_id`,`shift`),
+  KEY `idx_wnb_nurse` (`nurse_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='责任护士包干床位（按床位分片到人，可按班次分套）';

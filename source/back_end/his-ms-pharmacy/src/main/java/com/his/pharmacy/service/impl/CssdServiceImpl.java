@@ -6,10 +6,13 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.entity.CurrentUser;
 import com.his.common.constant.DictTypeConst;
+import com.his.common.enums.BizTypeEnum;
+import com.his.common.enums.CssdSourceTypeEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.DateFormats;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
+import com.his.pharmacy.dto.CssdApplyPackItemDTO;
 import com.his.pharmacy.dto.CssdDTO;
 import com.his.pharmacy.dto.CssdPackApplyDTO;
 import com.his.pharmacy.dto.CssdPackConfirmDTO;
@@ -22,25 +25,39 @@ import com.his.common.enums.CssdNodeStatusEnum;
 import com.his.pharmacy.mapper.BizCssdPackMapper;
 import com.his.pharmacy.mapper.BizCssdTraceMapper;
 import com.his.pharmacy.service.CssdService;
+import com.his.pharmacy.vo.CssdApplyResultVO;
 import com.his.pharmacy.vo.CssdPackVO;
 import com.his.pharmacy.vo.CssdTraceVO;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.DictCacheService;
+import com.his.spi.service.OperationPackSourceFacadeService;
+import com.his.spi.service.RedisSequenceService;
+import com.his.spi.service.SysMessageService;
+import com.his.spi.service.SystemFacadeService;
+import com.his.spi.vo.EmployeeBriefVO;
+import com.his.spi.vo.OperationPackSourceVO;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 /**
  * CSSD 消毒供应追溯服务。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack> implements CssdService {
+
+    /** 供应室岗位能力码：回收确认与流转都挂在这个码上，待办也投给它的持权人 */
+    private static final String CSSD_EDIT_PERMISSION = "asset:cssd:edit";
+
     private final DictCacheService dictCacheService;
 
     private final BizCssdPackMapper bizCssdPackMapper;
@@ -48,6 +65,14 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
     private final BizCssdTraceMapper bizCssdTraceMapper;
 
     private final DeptScopeService deptScopeService;
+
+    private final SystemFacadeService systemFacadeService;
+
+    private final SysMessageService sysMessageService;
+
+    private final RedisSequenceService redisSequenceService;
+
+    private final OperationPackSourceFacadeService operationPackSourceFacadeService;
 
     @Transactional(rollbackFor = Exception.class)
     public CssdPackVO receive(CssdDTO.Receive dto) {
@@ -65,6 +90,9 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
         p.setDeptName(TextUtil.trim(dto.getDeptName()));
         p.setSterilizeMethod(method);
         p.setStatus(CssdNodeStatusEnum.RECEIVED.getCode());
+        // 供应室坐台直收：与临床申请无关，来源标「供应室直收」，列表上能与护士送交的包区分开
+        p.setSourceType(CssdSourceTypeEnum.DIRECT.getCode());
+        p.setApplyQty(1);
         p.setLastNodeTime(TimeUtil.nowSeconds());
         p.setCreateBy(UserUtils.getCurrentUser().getRealName());
         bizCssdPackMapper.insert(p);
@@ -109,7 +137,7 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
 
         p.setStatus(target);
         p.setLastNodeTime(TimeUtil.nowSeconds());
-        p.setUpdateBy(UserUtils.getCurrentUser().getRealName());
+        p.setUpdateBy(operator);
         bizCssdPackMapper.updateById(p);
 
         // 灭菌完成判不合格 → 包退回清洗（重新打包灭菌），追溯节点如实记录不合格
@@ -131,7 +159,8 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
                 .and(TextUtil.hasText(kw), x -> x
                         .like(BizCssdPack::getPackNo, kw)
                         .or().like(BizCssdPack::getPackName, kw)
-                        .or().like(BizCssdPack::getDeptName, kw))
+                        .or().like(BizCssdPack::getDeptName, kw)
+                        .or().like(BizCssdPack::getSourceNo, kw))
                 .orderByDesc(BizCssdPack::getLastNodeTime)
                 .orderByDesc(BizCssdPack::getId);
         return bizCssdPackMapper.selectPage(new Page<>(q.getPageNum(), q.getPageSize()), w)
@@ -140,7 +169,7 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public CssdPackVO apply(CssdPackApplyDTO dto) {
+    public CssdApplyResultVO apply(CssdPackApplyDTO dto) {
         CurrentUser user = UserUtils.getCurrentUser();
         Long deptId = dto.getDeptId() != null ? dto.getDeptId() : user.getDeptId();
         if (deptId == null) {
@@ -148,22 +177,66 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
         }
         deptScopeService.assertDeptAccessible(deptId);
 
-        BizCssdPack p = new BizCssdPack();
-        p.setPackNo(nextPackNo());
-        p.setPackName(dto.getPackName().trim());
-        p.setDeptId(deptId);
-        p.setDeptName(TextUtil.hasText(dto.getDeptName()) ? dto.getDeptName().trim() : user.getDeptName());
-        p.setSterilizeMethod(dto.getSterilizeMethod());
-        p.setStatus(CssdNodeStatusEnum.PENDING.getCode());
-        p.setApplyBy(user.getRealName());
-        p.setApplyTime(TimeUtil.nowSeconds());
-        p.setLastNodeTime(TimeUtil.nowSeconds());
-        p.setCreateBy(user.getRealName());
-        bizCssdPackMapper.insert(p);
+        int sourceType = dto.getSourceType() == null ? CssdSourceTypeEnum.NONE.getCode() : dto.getSourceType();
+        if (CssdSourceTypeEnum.OPERATION.is(sourceType)) {
+            // ② 业务规则：挂手术来源必须真实存在且属于本科室（条件必填 + 跨表存在性，DTO 注解表达不了）
+            if (dto.getSourceId() == null) {
+                throw new BusinessException("选择手术来源时必须指定手术申请单");
+            }
+            OperationPackSourceVO src = operationPackSourceFacadeService.findByApplyId(dto.getSourceId());
+            if (src == null) {
+                throw new BusinessException("手术申请单不存在或已删除");
+            }
+            if (src.getApplyDeptId() != null && !Objects.equals(src.getApplyDeptId(), deptId)) {
+                throw new BusinessException("手术单 " + src.getApplyNo() + " 不属于本科室，不能挂本科室送交");
+            }
+        }
 
-        insertTrace(p, CssdNodeStatusEnum.PENDING.getCode(), dto.getRemark(), null, null,
-                QualifiedResultEnum.OK.getCode(), user.getRealName());
-        return toVo(p, loadTraces(p.getId()));
+        String groupNo = nextApplyGroupNo();
+        String deptName = TextUtil.hasText(dto.getDeptName()) ? dto.getDeptName().trim() : user.getDeptName();
+        String sourceNo = TextUtil.trim(dto.getSourceNo());
+        String sourceDesc = TextUtil.trim(dto.getSourceDesc());
+        List<CssdApplyPackItemDTO> items = dto.getPacks();
+        List<BizCssdPack> created = new ArrayList<>(items.size());
+        for (CssdApplyPackItemDTO item : items) {
+            BizCssdPack p = new BizCssdPack();
+            p.setPackNo(nextPackNo());
+            p.setPackName(item.getPackName().trim());
+            p.setDeptId(deptId);
+            p.setDeptName(deptName);
+            p.setSterilizeMethod(item.getSterilizeMethod());
+            p.setStatus(CssdNodeStatusEnum.PENDING.getCode());
+            p.setApplyBy(user.getRealName());
+            p.setApplyTime(TimeUtil.nowSeconds());
+            p.setLastNodeTime(TimeUtil.nowSeconds());
+            p.setCreateBy(user.getRealName());
+            p.setSourceType(sourceType);
+            p.setSourceId(CssdSourceTypeEnum.OPERATION.is(sourceType) ? dto.getSourceId() : null);
+            p.setSourceNo(CssdSourceTypeEnum.OPERATION.is(sourceType) ? sourceNo : null);
+            p.setSourceDesc(CssdSourceTypeEnum.OPERATION.is(sourceType) ? sourceDesc : null);
+            p.setApplyGroupNo(groupNo);
+            p.setApplyQty(items.size());
+            bizCssdPackMapper.insert(p);
+
+            insertTrace(p, CssdNodeStatusEnum.PENDING.getCode(), dto.getRemark(), null, null,
+                    QualifiedResultEnum.OK.getCode(), user.getRealName());
+            created.add(p);
+        }
+
+        boolean todoSent = sendRecycleTodo(groupNo, deptName, created, sourceDesc);
+
+        CssdApplyResultVO result = new CssdApplyResultVO();
+        result.setApplyGroupNo(groupNo);
+        result.setPackCount(created.size());
+        result.setPackNos(created.stream().map(BizCssdPack::getPackNo).toList());
+        result.setSourceType(sourceType);
+        result.setSourceId(CssdSourceTypeEnum.OPERATION.is(sourceType) ? dto.getSourceId() : null);
+        result.setSourceNo(CssdSourceTypeEnum.OPERATION.is(sourceType) ? sourceNo : null);
+        result.setSourceDesc(CssdSourceTypeEnum.OPERATION.is(sourceType) ? sourceDesc : null);
+        result.setTodoSent(todoSent);
+        log.info("器械包回收申请 applyGroupNo={} 科室={} 包数={} 来源={} 待办已投={}",
+                groupNo, deptName, created.size(), CssdSourceTypeEnum.getLabelOrUnknown(sourceType), todoSent);
+        return result;
     }
 
     @Override
@@ -176,11 +249,15 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
         }
         String operator = UserUtils.getCurrentUser().getRealName();
         p.setStatus(CssdNodeStatusEnum.RECEIVED.getCode());
+        p.setDiffNote(TextUtil.trim(dto.getDiffNote()));
         p.setLastNodeTime(TimeUtil.nowSeconds());
         p.setUpdateBy(operator);
         bizCssdPackMapper.updateById(p);
-        insertTrace(p, CssdNodeStatusEnum.RECEIVED.getCode(), dto.getRemark(), null, null,
+        // 差异说明优先落追溯节点备注：交接当场说的话比事后备注更有追溯价值
+        String remark = TextUtil.hasText(dto.getDiffNote()) ? dto.getDiffNote().trim() : dto.getRemark();
+        insertTrace(p, CssdNodeStatusEnum.RECEIVED.getCode(), remark, null, null,
                 QualifiedResultEnum.OK.getCode(), operator);
+        closeRecycleTodoIfDone(p);
         return toVo(p, loadTraces(p.getId()));
     }
 
@@ -230,6 +307,15 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
                 .convert(p -> toVo(p, null));
     }
 
+    @Override
+    public List<OperationPackSourceVO> listOperationSources(int days) {
+        CurrentUser user = UserUtils.getCurrentUser();
+        if (user == null || user.getDeptId() == null) {
+            throw new BusinessException("当前岗位未绑定科室，无法查询来源手术");
+        }
+        return operationPackSourceFacadeService.listRecentByDept(user.getDeptId(), days);
+    }
+
     public CssdPackVO getDetailById(Long packId) {
         BizCssdPack p = requirePack(packId);
         return toVo(p, loadTraces(packId));
@@ -241,6 +327,77 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
             throw new BusinessException("器械包不存在（id=" + packId + "）");
         }
         return p;
+    }
+
+    /**
+     * 器械包待回收待办：投给持 asset:cssd:edit 的供应室岗位，bizId 用申请批次号。
+     *
+     * <p>同一批多只包只发一条 —— 供应室是按「科室送来的这一车」处理，按只发会刷屏；
+     * 批次全部收齐后由 {@link #closeRecycleTodoIfDone} 闭环，缺件未收则保持待处理。
+     */
+    private boolean sendRecycleTodo(String groupNo, String deptName, List<BizCssdPack> packs, String sourceDesc) {
+        try {
+            Long bizId = parseGroupBizId(groupNo);
+            if (bizId == null) {
+                return false;
+            }
+            List<EmployeeBriefVO> receivers = systemFacadeService.listEmployeesByPermission(CSSD_EDIT_PERMISSION);
+            if (receivers.isEmpty()) {
+                log.warn("器械包待回收待办未发送：applyGroupNo={} 没有具备 {} 权限的供应室岗位", groupNo, CSSD_EDIT_PERMISSION);
+                return false;
+            }
+            String title = "器械包待回收：" + TextUtil.trim(deptName) + " 送交 " + packs.size() + " 只";
+            StringBuilder content = new StringBuilder("科室已发起器械包回收申请，请在去污区窗口当面清点后逐只确认回收。");
+            if (TextUtil.hasText(sourceDesc)) {
+                content.append("来源：").append(sourceDesc.trim()).append("；");
+            }
+            content.append("器械包：");
+            content.append(packs.stream().map(BizCssdPack::getPackName).distinct()
+                    .reduce((a, b) -> a + "、" + b).orElse(""));
+            content.append("（共 ").append(packs.size()).append(" 只，条码 ")
+                    .append(packs.get(0).getPackNo());
+            if (packs.size() > 1) {
+                content.append(" 等");
+            }
+            content.append("）。");
+            for (EmployeeBriefVO emp : receivers) {
+                if (emp.getId() == null) {
+                    continue;
+                }
+                sysMessageService.sendSystemMessage(emp.getId(),
+                        TextUtil.hasText(emp.getEmpName()) ? emp.getEmpName() : "供应室",
+                        title, content.toString(), BizTypeEnum.CSSD_RECYCLE.getType(), bizId,
+                        "warning", null, 0);
+            }
+            return true;
+        } catch (Exception ex) {
+            // 待办投递失败不回滚申请：包已经落 0-待回收，供应室列表里看得见，收件箱滞后不能把送交卡住
+            log.warn("[CSSD] 器械包待回收待办发送失败 applyGroupNo={}", groupNo, ex);
+            return false;
+        }
+    }
+
+    /** 同批最后一只包确认回收后闭环待办；还剩 0-待回收的就不闭环（那正是「还差一只没收到」） */
+    private void closeRecycleTodoIfDone(BizCssdPack p) {
+        if (!TextUtil.hasText(p.getApplyGroupNo())) {
+            return;
+        }
+        long pending = bizCssdPackMapper.selectCount(new LambdaQueryWrapper<BizCssdPack>()
+                .eq(BizCssdPack::getApplyGroupNo, p.getApplyGroupNo())
+                .eq(BizCssdPack::getStatus, CssdNodeStatusEnum.PENDING.getCode())
+                .eq(BizCssdPack::getDelFlag, 0));
+        if (pending > 0) {
+            return;
+        }
+        Long bizId = parseGroupBizId(p.getApplyGroupNo());
+        if (bizId == null) {
+            return;
+        }
+        try {
+            sysMessageService.closeTodoByBiz(BizTypeEnum.CSSD_RECYCLE.getType(), bizId, 1);
+        } catch (Exception ex) {
+            log.warn("[CSSD] 回收待办闭环失败 applyGroupNo={}", p.getApplyGroupNo(), ex);
+        }
     }
 
     private void insertTrace(BizCssdPack p, int nodeType, String remark,
@@ -282,6 +439,29 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
         throw new BusinessException("器械包条码生成失败，请手工指定条码");
     }
 
+    /**
+     * 回收申请批次号：yyyyMMdd + 6 位 Redis 流水，纯数字（待办 bizId 直接用它，不做字符串解析兜底）。
+     * 同日流水取模到 6 位是百万级容量，一天不可能发满；超长时位数自然变长，varchar(20) 兜得住。
+     */
+    private String nextApplyGroupNo() {
+        String date = LocalDate.now().format(DateFormats.COMPACT_DATE);
+        long seq = redisSequenceService.next("cssd_apply") % 1000000L;
+        return date + String.format("%06d", seq);
+    }
+
+    /** 批次号转待办业务键：非纯数字返回 null（历史脏数据跳过，不抛异常打断主流程） */
+    private Long parseGroupBizId(String groupNo) {
+        if (!TextUtil.hasText(groupNo) || !groupNo.chars().allMatch(Character::isDigit)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(groupNo.trim());
+        } catch (NumberFormatException ex) {
+            log.warn("[CSSD] 申请批次号超出 Long 范围，跳过待办联动 applyGroupNo={}", groupNo);
+            return null;
+        }
+    }
+
     private CssdPackVO toVo(BizCssdPack p, List<CssdTraceVO> traces) {
         CssdPackVO vo = new CssdPackVO();
         vo.setId(p.getId());
@@ -293,6 +473,14 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
         vo.setSterilizeMethodText(dictCacheService.getDicDataLabel(DictTypeConst.CSSD_STERIL_METHOD, p.getSterilizeMethod()));
         vo.setStatus(p.getStatus());
         vo.setStatusText(CssdNodeStatusEnum.getLabel(p.getStatus()));
+        vo.setSourceType(p.getSourceType());
+        vo.setSourceTypeText(CssdSourceTypeEnum.getLabel(p.getSourceType()));
+        vo.setSourceId(p.getSourceId());
+        vo.setSourceNo(p.getSourceNo());
+        vo.setSourceDesc(p.getSourceDesc());
+        vo.setApplyGroupNo(p.getApplyGroupNo());
+        vo.setApplyQty(p.getApplyQty());
+        vo.setDiffNote(p.getDiffNote());
         vo.setApplyBy(p.getApplyBy());
         vo.setApplyTime(p.getApplyTime());
         vo.setSignBy(p.getSignBy());

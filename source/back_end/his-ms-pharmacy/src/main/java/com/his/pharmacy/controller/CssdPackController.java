@@ -8,13 +8,17 @@ import com.his.pharmacy.dto.CssdPackConfirmDTO;
 import com.his.pharmacy.dto.CssdPackMyPageQueryDTO;
 import com.his.pharmacy.dto.CssdPackSignDTO;
 import com.his.pharmacy.service.CssdService;
+import com.his.pharmacy.vo.CssdApplyResultVO;
 import com.his.pharmacy.vo.CssdPackVO;
+import com.his.spi.vo.OperationPackSourceVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 /**
  * CSSD 消毒供应追溯控制器。
@@ -44,14 +48,26 @@ public class CssdPackController {
     }
 
     /**
-     * 临床科室（护士站）提交回收申请：用完的器械要送回供应室，先落 0-待回收。
-     * 供应室在消毒供应页确认回收后才进入清洗流程。
+     * 临床科室（护士站）提交回收申请：一次送交可含多只包，挂来源手术单后供应室能看到
+     * 「哪台手术、哪个患者」，同时投「器械包待回收」待办给供应室。
      */
     @PreAuthorize("hasAuthority('asset:cssd:apply')")
     @Operation(summary = "临床发起回收申请")
     @PostMapping("/apply")
-    public Result<CssdPackVO> apply(@Valid @RequestBody CssdPackApplyDTO dto) {
+    public Result<CssdApplyResultVO> apply(@Valid @RequestBody CssdPackApplyDTO dto) {
         return Result.success("回收申请已提交，等待供应室回收", cssdService.apply(dto));
+    }
+
+    /**
+     * 本科室近 N 天手术申请（默认 7 天，最多 30 天），带器械清点结果。
+     * 用于护士站回收申请弹框的「来源手术」下拉；科室由当前岗位决定，不收外部入参。
+     */
+    @PreAuthorize("hasAuthority('asset:cssd:apply')")
+    @Operation(summary = "来源手术候选（本科室近期手术）")
+    @GetMapping("/operationSourceList")
+    public Result<List<OperationPackSourceVO>> operationSourceList(
+            @RequestParam(required = false, defaultValue = "7") int days) {
+        return Result.success(cssdService.listOperationSources(days));
     }
 
     /**

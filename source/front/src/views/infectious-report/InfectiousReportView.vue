@@ -158,6 +158,8 @@
 
     <!-- 详情抽屉（已拆至 InfectiousReportDetail.vue，组件按 id 自取详情） -->
     <InfectiousReportDetail v-model="detailVisible" :id="detailId"/>
+    <!-- 报文预览：分段字段 + 可复制等宽全文，供人工带到疾控填报页照抄 -->
+    <ReportPayloadPreview v-model="payloadVisible" :preview="payloadData" :loading="payloadLoading"/>
   </div>
 </template>
 
@@ -173,8 +175,9 @@ import OpCell from '@/components/his/OpCell.vue';
  */
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Refresh, Search, Warning, View, Edit, Upload, RefreshLeft, CircleCheck} from '@element-plus/icons-vue'
+import {Refresh, Search, Warning, View, Edit, Upload, RefreshLeft, CircleCheck, Document} from '@element-plus/icons-vue'
 import PatientSelect from '@/components/his/PatientSelect.vue'
+import ReportPayloadPreview from '@/components/his/ReportPayloadPreview.vue'
 import request from '@/api/request'
 import {getDictDataMapList} from '@/api/system'
 import {DICT_TYPE} from '@/lib/dict-cache'
@@ -182,6 +185,7 @@ import {
   getDiseaseSelectList,
   getReportDetail,
   getReportListPage,
+  getReportPreview,
   getReportStats,
   reportAudit,
   reportDirectReport,
@@ -416,6 +420,25 @@ const showDetail = (row) => {
   detailVisible.value = true
 }
 
+// ---------------- 报文预览（只读，不改状态；复制文本由 ReportPayloadPreview 内部拼） ----------------
+const payloadVisible = ref(false)
+const payloadLoading = ref(false)
+const payloadData = ref(null)
+const showPayload = async (row) => {
+  payloadData.value = null
+  payloadVisible.value = true
+  payloadLoading.value = true
+  try {
+    const res = await getReportPreview(row.id)
+    payloadData.value = res.code === 200 ? res.data : null
+  } catch (e) {
+    // 报错由 request.js 统一提示，这里只留痕
+    console.error('load report preview failed', e)
+  } finally {
+    payloadLoading.value = false
+  }
+}
+
 onMounted(async () => {
   await Promise.all([loadDicts(), loadStats(), loadRows()])
 })
@@ -423,6 +446,7 @@ onMounted(async () => {
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
 const opActions = (row) => [
   {label: '详情', icon: View, testid: 'detail-' + row.reportNo, on: () => showDetail(row)},
+  {label: '报文', icon: Document, testid: 'payload-' + row.reportNo, on: () => showPayload(row)},
   {label: '审核', icon: CircleCheck, type: 'primary', show: Number(row.reportStatus) === 1, testid: 'audit-' + row.reportNo, on: () => onAudit(row)},
   {label: '退报', icon: RefreshLeft, type: 'danger', show: [1, 2].includes(Number(row.reportStatus)), testid: 'return-' + row.reportNo, on: () => onReturn(row)},
   {label: '直报', icon: Upload, type: 'success', show: Number(row.reportStatus) === 2, testid: 'direct-' + row.reportNo, on: () => onDirect(row)},

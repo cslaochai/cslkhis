@@ -14,6 +14,9 @@ public class CssdPackConfirmDTO implements Serializable {
     @NotNull(message = "器械包ID不能为空")
     private Long packId;
 
-    /** 回收备注（如「器械缺失 1 把」） */
+    /** 交接差异说明（缺件/破损/临时加包；与申请不一致时必填，写进追溯节点） */
+    private String diffNote;
+
+    /** 回收备注 */
     private String remark;
 }

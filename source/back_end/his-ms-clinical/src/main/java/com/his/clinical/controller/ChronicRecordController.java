@@ -7,6 +7,7 @@ import com.his.clinical.dto.ChronicPageQueryDTO;
 import com.his.clinical.dto.ChronicReviewDTO;
 import com.his.clinical.dto.ChronicUpsertDTO;
 import com.his.clinical.service.ChronicRecordService;
+import com.his.clinical.vo.ChronicEnrollQualificationVO;
 import com.his.clinical.vo.ChronicStatVO;
 import com.his.spi.vo.ChronicRecordListVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -62,6 +63,18 @@ public class ChronicRecordController {
     @PreAuthorize("hasAuthority('opd:chronicRecord:add')")
     public Result<ChronicRecordListVO> review(@RequestBody @Valid ChronicReviewDTO dto) {
         return Result.success(chronicRecordService.review(dto));
+    }
+
+    /**
+     * 当前登录人的认定资格自检：职称是否达独立认定门槛（主治及以上）、本科室诊疗科目、本科室常规病种。
+     * 只读。挂 isAuthenticated() 而不是 :list——开方的医生不一定被授「慢病建档」菜单，
+     * 挂了码会让就地建档入口对无菜单权限的医生永远隐藏。
+     */
+    @Operation(summary = "当前登录人的慢病认定资格自检")
+    @GetMapping("/enrollQualification")
+    @PreAuthorize("isAuthenticated()")
+    public Result<ChronicEnrollQualificationVO> enrollQualification() {
+        return Result.success(chronicRecordService.enrollQualification());
     }
 
     /**

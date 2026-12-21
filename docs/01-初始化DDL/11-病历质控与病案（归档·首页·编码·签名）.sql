@@ -1,5 +1,5 @@
 -- 领域：11-病历质控与病案（归档·首页·编码·签名）
--- 库：hn_biz_his    表数：18
+-- 库：hn_biz_his    表数：20
 -- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
@@ -298,7 +298,7 @@ CREATE TABLE `biz_inpatient_diagnosis` (
   `seq_no` int NOT NULL DEFAULT '1' COMMENT '序号',
   `diag_type` tinyint NOT NULL DEFAULT '2' COMMENT '诊断类型（1-主要诊断 2-其他诊断）',
   `icd_code` varchar(32) COMMENT 'ICD-10 编码',
-  `yb_code` varchar(32) DEFAULT NULL COMMENT '医保版贯标编码（上传医保用，空=未解析出对照）',
+  `yb_code` varchar(32) COMMENT '医保版贯标编码（上传医保用，空=未解析出对照）',
   `icd_name` varchar(200) COMMENT '诊断名称',
   `admit_condition` tinyint COMMENT '入院病情（1-有 2-临床未确定 3-情况不明 4-无）',
   `cc_level` varchar(8) COMMENT '并发症合并症级别',
@@ -326,7 +326,7 @@ CREATE TABLE `biz_inpatient_operation` (
   `seq_no` int NOT NULL DEFAULT '1' COMMENT '序号',
   `is_main` tinyint COMMENT '是否主要手术（0-否 1-是）',
   `operation_code` varchar(32) COMMENT '手术操作编码',
-  `yb_code` varchar(32) DEFAULT NULL COMMENT '医保版贯标编码（上传医保用，空=未解析出对照）',
+  `yb_code` varchar(32) COMMENT '医保版贯标编码（上传医保用，空=未解析出对照）',
   `operation_name` varchar(200) COMMENT '手术操作名称',
   `operation_date` datetime COMMENT '手术日期',
   `operation_level` tinyint COMMENT '手术级别（1-一级 2-二级 3-三级 4-四级）',
@@ -557,6 +557,66 @@ CREATE TABLE `biz_medical_record_archive` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='病历归档';
 
 -- ----------------------------
+-- biz_qc_rule  质控规则主表
+-- ----------------------------
+CREATE TABLE `biz_qc_rule` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花）',
+  `rule_code` varchar(32) NOT NULL COMMENT '规则编码（唯一，如 QC-GENDER-OP-001）',
+  `enum_code` varchar(8) COMMENT '对应病历质控规则枚举码（L01/F09 等），质控单明细按此回查规则库',
+  `rule_name` varchar(128) NOT NULL COMMENT '规则名称',
+  `category` tinyint NOT NULL DEFAULT '1' COMMENT '一级分类（1-医疗类 2-管理类 3-政策类）',
+  `rule_type` varchar(32) NOT NULL DEFAULT '' COMMENT '二级分类（GENDER-性别限定 AGE-年龄限定 DIAG_MATCH-诊断适配 ITEM_EXCL-项目互斥 INDICATION-适应证限定 ALLERGY-过敏用药）',
+  `severity` tinyint NOT NULL DEFAULT '1' COMMENT '控制等级（对齐 QcSeverityEnum：1-提示 2-重要 3-否决；提示级只告警，否决/重要级阻断保存）',
+  `stages` varchar(32) COMMENT '触发环节（逗号分隔：1-事前开单 2-事中执行/记账 3-事后结算清单/病案；空=全部环节生效）',
+  `exclude_dept_ids` varchar(255) COMMENT '排除科室ID（逗号分隔；空=全院生效）',
+  `standard` varchar(500) COMMENT '规则定义/评价标准',
+  `sort_order` int NOT NULL DEFAULT '0' COMMENT '同分类内排序',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-启用 0-停用）',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(512) COMMENT '备注',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  `encounter_scope` varchar(16) COMMENT '适用就诊类型（逗号分隔：1-门诊 2-住院 3-急诊；空=全部）',
+  `effective_from` date COMMENT '生效日期（空=不限制起点）',
+  `effective_to` date COMMENT '失效日期（空=不限制终点）',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_qc_rule_code` (`rule_code`),
+  KEY `idx_qc_rule_type` (`rule_type`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='质控规则主表';
+
+-- ----------------------------
+-- biz_qc_rule_term  质控规则限定词表
+-- ----------------------------
+CREATE TABLE `biz_qc_rule_term` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花）',
+  `rule_code` varchar(32) NOT NULL COMMENT '关联规则编码',
+  `term` varchar(64) NOT NULL COMMENT '匹配词（部位/诊断/项目名称片段，子串匹配）',
+  `term_gender` tinyint NOT NULL DEFAULT '0' COMMENT '词适用性别（1-男专属 2-女专属 0/空-通用词）',
+  `term_type` varchar(32) COMMENT '词类型（BODY_PART-部位词 DIAG-诊断词 ITEM-项目词 DRUG-药品词 OPERATION-术式词 ICD-编码段词 DEPT-科室词）',
+  `sort_order` int NOT NULL DEFAULT '0' COMMENT '同规则内排序',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-启用 0-停用）',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(512) COMMENT '备注',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  `match_mode` tinyint NOT NULL DEFAULT '1' COMMENT '匹配方式（1-子串 2-前缀 3-精确 4-编码段 5-正则）',
+  `age_min` int COMMENT '适用年龄下限（含端点；空=不限）',
+  `age_max` int COMMENT '适用年龄上限（含端点；空=不限）',
+  `age_unit` tinyint DEFAULT '1' COMMENT '年龄单位（1-岁 2-月 3-天）',
+  `target_term` varchar(128) COMMENT '关系右值（成对规则的对方词值，单值规则为空）',
+  PRIMARY KEY (`id`),
+  KEY `idx_qc_term_rule` (`rule_code`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='质控规则限定词表';
+
+-- ----------------------------
 -- biz_quality_control  质控检查记录
 -- ----------------------------
 CREATE TABLE `biz_quality_control` (
@@ -604,7 +664,7 @@ CREATE TABLE `biz_quality_control_issue` (
   `record_source` varchar(16) NOT NULL DEFAULT '' COMMENT '病历来源',
   `record_id` bigint NOT NULL DEFAULT '0' COMMENT '病历ID',
   `patient_id` bigint COMMENT '患者ID',
-  `rule_code` varchar(16) NOT NULL DEFAULT '' COMMENT '规则编码',
+  `rule_code` varchar(32) COMMENT '规则编码',
   `rule_name` varchar(64) NOT NULL COMMENT '规则名称',
   `dimension` tinyint NOT NULL DEFAULT '0' COMMENT '维度（1-完整性 2-规范性 3-逻辑性）',
   `severity` tinyint NOT NULL DEFAULT '0' COMMENT '严重度（1-提示 2-重要 3-否决）',
@@ -613,6 +673,9 @@ CREATE TABLE `biz_quality_control_issue` (
   `error_detail` varchar(500) COMMENT '问题描述',
   `suggestion` varchar(500) COMMENT '整改建议',
   `evidence` varchar(200) COMMENT '病历原文证据（截断）',
+  `source` tinyint NOT NULL DEFAULT '1' COMMENT '缺陷来源（1-机器规则 2-人工录入）',
+  `flow_id` bigint COMMENT '人工录入所属三级流转单ID',
+  `flow_level` tinyint COMMENT '录入时所在质控级别（1-科级 2-病案室 3-医务处）',
   `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
   `update_by` varchar(64) NOT NULL COMMENT '更新人',
@@ -644,6 +707,11 @@ CREATE TABLE `biz_record_qc_flow` (
   `return_reason` varchar(500) COLLATE utf8mb4_general_ci COMMENT '最近一次退回的缺陷明细',
   `return_requirement` varchar(500) COLLATE utf8mb4_general_ci COMMENT '最近一次退回的整改要求',
   `return_deadline` date COMMENT '整改期限',
+  `base_qc_id` bigint COMMENT '发起时快照的机器质控单ID',
+  `base_score` int COMMENT '机器质控得分（终审评分的基线）',
+  `base_error_count` int COMMENT '机器质控缺陷数',
+  `base_severity_max` tinyint COMMENT '机器质控最高严重度（0-无问题 1-提示 2-重要 3-否决）',
+  `base_summary` varchar(500) COLLATE utf8mb4_general_ci COMMENT '机器质控缺陷摘要（按扣分降序前几条规则名）',
   `grade` tinyint COMMENT '终审定级（1-甲级 2-乙级 3-丙级）',
   `final_score` int COMMENT '终审评分',
   `final_opinion` varchar(500) COLLATE utf8mb4_general_ci COMMENT '终审意见',
@@ -668,7 +736,7 @@ CREATE TABLE `biz_record_qc_flow_action` (
   `id` bigint NOT NULL COMMENT '主键',
   `flow_id` bigint NOT NULL DEFAULT '0' COMMENT '流转单ID',
   `level` tinyint NOT NULL DEFAULT '0' COMMENT '动作发生级（1-科级 2-病案室 3-医务处）',
-  `action` tinyint NOT NULL DEFAULT '0' COMMENT '动作（1-发起送审 2-审核通过 3-退回整改 4-整改提交 5-终审通过）',
+  `action` tinyint NOT NULL COMMENT '动作（1-发起送审 2-审核通过 3-退回整改 4-整改提交 5-终审通过 6-补录缺陷）',
   `opinion` varchar(500) COLLATE utf8mb4_general_ci COMMENT '审核意见',
   `defect_detail` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci COMMENT '缺陷明细',
   `requirement` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci COMMENT '整改要求',

@@ -1,5 +1,5 @@
 -- 领域：14-手术麻醉与日间手术
--- 库：hn_biz_his    表数：15
+-- 库：hn_biz_his    表数：16
 -- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
@@ -413,7 +413,7 @@ CREATE TABLE `biz_operation_apply` (
   `surgeon_id` bigint COMMENT '主刀医师ID（员工ID）',
   `surgeon_name` varchar(64) COMMENT '主刀医师姓名（快照）',
   `assistant_ids` varchar(500) COMMENT '助手员工ID列表（逗号分隔）',
-  `assistant_name` varchar(200) COMMENT '助手姓名（多人逗号分隔）',
+  `assistant_name` varchar(200) COMMENT '助手姓名',
   `anesthetist_id` bigint COMMENT '麻醉医师ID（员工ID）',
   `anesthetist_name` varchar(64) COMMENT '麻醉医师姓名（快照）',
   `schedule_doctor_id` bigint COMMENT '排台操作人ID（员工ID）',

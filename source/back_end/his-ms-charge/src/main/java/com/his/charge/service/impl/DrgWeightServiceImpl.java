@@ -10,6 +10,7 @@ import com.his.charge.entity.SysDrgGroup;
 import com.his.charge.mapper.SysDrgGroupMapper;
 import com.his.charge.service.DrgWeightService;
 import com.his.charge.support.DrgSchemeCache;
+import com.his.charge.vo.DrgCoverageVO;
 import com.his.charge.vo.DrgRateVO;
 import com.his.charge.vo.DrgWeightVO;
 import com.his.common.base.PageResult;
@@ -77,6 +78,32 @@ public class DrgWeightServiceImpl extends ServiceImpl<SysDrgGroupMapper, SysDrgG
         DrgRateVO vo = new DrgRateVO();
         vo.setRate(raw == null ? "" : raw.trim());
         vo.setConfigured(parsePositiveRate(raw) != null);
+        return vo;
+    }
+
+    @Override
+    public DrgCoverageVO coverage(String version) {
+        DrgCoverageVO vo = new DrgCoverageVO();
+        String v = TextUtil.hasText(version) ? version.trim() : drgSchemeCache.getDefaultVersion();
+        vo.setVersion(v);
+        vo.setTotalGroups(0L);
+        vo.setWeightedGroups(0L);
+        vo.setMissingWeight(0L);
+        String raw = sysConfigService.getConfigValue(SystemConfigKeyConst.DRG_RATE, null);
+        vo.setRate(raw == null ? "" : raw.trim());
+        vo.setRateConfigured(parsePositiveRate(raw) != null);
+        // 未配置版本时不兜底查某个版本：返回 0/0，页面按「版本未配置」提示
+        if (!TextUtil.hasText(v)) {
+            return vo;
+        }
+        DrgCoverageVO counted = baseMapper.coverageOf(v);
+        if (counted != null) {
+            long total = counted.getTotalGroups() == null ? 0L : counted.getTotalGroups();
+            long weighted = counted.getWeightedGroups() == null ? 0L : counted.getWeightedGroups();
+            vo.setTotalGroups(total);
+            vo.setWeightedGroups(weighted);
+            vo.setMissingWeight(total - weighted);
+        }
         return vo;
     }
 

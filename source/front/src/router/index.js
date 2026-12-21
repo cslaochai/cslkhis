@@ -660,6 +660,14 @@ const routes = [
                 meta: {title: '专项质控'}
             },
             {
+                // 急诊交班台账：交接班核心制度的落实凭证（谁交给谁、交了几人），读者是科主任/医务科，
+                // 不是当班医生（医生站的交班动作在 /emergency-doctor）。原先塞在「专项质控」页签里，读者与归属都不对。
+                path: 'emergency-handover',
+                name: 'EmergencyHandoverLedger',
+                component: () => import('@/views/emergency/EmergencyHandoverLedgerView.vue'),
+                meta: {title: '急诊交班台账'}
+            },
+            {
                 path: 'medical-safety',
                 name: 'MedicalSafetyCenter',
                 component: () => import('@/views/module-center/MedicalSafetyCenterView.vue'),
@@ -1017,11 +1025,6 @@ const routes = [
                 path: 'system/techAuth',
                 name: 'SystemTechAuth',
                 component: () => import('@/views/system/techAuth/TechAuthView.vue')
-            },
-            {
-                path: 'system/clinicRoom',
-                name: 'SystemClinicRoom',
-                component: () => import('@/views/system/clinicRoom/ClinicRoomView.vue')
             },
             {
                 // 手术间主数据：排台总表的列取自这里（sys_menu 8930000000000000001，手术管理下）

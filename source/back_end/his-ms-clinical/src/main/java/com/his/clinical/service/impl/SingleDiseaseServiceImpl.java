@@ -1,6 +1,8 @@
 package com.his.clinical.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.base.PageResult;
 import com.his.common.enums.YesOrNoEnum;
@@ -10,6 +12,7 @@ import com.his.common.util.DateFormats;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.clinical.dto.SingleDiseaseDTO;
+import com.his.clinical.dto.SingleDiseasePageQueryDTO;
 import com.his.clinical.entity.BizSingleDiseaseCase;
 import com.his.clinical.entity.SysSingleDisease;
 import com.his.common.enums.SingleDiseaseQcStatusEnum;
@@ -45,6 +48,8 @@ public class SingleDiseaseServiceImpl extends ServiceImpl<BizSingleDiseaseCaseMa
 
 
     public List<SingleDiseaseVO.Disease> diseaseList() {
+        // 只供下拉/手工纳入选病种，不算「已纳入例数」：栏目表已改分页接口（diseasePage），
+        // 这里再按病种逐条 count 就是 43 次多余查询。列表现由 diseasePage 一并带出例数。
         List<SysSingleDisease> diseases = sysSingleDiseaseMapper.selectList(
                 new LambdaQueryWrapper<SysSingleDisease>().orderByAsc(SysSingleDisease::getDiseaseCode));
         return diseases.stream().map(d -> {
@@ -54,10 +59,17 @@ public class SingleDiseaseServiceImpl extends ServiceImpl<BizSingleDiseaseCaseMa
             vo.setDiseaseName(d.getDiseaseName());
             vo.setIcd10Prefix(d.getIcd10Prefix());
             vo.setRemark(d.getRemark());
-            vo.setCaseCount(bizSingleDiseaseCaseMapper.selectCount(new LambdaQueryWrapper<BizSingleDiseaseCase>()
-                    .eq(BizSingleDiseaseCase::getDiseaseId, d.getId())));
             return vo;
         }).toList();
+    }
+
+    /**
+     * 病种目录分页（含已纳入例数）。
+     */
+    public PageResult<SingleDiseaseVO.Disease> diseasePage(SingleDiseasePageQueryDTO query) {
+        IPage<SingleDiseaseVO.Disease> page = sysSingleDiseaseMapper.selectDiseasePage(
+                new Page<>(query.getPageNum(), query.getPageSize()), query.getKeyword());
+        return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), page.getRecords());
     }
 
     /**
@@ -309,41 +321,37 @@ public class SingleDiseaseServiceImpl extends ServiceImpl<BizSingleDiseaseCaseMa
     }
 
     /**
-     * 病种指标（服务端复算，不信任前端）。
+     * 病种指标（服务端复算，不信任前端）：一次分组由库内算完，服务层只补比率。
      */
     public List<SingleDiseaseVO.Metric> metrics() {
-        List<SingleDiseaseVO.Disease> diseases = diseaseList();
-        List<SingleDiseaseVO.Metric> list = new ArrayList<>();
-        for (SingleDiseaseVO.Disease d : diseases) {
-            List<BizSingleDiseaseCase> cases = bizSingleDiseaseCaseMapper.selectList(
-                    new LambdaQueryWrapper<BizSingleDiseaseCase>()
-                            .eq(BizSingleDiseaseCase::getDiseaseId, d.getId()));
-            SingleDiseaseVO.Metric m = new SingleDiseaseVO.Metric();
-            m.setDiseaseId(d.getId());
-            m.setDiseaseCode(d.getDiseaseCode());
-            m.setDiseaseName(d.getDiseaseName());
-            m.setCaseCount((long) cases.size());
-            long cured = cases.stream().filter(c -> c.getCurativeEffect() != null && c.getCurativeEffect() == 1).count();
-            long death = cases.stream().filter(c ->
-                    (c.getDeathFlag() != null && c.getDeathFlag() == 1)
-                            || (c.getCurativeEffect() != null && c.getCurativeEffect() == 4)).count();
-            long qcPassed = cases.stream().filter(c -> c.getQcStatus() != null && c.getQcStatus() == 1).count();
-            m.setCuredCount(cured);
-            m.setCureRate(cases.isEmpty() ? BigDecimal.ZERO : BigDecimal.valueOf(cured)
-                    .divide(BigDecimal.valueOf(cases.size()), 4, RoundingMode.HALF_UP));
-            m.setDeathCount(death);
-            m.setDeathRate(cases.isEmpty() ? BigDecimal.ZERO : BigDecimal.valueOf(death)
-                    .divide(BigDecimal.valueOf(cases.size()), 4, RoundingMode.HALF_UP));
-            m.setAvgInpatientDays(cases.isEmpty() ? BigDecimal.ZERO : BigDecimal.valueOf(cases.stream()
-                            .mapToInt(c -> c.getInpatientDays() == null ? 0 : c.getInpatientDays()).average().orElse(0))
-                    .setScale(2, RoundingMode.HALF_UP));
-            m.setAvgTotalAmount(cases.isEmpty() ? BigDecimal.ZERO : BigDecimal.valueOf(cases.stream()
-                    .mapToDouble(c -> c.getTotalAmount() == null ? 0 : c.getTotalAmount().doubleValue())
-                    .average().orElse(0)).setScale(2, RoundingMode.HALF_UP));
-            m.setQcPassedCount(qcPassed);
-            list.add(m);
+        return sysSingleDiseaseMapper.selectMetrics().stream().map(this::fillRates).toList();
+    }
+
+    /**
+     * 病种指标分页：与 {@link #metrics()} 同口径，供页签表格分页。
+     */
+    public PageResult<SingleDiseaseVO.Metric> metricPage(SingleDiseasePageQueryDTO query) {
+        IPage<SingleDiseaseVO.Metric> page = sysSingleDiseaseMapper.selectMetricPage(
+                new Page<>(query.getPageNum(), query.getPageSize()));
+        page.getRecords().forEach(this::fillRates);
+        return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), page.getRecords());
+    }
+
+    /**
+     * 比率补算：分母为 0 给 0。SQL 里不算比率是为了不让除零兜底散落两处。
+     */
+    private SingleDiseaseVO.Metric fillRates(SingleDiseaseVO.Metric m) {
+        long total = m.getCaseCount() == null ? 0L : m.getCaseCount();
+        m.setCureRate(rate(m.getCuredCount(), total));
+        m.setDeathRate(rate(m.getDeathCount(), total));
+        return m;
+    }
+
+    private BigDecimal rate(Long hit, long total) {
+        if (total <= 0) {
+            return BigDecimal.ZERO;
         }
-        return list;
+        return BigDecimal.valueOf(hit == null ? 0L : hit).divide(BigDecimal.valueOf(total), 4, RoundingMode.HALF_UP);
     }
 
     // 工具

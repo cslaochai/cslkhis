@@ -1,8 +1,10 @@
 <template>
   <div class="space-y-6">
-    <el-tabs v-model="activeTab" data-testid="cp-tabs" @tab-change="onTabChange">
-      <!-- ============ 页签一：路径模板 ============ -->
-      <el-tab-pane label="路径模板" name="templates">
+    <el-tabs v-model="activeTab" :class="{'tabs-header-hidden': !!only}" data-testid="cp-tabs" @tab-change="onTabChange">
+      <!-- 页签按岗位收口：模板维护与变异分析是维护/管理岗（qc:clinicalPath:add），
+           在径管理与不入径登记是执行岗（qc:clinicalPath:edit）。医生只该看到后两个，
+           医务科只该看到前两个 —— 四个页签平铺给所有人，才会出现「这 Tab 谁在用」的问题。 -->
+      <el-tab-pane v-if="canSeeTab('templates')" label="路径模板" name="templates">
         <el-card class="query-card mb-3" shadow="never">
           <div class="query-grid-wrap">
             <el-form class="query-grid" label-width="70px">
@@ -67,7 +69,7 @@
       </el-tab-pane>
 
       <!-- ============ 页签二：在径管理 ============ -->
-      <el-tab-pane label="在径管理" name="enroll">
+      <el-tab-pane v-if="canSeeTab('enroll')" label="在径管理" name="enroll">
         <div class="space-y-4">
           <el-card shadow="never">
             <template #header>
@@ -222,7 +224,7 @@
       </el-tab-pane>
 
       <!-- ============ 页签三：不入径登记 ============ -->
-      <el-tab-pane label="不入径登记" name="noenroll">
+      <el-tab-pane v-if="canSeeTab('noenroll')" label="不入径登记" name="noenroll">
         <div class="space-y-4">
           <el-card class="query-card" shadow="never">
             <div class="query-grid-wrap">
@@ -289,7 +291,7 @@
         </el-tab-pane>
 
       <!-- ============ 页签四：变异分析 ============ -->
-      <el-tab-pane label="变异分析" name="analysis">
+      <el-tab-pane v-if="canSeeTab('analysis')" label="变异分析" name="analysis">
         <div v-loading="anaLoading" class="space-y-4">
           <el-card class="query-card" shadow="never">
             <div class="query-grid-wrap">
@@ -383,7 +385,7 @@
 </template>
 
 <script setup>
-import {computed, onMounted, reactive, ref} from 'vue';
+import {computed, onMounted, reactive, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Plus, Refresh, Search, View, CircleClose, Promotion, Edit} from '@element-plus/icons-vue'
 import {
@@ -417,11 +419,34 @@ import ClinicalPathTplEdit from './ClinicalPathTplEdit.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import OpCell from '@/components/his/OpCell.vue';
 
-import {hasPerm} from '@/lib/perm';
+import {hasPerm, ensurePerms} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
-const activeTab = ref('templates');
+// only：上级页面（专项质控）已经把四个页签平铺到自己那一行里，本组件只渲染其中一段，
+// 自己的页签行藏掉（.tabs-header-hidden），避免页签套页签。
+const props = defineProps({only: {type: String, default: null}});
+
+const activeTab = ref(props.only || 'templates');
+// 页签 → 权限码：模板/变异分析属维护与分析（add），在径/不入径属执行（edit）。
+// 只有 add 的角色（医务科）看不到执行页签，只有 edit 的角色（医生）看不到模板与变异分析。
+const TAB_PERM = {
+  templates: 'qc:clinicalPath:add',
+  enroll: 'qc:clinicalPath:edit',
+  noenroll: 'qc:clinicalPath:edit',
+  analysis: 'qc:clinicalPath:add',
+};
+const canSeeTab = (name) => (props.only ? name === props.only : hasPerm(TAB_PERM[name]));
+const TAB_ORDER = ['templates', 'enroll', 'noenroll', 'analysis'];
+const firstVisibleTab = () => props.only || TAB_ORDER.find(canSeeTab) || 'templates';
+// 权限异步到达：当前页签被收掉时要落到第一个可见页签，否则 el-tabs 停在隐藏页签上显示空白
+watch([() => hasPerm(TAB_PERM.templates), () => hasPerm(TAB_PERM.enroll)], () => {
+  if (props.only) return;
+  if (!canSeeTab(activeTab.value)) {
+    activeTab.value = firstVisibleTab();
+    onTabChange(activeTab.value);
+  }
+});
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -778,7 +803,14 @@ const onTabChange = (name) => {
 };
 onMounted(async () => {
   await loadDicts();
-  await loadTpl();
+  // 首屏落到「自己有权限的页签」：只有执行权的医生不该先拉一遍模板列表再被切到在径
+  await ensurePerms();
+  activeTab.value = firstVisibleTab();
+  if (activeTab.value === 'templates') {
+    await loadTpl();
+  } else {
+    onTabChange(activeTab.value);
+  }
 });
 
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口

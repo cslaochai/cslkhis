@@ -769,16 +769,18 @@
                   <span v-else-if="chronicQualified" class="text-[10px] text-slate-400">
                       已认定：{{ chronicDiseaseText }}
                     </span>
-                  <!-- 无有效档案：诊断本身命中慢病病种时就地给建档入口，医生不必切到慢病菜单再回来 -->
+                  <!-- 无有效档案：建档入口常开（权限判 v-perm），本次诊断只做预填来源，不做准入门槛。
+                       真实医院的认定依据是「既往病历/检验/出院小结」，不是「今天看的这个病」——
+                       患者三年前确诊糖尿病，今天来看感冒，照样可以补认定。 -->
                   <template v-else>
                     <span class="text-[10px] text-amber-600" data-testid="ws-longrx-nochronic">
                       {{ longRxDiagnosisIsChronic
-                          ? `本次诊断「${recordForm.diagnosisName || recordForm.diagnosis}」属慢病病种，但该患者未认定`
-                          : '该患者无有效慢病档案（未认定或已过有效期），不能开慢病长处方' }}
+                          ? `本次诊断「${recordForm.diagnosisName || recordForm.diagnosis}」属慢病病种，该患者未认定`
+                          : '该患者未认定慢病；有既往病历/检验依据可当场认定，否则不能开长处方' }}
                     </span>
-                    <el-button v-if="longRxDiagnosisIsChronic" v-perm="'opd:chronicRecord:add'" link size="small"
+                    <el-button v-perm="'opd:chronicRecord:add'" link size="small"
                                type="primary" data-testid="ws-longrx-enroll" @click="openChronicEnroll">
-                      去建档认定
+                      建档认定
                     </el-button>
                   </template>
                 </div>
@@ -1383,7 +1385,7 @@
           <!-- 底部动作条：占满「病历 + 处方/医嘱」两列总宽（主区块底部），不压第三栏决策支持 -->
           <PageActionBar align="start" class="flex-wrap !h-auto shrink-0">
             <!-- 结诊前：核心操作 -->
-            <div v-if="!isVisitCompleted" class="flex items-center gap-3">
+            <div v-if="!isVisitCompleted" class="flex flex-wrap items-center gap-3">
               <!-- 住院证记录查看/作废：排在临时保存前（用户要求），普通按钮样式（plain 白底边框） -->
               <el-button v-if="currentPatient.queueStatus == 3" v-perm="'opd:doctorWorkstation:list'" plain
                          @click="myAdmissionListVisible = true">我开的住院证
@@ -2684,6 +2686,9 @@ const openChronicEnroll = () => {
 const onChronicEnrolled = async () => {
   chronicEnrollVisible.value = false;
   await loadChronicQualification(currentPatient.value?.patientId);
+  // 本次诊断命中的就是刚认定的病种时，顺手把开关打开——医生刚做完认定本来就是要开方；
+  // 不命中（补历史认定）时不开，否则保存会因「诊断不属于已认定病种」被后端退回
+  if (longRxDiagnosisIsChronic.value) prescriptionForm.isLongPrescription = true;
 };
 const activeTab = ref('record');
 const queueSearch = ref('');

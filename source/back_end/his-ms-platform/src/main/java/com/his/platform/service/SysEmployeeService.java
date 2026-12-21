@@ -63,8 +63,9 @@ public interface SysEmployeeService {
      *
      * @param employeeId 员工ID
      * @param posts      岗位列表；空集合 = 显式清空
+     * @return 排班影响提示（被移出/失效的科室里还挂着未来排班）；无影响返回 null
      */
-    void savePosts(Long employeeId, List<EmployeePostDTO> posts);
+    String savePosts(Long employeeId, List<EmployeePostDTO> posts);
 
     /**
      * 独立维护某员工的签名笔迹（签名笔迹弹框专用）：只更新 sign_image，不碰其他字段。

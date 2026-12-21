@@ -184,6 +184,8 @@ CREATE TABLE `biz_laboratory_record` (
   `execute_by` varchar(64) COMMENT '检测人',
   `price` decimal(10,2) COMMENT '检验费用',
   `diagnosis` text COMMENT '检验结论/诊断',
+  `source_type` tinyint NOT NULL DEFAULT '1' COMMENT '来源（1-门急诊/住院申请 2-体检）',
+  `source_id` bigint NOT NULL DEFAULT '0' COMMENT '来源单据ID（source_type=2 时为体检登记ID）',
   `report_sign_id` bigint COMMENT '报告医师签名ID',
   `report_signed_time` datetime COMMENT '报告签名时刻',
   `suggestions` text COMMENT '建议',
@@ -218,7 +220,8 @@ CREATE TABLE `biz_laboratory_record` (
   KEY `idx_patient_id` (`patient_id`),
   KEY `idx_laboratory_item_id` (`laboratory_item_id`),
   KEY `idx_laboratory_dept_id` (`laboratory_dept_id`),
-  KEY `idx_record_status` (`record_status`)
+  KEY `idx_record_status` (`record_status`),
+  KEY `idx_laboratory_source` (`source_type`,`source_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='检验记录';
 
 -- ----------------------------

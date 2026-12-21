@@ -110,6 +110,9 @@ public class InvoiceServiceImpl extends ServiceImpl<BizInvoiceMapper, BizInvoice
         invoice.setInvoiceType(dto.getInvoiceType() == null ? 1 : dto.getInvoiceType());
         invoice.setBillId(bill.getId());
         invoice.setBillNo(TextUtil.cut(bill.getBillNo(), W_BILL_NO));
+        // 收费单号是旧「收费单」时代的列，现在出票依据是结算账单：票面/台账都按账单号给，
+        // 不回填这一列就是 99% 的发票「收费单号」空白（实测 16,334 张里 16,223 张为空）。
+        invoice.setChargeNo(TextUtil.cut(bill.getBillNo(), W_BILL_NO));
         invoice.setPatientId(bill.getPatientId());
         invoice.setPatientNo(TextUtil.cut(bill.getPatientNo(), W_PATIENT_NO));
         invoice.setPatientName(TextUtil.cut(bill.getPatientName(), W_PATIENT_NAME));

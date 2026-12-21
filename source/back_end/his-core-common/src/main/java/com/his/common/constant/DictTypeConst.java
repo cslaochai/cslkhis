@@ -161,6 +161,7 @@ public interface DictTypeConst {
      * 性别
      */
     public static final String GENDER = "sys_gender";
+    public static final String HOSPITAL_TITLE = "sys_hospital_title";
 
     /**
      * 切口愈合等级

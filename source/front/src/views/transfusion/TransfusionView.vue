@@ -27,7 +27,7 @@
               <el-option v-for="c in components" :key="c.code" :label="c.label" :value="c.code"/>
             </el-select>
           </el-form-item>
-          <el-form-item label="受血者血型">
+          <el-form-item label="血型">
             <el-select v-model="filters.patientAbo" clearable data-testid="p4-tf-filter-abo" placeholder="全部">
               <el-option v-for="t in ABO_TYPES" :key="t" :label="`${t} 型`" :value="t"/>
             </el-select>
@@ -39,7 +39,7 @@
             </el-select>
           </el-form-item>
           <el-form-item label="关键词">
-            <el-input v-model="filters.keyword" :prefix-icon="Search" clearable placeholder="单号 / 入院号 / 患者 / 目的 / 指征"
+            <el-input v-model="filters.keyword" :prefix-icon="Search" clearable placeholder="单号 / 入院号 / 患者"
                       @clear="handleSearch" @keyup.enter="handleSearch"/>
           </el-form-item>
         </el-form>
@@ -62,8 +62,8 @@
         </div>
       </div>
       <el-table v-loading="loading" :data="rows" data-testid="p4-tf-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
-        <el-table-column label="用血单号" prop="applyNo" width="150"/>
-        <el-table-column label="患者" min-width="140">
+        <el-table-column label="用血单号" min-width="150" prop="applyNo"/>
+        <el-table-column label="患者" min-width="120">
           <template #default="{ row }">
             <div class="text-slate-900">{{ text(row.patientName) }}</div>
             <div class="text-[11px] text-slate-400">{{ text(row.admissionNo) }}</div>
@@ -72,7 +72,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="血型 / 品种" min-width="180">
+        <el-table-column label="血型 / 品种" min-width="150">
           <template #default="{ row }">
             <div class="font-medium text-slate-900">{{ text(row.bloodTypeText) }}</div>
             <div class="text-[11px] text-slate-600">
@@ -87,7 +87,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="用血审批" min-width="150">
+        <el-table-column label="用血审批" min-width="130">
           <template #default="{ row }">
             <el-tag
                 :type="approveTagType(row.approveStatus)"
@@ -102,12 +102,12 @@
               <span v-if="row.amountMl != null">· {{ row.amountMl }}ml</span>
             </div>
             <div v-if="row.approveMakeup === 1" class="text-[11px] text-amber-600">急诊后补</div>
-            <div v-if="row.approveRejectReason" class="text-[11px] text-red-600">
+            <div v-if="row.approveRejectReason" class="whitespace-normal text-[11px] leading-4 text-red-600">
               驳回：{{ row.approveRejectReason }}
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="配血" min-width="170">
+        <el-table-column label="配血" min-width="120">
           <template #default="{ row }">
             <el-tag :type="crossmatchTagType(row.crossmatchStatus)" effect="plain" size="small">
               {{ text(row.crossmatchStatusText) }}
@@ -118,13 +118,16 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="状态 / 进度" min-width="190">
+        <el-table-column label="状态 / 进度" min-width="165">
           <template #default="{ row }">
             <el-tag :type="statusTagType(row.transfusionStatus)" effect="plain" size="small">
               {{ text(row.transfusionStatusText) }}
             </el-tag>
             <div class="mt-1 text-[11px] text-slate-500">{{ stageText(row) }}</div>
-            <div v-if="row.waitText && row.transfusionStatus !== 4" class="text-[11px] text-slate-400">
+            <div
+              v-if="row.waitText && row.transfusionStatus !== 4"
+              class="whitespace-normal text-[11px] leading-4 text-slate-400"
+            >
               {{ row.waitText }}
             </div>
             <div v-if="row.stalled" class="mt-1 text-[11px] font-medium text-red-600">
@@ -135,7 +138,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="双人核对 / 输注" min-width="180">
+        <el-table-column label="双人核对 / 输注" min-width="125">
           <template #default="{ row }">
             <div v-if="!row.checkNurseName" class="text-[11px] text-slate-400">—（尚未核对）</div>
             <template v-else>
@@ -150,7 +153,7 @@
             </template>
           </template>
         </el-table-column>
-        <el-table-column label="反应 / 回写病历" min-width="170">
+        <el-table-column label="输血反应" min-width="120">
           <template #default="{ row }">
             <div v-if="row.hasReaction === 1" class="text-[11px] font-medium text-red-600">
               <el-icon class="mr-1 align-middle">
@@ -167,7 +170,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column align="center" fixed="right" label="操作" width="250">
+        <el-table-column align="center" fixed="right" label="操作" width="190">
           <template #default="{ row }">
             <OpCell :actions="opActions(row)"/>
           </template>

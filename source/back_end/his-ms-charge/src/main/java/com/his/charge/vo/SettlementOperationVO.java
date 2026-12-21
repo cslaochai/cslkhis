@@ -37,6 +37,26 @@ public class SettlementOperationVO {
     private String operCode;
 
     /**
+     * 医保版贯标码（报盘上传用；为空表示这对不上国家目录，报盘会被拦下）
+     */
+    private String ybCode;
+
+    /**
+     * 医保目录名称（优先用库里的贯标码回查，其次是按对照表现解析的结果）
+     */
+    private String ybName;
+
+    /**
+     * 贯标解析状态：1-确定 2-多选待确认 3-医保目录无对应 4-未维护对照
+     */
+    private Integer stdState;
+
+    /**
+     * 贯标解析状态说明（直接可用于页面提示与报错）
+     */
+    private String stdStateText;
+
+    /**
      * 手术操作名称
      */
     private String operName;

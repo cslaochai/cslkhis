@@ -63,4 +63,11 @@ public class EmployeePostVO {
      * 到期与否恒等于 expireDate 与今天的比较，存列只会多出一个会漂移的口径。
      */
     private Integer postStatus;
+
+    /**
+     * 岗位保存时的排班影响提示（非持久字段，只在保存接口的出参里带）：
+     * 被移出的科室、或被提前设了失效日期的科室里，这个人还挂着未来排班。
+     * 文本只用于提示操作员去排班页清理，不拦截保存。
+     */
+    private String scheduleWarning;
 }

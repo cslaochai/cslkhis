@@ -33,3 +33,9 @@ export function getChronicStatistics() {
 export function reviewChronicRecord(recordId, validTo) {
     return request.post('/chronic/review', { recordId, validTo })
 }
+
+// 当前登录人的认定资格自检（职称是否达主治及以上、本科室诊疗科目与常规病种）
+// 只读；服务端 upsert/review 仍各自复核，前端结果不构成授权
+export function getEnrollQualification() {
+    return request.get('/chronic/enrollQualification')
+}

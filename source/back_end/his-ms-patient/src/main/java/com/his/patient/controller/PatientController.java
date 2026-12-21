@@ -17,6 +17,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 /**
  * 患者主档控制器：建档、检索与身份核对的接口入口，主档是就诊身份的事实来源。
  *
@@ -45,6 +47,19 @@ public class PatientController {
     @PostMapping("/listPage")
     public Result<PageResult<PatientVO>> listPage(@Valid @RequestBody PatientPageQueryDTO queryDTO) {
         return Result.success(bizPatientService.queryPatientPage(queryDTO));
+    }
+
+    /**
+     * 患者下拉候选：各业务页选患者组件用的懒加载下拉。
+     *
+     * <p>与 /listPage 的差别只有「取法」，筛选条件与出参口径完全一致：
+     * 不统计总数（下拉不显示共几条）、今日置顶改分段取数（避免 CASE 排序全表 filesort）。
+     */
+    @Operation(summary = "患者下拉检索（不分页、不统计总数）")
+    @PreAuthorize("isAuthenticated()")
+    @PostMapping("/selectListPage")
+    public Result<List<PatientVO>> selectListPage(@Valid @RequestBody PatientPageQueryDTO queryDTO) {
+        return Result.success(bizPatientService.selectListPage(queryDTO));
     }
 
     /**

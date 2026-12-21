@@ -1,5 +1,7 @@
 <template>
-  <div v-loading="loading">
+  <!-- 整页不再挂 v-loading：与表格上那个会叠成两层遮罩，查询时两个转圈互相罩住。
+       加载态只留 el-table 上的那一个（见下方表格），统计条与筛选条件不闪白 -->
+  <div>
     <!-- 统计条：与列表同一套 WHERE，口径可核对 -->
     <div class="mb-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
       <div class="grid grid-cols-5 gap-3">
@@ -221,9 +223,10 @@ const fmtDate = (d) => {
   const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), dd = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${dd}`;
 };
+/** 本月：1 号 ~ 今天（右端封到今天，未来日期的预约号不算已发生的门诊日志） */
 const thisMonth = () => {
   const now = new Date();
-  return [fmtDate(new Date(now.getFullYear(), now.getMonth(), 1)), fmtDate(new Date(now.getFullYear(), now.getMonth() + 1, 0))];
+  return [fmtDate(new Date(now.getFullYear(), now.getMonth(), 1)), fmtDate(now)];
 };
 const searchForm = ref({
   dateRange: thisMonth(),

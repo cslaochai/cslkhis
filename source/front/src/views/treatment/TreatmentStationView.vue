@@ -465,7 +465,8 @@ const stats = reactive({
 });
 const loadStats = async () => {
   try {
-    const res = await getTreatmentStats();
+    // stationKind=7：统计只算治疗室项目量，且治疗室是全院公共执行区，不按登录护士的科室切
+    const res = await getTreatmentStats({stationKind: STATION_KIND_TREATMENT});
     if (res.code === 200 && res.data)
       Object.assign(stats, res.data);
   } catch (e) {
@@ -487,6 +488,8 @@ const loadBoard = async () => {
       planDate: boardQuery.overdueOnly ? undefined : (boardQuery.planDate || undefined),
       execStatus: boardQuery.execStatus ?? undefined,
       overdueOnly: boardQuery.overdueOnly || undefined,
+      // 只出治疗室项目的流水：输液/注射/采血不在这个治疗台，且按项目归口收，不按科室切
+      stationKind: STATION_KIND_TREATMENT,
       pageNum: boardQuery.pageNum, pageSize: boardQuery.pageSize,
     };
     const [pageRes, countRes] = await Promise.all([
@@ -660,6 +663,8 @@ const loadApplies = async () => {
     const res = await getTreatmentApplyListPage({
       keyword: applyQuery.keyword.trim() || undefined,
       applyStatus: applyQuery.applyStatus ?? undefined,
+      // 只列治疗室项目开出的疗程，且全院可见（治疗室是公共执行区，各科门诊患者都来做）
+      stationKind: STATION_KIND_TREATMENT,
       pageNum: applyQuery.pageNum, pageSize: applyQuery.pageSize,
     });
     if (res.code === 200) {
@@ -735,6 +740,8 @@ const loadLedger = async () => {
       unbilledOnly: ledQuery.unbilledOnly || undefined,
       startDate: ledQuery.startDate || undefined,
       endDate: ledQuery.endDate || undefined,
+      // 台账与治疗台同一收口口径：只治疗室项目、全院可见
+      stationKind: STATION_KIND_TREATMENT,
       pageNum: ledQuery.pageNum, pageSize: ledQuery.pageSize,
     };
     const [pageRes, countRes] = await Promise.all([

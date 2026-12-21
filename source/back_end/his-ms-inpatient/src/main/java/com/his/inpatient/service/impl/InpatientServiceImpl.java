@@ -11,6 +11,7 @@ import com.his.spi.vo.SettlementStateVO;
 import com.his.spi.vo.IcdStdResolveVO;
 import com.his.spi.service.ChargeFacadeService;
 import com.his.spi.service.ClinicalVetoService;
+import com.his.spi.service.DrgGroupFacadeService;
 import com.his.spi.dto.ClinicalFactCheckDTO;
 import com.his.spi.vo.ClinicalRuleHitVO;
 import com.his.common.constant.DictTypeConst;
@@ -128,6 +129,11 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
 
     private final SysMessageService sysMessageService;
     private final DeathCertificateService deathCertificateService;
+
+    /**
+     * DRG 入组窄端口：首页保存后重跑入组（已出院才生效，见端口 javadoc）
+     */
+    private final DrgGroupFacadeService drgGroupFacadeService;
 
     private final DischargeAssessmentService dischargeAssessmentService;
 
@@ -1302,6 +1308,15 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
             }
             // 两个写入方共用同一套序号规则（主要手术恒为第 1 条），必须一处实现
             SummaryOperationSeq.reseq(bizInpatientOperationMapper, dto.getAdmissionId());
+        }
+
+        // 首页保存后重跑入组：编码员补完主诊断 ICD，DRG 组号当场就要出来 ——
+        // 不能等下一次出院结算，也不能指望有人记得去模拟页点一次。
+        // 分组是可选增强，任何异常都不影响首页保存（端口内部独立事务，不会把本事务带成 rollback-only）
+        try {
+            drgGroupFacadeService.regroupByAdmission(dto.getAdmissionId());
+        } catch (Exception e) {
+            log.warn("[DRG分组] 首页保存后重跑入组失败 admissionId={}：{}", dto.getAdmissionId(), e.getMessage());
         }
 
         log.info("病案首页保存成功 admissionId={} 诊断={} 手术={}",

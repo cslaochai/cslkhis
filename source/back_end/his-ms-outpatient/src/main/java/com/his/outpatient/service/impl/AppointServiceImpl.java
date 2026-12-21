@@ -24,6 +24,7 @@ import com.his.outpatient.mapper.BizClinicSourceMapper;
 import com.his.outpatient.mapper.BizClinicSourceSlotMapper;
 import com.his.outpatient.mapper.QueueMapper;
 import com.his.outpatient.service.AppointService;
+import com.his.outpatient.service.OpdLogStatusService;
 import com.his.outpatient.service.RevisitFeePolicyService;
 import com.his.outpatient.vo.AppointStatusCountVO;
 import com.his.spi.dto.AppointQueryDTO;
@@ -73,6 +74,9 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
     private final SystemFacadeService systemFacadeService;
 
     private final TriageSuggestFacadeService triageSuggestFacadeService;
+
+    /** 就诊状态冗余列（门诊日志筛选列）同步：挂号/退号/改状态后必须跟着刷新 */
+    private final OpdLogStatusService opdLogStatusService;
 
     private static String visitDatePastReason(AppointInfo regist, String action) {
         LocalDate visitDate = regist.getVisitDate();
@@ -556,6 +560,9 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
             }
         }
 
+        // 就诊状态冗余列：新挂号是「未缴费」还是「待签到」取决于有没有账单，落库后再算一次
+        opdLogStatusService.refresh(appointInfo.getId());
+
         return appointInfo;
     }
 
@@ -934,6 +941,9 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
         cancelInsuranceOnRegist(registInfo, reason);
         settleChargeOnRegistCancel(registInfo, reason);
 
+        // 就诊状态冗余列：退号（含队列同步退号、账单作废/退费）之后再算一次
+        opdLogStatusService.refresh(registInfo.getId());
+
         return true;
     }
 
@@ -1155,6 +1165,8 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
                     regist.getDeptId(), regist.getDeptName(),
                     regist.getDoctorId(), regist.getDoctorName());
         }
+        // 就诊状态冗余列：手工把挂号改成「已就诊/已过号/爽约」也要同步，否则门诊日志里还是旧状态
+        opdLogStatusService.refresh(regist.getId());
         return saved;
     }
 

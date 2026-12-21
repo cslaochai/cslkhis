@@ -129,6 +129,17 @@ public class RecordQcFlowVO {
     private String finalOpinion;
 
     /**
+     * 终审人（取时间线上最后一条「终审通过」动作的操作人，不是 update_by ——
+     * 终审后又补录缺陷会把 update_by 改掉）
+     */
+    private String finalBy;
+
+    /**
+     * 终审时间
+     */
+    private LocalDateTime finalTime;
+
+    /**
      * 创建人
      */
     private String createBy;

@@ -5,7 +5,7 @@ import lombok.Data;
 import java.math.BigDecimal;
 
 /**
- * 住院欠费管控参数 VO（来源 sys_config：charge.arrears.warn_line / stop_line / stop_enabled）
+ * 住院欠费管控参数 VO（来源 sys_config：charge.arrears.warn_line / stop_line / stop_enabled / green_channel_exempt）
  */
 @Data
 public class ArrearsConfigVO {
@@ -18,4 +18,7 @@ public class ArrearsConfigVO {
 
     /** 停费管控开关（1-开启 0-关闭）：关闭时欠费只提示不拦截 */
     private Integer stopEnabled;
+
+    /** 绿色通道免停费（1-开启 0-关闭）：胸痛/卒中/创伤中心患者住院期间不停费、不催缴 */
+    private Integer greenChannelExempt;
 }

@@ -39,7 +39,7 @@ public interface TreatmentService {
      * 治疗台看板汇总：在办疗程数、今日应做/已做/待做、逾期未打卡次数、已执行未计费与计费失败次数、今日治疗费合计。
      * 用于「门诊治疗室」页「今日治疗台」页签顶部统计卡。
      */
-    TreatmentVO.StatsVO stats();
+    TreatmentVO.StatsVO stats(Integer stationKind);
 
     /**
      * 治疗项目下拉：按关键字取启用治疗项目，带单次价格与可解析出的执行科室，限制返回条数。

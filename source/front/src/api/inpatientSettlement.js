@@ -45,3 +45,27 @@ export function upsertArrearsPolicy(data) {
 export function getArrearsBoard(data) {
     return request.post('/charge/inpatient/arrears/board', data)
 }
+
+// ============ 599：欠费处置申请（挂账 / 疾病应急救助基金 / 院内减免） ============
+// 审批不在本页：提交即进「统一待办」，医务科 → 财务科两级签完，
+// 财务科回到欠费管控页执行「核销落账」，核销额才从欠费口径扣减。
+
+export function getArrearsDisposalPage(data) {
+    return request.post('/charge/inpatient/arrears/disposal/listPage', data)
+}
+
+export function getArrearsDisposalDetail(id) {
+    return request.get('/charge/inpatient/arrears/disposal/getDetailById', {params: {id}})
+}
+
+export function upsertArrearsDisposal(data) {
+    return request.post('/charge/inpatient/arrears/disposal/upsert', data)
+}
+
+export function writeOffArrearsDisposal(id) {
+    return request.post('/charge/inpatient/arrears/disposal/writeOff', null, {params: {id}})
+}
+
+export function discardArrearsDisposal(data) {
+    return request.post('/charge/inpatient/arrears/disposal/discard', data)
+}

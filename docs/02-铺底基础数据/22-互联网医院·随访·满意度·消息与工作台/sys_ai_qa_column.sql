@@ -1,4 +1,4 @@
--- sys_ai_qa_column  铺底数据：8364 行（按主键序 自 dev 库 2026-12-04 导出）
+-- sys_ai_qa_column  铺底数据：8314 行（按主键序 自 dev 库 2026-12-04 导出）
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
@@ -111,8 +111,8 @@ VALUES
 (2109673662897569795, 'biz_ai_draft_diff', 'patient_name', '患者姓名', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:52', '超级管理员', 1, '2026-10-12 23:52:52', 0, NULL),
 (2109673662897569796, 'biz_ai_draft_diff', 'dept_id', '接诊科室ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:52', '超级管理员', 1, '2026-10-12 23:52:52', 0, NULL),
 (2109673662897569797, 'biz_ai_draft_diff', 'dept_name', '接诊科室名称', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:52', '超级管理员', 1, '2026-10-12 23:52:52', 0, NULL),
-(2109673662897569798, 'biz_ai_draft_diff', 'doctor_id', '终审医师ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:52', '超级管理员', 1, '2026-10-12 23:52:52', 0, NULL),
-(2109673662897569799, 'biz_ai_draft_diff', 'doctor_name', '终审医师姓名', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:52', '超级管理员', 1, '2026-10-12 23:52:52', 0, NULL),
+(2109673662897569798, 'biz_ai_draft_diff', 'doctor_id', '终审医生ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:52', '超级管理员', 1, '2026-10-12 23:52:52', 0, NULL),
+(2109673662897569799, 'biz_ai_draft_diff', 'doctor_name', '终审医生姓名', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:52', '超级管理员', 1, '2026-10-12 23:52:52', 0, NULL),
 (2109673662897569800, 'biz_ai_draft_diff', 'draft_text', 'AI草稿原文（截断2000字）', 'text', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:52', '超级管理员', 1, '2026-10-12 23:52:52', 0, NULL),
 (2109673662968872961, 'biz_ai_draft_diff', 'final_text', '医生终稿（截断2000字）', 'text', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:52', '超级管理员', 1, '2026-10-12 23:52:52', 0, NULL),
 (2109673662968872962, 'biz_ai_draft_diff', 'diff_json', '差异分段JSON（0-相同 1-删 2-增）', 'mediumtext', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:52', '超级管理员', 1, '2026-10-12 23:52:52', 0, NULL),
@@ -503,9 +503,7 @@ VALUES
 (2109673666701803527, 'biz_archive_borrow', 'expect_return_date', '应归还日期', 'date', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:53', '超级管理员', 1, '2026-10-12 23:52:53', 0, NULL),
 (2109673666701803528, 'biz_archive_borrow', 'status', '状态（1-待审核 2-已借出 3-已归还 4-已拒绝 5-已复印）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:53', '超级管理员', 1, '2026-10-12 23:52:53', 0, NULL),
 (2109673666701803529, 'biz_archive_borrow', 'audit_by_id', '审核人员工ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:53', '超级管理员', 1, '2026-10-12 23:52:53', 0, NULL),
-(2109673666764718082, 'biz_archive_borrow', 'audit_by_name', '审核人姓名（快照）', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:53', '超级管理员', 1, '2026-10-12 23:52:53', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673666764718082, 'biz_archive_borrow', 'audit_by_name', '审核人姓名（快照）', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:53', '超级管理员', 1, '2026-10-12 23:52:53', 0, NULL),
 (2109673666764718083, 'biz_archive_borrow', 'audit_remark', '审核意见', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:53', '超级管理员', 1, '2026-10-12 23:52:53', 0, NULL),
 (2109673666764718084, 'biz_archive_borrow', 'audit_time', '审核时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:53', '超级管理员', 1, '2026-10-12 23:52:53', 0, NULL),
 (2109673666764718085, 'biz_archive_borrow', 'lend_time', '借出时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:53', '超级管理员', 1, '2026-10-12 23:52:53', 0, NULL),
@@ -1004,9 +1002,7 @@ VALUES
 (2109673671147765762, 'biz_compliance_audit_item', 'suggestion', '整改建议', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:54', '超级管理员', 1, '2026-10-12 23:52:54', 0, NULL),
 (2109673671147765763, 'biz_compliance_audit_item', 'create_by', '创建人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:54', '超级管理员', 1, '2026-10-12 23:52:54', 0, NULL),
 (2109673671147765764, 'biz_compliance_audit_item', 'create_time', '创建时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:54', '超级管理员', 1, '2026-10-12 23:52:54', 0, NULL),
-(2109673671147765765, 'biz_compliance_audit_item', 'update_by', '更新人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:54', '超级管理员', 1, '2026-10-12 23:52:54', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673671147765765, 'biz_compliance_audit_item', 'update_by', '更新人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:54', '超级管理员', 1, '2026-10-12 23:52:54', 0, NULL),
 (2109673671147765766, 'biz_compliance_audit_item', 'update_time', '更新时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:54', '超级管理员', 1, '2026-10-12 23:52:54', 0, NULL),
 (2109673671147765767, 'biz_compliance_audit_item', 'del_flag', '删除标志（0-正常 1-删除）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:54', '超级管理员', 1, '2026-10-12 23:52:54', 0, NULL),
 (2109673671147765768, 'biz_compliance_audit_item', 'remark', '备注', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:54', '超级管理员', 1, '2026-10-12 23:52:54', 0, NULL),
@@ -1505,9 +1501,7 @@ VALUES
 (2109673675224629250, 'biz_death_registration', 'body_disposal', '尸体处理方式（1-殡仪馆接运 2-家属自行处理 3-病理解剖 4-其他）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:55', '超级管理员', 1, '2026-10-12 23:52:55', 0, NULL),
 (2109673675224629251, 'biz_death_registration', 'body_unit', '遗体接运/接收单位', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:55', '超级管理员', 1, '2026-10-12 23:52:55', 0, NULL),
 (2109673675224629252, 'biz_death_registration', 'body_transport_time', '遗体移出时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:55', '超级管理员', 1, '2026-10-12 23:52:55', 0, NULL),
-(2109673675224629253, 'biz_death_registration', 'relative_name', '办理人/近亲属姓名', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:55', '超级管理员', 1, '2026-10-12 23:52:55', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673675224629253, 'biz_death_registration', 'relative_name', '办理人/近亲属姓名', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:55', '超级管理员', 1, '2026-10-12 23:52:55', 0, NULL),
 (2109673675224629254, 'biz_death_registration', 'relative_relation', '与死者关系', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:55', '超级管理员', 1, '2026-10-12 23:52:55', 0, NULL),
 (2109673675224629255, 'biz_death_registration', 'relative_phone', '联系电话', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:55', '超级管理员', 1, '2026-10-12 23:52:55', 0, NULL),
 (2109673675224629256, 'biz_death_registration', 'received_copies', '家属已领取联次（1-记录联 2-户籍联 3-殡葬联 4-家属联）', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:55', '超级管理员', 1, '2026-10-12 23:52:55', 0, NULL),
@@ -2007,9 +2001,7 @@ VALUES
 (2109673679221800961, 'biz_drug_outbound', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:56', '超级管理员', 1, '2026-10-12 23:52:56', 0, NULL),
 (2109673679221800962, 'biz_drug_outbound_detail', 'id', '主键ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:56', '超级管理员', 1, '2026-10-12 23:52:56', 0, NULL),
 (2109673679221800963, 'biz_drug_outbound_detail', 'outbound_id', '出库单ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:56', '超级管理员', 1, '2026-10-12 23:52:56', 0, NULL),
-(2109673679221800964, 'biz_drug_outbound_detail', 'outbound_no', '出库单号', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:56', '超级管理员', 1, '2026-10-12 23:52:56', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673679221800964, 'biz_drug_outbound_detail', 'outbound_no', '出库单号', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:56', '超级管理员', 1, '2026-10-12 23:52:56', 0, NULL),
 (2109673679221800965, 'biz_drug_outbound_detail', 'drug_id', '药品ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:56', '超级管理员', 1, '2026-10-12 23:52:56', 0, NULL),
 (2109673679221800966, 'biz_drug_outbound_detail', 'drug_code', '药品编码', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:56', '超级管理员', 1, '2026-10-12 23:52:56', 0, NULL),
 (2109673679221800967, 'biz_drug_outbound_detail', 'drug_name', '药品名称', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:56', '超级管理员', 1, '2026-10-12 23:52:56', 0, NULL),
@@ -2509,9 +2501,7 @@ VALUES
 (2109673682950537225, 'biz_emergency_handover_item', 'update_time', '更新时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
 (2109673682950537226, 'biz_emergency_handover_item', 'del_flag', '逻辑删除标记（0-未删除 1-已删除）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
 (2109673683013451778, 'biz_emergency_handover_item', 'create_by_id', '创建人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
-(2109673683013451779, 'biz_emergency_handover_item', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673683013451779, 'biz_emergency_handover_item', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
 (2109673683013451780, 'biz_emr_signature', 'id', '主键ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
 (2109673683013451781, 'biz_emr_signature', 'sign_no', '签名流水号', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
 (2109673683013451782, 'biz_emr_signature', 'biz_type', '签名对象类型', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
@@ -2964,9 +2954,7 @@ VALUES
 (2109673686620553223, 'biz_icu_stay', 'create_time', '创建时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
 (2109673686620553224, 'biz_icu_stay', 'update_by', '更新人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
 (2109673686620553225, 'biz_icu_stay', 'update_time', '更新时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
-(2109673686683467777, 'biz_icu_stay', 'del_flag', '删除标志（0-正常 1-删除）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673686683467777, 'biz_icu_stay', 'del_flag', '删除标志（0-正常 1-删除）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
 (2109673686683467778, 'biz_icu_stay', 'remark', '备注', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
 (2109673686683467779, 'biz_icu_stay', 'create_by_id', '创建人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
 (2109673686683467780, 'biz_icu_stay', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:57', '超级管理员', 1, '2026-10-12 23:52:57', 0, NULL),
@@ -3414,6 +3402,7 @@ VALUES
 (2109673690034716678, 'biz_inpatient_settlement', 'total_amount', '住院总费用', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
 (2109673690034716679, 'biz_inpatient_settlement', 'insurance_amount', '统筹支付', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
 (2109673690034716680, 'biz_inpatient_settlement', 'patient_pay_amount', '患者应付', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
+(2109673690034716681, 'biz_inpatient_settlement', 'prepay_balance', '结算时预交金余额', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
 (2109673690101825537, 'biz_inpatient_settlement', 'refund_amount', '应退患者', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
 (2109673690101825538, 'biz_inpatient_settlement', 'arrears_amount', '欠费', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
 (2109673690101825539, 'biz_inpatient_settlement', 'settle_status', '结算状态（1-已结清 2-欠费 3-已作废）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
@@ -3465,9 +3454,7 @@ VALUES
 (2109673690496090118, 'biz_inpatient_summary', 'chinese_drug_amount', '中成药费', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
 (2109673690496090119, 'biz_inpatient_summary', 'herbal_amount', '中药饮片费', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
 (2109673690496090120, 'biz_inpatient_summary', 'exam_amount', '检查费', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
-(2109673690496090121, 'biz_inpatient_summary', 'lab_amount', '检验费', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673690496090121, 'biz_inpatient_summary', 'lab_amount', '检验费', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
 (2109673690496090122, 'biz_inpatient_summary', 'treatment_amount', '治疗费', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
 (2109673690559004674, 'biz_inpatient_summary', 'operation_amount', '手术费', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
 (2109673690559004675, 'biz_inpatient_summary', 'material_amount', '耗材费', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:58', '超级管理员', 1, '2026-10-12 23:52:58', 0, NULL),
@@ -3967,9 +3954,7 @@ VALUES
 (2109673694417764355, 'biz_lis_eqa_sample', 'target_value', '回报靶值/组均值', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:59', '超级管理员', 1, '2026-10-12 23:52:59', 0, NULL),
 (2109673694417764356, 'biz_lis_eqa_sample', 'group_sd', '回报组标准差', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:59', '超级管理员', 1, '2026-10-12 23:52:59', 0, NULL),
 (2109673694417764357, 'biz_lis_eqa_sample', 'tea', '允许总误差 TEa（%）', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:59', '超级管理员', 1, '2026-10-12 23:52:59', 0, NULL),
-(2109673694417764358, 'biz_lis_eqa_sample', 'target_min', '可接受范围下限', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:59', '超级管理员', 1, '2026-10-12 23:52:59', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673694417764358, 'biz_lis_eqa_sample', 'target_min', '可接受范围下限', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:59', '超级管理员', 1, '2026-10-12 23:52:59', 0, NULL),
 (2109673694417764359, 'biz_lis_eqa_sample', 'target_max', '可接受范围上限', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:59', '超级管理员', 1, '2026-10-12 23:52:59', 0, NULL),
 (2109673694417764360, 'biz_lis_eqa_sample', 'sdi', '标准差指数（SDI）', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:59', '超级管理员', 1, '2026-10-12 23:52:59', 0, NULL),
 (2109673694480678913, 'biz_lis_eqa_sample', 'bias_rate', '偏倚（%）', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:52:59', '超级管理员', 1, '2026-10-12 23:52:59', 0, NULL),
@@ -4469,9 +4454,7 @@ VALUES
 (2109673698125529097, 'biz_nutrition_stats', 'meal_sign_rate', '订餐签收率（%）', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:00', '超级管理员', 1, '2026-10-12 23:53:00', 0, NULL),
 (2109673698125529098, 'biz_nutrition_stats', 'meal_cancel_count', '退订明细数', 'int', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:00', '超级管理员', 1, '2026-10-12 23:53:00', 0, NULL),
 (2109673698125529099, 'biz_nutrition_stats', 'generate_by', '生成人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:00', '超级管理员', 1, '2026-10-12 23:53:00', 0, NULL),
-(2109673698125529100, 'biz_nutrition_stats', 'generate_time', '生成时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:00', '超级管理员', 1, '2026-10-12 23:53:00', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673698125529100, 'biz_nutrition_stats', 'generate_time', '生成时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:00', '超级管理员', 1, '2026-10-12 23:53:00', 0, NULL),
 (2109673698192637954, 'biz_nutrition_stats', 'create_time', '创建时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:00', '超级管理员', 1, '2026-10-12 23:53:00', 0, NULL),
 (2109673698196832257, 'biz_nutrition_stats', 'update_time', '更新时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:00', '超级管理员', 1, '2026-10-12 23:53:00', 0, NULL),
 (2109673698205220866, 'biz_nutrition_stats', 'remark', '备注', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:00', '超级管理员', 1, '2026-10-12 23:53:00', 0, NULL),
@@ -4970,9 +4953,7 @@ VALUES
 (2109673701657133065, 'biz_patient_family_history', 'update_time', '更新时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673701657133066, 'biz_patient_family_history', 'del_flag', '删除标志（0-正常 1-删除）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673701657133067, 'biz_patient_family_history', 'create_by_id', '创建人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
-(2109673701720047618, 'biz_patient_family_history', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673701720047618, 'biz_patient_family_history', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673701720047619, 'biz_patient_guardian', 'id', '主键ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673701720047620, 'biz_patient_guardian', 'user_id', '登录账号ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673701720047621, 'biz_patient_guardian', 'patient_id', '就诊人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
@@ -5111,7 +5092,7 @@ VALUES
 (2109673702697320452, 'biz_pay_channel_bill', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673702697320453, 'biz_pay_order', 'id', '主键（雪花）', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673702697320454, 'biz_pay_order', 'pay_no', '支付单号', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
-(2109673702697320455, 'biz_pay_order', 'biz_type', '业务类型（1-门诊缴费 2-挂号费）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
+(2109673702697320455, 'biz_pay_order', 'biz_type', '业务类型（1-门诊缴费 2-挂号费 3-住院押金）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673702697320456, 'biz_pay_order', 'biz_id', '业务单ID（收费单ID/挂号单ID/入院ID）', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673702697320457, 'biz_pay_order', 'patient_id', '患者ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673702768623617, 'biz_pay_order', 'patient_name', '患者姓名', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
@@ -5243,6 +5224,28 @@ VALUES
 (2109673703745896455, 'biz_pivas_item', 'remark', '备注', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673703745896456, 'biz_pivas_item', 'create_by_id', '创建人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
 (2109673703745896457, 'biz_pivas_item', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
+(2109673703745896458, 'biz_prepay', 'id', '预交金流水ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
+(2109673703808811010, 'biz_prepay', 'prepay_no', '预交金单号（唯一）', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
+(2109673703808811011, 'biz_prepay', 'admission_id', '入院ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
+(2109673703808811012, 'biz_prepay', 'patient_id', '患者ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
+(2109673703808811013, 'biz_prepay', 'patient_no', '患者号', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
+(2109673703808811014, 'biz_prepay', 'patient_name', '患者姓名', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
+(2109673703808811015, 'biz_prepay', 'prepay_type', '流水类型（1-充值 2-退款）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
+(2109673703808811016, 'biz_prepay', 'amount', '金额', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
+(2109673703808811017, 'biz_prepay', 'balance_after', '本笔之后的余额快照', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:01', '超级管理员', 1, '2026-10-12 23:53:01', 0, NULL),
+(2109673703808811018, 'biz_prepay', 'pay_method', '支付方式（1-现金 2-微信 3-支付宝 4-银行卡 5-转账）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703875919873, 'biz_prepay', 'receipt_no', '票据号', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703875919874, 'biz_prepay', 'pay_time', '收/退时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703875919875, 'biz_prepay', 'operator_id', '操作人', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703875919876, 'biz_prepay', 'operator_name', '操作人姓名', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703875919877, 'biz_prepay', 'remark', '备注', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703875919878, 'biz_prepay', 'create_by', '创建人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703875919879, 'biz_prepay', 'create_time', '创建时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703875919880, 'biz_prepay', 'update_by', '更新人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703875919881, 'biz_prepay', 'update_time', '更新时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703938834434, 'biz_prepay', 'del_flag', '删除标志（0-正常 1-删除）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703938834435, 'biz_prepay', 'create_by_id', '创建人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
+(2109673703938834436, 'biz_prepay', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
 (2109673703938834437, 'biz_prescription', 'id', 'id', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-13 10:12:55', 0, NULL),
 (2109673703938834438, 'biz_prescription', 'patient_id', '患者ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
 (2109673703938834439, 'biz_prescription', 'patient_no', '患者号', 'varchar', 0, 1, 1, 1, 'middle', 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-13 10:14:29', 0, NULL),
@@ -5450,9 +5453,7 @@ VALUES
 (2109673705901768708, 'biz_queue', 'queue_no', '排队序号', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
 (2109673705901768709, 'biz_queue', 'regist_id', '挂号ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
 (2109673705901768710, 'biz_queue', 'visit_date', '就诊日期', 'date', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
-(2109673705901768711, 'biz_queue', 'patient_id', '患者ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673705901768711, 'biz_queue', 'patient_id', '患者ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
 (2109673705901768712, 'biz_queue', 'patient_no', '患者号', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
 (2109673705901768713, 'biz_queue', 'patient_name', '患者姓名', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
 (2109673705968877570, 'biz_queue', 'dept_id', '科室ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:02', '超级管理员', 1, '2026-10-12 23:53:02', 0, NULL),
@@ -5952,9 +5953,7 @@ VALUES
 (2109673709819248648, 'biz_settlement_bill', 'update_time', 'update_time', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:03', '超级管理员', 1, '2026-10-13 10:12:55', 0, NULL),
 (2109673709819248649, 'biz_settlement_bill', 'del_flag', 'del_flag', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:03', '超级管理员', 1, '2026-10-13 10:12:55', 0, NULL),
 (2109673709890551809, 'biz_settlement_bill', 'remark', 'remark', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:03', '超级管理员', 1, '2026-10-13 10:12:55', 0, NULL),
-(2109673709890551810, 'biz_settlement_bill', 'create_by_id', '创建人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:03', '超级管理员', 1, '2026-10-12 23:53:03', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673709890551810, 'biz_settlement_bill', 'create_by_id', '创建人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:03', '超级管理员', 1, '2026-10-12 23:53:03', 0, NULL),
 (2109673709890551811, 'biz_settlement_bill', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:03', '超级管理员', 1, '2026-10-12 23:53:03', 0, NULL),
 (2109673709890551812, 'biz_settlement_bill_item', 'id', '主键（雪花）', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:03', '超级管理员', 1, '2026-10-12 23:53:03', 0, NULL),
 (2109673709890551813, 'biz_settlement_bill_item', 'bill_id', '账单ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:03', '超级管理员', 1, '2026-10-12 23:53:03', 0, NULL),
@@ -6454,9 +6453,7 @@ VALUES
 (2109673713245995012, 'biz_tele_consult', 'plan_time', '计划会诊时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:04', '超级管理员', 1, '2026-10-12 23:53:04', 0, NULL),
 (2109673713245995013, 'biz_tele_consult', 'duration_min', '计划时长（分钟）', 'int', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:04', '超级管理员', 1, '2026-10-12 23:53:04', 0, NULL),
 (2109673713245995014, 'biz_tele_consult', 'platform', '对接平台', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:04', '超级管理员', 1, '2026-10-12 23:53:04', 0, NULL),
-(2109673713245995015, 'biz_tele_consult', 'meet_no', '接入号/会议室号（预留）', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:04', '超级管理员', 1, '2026-10-12 23:53:04', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673713245995015, 'biz_tele_consult', 'meet_no', '接入号/会议室号（预留）', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:04', '超级管理员', 1, '2026-10-12 23:53:04', 0, NULL),
 (2109673713245995016, 'biz_tele_consult', 'opinion', '会诊意见', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:04', '超级管理员', 1, '2026-10-12 23:53:04', 0, NULL),
 (2109673713245995017, 'biz_tele_consult', 'status', '状态（1-待安排 2-已安排 3-已完成 4-已取消）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:04', '超级管理员', 1, '2026-10-12 23:53:04', 0, NULL),
 (2109673713245995018, 'biz_tele_consult', 'fee', '会诊费用', 'decimal', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:04', '超级管理员', 1, '2026-10-12 23:53:04', 0, NULL),
@@ -6956,9 +6953,7 @@ VALUES
 (2109673716874067971, 'biz_yb_catalog', 'expire_date', '失效日期', 'date', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
 (2109673716874067972, 'biz_yb_catalog', 'status', '状态（0-停用 1-启用）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
 (2109673716874067973, 'biz_yb_catalog', 'create_by', '创建人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
-(2109673716874067974, 'biz_yb_catalog', 'create_time', '创建时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673716874067974, 'biz_yb_catalog', 'create_time', '创建时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
 (2109673716874067975, 'biz_yb_catalog', 'update_by', '更新人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
 (2109673716874067976, 'biz_yb_catalog', 'update_time', '更新时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
 (2109673716874067977, 'biz_yb_catalog', 'del_flag', '删除标志（0-正常 1-删除）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
@@ -7458,9 +7453,7 @@ VALUES
 (2109673720342757384, 'sys_drug_dose_limit', 'create_time', '创建时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
 (2109673720342757385, 'sys_drug_dose_limit', 'update_by', '更新人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
 (2109673720342757386, 'sys_drug_dose_limit', 'update_time', '更新时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
-(2109673720342757387, 'sys_drug_dose_limit', 'del_flag', '删除标志（0-正常 1-删除）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673720342757387, 'sys_drug_dose_limit', 'del_flag', '删除标志（0-正常 1-删除）', 'tinyint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
 (2109673720414060545, 'sys_drug_dose_limit', 'remark', '备注', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
 (2109673720414060546, 'sys_drug_dose_limit', 'create_by_id', '创建人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
 (2109673720414060547, 'sys_drug_dose_limit', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:05', '超级管理员', 1, '2026-10-12 23:53:05', 0, NULL),
@@ -7960,9 +7953,7 @@ VALUES
 (2109673723903721476, 'sys_price_change_history', 'create_by', '创建人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:06', '超级管理员', 1, '2026-10-12 23:53:06', 0, NULL),
 (2109673723903721477, 'sys_price_change_history', 'create_time', '创建时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:06', '超级管理员', 1, '2026-10-12 23:53:06', 0, NULL),
 (2109673723903721478, 'sys_price_change_history', 'update_by', '更新人', 'varchar', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:06', '超级管理员', 1, '2026-10-12 23:53:06', 0, NULL),
-(2109673723903721479, 'sys_price_change_history', 'update_time', '更新时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:06', '超级管理员', 1, '2026-10-12 23:53:06', 0, NULL);
-INSERT INTO `sys_ai_qa_column` (`id`, `table_name`, `column_name`, `column_desc`, `column_type`, `is_filterable`, `is_groupable`, `is_enabled`, `sensitive_type`, `mask_type`, `sort_order`, `create_by`, `create_by_id`, `create_time`, `update_by`, `update_by_id`, `update_time`, `del_flag`, `remark`)
-VALUES
+(2109673723903721479, 'sys_price_change_history', 'update_time', '更新时间', 'datetime', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:06', '超级管理员', 1, '2026-10-12 23:53:06', 0, NULL),
 (2109673723903721480, 'sys_price_change_history', 'create_by_id', '创建人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:06', '超级管理员', 1, '2026-10-12 23:53:06', 0, NULL),
 (2109673723903721481, 'sys_price_change_history', 'update_by_id', '更新人ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:06', '超级管理员', 1, '2026-10-12 23:53:06', 0, NULL),
 (2109673723903721482, 'sys_role', 'id', '主键ID', 'bigint', 0, 1, 1, 0, NULL, 0, '超级管理员', 1, '2026-10-12 23:53:06', '超级管理员', 1, '2026-10-12 23:53:06', 0, NULL),

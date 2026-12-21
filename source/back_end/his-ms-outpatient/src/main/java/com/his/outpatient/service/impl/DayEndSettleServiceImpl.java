@@ -3,6 +3,7 @@ package com.his.outpatient.service.impl;
 import com.his.outpatient.dto.DayEndSettleDTO;
 import com.his.outpatient.mapper.DayEndSettleMapper;
 import com.his.outpatient.service.DayEndSettleService;
+import com.his.outpatient.service.OpdLogStatusService;
 import com.his.outpatient.vo.DayEndSettleResultVO;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
@@ -37,6 +38,7 @@ public class DayEndSettleServiceImpl implements DayEndSettleService {
 
     private final DayEndSettleMapper dayEndSettleMapper;
     private final ChargeFacadeService chargeFacadeService;
+    private final OpdLogStatusService opdLogStatusService;
 
     /**
      * 留痕文案；重复跑不会叠加（UPDATE 里判断过 remark 已含「日终结转」就原样保留）
@@ -131,6 +133,9 @@ public class DayEndSettleServiceImpl implements DayEndSettleService {
                 dayEndSettleMapper.markUnvisited(d, marker(d), operator);
                 dayEndSettleMapper.expireQueue(d, operator);
                 closedBills += closeUnpaidBills(d, operator);
+                // 挂号/队列状态刚被整批收口，就诊状态冗余列按就诊日重算一次
+                //（漏这一步：门诊日志里这批人还挂着「候诊中/待签到」，日结了等于没结）
+                opdLogStatusService.refreshByVisitDate(d);
             }
         }
         if (!dryRun && (noShow > 0 || unvisited > 0 || queueExpired > 0 || queueAligned > 0)) {

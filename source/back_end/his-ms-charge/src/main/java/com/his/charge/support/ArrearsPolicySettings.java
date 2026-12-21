@@ -19,24 +19,27 @@ import java.util.Set;
  * 口径放「系统管理 → 参数设置」，改一次即全院生效，并且和其它参数一样留变更原因。
  * {@code biz_arrears_policy} 单行保留作历史留档，判定不再读它。
  *
- * <p>缺省值与 585 铺底一致：参数被误删/清空时按缺省判定，不至于一夜之间全员不提醒或全员被停费。
+ * <p>缺省值与 597 铺底一致：参数被误删/清空时按缺省判定，不至于一夜之间全员不提醒或全员被停费。
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class ArrearsPolicySettings {
 
-    /** 预警线缺省 1000 元 */
-    public static final BigDecimal DEFAULT_WARN_LINE = new BigDecimal("1000.00");
+    /** 预警线缺省 1 万元 */
+    public static final BigDecimal DEFAULT_WARN_LINE = new BigDecimal("10000.00");
 
-    /** 停费线缺省 3000 元 */
-    public static final BigDecimal DEFAULT_STOP_LINE = new BigDecimal("3000.00");
+    /** 停费线缺省 2 万元 */
+    public static final BigDecimal DEFAULT_STOP_LINE = new BigDecimal("20000.00");
+
+    private static final String ENABLED = "1";
+    private static final String DISABLED = "0";
 
     /** 停费类别缺省：检查、检验、治疗 */
     private static final String DEFAULT_STOP_CLASSES = "2,3,4";
 
-    private static final String ENABLED = "1";
-    private static final String DISABLED = "0";
+    /** 绿色通道免停费缺省开启：胸痛/卒中/创伤的时间窗不容许等家属缴费 */
+    private static final String DEFAULT_GREEN_CHANNEL_EXEMPT = ENABLED;
 
     private final SystemConfigFacadeService systemConfigFacadeService;
 
@@ -80,11 +83,22 @@ public class ArrearsPolicySettings {
     }
 
     /**
+     * 绿色通道（胸痛/卒中/创伤中心）患者住院期间是否免停费、免催缴。
+     */
+    public boolean greenChannelExempt() {
+        String v = systemConfigFacadeService.getConfigValue(
+                SystemConfigKeyConst.CHARGE_ARREARS_GREEN_CHANNEL_EXEMPT, DEFAULT_GREEN_CHANNEL_EXEMPT);
+        return ENABLED.equals(v == null ? null : v.trim());
+    }
+
+    /**
      * 保存阈值（参数设置页与欠费管控页共用这一个写入口，两处入口不会写出两套口径）。
      *
-     * @param stopClasses 逗号分隔码值串；为空则不动原值（页面未改这一项时不要把它洗成空）
+     * @param stopClasses        逗号分隔码值串；为空则不动原值（页面未改这一项时不要把它洗成空）
+     * @param greenChannelExempt 绿色通道免停费（1/0）；null 则不动原值
      */
-    public void save(BigDecimal warnLine, BigDecimal stopLine, int stopEnabled, String stopClasses) {
+    public void save(BigDecimal warnLine, BigDecimal stopLine, int stopEnabled, String stopClasses,
+                     Integer greenChannelExempt) {
         systemConfigFacadeService.setConfigValue(SystemConfigKeyConst.CHARGE_ARREARS_WARN_LINE,
                 "住院欠费预警线（元）", money(warnLine));
         systemConfigFacadeService.setConfigValue(SystemConfigKeyConst.CHARGE_ARREARS_STOP_LINE,
@@ -94,6 +108,10 @@ public class ArrearsPolicySettings {
         if (TextUtil.hasText(stopClasses)) {
             systemConfigFacadeService.setConfigValue(SystemConfigKeyConst.CHARGE_ARREARS_STOP_CLASSES,
                     "住院欠费停费费用类别", stopClasses.trim());
+        }
+        if (greenChannelExempt != null) {
+            systemConfigFacadeService.setConfigValue(SystemConfigKeyConst.CHARGE_ARREARS_GREEN_CHANNEL_EXEMPT,
+                    "住院绿色通道免停费", String.valueOf(greenChannelExempt));
         }
     }
 

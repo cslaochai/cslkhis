@@ -145,7 +145,7 @@
     </el-card>
 
     <!-- 医保结算清单详情 -->
-    <el-dialog v-model="detailVisible" top="4vh" width="55%">
+    <el-dialog v-model="detailVisible" class="insurance-detail-dialog" top="4vh" width="55%">
       <template #header>
         <div class="flex items-center gap-3">
           <span class="text-base font-semibold text-slate-900">医保结算清单</span>
@@ -181,6 +181,18 @@
               </div>
               <div v-if="detail.uploadTime"><span class="text-slate-400">上传时间：</span><span
                   class="font-medium">{{ fmtTime(detail.uploadTime) }}</span></div>
+              <div class="flex items-center gap-2">
+                <span class="text-slate-400">报盘状态：</span>
+                <el-tag v-if="detail.uploadReportStatus != null"
+                        :type="reportStatusMap[detail.uploadReportStatus]?.type || 'info'" size="small">
+                  {{ reportStatusMap[detail.uploadReportStatus]?.label || '未知' }}
+                </el-tag>
+                <el-tag v-else effect="plain" size="small" type="warning">未报盘</el-tag>
+              </div>
+              <div><span class="text-slate-400">医保回执号：</span><span
+                  class="font-mono text-xs font-medium">{{ text(detail.uploadReceiptNo) || '—' }}</span></div>
+              <div><span class="text-slate-400">报文流水号：</span><span
+                  class="font-mono text-xs font-medium">{{ text(detail.uploadTradeNo) || '—' }}</span></div>
             </div>
           </div>
 
@@ -223,12 +235,93 @@
                   text(detail.visitType)
                 }}</span></div>
               <div class="col-span-2">
-                <span class="text-slate-400">诊断：</span>
+                <span class="text-slate-400">临床诊断：</span>
                 <span class="font-medium">{{ detail.diagnosisName || detail.diagnosis || '' }}</span>
                 <span v-if="detail.diagnosisCode" class="ml-2 font-mono text-xs text-slate-400">（{{
                     detail.diagnosisCode
                   }}）</span>
               </div>
+            </div>
+          </div>
+
+          <!-- 诊断与手术操作：医保口径（贯标码 + 医保目录名称），报盘与页面同一份 -->
+          <div>
+            <div class="mb-2 flex items-center justify-between">
+              <h3 class="border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">诊断与手术操作</h3>
+              <span class="text-xs text-slate-400">
+                {{ detail?.uploadTradeNo ? '4101 报文 ' + detail.uploadTradeNo : '待报盘' }}
+              </span>
+            </div>
+
+            <div class="rounded border border-slate-200 p-3 text-sm">
+              <div class="mb-2 flex items-center justify-between">
+                <span class="text-sm font-semibold text-slate-600">诊断</span>
+                <span class="text-xs text-slate-400">{{ diagRows.length }} 条</span>
+              </div>
+              <el-table :data="diagRows" border empty-text="清单未维护诊断" max-height="200" size="small">
+                <el-table-column label="类型" width="86">
+                  <template #default="{ row }">
+                    <el-tag :type="row.diagType === 1 ? 'danger' : 'info'" effect="plain" size="small">
+                      {{ diagTypeMap[row.diagType] || '未定' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="医保码（贯标）" width="130">
+                  <template #default="{ row }">
+                    <span v-if="row.ybCode" class="font-mono text-xs font-medium">{{ row.ybCode }}</span>
+                    <el-tag v-else effect="plain" size="small" type="danger">未对照</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="医保名称" min-width="200" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.ybName || row.icdName }}</template>
+                </el-table-column>
+                <el-table-column label="临床码（对照源）" width="130">
+                  <template #default="{ row }">
+                    <span class="font-mono text-xs text-slate-500">{{ text(row.icdCode) || '—' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="入院病情" width="96">
+                  <template #default="{ row }">{{ admitConditionText(row.admitCondition) }}</template>
+                </el-table-column>
+                <el-table-column align="center" label="CC/MCC" width="86">
+                  <template #default="{ row }">
+                    <span v-if="row.ccLevel" class="text-xs font-medium">{{ row.ccLevel }}</span>
+                    <span v-else class="text-xs text-slate-300">-</span>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+
+            <div class="mt-3 rounded border border-slate-200 p-3 text-sm">
+              <div class="mb-2 flex items-center justify-between">
+                <span class="text-sm font-semibold text-slate-600">手术操作</span>
+                <span class="text-xs text-slate-400">{{ operRows.length }} 条</span>
+              </div>
+              <el-table :data="operRows" border empty-text="无手术操作记录" max-height="180" size="small">
+                <el-table-column label="医保码（贯标）" width="140">
+                  <template #default="{ row }">
+                    <span v-if="row.ybCode" class="font-mono text-xs font-medium">{{ row.ybCode }}</span>
+                    <el-tag v-else effect="plain" size="small" type="danger">未对照</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="医保名称" min-width="220" show-overflow-tooltip>
+                  <template #default="{ row }">{{ row.ybName || row.operName }}</template>
+                </el-table-column>
+                <el-table-column label="临床码（对照源）" width="140">
+                  <template #default="{ row }">
+                    <span class="font-mono text-xs text-slate-500">{{ text(row.operCode) || '—' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column align="center" label="主要手术" width="90">
+                  <template #default="{ row }">
+                    <el-tag v-if="row.isMain === 1" effect="plain" size="small" type="danger">主手术</el-tag>
+                    <span v-else class="text-xs text-slate-300">-</span>
+                  </template>
+                </el-table-column>
+                <el-table-column align="center" label="级别" width="80">
+                  <template #default="{ row }">{{ row.operLevel ? row.operLevel + ' 级' : '' }}</template>
+                </el-table-column>
+              </el-table>
             </div>
           </div>
 
@@ -257,14 +350,14 @@
               </div>
 
               <!-- 账单行：2304 报盘与合规审核共用的同一份明细口径，逐行带医保 split -->
-              <el-table v-if="detail.items?.length" :data="detail.items" border class="mt-3"
+              <el-table v-if="detail.items?.length" :data="detail.items" border class="mt-3" max-height="300"
                         size="small">
                 <el-table-column label="类型" width="90">
                   <template #default="{ row }">
                     {{ itemTypeMap[row.itemType] || '' }}
                   </template>
                 </el-table-column>
-                <el-table-column label="项目名称" min-width="140" prop="itemName"/>
+                <el-table-column label="项目名称" min-width="160" prop="itemName" show-overflow-tooltip/>
                 <el-table-column label="规格" prop="specification" width="110">
                   <template #default="{ row }">{{ text(row.specification) }}</template>
                 </el-table-column>
@@ -852,6 +945,17 @@ const detailLoading = ref(false);
 const detail = ref(null);
 // 详情页页签：settlement-上报医保结算清单 / ledger-院内台账（非上报字段）
 const detailTab = ref('settlement');
+// 诊断/手术段：口径只有一份 —— 清单编码明细（编码员维护的全部诊断，含主要/其他诊断与手术操作）。
+// 历史单的清单明细没落库时，退回 4101 报文段（医保端真正收到的那一份），不让表格空着。
+// 两者都不拿病历上的临床诊断冒充：页面上每一行都是能报给医保的码。
+const diagRows = computed(() => {
+  const d = detail.value || {};
+  return d.diagnoses?.length ? d.diagnoses : (d.reportedDiagnoses || []);
+});
+const operRows = computed(() => {
+  const d = detail.value || {};
+  return d.operations?.length ? d.operations : (d.reportedOperations || []);
+});
 const openDetail = async (row) => {
   detail.value = null;
   detailTab.value = 'settlement';
@@ -882,9 +986,13 @@ const auditResult = ref(null);
 const complianceResultMap = {1: 'danger', 2: 'success', 3: 'info'};
 const riskLevelMap = {0: 'success', 1: 'warning', 2: 'warning', 3: 'danger'};
 const diagTypeOptions = [{label: '主要诊断', value: 1}, {label: '其他诊断', value: 2}];
+// 详情页展示用：与上面的下拉同源，避免两处各写一套文案
+const diagTypeMap = Object.fromEntries(diagTypeOptions.map((o) => [o.value, o.label]));
 const admitConditionOptions = [
   {label: '有', value: 1}, {label: '临床未确定', value: 2}, {label: '情况不明', value: 3}, {label: '无', value: 4},
 ];
+// 入院病情缺失就显示 `—`：这一列由编码员在病案首页维护，缺了不能留白，否则看不出是"没填"还是"没取到"
+const admitConditionText = (code) => admitConditionOptions.find((o) => o.value === code)?.label || '—';
 const ccLevelOptions = [{label: 'NONE', value: 'NONE'}, {label: 'CC', value: 'CC'}, {label: 'MCC', value: 'MCC'}];
 const openCompliance = async (row) => {
   complianceRow.value = row;

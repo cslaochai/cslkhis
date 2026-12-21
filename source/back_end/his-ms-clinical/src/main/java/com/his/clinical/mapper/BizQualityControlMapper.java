@@ -99,69 +99,88 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
             """;
 
     /**
-     * 质控单分页
+     * 质控单分页的公共 FROM（deptIds 为 {@code DeptScopeProvider} 收口后的科室集合，null = 不限科室）。
+     */
+    String QC_PAGE_FROM = "FROM biz_quality_control q"
+            + "<if test=\"deptIds != null\">" + DEPT_SCOPE_JOIN + "</if>";
+
+    /**
+     * 质控单分页的公共 WHERE —— 取当前页 id、总数两条查询共用一份，条件不会漂。
+     *
+     * <p>关键字命中患者姓名 / 病历号写成「按来源分支 + 非相关 {@code IN} 子查询」，
+     * 不用相关 EXISTS：这两条查询都不 join 病历表，相关 EXISTS 会对 9 千行逐行回表
+     * （实测 count 1024ms / 取页 960ms）；非相关 IN 只物化一次病历表（52ms / 44ms）。
+     * 分支里的 {@code q.record_source = …} 只是让两张表的 id 不互相串号，不参与逐行求值。
+     */
+    String QC_PAGE_WHERE = """
+            WHERE q.del_flag = 0
+              AND (#{q.patientId} IS NULL OR q.patient_id = #{q.patientId})
+              AND (#{q.recordSource} IS NULL OR q.record_source = #{q.recordSource})
+              AND (#{q.qcType} IS NULL OR q.qc_type = #{q.qcType})
+              AND (#{q.triggerSource} IS NULL OR q.trigger_source = #{q.triggerSource})
+              AND (#{q.qcStatus} IS NULL OR q.qc_status = #{q.qcStatus})
+              AND (#{q.qcResult} IS NULL OR q.qc_result = #{q.qcResult})
+              AND (#{q.keyword} IS NULL OR #{q.keyword} = ''
+                   OR q.qc_no LIKE CONCAT('%', #{q.keyword}, '%')
+                   OR (q.record_source = 'OUTPATIENT' AND q.record_id IN (
+                        SELECT m.id FROM biz_medical_record m
+                        WHERE m.del_flag = 0
+                          AND (m.record_no LIKE CONCAT('%', #{q.keyword}, '%')
+                               OR m.patient_name LIKE CONCAT('%', #{q.keyword}, '%'))))
+                   OR (q.record_source = 'INPATIENT' AND q.record_id IN (
+                        SELECT r.id FROM biz_inpatient_record r
+                        WHERE r.del_flag = 0
+                          AND (r.record_no LIKE CONCAT('%', #{q.keyword}, '%')
+                               OR r.patient_name LIKE CONCAT('%', #{q.keyword}, '%')))))
+            """;
+
+    /**
+     * 质控单分页第一段：只取当前页的主键。
+     *
+     * <p><b>为什么分两段</b>：整行要 LEFT JOIN 门诊/住院文书取病历号与患者姓名，而连接发生在
+     * ORDER BY / LIMIT 之前 —— 等于把 9 千张单逐行回表两遍（实测 1.6~2.0s）。先只在 q 表排好序
+     * 取 10 个 id（几十毫秒），再按 id 回表取展示列（6ms），总耗时降到原来的二十分之一。
+     *
+     * <p>{@code NO_INDEX(q)}：受限科室时，q 若走 idx_record_id 逐行探测 8 千行物化结果，
+     * 每行一次随机读 ≈ 630~700ms；让优化器改走哈希连接后 63ms。别删这个提示。
      *
      * <p>deptIds 是 DeptScopeProvider 收口后的科室集合（见 QualityControlServiceImpl#scopedDeptIds）：
      * null = 当前角色不限科室（全院）；非 null = 只能看集合内科室（按病历归属科室收口，
      * 质控单本身无科室列，取门诊/住院文书两表的 COALESCE）。
      */
-    @Select("<script>" + "SELECT " + QC_VO_COLUMNS + QC_VO_JOINS + """
-            <if test="deptIds != null">
-            """ + DEPT_SCOPE_JOIN + """
-            </if>
-            WHERE q.del_flag = 0
-              AND (#{q.patientId} IS NULL OR q.patient_id = #{q.patientId})
-              AND (#{q.recordSource} IS NULL OR q.record_source = #{q.recordSource})
-              AND (#{q.qcType} IS NULL OR q.qc_type = #{q.qcType})
-              AND (#{q.triggerSource} IS NULL OR q.trigger_source = #{q.triggerSource})
-              AND (#{q.qcStatus} IS NULL OR q.qc_status = #{q.qcStatus})
-              AND (#{q.qcResult} IS NULL OR q.qc_result = #{q.qcResult})
-              AND (#{q.keyword} IS NULL OR #{q.keyword} = ''
-                   OR q.qc_no LIKE CONCAT('%', #{q.keyword}, '%')
-                   OR m.record_no LIKE CONCAT('%', #{q.keyword}, '%')
-                   OR r.record_no LIKE CONCAT('%', #{q.keyword}, '%')
-                   OR m.patient_name LIKE CONCAT('%', #{q.keyword}, '%')
-                   OR r.patient_name LIKE CONCAT('%', #{q.keyword}, '%'))
+    @Select("<script>SELECT /*+ NO_INDEX(q) */ q.id " + QC_PAGE_FROM + QC_PAGE_WHERE + """
             ORDER BY q.qc_time DESC, q.id DESC
             </script>
             """)
-    IPage<BizQualityControlVO> selectQcPage(IPage<BizQualityControlVO> page, @Param("q") QcPageQueryDTO query,
-                                            @Param("deptIds") List<Long> deptIds);
+    IPage<Long> selectQcIdPage(IPage<Long> page, @Param("q") QcPageQueryDTO query,
+                               @Param("deptIds") List<Long> deptIds);
+
+    /**
+     * 质控单分页第二段：按主键集取展示列（与 {@link #selectQcById} 同形，见 QC_VO_COLUMNS 注释）。
+     * 调用方按第一段的 id 顺序重排，别把顺序交给数据库。
+     */
+    @Select("<script>SELECT " + QC_VO_COLUMNS + QC_VO_JOINS + """
+            WHERE q.id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            </script>
+            """)
+    List<BizQualityControlVO> selectQcVoByIds(@Param("ids") List<Long> ids);
 
     /**
      * 质控单分页的总条数（配合 {@code page.setSearchCount(false)} 手动调用）。
      *
-     * <p><b>为什么不交给 MyBatis-Plus 自动 count</b>：分页查询要看病历号 / 患者姓名，
-     * 带两个 LEFT JOIN 且 keyword 条件引用了这两张表，自动生成的 count 只能把两个连接一起数——
-     * 9000 行质控单每行两次随机回表实测 1.3~2.9s（这块库随机读一行 60µs）。
-     * 计数本身只需要 q 侧的行，关键字命中患者/病历号用 EXISTS 短路（非空才求值），
-     * 实测 15ms。条件必须与 selectQcPage 的 q 侧条件逐条对齐，否则总数与列表打架。
+     * <p><b>为什么不交给 MyBatis-Plus 自动 count</b>：分页整行 SQL 要看病历号 / 患者姓名、带两个
+     * LEFT JOIN，自动生成的 count 只能把两个连接一起数 —— 9000 行质控单每行两次随机回表
+     * 实测 1.3~2.9s（这块库随机读一行 60µs）。计数只需要 q 侧的行，与取页 id 共用
+     * {@link #QC_PAGE_FROM} / {@link #QC_PAGE_WHERE}，条件不会漂。
+     *
+     * <p>{@code NO_INDEX(q)} 同 selectQcIdPage：受限科室时 698ms → 63ms。
      */
-    @Select("<script>SELECT COUNT(*) FROM biz_quality_control q"
-            + "<if test=\"deptIds != null\">" + DEPT_SCOPE_JOIN + "</if>" + """
-            WHERE q.del_flag = 0
-              AND (#{q.patientId} IS NULL OR q.patient_id = #{q.patientId})
-              AND (#{q.recordSource} IS NULL OR q.record_source = #{q.recordSource})
-              AND (#{q.qcType} IS NULL OR q.qc_type = #{q.qcType})
-              AND (#{q.triggerSource} IS NULL OR q.trigger_source = #{q.triggerSource})
-              AND (#{q.qcStatus} IS NULL OR q.qc_status = #{q.qcStatus})
-              AND (#{q.qcResult} IS NULL OR q.qc_result = #{q.qcResult})
-              AND (#{q.keyword} IS NULL OR #{q.keyword} = ''
-                   OR q.qc_no LIKE CONCAT('%', #{q.keyword}, '%')
-                   OR EXISTS (SELECT 1 FROM biz_medical_record m
-                              WHERE m.id = q.record_id AND q.record_source = 'OUTPATIENT' AND m.del_flag = 0
-                                AND (m.record_no LIKE CONCAT('%', #{q.keyword}, '%')
-                                     OR m.patient_name LIKE CONCAT('%', #{q.keyword}, '%')))
-                   OR EXISTS (SELECT 1 FROM biz_inpatient_record r
-                              WHERE r.id = q.record_id AND q.record_source = 'INPATIENT' AND r.del_flag = 0
-                                AND (r.record_no LIKE CONCAT('%', #{q.keyword}, '%')
-                                     OR r.patient_name LIKE CONCAT('%', #{q.keyword}, '%'))))
-            </script>
-            """)
+    @Select("<script>SELECT /*+ NO_INDEX(q) */ COUNT(*) " + QC_PAGE_FROM + QC_PAGE_WHERE + "</script>")
     Long countQcPage(@Param("q") QcPageQueryDTO query, @Param("deptIds") List<Long> deptIds);
 
     /**
-     * 按 ID 读单张质控单（与分页查询同形）。执行质控与查看详情都必须走它，
+     * 按 ID 读单张质控单（与分页第二段同形）。执行质控与查看详情都必须走它，
      * 不能拿刚落库的实体直接搬字段 —— 实体里没有跨表快照。
      */
     @Select("SELECT " + QC_VO_COLUMNS + QC_VO_JOINS + """

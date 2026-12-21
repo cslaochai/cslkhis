@@ -125,8 +125,8 @@ public class TreatmentController {
     @PreAuthorize("hasAuthority('opd:treatmentStation:list')")
     @Operation(summary = "治疗台看板统计")
     @GetMapping("/stats")
-    public Result<TreatmentVO.StatsVO> stats() {
-        return Result.success(treatmentService.stats());
+    public Result<TreatmentVO.StatsVO> stats(@RequestParam(required = false) Integer stationKind) {
+        return Result.success(treatmentService.stats(stationKind));
     }
 
     /**

@@ -71,6 +71,11 @@ export function certNotifyOverdue() {
   return request.post('/patient/death/cert/notifyOverdue')
 }
 
+/** 报文预览：死因监测分段字段 + 死因链明细 + 缺失项，供人工带到监测系统照抄（只读，不改状态） */
+export function getCertReportPreview(id) {
+  return request.get('/patient/death/cert/preview', { params: { id } })
+}
+
 /* ---------------- 死亡登记 ---------------- */
 
 export function getRegisterListPage(params) {

@@ -16,6 +16,9 @@ import com.his.common.enums.DeathCausePartEnum;
 import com.his.common.enums.DeathCertReportEnum;
 import com.his.common.enums.DeathCertStatusEnum;
 import com.his.common.enums.DeathPlaceEnum;
+import com.his.common.enums.ReportChannelModeEnum;
+import com.his.common.enums.ReportTargetEnum;
+import com.his.common.enums.SysGenderEnum;
 import com.his.inpatient.mapper.BizDeathCertificateCauseMapper;
 import com.his.inpatient.mapper.BizDeathCertificateMapper;
 import com.his.inpatient.service.DeathCertificateService;
@@ -27,12 +30,17 @@ import com.his.common.enums.BizTypeEnum;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.RedisSequenceService;
 import com.his.spi.service.SysMessageService;
+import com.his.spi.vo.ReportFieldVO;
+import com.his.spi.vo.ReportPreviewVO;
+import com.his.spi.vo.ReportSectionVO;
+import com.his.spi.vo.ReportTableVO;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
@@ -539,6 +547,10 @@ public class DeathCertificateServiceImpl extends ServiceImpl<BizDeathCertificate
             throw new BusinessException("根本死因编码为空，无法上报");
         }
         String payload = buildReportPayload(cert);
+        // 外发缺口：死因监测通道未接入，此处只留一行日志 + 落报文，不冒充「已上报到疾控」
+        log.info("[外发缺口] 目标={} 单据={} 方式={} 报文{}字节 —— 通道未接入，仅落库不发送",
+                ReportTargetEnum.CDC_DEATH.getLabel(), cert.getCertNo(),
+                ReportChannelModeEnum.MANUAL.getLabel(), payload.getBytes(StandardCharsets.UTF_8).length);
         cert.setReportStatus(DeathCertReportEnum.DONE.getCode());
         cert.setReportPayload(payload);
         cert.setReportTime(TimeUtil.nowSeconds());
@@ -547,6 +559,102 @@ public class DeathCertificateServiceImpl extends ServiceImpl<BizDeathCertificate
         cert.setReportError(null);
         saveCert(cert);
         return payload;
+    }
+
+    @Override
+    public ReportPreviewVO preview(Long id) {
+        BizDeathCertificate cert = requireCert(id);
+        deptScopeService.assertDeptAccessible(cert.getDeathDeptId());
+        List<DeathCertificateVO.CauseVO> causes = bizDeathCertificateCauseMapper.selectByCertId(id);
+
+        ReportPreviewVO vo = new ReportPreviewVO();
+        vo.setTargetCode(ReportTargetEnum.CDC_DEATH.getCode());
+        vo.setTargetLabel(ReportTargetEnum.CDC_DEATH.getLabel());
+        vo.setTitle("居民死亡医学证明（推断）书");
+        vo.setBizNo(pv(cert.getCertNo()));
+        vo.setChannelMode(ReportChannelModeEnum.MANUAL.getCode());
+        vo.setChannelModeLabel(ReportChannelModeEnum.MANUAL.getLabel());
+        vo.getHead().add(new ReportFieldVO("证明编号", pv(cert.getCertNo())));
+        vo.getHead().add(new ReportFieldVO("证明状态", DeathCertStatusEnum.getLabel(cert.getCertStatus())));
+        vo.getHead().add(new ReportFieldVO("上报状态", DeathCertReportEnum.getLabel(cert.getReportStatus())));
+        vo.getHead().add(new ReportFieldVO("上报截止", pvTime(cert.getReportDeadline())));
+
+        ReportSectionVO deceased = previewSection("死者");
+        deceased.getFields().add(new ReportFieldVO("姓名", pv(cert.getPatientName())));
+        deceased.getFields().add(new ReportFieldVO("性别", SysGenderEnum.getLabel(cert.getGender())));
+        deceased.getFields().add(new ReportFieldVO("民族", pv(cert.getNation())));
+        deceased.getFields().add(new ReportFieldVO("出生日期", pv(cert.getBirthDate())));
+        deceased.getFields().add(new ReportFieldVO("年龄", cert.getAge() == null ? "" : cert.getAge() + " 岁"));
+        deceased.getFields().add(new ReportFieldVO("身份证号", pv(cert.getIdCard())));
+        deceased.getFields().add(new ReportFieldVO("职业", pv(cert.getOccupation())));
+        vo.getSections().add(deceased);
+
+        ReportSectionVO death = previewSection("死亡");
+        death.getFields().add(new ReportFieldVO("死亡时间", pvTime(cert.getDeathTime())));
+        death.getFields().add(new ReportFieldVO("死亡地点", DeathPlaceEnum.getLabel(cert.getDeathPlace())));
+        death.getFields().add(new ReportFieldVO("死亡科室", pv(cert.getDeathDeptName())));
+        death.getFields().add(new ReportFieldVO("临床诊断", pv(cert.getClinicalDiagnosis())));
+        death.getFields().add(new ReportFieldVO("根本死因", pv(cert.getUnderlyingIcdCode()) + " " + pv(cert.getUnderlyingIcdName())));
+        death.getFields().add(new ReportFieldVO("尸检", Objects.equals(cert.getAutopsyFlag(), 1) ? "是" : "否"));
+        vo.getSections().add(death);
+
+        ReportSectionVO relative = previewSection("家属");
+        relative.getFields().add(new ReportFieldVO("姓名", pv(cert.getRelativeName())));
+        relative.getFields().add(new ReportFieldVO("关系", pv(cert.getRelativeRelation())));
+        relative.getFields().add(new ReportFieldVO("电话", pv(cert.getRelativePhone())));
+        vo.getSections().add(relative);
+
+        ReportSectionVO report = previewSection("报告");
+        report.getFields().add(new ReportFieldVO("填报医师", pv(cert.getPhysicianName())));
+        report.getFields().add(new ReportFieldVO("填报时间", pvTime(cert.getFillTime())));
+        report.getFields().add(new ReportFieldVO("签发时间", pvTime(cert.getIssueTime())));
+        vo.getSections().add(report);
+
+        ReportTableVO chain = new ReportTableVO();
+        chain.setName("死因链");
+        chain.getColumns().add("级/项");
+        chain.getColumns().add("ICD-10");
+        chain.getColumns().add("死因名称");
+        chain.getColumns().add("发病至死亡间隔");
+        for (DeathCertificateVO.CauseVO row : causes) {
+            boolean partOne = Objects.equals(row.getPart(), DeathCausePartEnum.CHAIN.getCode());
+            int seq = row.getSeqNo() == null ? 1 : row.getSeqNo();
+            String mark = partOne ? "Ⅰ(" + (char) ('a' + seq - 1) + ")" : "Ⅱ";
+            chain.getRows().add(List.of(mark, pv(row.getIcdCode()), pv(row.getIcdName()), pv(row.getIntervalText())));
+        }
+        vo.getTables().add(chain);
+
+        if (causes.isEmpty()) {
+            vo.getGaps().add("死因链为空：签发前必须填 Ⅰ 部分（直接死因→根本死因）");
+        } else if (bizDeathCertificateCauseMapper.countChainRowsMissingIcd(id) > 0) {
+            vo.getGaps().add("死因链 Ⅰ 部分存在缺少 ICD-10 编码的行");
+        }
+        if (!TextUtil.hasText(cert.getUnderlyingIcdCode())) {
+            vo.getGaps().add("根本死因（ICD-10）为空：死因监测按此列归口，必填");
+        }
+        if (!Objects.equals(cert.getCertStatus(), DeathCertStatusEnum.ISSUED.getCode())) {
+            vo.getGaps().add("证明尚未签发，不能上报（当前：" + DeathCertStatusEnum.getLabelOrUnknown(cert.getCertStatus()) + "）");
+        }
+        if (cert.getReportDeadline() != null && cert.getReportDeadline().isBefore(LocalDateTime.now())
+                && !Objects.equals(cert.getReportStatus(), DeathCertReportEnum.DONE.getCode())) {
+            vo.getGaps().add("已超过上报时限（截止 " + pvTime(cert.getReportDeadline()) + "）");
+        }
+        vo.setSubmitHint("死因监测通道未接入：请按以上字段到死因监测报告系统录入，录入后回填对方流水号与回执时间。");
+        return vo;
+    }
+
+    private static ReportSectionVO previewSection(String name) {
+        ReportSectionVO section = new ReportSectionVO();
+        section.setName(name);
+        return section;
+    }
+
+    private static String pv(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static String pvTime(LocalDateTime time) {
+        return time == null ? "" : time.format(DateFormats.DATETIME);
     }
 
     @Override

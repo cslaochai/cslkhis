@@ -1,5 +1,5 @@
 -- 领域：04-临床字典与项目目录（药品·耗材·诊疗项目·诊断编码）
--- 库：hn_biz_his    表数：27
+-- 库：hn_biz_his    表数：29
 -- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
@@ -349,6 +349,35 @@ CREATE TABLE `sys_consumable` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='耗材字典';
 
 -- ----------------------------
+-- sys_diagnosis  诊断字典
+-- ----------------------------
+CREATE TABLE `sys_diagnosis` (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `diagnosis_code` varchar(32) NOT NULL COMMENT '诊断编码',
+  `diagnosis_name` varchar(200) NOT NULL COMMENT '诊断名称',
+  `diagnosis_type` tinyint COMMENT '诊断类型（1-西医诊断 2-中医诊断）',
+  `category_name` varchar(100) COMMENT '诊断分类名称',
+  `parent_id` bigint COMMENT '父诊断ID',
+  `sort_order` int COMMENT '排序号',
+  `is_common` tinyint COMMENT '是否常用诊断（0-否 1-是）',
+  `is_notifiable` tinyint COMMENT '是否传染病（0-否 1-是）',
+  `disease_stage` varchar(100) COMMENT '疾病分期',
+  `status` tinyint COMMENT '状态（0-停用 1-启用）',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(500) COMMENT '备注',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_diagnosis_code` (`diagnosis_code`),
+  KEY `idx_diagnosis_name` (`diagnosis_name`),
+  KEY `idx_is_common` (`is_common`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='诊断字典';
+
+-- ----------------------------
 -- sys_drug  药品字典
 -- ----------------------------
 CREATE TABLE `sys_drug` (
@@ -533,7 +562,7 @@ CREATE TABLE `sys_icd_mapping` (
   `src_kind` tinyint NOT NULL DEFAULT '1' COMMENT '码类别（1-诊断 2-手术操作）',
   `src_code` varchar(32) NOT NULL COMMENT '临床码（院内码）',
   `src_name` varchar(200) COMMENT '临床码名称（快照）',
-  `yb_code` varchar(32) DEFAULT NULL COMMENT '医保版贯标码（无对应码时为空）',
+  `yb_code` varchar(32) COMMENT '医保版贯标码（无对应码时为空）',
   `yb_name` varchar(200) COMMENT '医保码名称（快照）',
   `relation` tinyint NOT NULL DEFAULT '1' COMMENT '对照关系（1-一对一 2-一对多 3-无对应码）',
   `verified` tinyint NOT NULL DEFAULT '0' COMMENT '确认标志（0-候选待核 1-已核对）',
@@ -550,8 +579,7 @@ CREATE TABLE `sys_icd_mapping` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_icd_map_src` (`src_kind`,`src_code`,`yb_code`),
   KEY `idx_icd_map_lookup` (`src_kind`,`src_code`,`verified`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
-  COMMENT='ICD 医保贯标对照（临床码→医保版贯标码）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='ICD 医保贯标对照（临床码→医保版贯标码）';
 
 -- ----------------------------
 -- sys_infectious_disease  法定传染病目录
@@ -763,9 +791,13 @@ CREATE TABLE `sys_treatment_item` (
   `item_code` varchar(32) NOT NULL COMMENT '项目编码（唯一）',
   `item_name` varchar(200) NOT NULL COMMENT '项目名称',
   `item_type` tinyint NOT NULL DEFAULT '1' COMMENT '项目类型（1-注射 2-输液 3-换药 4-拆线 5-其他）',
-  `station_kind` tinyint COMMENT '可执行工位类别（1-总导诊 2-门诊分诊台 3-输液室 4-注射室 5-采血室 6-发药窗口 7-治疗室 8-挂号收费窗口 9-其他）',
+  `station_kind` tinyint COMMENT '可执行工位类别（1-总导诊 2-门诊分诊台 3-输液室 4-注射室 5-采血室 6-发药窗口 7-治疗室 9-其他）',
   `dept_id` bigint COMMENT '执行科室ID',
   `price` decimal(10,2) COMMENT '治疗价格',
+  `price_type` tinyint NOT NULL DEFAULT '1' COMMENT '价格属性：1-政府指导价 2-市场调节价 3-试行价',
+  `base_price` decimal(10,2) COMMENT '省级价格基准（政府指导价项目）',
+  `float_low_rate` decimal(6,4) NOT NULL DEFAULT '1.0000' COMMENT '浮动区间下限系数',
+  `float_high_rate` decimal(6,4) NOT NULL DEFAULT '1.0000' COMMENT '浮动区间上限系数',
   `duration` int COMMENT '治疗时长（分钟）',
   `usage_method` varchar(200) COMMENT '使用方法',
   `status` tinyint COMMENT '状态（0-停用 1-启用）',
@@ -780,6 +812,6 @@ CREATE TABLE `sys_treatment_item` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_item_code` (`item_code`),
   KEY `idx_item_type` (`item_type`),
-  KEY `idx_station_kind` (`station_kind`),
-  KEY `idx_dept_id` (`dept_id`)
+  KEY `idx_dept_id` (`dept_id`),
+  KEY `idx_station_kind` (`station_kind`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='治疗项目字典';

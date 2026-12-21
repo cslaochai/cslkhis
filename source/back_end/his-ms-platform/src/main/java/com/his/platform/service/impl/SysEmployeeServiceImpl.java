@@ -462,15 +462,16 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void savePosts(Long employeeId, List<EmployeePostDTO> posts) {
+    public String savePosts(Long employeeId, List<EmployeePostDTO> posts) {
         SysEmployee emp = sysEmployeeMapper.selectById(employeeId);
         if (emp == null) {
             throw new BusinessException("员工不存在");
         }
         // 只整体替换岗位；档案上的病区/医疗组等字段不在本入口更新（独立弹框不带这些字段，
         // 走 employeeUpsert 的 posts != null 分支会把它们洗成空）
-        employeePostService.replacePosts(employeeId, posts);
+        EmployeePostVO primary = employeePostService.replacePosts(employeeId, posts);
         userIdentityCache.invalidateByEmployeeId(employeeId);
+        return primary == null ? null : primary.getScheduleWarning();
     }
 
     @Override

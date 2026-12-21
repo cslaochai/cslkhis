@@ -56,4 +56,9 @@ public class ArrearsPatientVO {
      * 欠费额 = max(0, 已发生 − 已收)，已收 = 账单上直接收的钱
      */
     private BigDecimal arrearsAmount;
+
+    /**
+     * 绿色通道（胸痛中心/卒中中心/创伤中心）：非空即该患者在本院走绿色通道，不停费、不催缴
+     */
+    private String greenChannel;
 }

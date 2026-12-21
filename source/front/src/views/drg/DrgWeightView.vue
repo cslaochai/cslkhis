@@ -33,10 +33,34 @@
       </div>
     </el-card>
 
+    <!-- 覆盖度：逐行看「—」看不出缺口规模，这里直接给「N 组里 M 组有权重、还缺 K 组」 -->
+    <div class="grid grid-cols-3 gap-3 mb-3">
+      <div class="bg-white rounded-lg border border-gray-100 p-4 shadow-sm" data-testid="drg-coverage-total">
+        <p class="text-xs text-gray-500">权重覆盖（{{ coverage.version || '未配置版本' }}）</p>
+        <p class="text-2xl font-semibold mt-1 text-blue-600">
+          {{ coverage.weightedGroups ?? 0 }}<span class="text-sm text-gray-400"> / {{ coverage.totalGroups ?? 0 }} 组</span>
+        </p>
+      </div>
+      <div class="bg-white rounded-lg border border-gray-100 p-4 shadow-sm" data-testid="drg-coverage-missing">
+        <p class="text-xs text-gray-500">缺权重病组</p>
+        <p class="text-2xl font-semibold mt-1"
+           :class="Number(coverage.missingWeight) > 0 ? 'text-amber-600' : 'text-emerald-600'">
+          {{ coverage.missingWeight ?? 0 }}
+        </p>
+      </div>
+      <div class="bg-white rounded-lg border border-gray-100 p-4 shadow-sm" data-testid="drg-coverage-rate">
+        <p class="text-xs text-gray-500">费率口径</p>
+        <p class="text-sm mt-2 text-slate-700">
+          <span v-if="coverage.rateConfigured">{{ coverage.rate }} 元/权重</span>
+          <span v-else class="text-red-600">费率未配置，该版本支付标准全部为空</span>
+        </p>
+      </div>
+    </div>
+
     <el-card class="query-card mb-3" shadow="never">
       <el-form :model="query" inline @submit.prevent>
         <el-form-item label="方案版本">
-          <el-select v-model="query.version" :fit-input-width="false" style="width: 150px" @change="handleSearch">
+          <el-select v-model="query.version" :fit-input-width="false" style="width: 150px" @change="handleVersionChange">
             <el-option label="chs-drg-2.0" value="chs-drg-2.0"/>
             <el-option label="3.0" value="3.0"/>
           </el-select>
@@ -141,7 +165,7 @@
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Check, Edit, Refresh, Search} from '@element-plus/icons-vue';
-import {drgWeightListPage, drgWeightRate, saveDrgRate} from '@/api/drg';
+import {drgWeightCoverage, drgWeightListPage, drgWeightRate, saveDrgRate} from '@/api/drg';
 import {getDrgDefaultVersion} from '@/api/system';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
@@ -200,6 +224,24 @@ const handleSearch = () => {
   query.pageNum = 1;
   loadList();
 };
+
+// 权重覆盖度（当前生效版本）：逐行看「—」看不出缺口规模，先给规模
+const coverage = ref({});
+const loadCoverage = async () => {
+  try {
+    const res = await drgWeightCoverage(query.version || undefined);
+    coverage.value = res.data || {};
+  } catch (e) {
+    console.error(e);
+  }
+};
+
+// 版本切换：覆盖度与列表都按新版本重取（覆盖度是版本的属性，不能沿用旧版的数）
+const handleVersionChange = () => {
+  loadCoverage();
+  handleSearch();
+};
+
 const resetQuery = () => {
   query.keyword = '';
   query.rowKind = null;
@@ -225,6 +267,7 @@ const saveRate = async () => {
     await saveDrgRate({rate: Number(rateInput.value)});
     ElMessage.success('费率已保存，支付标准已重算');
     await loadRate();
+    await loadCoverage();
     await loadList();
   } catch (e) {
     console.error(e);
@@ -250,6 +293,7 @@ onMounted(async () => {
     console.error(e);
   }
   await loadRate();
+  await loadCoverage();
   await loadList();
 });
 </script>

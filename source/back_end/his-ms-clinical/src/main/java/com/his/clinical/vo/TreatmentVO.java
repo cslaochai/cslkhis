@@ -325,6 +325,10 @@ public class TreatmentVO {
         private BigDecimal price;
         private Integer duration;
         private String usageMethod;
+        /**
+         * 执行工位类别（1-总导诊 … 3-输液室 4-注射室 5-采血室 7-治疗室 9-其他）
+         */
+        private Integer stationKind;
         @JsonSerialize(using = ToStringSerializer.class)
         private Long execDeptId;
         private String execDeptName;

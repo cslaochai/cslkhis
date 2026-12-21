@@ -180,6 +180,10 @@
               <el-switch v-model="arrearsConfig.stopEnabled" :active-value="1" :inactive-value="0"/>
               <div class="form-tip">关闭时欠费只提示不拦截；药品 / 手术 / 输血任何时候都不拦</div>
             </el-form-item>
+            <el-form-item label="绿色通道免停费">
+              <el-switch v-model="arrearsConfig.greenChannelExempt" :active-value="1" :inactive-value="0"/>
+              <div class="form-tip">开启时，急诊胸痛 / 卒中 / 创伤中心转入的患者住院期间达线也不停费、不催缴（出院结算一并结清）</div>
+            </el-form-item>
             <el-form-item>
               <el-button v-perm="'system:config:add'" :icon="Check" :loading="saving" type="primary"
                          @click="handleSaveArrears">保存配置
@@ -409,7 +413,7 @@ const handleSaveSign = async () => {
 
 // ---------------- 收费 / 欠费（charge.arrears.* 键：提醒与停费闸门共用的判定口径） ----------------
 const arrearsFormRef = ref()
-const arrearsConfig = ref({warnLine: undefined, stopLine: undefined, stopEnabled: 0})
+const arrearsConfig = ref({warnLine: undefined, stopLine: undefined, stopEnabled: 0, greenChannelExempt: 1})
 const arrearsRules = {
   warnLine: [{required: true, message: '请输入欠费预警线', trigger: 'blur'}],
   stopLine: [{required: true, message: '请输入欠费停费线', trigger: 'blur'}],
@@ -504,6 +508,8 @@ const loadConfig = async () => {
       arrearsConfig.value = {...arrearsConfig.value, ...arrears.data}
       // 开关只认 1/0：参数被清空时回落到关闭，别让 el-switch 停在 null
       arrearsConfig.value.stopEnabled = arrearsConfig.value.stopEnabled === 1 ? 1 : 0
+      // 绿色通道缺省开启：参数行缺失时按 1 回显，与后端 DEFAULT_GREEN_CHANNEL_EXEMPT 一致
+      arrearsConfig.value.greenChannelExempt = arrearsConfig.value.greenChannelExempt === 0 ? 0 : 1
     }
     await loadMedpayConfig()
   } catch (e) {

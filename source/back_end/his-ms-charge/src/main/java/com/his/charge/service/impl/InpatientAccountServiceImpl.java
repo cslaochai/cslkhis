@@ -7,6 +7,7 @@ import com.his.charge.entity.BizAlert;
 import com.his.charge.entity.BizFeeRecord;
 import com.his.charge.entity.BizSettlementBill;
 import com.his.charge.mapper.BizAlertMapper;
+import com.his.charge.mapper.BizArrearsDisposalMapper;
 import com.his.charge.mapper.BizPaymentTxnMapper;
 import com.his.charge.service.FeeRecordService;
 import com.his.charge.service.InpatientAccountService;
@@ -19,6 +20,7 @@ import com.his.common.util.DateFormats;
 import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
+import com.his.spi.service.GreenChannelFacadeService;
 import com.his.spi.service.InpatientFacadeService;
 import com.his.spi.service.PatientFacadeService;
 import com.his.spi.service.RedisSequenceService;
@@ -70,6 +72,11 @@ public class InpatientAccountServiceImpl extends ServiceImpl<BizAlertMapper, Biz
     private final SettlementBillService settlementBillService;
     private final SysMessageService sysMessageService;
     private final ArrearsPolicySettings arrearsPolicySettings;
+    private final GreenChannelFacadeService greenChannelFacadeService;
+    /**
+     * 只读核销合计（不注入 ArrearsDisposalService，否则与它读本服务成 Bean 环）
+     */
+    private final BizArrearsDisposalMapper bizArrearsDisposalMapper;
 
     /**
      * 结算结论：把"应缴、欠费"两段话说清。前端不许自己拼（拼出来就是第三套口径）。
@@ -219,7 +226,12 @@ public class InpatientAccountServiceImpl extends ServiceImpl<BizAlertMapper, Biz
         // 已收 = 在账单上直接收的钱（收正退负净额）：本系统不设住院预交金，没有院前预存
         BigDecimal collected = NumUtil.scale(NumUtil.orZero(
                 bizPaymentTxnMapper.sumDirectChargedByEncounter(inpatient, admissionId)), SCALE);
-        return new ArrearsView(total, collected, NumUtil.scale(total.subtract(collected).max(BigDecimal.ZERO), SCALE));
+        // 599 起已核销（挂账/救助基金/院内减免审批通过并落账的钱）从欠费里扣：
+        // 核销不是收款，所以不进 biz_payment_txn、不动日结班结，只在本算式里减一项
+        BigDecimal writeOff = NumUtil.scale(NumUtil.orZero(
+                bizArrearsDisposalMapper.sumWriteOffByAdmission(admissionId)), SCALE);
+        BigDecimal arrears = total.subtract(collected).subtract(writeOff).max(BigDecimal.ZERO);
+        return new ArrearsView(total, collected, writeOff, NumUtil.scale(arrears, SCALE));
     }
 
     @Override
@@ -247,18 +259,32 @@ public class InpatientAccountServiceImpl extends ServiceImpl<BizAlertMapper, Biz
         vo.setSettled(discharge != null);
         vo.setSettlementNo(discharge != null ? discharge.getBillNo() : null);
         vo.setSettleStatusText(InpatientSettleStatusEnum.getLabel(settleStatus));
+        // 598 起绿色通道（胸痛/卒中/创伤）不停费也不催缴：时间窗内等家属缴费会耽误救治
+        String greenChannel = arrearsPolicySettings.greenChannelExempt()
+                ? greenChannelFacadeService.greenChannelOf(admission.getAdmissionId()) : null;
+        boolean greenChannelPatient = TextUtil.hasText(greenChannel);
         // 585 起提醒按参数设置的预警线发：未达线这里只如实提示金额，不写告警、不催缴
         BigDecimal warnLine = arrearsPolicySettings.warnLine();
-        vo.setHintText(arrears
-                ? "住院费用已发生 " + total.toPlainString() + " 元，已收 " + state.collected().toPlainString()
-                + " 元，欠费 " + arrearsAmount.toPlainString() + " 元"
-                + (arrearsAmount.compareTo(warnLine) < 0
-                ? "（未达预警线 " + warnLine.toPlainString() + " 元，仅提示不催缴）"
-                : "（仅提示，不阻断诊疗，急救优先）")
-                : null);
+        String hint;
+        if (!arrears) {
+            hint = null;
+        } else if (greenChannelPatient) {
+            hint = "住院费用已发生 " + total.toPlainString() + " 元，欠费 " + arrearsAmount.toPlainString()
+                    + " 元（" + greenChannel + "绿色通道患者，按院方规定不停费、不催缴，出院结算时一并结清）";
+        } else if (arrearsAmount.compareTo(warnLine) < 0) {
+            hint = "住院费用已发生 " + total.toPlainString() + " 元，已收 " + state.collected().toPlainString()
+                    + " 元，欠费 " + arrearsAmount.toPlainString()
+                    + " 元（未达预警线 " + warnLine.toPlainString() + " 元，仅提示不催缴）";
+        } else {
+            hint = "住院费用已发生 " + total.toPlainString() + " 元，已收 " + state.collected().toPlainString()
+                    + " 元" + (state.writeOff().signum() > 0
+                    ? "，已核销 " + state.writeOff().toPlainString() + " 元" : "")
+                    + "，欠费 " + arrearsAmount.toPlainString() + " 元（仅提示，不阻断诊疗，急救优先）";
+        }
+        vo.setHintText(hint);
 
-        // 欠费留痕：同一个入院一天只记一条，避免每次打开页面刷一串告警
-        vo.setAlertWritten(arrears
+        // 欠费留痕：同一个入院一天只记一条，避免每次打开页面刷一串告警；绿色通道不发催缴
+        vo.setAlertWritten(arrears && !greenChannelPatient
                 && writeArrearsAlertDaily(admission, patient, total, arrearsAmount));
         return vo;
     }

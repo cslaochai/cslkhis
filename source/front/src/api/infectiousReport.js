@@ -47,3 +47,8 @@ export function reportDirectReport(id) {
 export function reportNotifyOverdue() {
   return request.post('/emr/infectious/notifyOverdue')
 }
+
+/** 报文预览：分段字段 + 明细 + 缺失项，供人工带到疾控填报页照抄（只读，不改状态） */
+export function getReportPreview(id) {
+  return request.get('/emr/infectious/preview', { params: { id } })
+}

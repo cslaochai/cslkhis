@@ -72,6 +72,17 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
      * 校验位与出生日期的合法性另有判据，别拿它当入参校验。
      */
     private static final String ID_CARD_PATTERN = "^\\d{17}[\\dXx]$";
+
+    /** 下拉一屏最多返回多少条：请求方的 pageSize 再大也收口到这里 */
+    private static final int SELECT_LIST_MAX = 20;
+
+    /**
+     * 允许进入「今日置顶」分段取数的排队长上限。
+     *
+     * <p>超过这个量（全院当日上万人）时 IN/NOT IN 会把 SQL 撑到几十 KB，还会让优化器放弃
+     * 索引倒序、退化成全表扫；此时只置顶「我的今日」，其余今日不参与排序（标注照旧）。
+     */
+    private static final int PIN_ID_MAX = 2000;
     private final DictCacheService dictCacheService;
     /**
      * 患者主档参与字段级留痕的字段清单。
@@ -241,33 +252,7 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
     @Override
     public PageResult<BizPatient> selectPatientPage(PatientPageQueryDTO dto, List<Long> tagPatientIds,
                                                     PatientSearchScopeDTO scope, List<Long> scopeDeptIds) {
-        LambdaQueryWrapper<BizPatient> wrapper = new LambdaQueryWrapper<>();
-        wrapper.like(TextUtil.hasText(dto.getPatientName()), BizPatient::getPatientName, dto.getPatientName())
-                .like(TextUtil.hasText(dto.getIdCard()), BizPatient::getIdCard, dto.getIdCard())
-                .like(TextUtil.hasText(dto.getPhone()), BizPatient::getPhone, dto.getPhone())
-                .like(TextUtil.hasText(dto.getPatientNo()), BizPatient::getPatientNo, dto.getPatientNo())
-                .eq(TextUtil.hasText(dto.getMedicalInsuranceType()), BizPatient::getMedicalInsuranceType, dto.getMedicalInsuranceType())
-                .eq(dto.getGender() != null, BizPatient::getGender, dto.getGender())
-                .eq(dto.getMaritalStatus() != null, BizPatient::getMaritalStatus, dto.getMaritalStatus())
-                .eq(dto.getStatus() != null, BizPatient::getStatus, dto.getStatus())
-                .ge(TextUtil.hasText(dto.getCreateDateStart()), BizPatient::getCreateTime,
-                        parseStartOfDay(dto.getCreateDateStart()))
-                .le(TextUtil.hasText(dto.getCreateDateEnd()), BizPatient::getCreateTime,
-                        parseEndOfDay(dto.getCreateDateEnd()))
-                .in(tagPatientIds != null && !tagPatientIds.isEmpty(), BizPatient::getId, tagPatientIds);
-        // 档案视图受限岗位：只看最近就诊科室落在授权科室集合内的患者。
-        // 候选检索（工作站选患者）与全院角色不传集合，跨科检索身份，不收口。
-        wrapper.in(scopeDeptIds != null && !scopeDeptIds.isEmpty(),
-                BizPatient::getLastVisitDept, scopeDeptIds);
-        // 综合关键字：姓名 / 患者号 / 手机号 / 身份证号四者 OR，必须整体括号包裹，
-        // 否则会把前面精确条件的 AND 关系吃掉（OR 优先级低于 AND）
-        if (TextUtil.hasText(dto.getKeyword())) {
-            String kw = dto.getKeyword();
-            wrapper.and(w -> w.like(BizPatient::getPatientName, kw)
-                    .or().like(BizPatient::getPatientNo, kw)
-                    .or().like(BizPatient::getPhone, kw)
-                    .or().like(BizPatient::getIdCard, kw));
-        }
+        LambdaQueryWrapper<BizPatient> wrapper = buildPatientWrapper(dto, tagPatientIds, scopeDeptIds);
 
         // 今日就诊置顶。
         //
@@ -299,6 +284,41 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
 
         Page<BizPatient> page = this.page(new Page<>(dto.getPageNum(), dto.getPageSize()), wrapper);
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), page.getRecords());
+    }
+
+    /**
+     * 患者检索的 WHERE 条件（不含排序与分页）：列表页与下拉两处共用，条件加在这里一处即可。
+     */
+    private LambdaQueryWrapper<BizPatient> buildPatientWrapper(PatientPageQueryDTO dto, List<Long> tagPatientIds,
+                                                               List<Long> scopeDeptIds) {
+        LambdaQueryWrapper<BizPatient> wrapper = new LambdaQueryWrapper<>();
+        wrapper.like(TextUtil.hasText(dto.getPatientName()), BizPatient::getPatientName, dto.getPatientName())
+                .like(TextUtil.hasText(dto.getIdCard()), BizPatient::getIdCard, dto.getIdCard())
+                .like(TextUtil.hasText(dto.getPhone()), BizPatient::getPhone, dto.getPhone())
+                .like(TextUtil.hasText(dto.getPatientNo()), BizPatient::getPatientNo, dto.getPatientNo())
+                .eq(TextUtil.hasText(dto.getMedicalInsuranceType()), BizPatient::getMedicalInsuranceType, dto.getMedicalInsuranceType())
+                .eq(dto.getGender() != null, BizPatient::getGender, dto.getGender())
+                .eq(dto.getMaritalStatus() != null, BizPatient::getMaritalStatus, dto.getMaritalStatus())
+                .eq(dto.getStatus() != null, BizPatient::getStatus, dto.getStatus())
+                .ge(TextUtil.hasText(dto.getCreateDateStart()), BizPatient::getCreateTime,
+                        parseStartOfDay(dto.getCreateDateStart()))
+                .le(TextUtil.hasText(dto.getCreateDateEnd()), BizPatient::getCreateTime,
+                        parseEndOfDay(dto.getCreateDateEnd()))
+                .in(tagPatientIds != null && !tagPatientIds.isEmpty(), BizPatient::getId, tagPatientIds);
+        // 档案视图受限岗位：只看最近就诊科室落在授权科室集合内的患者。
+        // 候选检索（工作站选患者）与全院角色不传集合，跨科检索身份，不收口。
+        wrapper.in(scopeDeptIds != null && !scopeDeptIds.isEmpty(),
+                BizPatient::getLastVisitDept, scopeDeptIds);
+        // 综合关键字：姓名 / 患者号 / 手机号 / 身份证号四者 OR，必须整体括号包裹，
+        // 否则会把前面精确条件的 AND 关系吃掉（OR 优先级低于 AND）
+        if (TextUtil.hasText(dto.getKeyword())) {
+            String kw = dto.getKeyword();
+            wrapper.and(w -> w.like(BizPatient::getPatientName, kw)
+                    .or().like(BizPatient::getPatientNo, kw)
+                    .or().like(BizPatient::getPhone, kw)
+                    .or().like(BizPatient::getIdCard, kw));
+        }
+        return wrapper;
     }
 
     /**
@@ -463,13 +483,9 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
 
     @Override
     public PageResult<PatientVO> queryPatientPage(PatientPageQueryDTO queryDTO) {
-        // 如果有标签过滤，先查询有该标签的患者ID列表
-        List<Long> tagPatientIds = null;
-        if (queryDTO.getTagId() != null) {
-            tagPatientIds = bizPatientTagRelationService.listPatientIdsByTagId(queryDTO.getTagId());
-            if (tagPatientIds.isEmpty()) {
-                return PageResult.of(0, 0, 0, 0, List.of());
-            }
+        List<Long> tagPatientIds = resolveTagPatientIds(queryDTO.getTagId());
+        if (tagPatientIds != null && tagPatientIds.isEmpty()) {
+            return PageResult.of(0, 0, 0, 0, List.of());
         }
 
         // 今日就诊：一次取全，同时用于两处 ——
@@ -493,7 +509,95 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
         voPageResult.setPageNum(pageResult.getPageNum());
         voPageResult.setPageSize(pageResult.getPageSize());
         voPageResult.setPages(pageResult.getPages());
-        List<PatientVO> voList = pageResult.getRecords().stream().map(patient -> {
+        voPageResult.setRecords(toListVOList(pageResult.getRecords(), todayVisits));
+        return voPageResult;
+    }
+
+    /**
+     * 患者下拉候选：不查总数、置顶改分段取数。口径与 {@link #queryPatientPage} 逐条对齐
+     * （标签过滤、今日置顶与标注、脱敏、临床字段裁剪全走同一批方法），差别只有「怎么取」。
+     */
+    @Override
+    public List<PatientVO> selectListPage(PatientPageQueryDTO queryDTO) {
+        List<Long> tagPatientIds = resolveTagPatientIds(queryDTO.getTagId());
+        if (tagPatientIds != null && tagPatientIds.isEmpty()) {
+            return List.of();
+        }
+        // 下拉只出第一屏：pageNum 恒为 1，pageSize 收口在 [1, SELECT_LIST_MAX]
+        int limit = Math.min(Math.max(queryDTO.getPageSize(), 1), SELECT_LIST_MAX);
+
+        PatientSearchScopeModeEnum scopeMode = patientSearchScopeResolver.resolve();
+        Map<Long, TodayVisitVO> todayVisits = scopeMode == PatientSearchScopeModeEnum.TODAY_FIRST
+                ? loadTodayVisits()
+                : Collections.emptyMap();
+        List<Long> scopeDeptIds = resolveArchiveScopeDeptIds();
+
+        List<Long> allTodayIds = new ArrayList<>(todayVisits.keySet());
+        List<Long> myTodayIds = todayVisits.values().stream()
+                .filter(v -> Boolean.TRUE.equals(v.getMine()))
+                .map(TodayVisitVO::getPatientId)
+                .collect(Collectors.toList());
+
+        List<BizPatient> rows = new ArrayList<>(limit);
+        Set<Long> collected = new HashSet<>();
+        if (allTodayIds.size() <= PIN_ID_MAX) {
+            // 三级：我的今日 → 今日其他科室 → 其余（与列表页 CASE 排序同一权重口径）
+            collectSegment(rows, collected, queryDTO, tagPatientIds, scopeDeptIds, myTodayIds, null, limit);
+            collectSegment(rows, collected, queryDTO, tagPatientIds, scopeDeptIds, allTodayIds, myTodayIds, limit);
+            collectSegment(rows, collected, queryDTO, tagPatientIds, scopeDeptIds, null, allTodayIds, limit);
+        } else {
+            // 今日队列上万时 IN/NOT IN 会把 SQL 撑到几十 KB、还破坏索引取数：
+            // 只置顶「我的今日」，其余今日靠 VO 的 todayVisit* 标注由前端分组，不参与排序。
+            collectSegment(rows, collected, queryDTO, tagPatientIds, scopeDeptIds, myTodayIds, null, limit);
+            collectSegment(rows, collected, queryDTO, tagPatientIds, scopeDeptIds, null, myTodayIds, limit);
+        }
+        return toListVOList(rows, todayVisits);
+    }
+
+    /**
+     * 取一段候选并累加到 {@code rows}：已有 {@code limit} 条就不查，已取到的 id 不重复取。
+     *
+     * @param inIds    限定在本段集合内（null/空 = 不限）
+     * @param notInIds 排除的集合（null/空 = 不排）
+     */
+    private void collectSegment(List<BizPatient> rows, Set<Long> collected, PatientPageQueryDTO queryDTO,
+                                List<Long> tagPatientIds, List<Long> scopeDeptIds,
+                                List<Long> inIds, List<Long> notInIds, int limit) {
+        int remain = limit - rows.size();
+        if (remain <= 0) {
+            return;
+        }
+        if (inIds != null && inIds.isEmpty()) {
+            return;
+        }
+        LambdaQueryWrapper<BizPatient> wrapper = buildPatientWrapper(queryDTO, tagPatientIds, scopeDeptIds);
+        wrapper.in(inIds != null, BizPatient::getId, inIds == null ? List.of() : inIds)
+                .notIn(notInIds != null && !notInIds.isEmpty(), BizPatient::getId,
+                        notInIds == null ? List.of() : notInIds)
+                .notIn(!collected.isEmpty(), BizPatient::getId, collected)
+                .orderByDesc(BizPatient::getCreateTime)
+                .orderByDesc(BizPatient::getId);
+        // limit 是本方法算出的 int，非用户输入，无注入面（MP 的分页拦截器在这里用不上：
+        // 下拉不是分页查询，套 limit/page 会再引出一次 count）
+        wrapper.last("LIMIT " + remain);
+        for (BizPatient patient : this.list(wrapper)) {
+            if (collected.add(patient.getId())) {
+                rows.add(patient);
+            }
+        }
+    }
+
+    /** 标签过滤的前置解析：返回 null = 不按标签过滤；非 null 且空 = 该标签无人，调用方直接返回空集 */
+    private List<Long> resolveTagPatientIds(Long tagId) {
+        if (tagId == null) {
+            return null;
+        }
+        return bizPatientTagRelationService.listPatientIdsByTagId(tagId);
+    }
+
+    /** 列表出参装配：标签/预约次数回填、今日就诊标注、脱敏、临床字段裁剪，列表页与下拉共用一个口径 */
+    private List<PatientVO> toListVOList(List<BizPatient> records, Map<Long, TodayVisitVO> todayVisits) {
+        List<PatientVO> voList = records.stream().map(patient -> {
             PatientVO vo = new PatientVO();
             BeanUtils.copyProperties(patient, vo);
             return vo;
@@ -509,8 +613,7 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
                 vo.setMedicalHistory(null);
             }
         }
-        voPageResult.setRecords(voList);
-        return voPageResult;
+        return voList;
     }
 
     @Override

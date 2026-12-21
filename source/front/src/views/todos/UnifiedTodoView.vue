@@ -234,6 +234,11 @@
         <TodoBizActions @handle="(m) => handleFromDetail('deviceRental', m)"/>
       </template>
     </DeviceRentalDetail>
+    <ArrearsDisposalDetail v-model="bizVisible.arrearsDisposal" :id="bizIds.arrearsDisposal">
+      <template v-if="bizTask" #actions>
+        <TodoBizActions @handle="(m) => handleFromDetail('arrearsDisposal', m)"/>
+      </template>
+    </ArrearsDisposalDetail>
   </div>
 </template>
 
@@ -265,6 +270,7 @@ import PriceChangeDetail from '@/views/price/PriceChangeDetail.vue'
 import DrugInboundDetail from '@/views/pharmacy/DrugInboundDetail.vue'
 import ArchiveBorrowDetail from '@/views/medical-record/ArchiveBorrowDetail.vue'
 import DeviceRentalDetail from '@/views/equipment/DeviceRentalDetail.vue'
+import ArrearsDisposalDetail from '@/views/arrears/ArrearsDisposalDetail.vue'
 import TodoBizActions from './TodoBizActions.vue'
 import {loadDictDataMap} from '@/lib/dict-cache'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
@@ -784,6 +790,7 @@ const FLOW_BIZ_DETAIL = {
   DRUG_INBOUND: {visible: 'drugInbound', id: 'drugInbound'},
   ARCHIVE_BORROW: {visible: 'archiveBorrow', id: 'archiveBorrow'},
   DEVICE_RENTAL: {visible: 'deviceRental', id: 'deviceRental'},
+  ARREARS_DISPOSAL: {visible: 'arrearsDisposal', id: 'arrearsDisposal'},
 }
 
 const bizVisible = reactive({
@@ -794,6 +801,7 @@ const bizVisible = reactive({
   drugInbound: false,
   archiveBorrow: false,
   deviceRental: false,
+  arrearsDisposal: false,
 })
 const bizIds = reactive({
   refund: null,
@@ -803,6 +811,7 @@ const bizIds = reactive({
   drugInbound: null,
   archiveBorrow: null,
   deviceRental: null,
+  arrearsDisposal: null,
 })
 // 当前看单对应的任务：已办回看时为 null（不给通过/驳回），待办行才有动作条
 const bizTask = ref(null)

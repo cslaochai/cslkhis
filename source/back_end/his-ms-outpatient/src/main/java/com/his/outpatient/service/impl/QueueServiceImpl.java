@@ -18,6 +18,7 @@ import com.his.outpatient.mapper.QueueMapper;
 import com.his.outpatient.mapper.TriageRecordMapper;
 import com.his.outpatient.mapper.ClincOpdLogMapper;
 import com.his.outpatient.service.QueueService;
+import com.his.outpatient.service.OpdLogStatusService;
 import com.his.outpatient.service.DoctorStatusCacheService;
 import com.his.outpatient.vo.*;
 import com.his.spi.vo.PatientMasterVO;
@@ -81,6 +82,9 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
     private final ClinicSourceFacadeService clinicSourceFacadeService;
 
     private final DutyRosterFacadeService dutyRosterFacadeService;
+
+    /** 就诊状态冗余列同步：签到/叫号接诊/完诊/过号/回队之后必须跟着刷新 */
+    private final OpdLogStatusService opdLogStatusService;
 
     @Override
     public List<BizQueueListVO> getTodayQueueList(QueueTodayQueryDTO queueQueryDTO) {
@@ -328,6 +332,8 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
         if (checkedIn == 0) {
             throw new BusinessException("该患者已签到或挂号状态已变更，请刷新后重试");
         }
+        // 就诊状态冗余列：队列行已建、挂号已签到，「待签到」要立刻翻成「候诊中」
+        opdLogStatusService.refresh(appointInfo.getId());
         return true;
     }
 
@@ -428,6 +434,8 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
                 .in(AppointInfo::getRegistStatus,
                         AppointStatusEnum.REGISTERED.getCode(), AppointStatusEnum.CHECKED_IN.getCode())
                 .set(AppointInfo::getRegistStatus, AppointStatusEnum.ACCEPTED.getCode()));
+        // 就诊状态冗余列：叫号这一刻队列已转「就诊中」，门诊日志同步翻成「就诊中」
+        opdLogStatusService.refresh(queue.getRegistId());
         if (hit == 0) {
             // 已接诊/回诊：2203 早在第一次叫号时传过，不再重复上送
             return;
@@ -590,6 +598,8 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
                     .set(Queue::getEndTime, now)
                     .set(Queue::getWaitDuration, calcMinutes(stale.getStartTime(), now));
             baseMapper.update(null, close);
+            // 被收掉的上一位整体转「已就诊」，就诊状态冗余列跟着刷新
+            opdLogStatusService.refresh(stale.getRegistId());
             if (todayPrevious == null && today.equals(stale.getVisitDate())) {
                 todayPrevious = stale;
             }
@@ -673,6 +683,8 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
                         registInfo.getDeptId(), registInfo.getDeptName(),
                         registInfo.getDoctorId(), registInfo.getDoctorName());
             }
+            // 就诊状态冗余列：「就诊中」要立刻翻成「已就诊」
+            opdLogStatusService.refresh(queue.getRegistId());
         }
         return true;
     }
@@ -712,6 +724,8 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
                 registInfo.setRegistStatus(AppointStatusEnum.OVERDUE.getCode());
                 appointInfoMapper.updateById(registInfo);
             }
+            // 就诊状态冗余列：「候诊中」要立刻翻成「已过号」
+            opdLogStatusService.refresh(queue.getRegistId());
         }
         return true;
     }
@@ -995,6 +1009,8 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
         if (rejoined == 0) {
             throw new BusinessException("该队列状态已变更，重新入队失败，请刷新后重试");
         }
+        // 就诊状态冗余列：过号回队要翻回「候诊中」（不刷新的话门诊日志里这人还是「已过号」）
+        opdLogStatusService.refresh(queue.getRegistId());
         // 把新序号回给前端 —— 护士要知道「现在排第几」，只说"已入队"等于没说
         return newSeq;
     }
@@ -1367,6 +1383,10 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
             return new PageResult<>();
         }
         Page<OpdLogListVO> page = new Page<>(queryDTO.getPageNum(), queryDTO.getPageSize());
+        // count 与列表分开：自动 count 会把队列/账单关联原样带上（每行一次「最新排队行」子查询），
+        // 1 万行实测 3.1s；无「就诊状态」筛选时纯属白算，改走覆盖索引的专用 count（30ms）
+        page.setSearchCount(false);
+        page.setTotal(clincOpdLogMapper.countOpdLogPage(queryDTO));
         IPage<OpdLogListVO> result = clincOpdLogMapper.selectOpdLogPage(page, queryDTO);
         List<OpdLogListVO> records = result.getRecords();
         for (OpdLogListVO vo : records) {
@@ -1383,6 +1403,12 @@ public class QueueServiceImpl extends ServiceImpl<QueueMapper, Queue> implements
         OpdLogStatsVO stats = clincOpdLogMapper.selectOpdLogStats(queryDTO);
         if (stats == null) {
             return new OpdLogStatsVO();
+        }
+        // 平均时长单独一条：只认 biz_queue 覆盖索引，不与状态计数挤在同一聚合里
+        OpdLogStatsVO avg = clincOpdLogMapper.selectOpdLogAvgMinutes(queryDTO);
+        if (avg != null) {
+            stats.setAvgWaitMinutes(avg.getAvgWaitMinutes());
+            stats.setAvgVisitMinutes(avg.getAvgVisitMinutes());
         }
         return stats;
     }

@@ -30,6 +30,7 @@ import com.his.common.exception.BusinessException;
 import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
 import com.his.spi.service.PatientFacadeService;
+import com.his.spi.service.OpdLogStatusFacadeService;
 import com.his.spi.vo.PatientBriefVO;
 import com.his.spi.service.InpatientFacadeService;
 import com.his.spi.vo.AdmissionBriefVO;
@@ -100,6 +101,9 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
     private final InsuranceProperties insuranceProperties;
 
     private final DrgSimService drgSimService;
+
+    /** 就诊状态冗余列：账单收齐/退回/作废后按账单刷新（「未缴费」↔「待签到」靠它翻面） */
+    private final OpdLogStatusFacadeService opdLogStatusFacadeService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -304,6 +308,8 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
         // 账单作废必须给医保清单一个出口：已报盘的发 4102 撤回，没报盘的直接置已作废，
         // 否则清单会留在「待结算」列表里，等着被人报一张账单已经不存在的 4101
         insuranceSettlementService.voidByBill(bill.getId(), dto.getReason());
+        // 账单作废 = 这笔挂号没有欠账了，门诊日志状态要立刻重算
+        opdLogStatusFacadeService.refreshByBill(bill.getId());
         log.info("[取消结算] 账单 {} 作废，解锁记账行 {} 条，原因：{}", bill.getBillNo(), feeIds.size(), dto.getReason());
     }
 
@@ -368,6 +374,8 @@ public class SettlementBillServiceImpl extends ServiceImpl<BizSettlementBillMapp
             }
         }
         this.updateById(bill);
+        // 账单状态变了（付清/部分/全退/未付），门诊日志的「未缴费」↔「待签到」跟着翻面
+        opdLogStatusFacadeService.refreshByBill(bill.getId());
         return bill;
     }
 

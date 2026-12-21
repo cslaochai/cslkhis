@@ -10,14 +10,13 @@
       </div>
     </div>
 
-    <el-tabs v-model="activeTab">
+    <el-tabs v-model="activeTab" :class="{'tabs-header-hidden': !!only}">
       <!-- 病种指标 -->
       <el-tab-pane label="病种指标" name="metrics">
         <el-card class="table-card" shadow="never">
-          <el-table :data="metrics" data-testid="sd-metrics-table" data-fill-table :height="tableMaxHeight">
+          <el-table v-loading="metricLoading" :data="metricPage.records" data-testid="sd-metrics-table" data-fill-table :height="tableMaxHeight">
             <el-table-column label="编码" prop="diseaseCode" width="110"/>
             <el-table-column label="病种" min-width="200" prop="diseaseName" show-overflow-tooltip/>
-            <el-table-column label="纳入前缀" prop="icd10Prefix" width="130"/>
             <el-table-column data-testid="sd-col-cases" label="纳入例数" width="100">
               <template #default="{ row }">{{ row.caseCount }}</template>
             </el-table-column>
@@ -43,25 +42,39 @@
               <template #default="{ row }">{{ row.qcPassedCount }}/{{ row.caseCount }}</template>
             </el-table-column>
           </el-table>
-          <el-empty v-if="!metrics.length" description="暂无病种目录，请先在「病种目录」页签维护"/>
+          <el-pagination v-model:current-page="metricQuery.pageNum" v-model:page-size="metricQuery.pageSize"
+                         :page-sizes="PAGE_SIZES" :total="metricPage.total" class="mt-3 justify-end"
+                         data-testid="sd-metrics-pagination" layout="total, sizes, prev, pager, next"
+                         @current-change="loadMetricPage" @size-change="onMetricSizeChange"/>
         </el-card>
       </el-tab-pane>
 
       <!-- 病种目录 -->
       <el-tab-pane label="病种目录" name="diseases">
-        <el-card class="table-card" shadow="never">
-          <div class="mb-3 flex items-center justify-between">
-            <span class="text-sm text-slate-500">纳入范围按 ICD-10 前缀匹配病案首页主要诊断，多个前缀用逗号分隔</span>
-            <el-button v-perm="'qc:singleDisease:add'" data-testid="sd-disease-add" type="primary"
-                       @click="openDiseaseDlg()">新增病种
-            </el-button>
+        <el-card class="query-card mb-3" shadow="never">
+          <div class="query-grid-wrap">
+            <el-form class="query-grid" label-width="70px">
+              <el-form-item label="关键词">
+                <el-input v-model="diseaseQuery.keyword" clearable data-testid="sd-disease-keyword"
+                          placeholder="病种编码 / 名称 / ICD 前缀" @keyup.enter="doDiseaseSearch"/>
+              </el-form-item>
+            </el-form>
+            <div class="query-grid-ops flex items-start gap-2">
+              <el-button v-perm="'qc:singleDisease:add'" data-testid="sd-disease-add" type="primary"
+                         @click="openDiseaseDlg()">新增病种
+              </el-button>
+              <el-button data-testid="sd-disease-search" type="primary" @click="doDiseaseSearch">查询</el-button>
+              <el-button @click="resetDiseaseSearch">重置</el-button>
+            </div>
           </div>
-          <el-table :data="diseases" data-testid="sd-disease-table" data-fill-table :height="tableMaxHeight">
+        </el-card>
+        <el-card class="table-card" shadow="never">
+          <el-table v-loading="diseaseLoading" :data="diseasePage.records" data-testid="sd-disease-table" data-fill-table :height="tableMaxHeight">
             <el-table-column label="编码" prop="diseaseCode" width="110"/>
-            <el-table-column label="病种名称" min-width="150" prop="diseaseName"/>
-            <el-table-column label="纳入 ICD 前缀" min-width="140" prop="icd10Prefix"/>
-            <el-table-column label="已纳入" prop="caseCount" width="90"/>
-            <el-table-column label="备注" min-width="120" prop="remark" show-overflow-tooltip/>
+            <el-table-column label="病种名称" min-width="240" prop="diseaseName" show-overflow-tooltip/>
+            <el-table-column label="纳入 ICD 前缀" prop="icd10Prefix" width="140"/>
+            <el-table-column label="已纳入" prop="caseCount" width="100"/>
+            <el-table-column label="备注" min-width="200" prop="remark" show-overflow-tooltip/>
             <el-table-column fixed="right" label="操作" width="200">
               <template #default="{ row }">
                 <el-button :icon="Edit" v-perm="'qc:singleDisease:add'" data-testid="sd-disease-edit" link type="primary"
@@ -76,6 +89,10 @@
               </template>
             </el-table-column>
           </el-table>
+          <el-pagination v-model:current-page="diseaseQuery.pageNum" v-model:page-size="diseaseQuery.pageSize"
+                         :page-sizes="PAGE_SIZES" :total="diseasePage.total" class="mt-3 justify-end"
+                         data-testid="sd-disease-pagination" layout="total, sizes, prev, pager, next"
+                         @current-change="loadDiseasePage" @size-change="onDiseaseSizeChange"/>
         </el-card>
       </el-tab-pane>
 
@@ -164,7 +181,7 @@
     </el-tabs>
 
     <!-- 病种维护 -->
-    <SingleDiseaseEdit v-model="diseaseDlg" :row="diseaseRow" @saved="loadAll"/>
+    <SingleDiseaseEdit v-model="diseaseDlg" :row="diseaseRow" @saved="refreshDisease"/>
 
     <!-- 手工纳入 -->
     <SingleDiseaseEnrollAdd v-model="enrollDlg" :diseases="diseases" @saved="refreshCaseAndMetrics"/>
@@ -192,7 +209,9 @@ import {
   deleteDisease,
   getMetrics,
   listCasePage,
+  listDiseasePage,
   listDiseases,
+  listMetricPage,
   reportCase,
 } from '@/api/singleDisease';
 import {CircleCheck, Delete, Edit, Search} from '@element-plus/icons-vue'
@@ -204,9 +223,18 @@ const CURATIVE = {1: '治愈', 2: '好转', 3: '未愈', 4: '死亡', 5: '其他
 const QC_STATUS_TEXT = {0: '待质控', 1: '通过', 2: '异常'};
 const QC_TAG = {0: 'info', 1: 'success', 2: 'danger'};
 const ENROLL_WAY = {1: '自动扫描', 2: '手工纳入'};
-const activeTab = ref('metrics');
+// only：专项质控把三个页签平铺到自己那一行里，本组件只渲染其中一段，自己的页签行藏掉
+const props = defineProps({only: {type: String, default: null}});
+const activeTab = ref(props.only || 'metrics');
 const diseases = ref([]);
+// 顶部总览的数据源：全量指标（分母是全院纳入例数，必须全量算），与表格分页不是同一份
 const metrics = ref([]);
+const metricQuery = ref({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE});
+const metricPage = ref({records: [], total: 0});
+const metricLoading = ref(false);
+const diseaseQuery = ref({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, keyword: ''});
+const diseasePage = ref({records: [], total: 0});
+const diseaseLoading = ref(false);
 const casePage = ref({records: [], total: 0});
 const caseQuery = ref({
   pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, diseaseId: null,
@@ -235,6 +263,42 @@ const loadAll = async () => {
   diseases.value = d?.data || [];
   metrics.value = m?.data || [];
 };
+// 病种目录 / 病种指标都是服务端分页：目录是长期维护的清单，指标按病种逐行，行数都会长
+const loadDiseasePage = async () => {
+  diseaseLoading.value = true;
+  try {
+    const res = await listDiseasePage(diseaseQuery.value);
+    diseasePage.value = res?.data || {records: [], total: 0};
+  } finally {
+    diseaseLoading.value = false;
+  }
+};
+const loadMetricPage = async () => {
+  metricLoading.value = true;
+  try {
+    const res = await listMetricPage(metricQuery.value);
+    metricPage.value = res?.data || {records: [], total: 0};
+  } finally {
+    metricLoading.value = false;
+  }
+};
+const doDiseaseSearch = () => {
+  diseaseQuery.value.pageNum = 1;
+  loadDiseasePage();
+};
+const resetDiseaseSearch = () => {
+  diseaseQuery.value.keyword = '';
+  diseaseQuery.value.pageNum = 1;
+  loadDiseasePage();
+};
+const onDiseaseSizeChange = () => {
+  diseaseQuery.value.pageNum = 1;
+  loadDiseasePage();
+};
+const onMetricSizeChange = () => {
+  metricQuery.value.pageNum = 1;
+  loadMetricPage();
+};
 const loadCases = async () => {
   loading.value = true;
   try {
@@ -245,8 +309,15 @@ const loadCases = async () => {
   }
 };
 onMounted(async () => {
-  await loadAll();
-  await loadCases();
+  // 被专项质控接管页签时只拉自己那一段（总览条的分母是全量指标，仍要 loadAll）
+  if (props.only) {
+    await loadAll();
+    if (props.only === 'metrics') await loadMetricPage();
+    else if (props.only === 'diseases') await loadDiseasePage();
+    else if (props.only === 'cases') await loadCases();
+    return;
+  }
+  await Promise.all([loadAll(), loadDiseasePage(), loadMetricPage(), loadCases()]);
 });
 
 const doSearch = () => {
@@ -278,7 +349,7 @@ const doDeleteDisease = (d) => {
         const res = await deleteDisease(d.id);
         if (res?.code === 200) {
           ElMessage.success('已删除');
-          loadAll();
+          refreshDisease();
         }
       }).catch(() => {
   });
@@ -288,10 +359,17 @@ const enrollDlg = ref(false);
 const openEnroll = () => {
   enrollDlg.value = true;
 };
-// 纳入/质控保存后：病例列表与病种指标都要刷新
+// 纳入/质控保存后：病例列表、病种指标与目录的「已纳入」都要刷新
 const refreshCaseAndMetrics = () => {
   loadAll();
   loadCases();
+  loadDiseasePage();
+  loadMetricPage();
+};
+// 目录增删改后：下拉与分页表格一起刷
+const refreshDisease = () => {
+  loadAll();
+  loadDiseasePage();
 };
 const doAutoEnroll = (d) => {
   ElMessageBox.confirm(`按 ICD 前缀「${d.icd10Prefix}」扫描全部出院首页并自动纳入「${d.diseaseName}」？`, '自动扫描', {type: 'info'})
@@ -300,8 +378,7 @@ const doAutoEnroll = (d) => {
         if (res?.code === 200) {
           const r = res.data || {};
           ElMessage.success(`扫描 ${r.scanned} 份，纳入 ${r.enrolled}，跳过 ${(r.skipped || []).length}`);
-          loadAll();
-          loadCases();
+          refreshCaseAndMetrics();
         }
       }).catch(() => {
   });

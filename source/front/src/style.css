@@ -455,6 +455,29 @@ body {
     overscroll-behavior: contain;
 }
 
+/* ---------- 医保结算清单详情：整框限高，只让 __body 滚 ----------
+   清单详情是「多段只读信息 + 三张表」，不分页也不拆页签，内容必然长过视口。
+   整框不设上限 → 撑出视口、.el-overlay-dialog 出滚动条（浏览器右侧多一条，标题跟着滚走）。
+   这里把上限压到 88vh，标题/关闭键固定，只有内容区滚；三张表各自 max-height 内滚，
+   费用明细再长也不会把弹框顶穿。全局写的原因同 .patient-detail-dialog（EP 渲染，scoped 不命中）。 */
+.insurance-detail-dialog {
+    display: flex;
+    flex-direction: column;
+    max-height: 88vh;
+    margin-bottom: 0;
+}
+
+.insurance-detail-dialog .el-dialog__header {
+    flex: none;
+}
+
+.insurance-detail-dialog .el-dialog__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
 /* ---------- 标签页 ---------- */
 .el-tabs__item {
     font-weight: 500;
@@ -472,17 +495,20 @@ body {
 }
 
 /* ---------- 模块中心页内页签（.module-tabs）----------
-   检验/检查/输血/病历评阅/公共卫生/专科质控/医疗安全/透析/档案/检查预约 这 10 个入口
-   原来用 el-tabs 的 type="border-card"：灰底方框 + 内容区自带内边距，和站内其它页签
-   （系统管理 → 日志审计那种白底下划线）两副面孔，且与页内自己的 query-card/table-card 嵌套。
-   统一收成一条白色卡片条：只框住页签行，内容区留给页面自己的卡片。 */
+   检验/检查/输血/病历评阅/公共卫生/专科质控/医疗安全/透析/档案/检查预约 这 10 个入口。
+   上一版把页签行单独框成一张白色卡片条（白底 + 边框 + 圆角 + 阴影 + 44px），页签自己
+   长了一张卡片，和系统管理 → 日志审计那种「页签直接贴在内容上方、只留一条 1px 分隔线」
+   是两副面孔；专项质控里外层（临床路径/单病种质控）与内层（路径模板/在径管理…）各长
+   一条，就是两条白条上下叠着。
+   统一按日志审计口径：页签行透明、无边框无阴影无内边距，40px 高，下方一条 1px 分隔线。
+   （全站页签只有这一处定义，类名保留，9 个模块中心页的模板都不用改。） */
 .module-tabs .el-tabs__header {
     margin: 0 0 12px;
-    padding: 0 8px;
-    background: #fff;
-    border: 1px solid var(--his-card-border);
-    border-radius: var(--his-radius);
-    box-shadow: var(--his-shadow-sm);
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
 }
 
 .module-tabs .el-tabs__nav-wrap::after {
@@ -491,9 +517,9 @@ body {
 }
 
 .module-tabs .el-tabs__item {
-    height: 44px;
+    height: 40px;
     font-size: 14px;
-    line-height: 44px;
+    line-height: 40px;
     color: #4B5B6B;
 }
 
@@ -503,6 +529,12 @@ body {
 
 .module-tabs .el-tabs__item:hover {
     color: var(--his-primary);
+}
+
+/* 被上级页面接管页签行的子视图（专项质控把 7 个页签平铺成一行，子视图只负责一个页签）：
+   子视图自己的页签行要藏掉，只留内容。 */
+.tabs-header-hidden > .el-tabs__header {
+    display: none;
 }
 
 /* ---------- 标签 ---------- */
@@ -675,12 +707,22 @@ main p, main span, main div {
    所以这里必须写全局样式，不能写在组件的 <style scoped> 里。
    =================================================================== */
 .patient-search-popper.el-popper {
-    /* 下拉要比输入框宽（:fit-input-width="false" 才生效），否则富信息卡片被压成一行 */
+    /* 宽度跟随输入框（组件已开 fit-input-width，EP 按输入框宽写内联 width），
+       只有输入框比 520px 还窄时才由 min-width 兜到 520px。
+       固定 520px 的老写法在急诊登记这类 760px 弹窗里比输入框（约 620px）还窄，
+       四行富信息被挤成多次换行 —— 用户体感是「下拉比框短、患者信息跑出去了」。 */
     min-width: 520px !important;
-    width: 520px !important;
+    max-width: min(760px, 92vw);
     border-radius: 12px;
     box-shadow: 0 14px 40px rgba(9, 47, 84, 0.18);
     border: 1px solid var(--his-card-border);
+}
+
+/* EP 默认 .el-select-dropdown__wrap 只有 274px 高：四行富卡片按 92px 起算，
+   一张多一点就到底，第二张卡从中间被切断（看着像「信息被遮住」）。
+   按视口留白取小值，避免弹在窗口下半部时溢出屏幕。 */
+.patient-search-popper .el-select-dropdown__wrap {
+    max-height: min(460px, 62vh);
 }
 
 .patient-search-popper .el-select-dropdown__list,
@@ -1037,7 +1079,7 @@ main p, main span, main div {
     border: 1px solid var(--his-card-border);
 }
 
-/* 仅挂号下拉压缩卡片：全局搜索（520px）保持原样，避免两处形状分歧 */
+/* 仅挂号下拉压缩卡片：全局搜索（≥520px，跟随输入框）保持原样，避免两处形状分歧 */
 .appointment-patient-popper .ps-avatar {
     width: 34px;
     height: 34px;
@@ -1153,11 +1195,26 @@ main p, main span, main div {
     padding: 0;
 }
 
-/* 关闭按钮在右下角：页脚常驻、只占 48px，别让 body 抢高度 */
-.board-console-dialog .el-dialog__footer {
-    flex: none;
-    padding: 8px 16px;
-    border-top: 1px solid #e5e7eb;
+/* 关闭键只在右上角一个：EP 原生 headerbtn，放大成 32×32 便于墙屏远距离点中 */
+.board-console-dialog .el-dialog__headerbtn {
+    top: 8px;
+    right: 12px;
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    font-size: 18px;
+}
+
+.board-console-dialog .el-dialog__headerbtn:hover {
+    background: #f1f5f9;
+}
+
+.board-console-dialog .el-dialog__headerbtn .el-dialog__close {
+    color: #475569;
+}
+
+.board-console-dialog .el-dialog__headerbtn:hover .el-dialog__close {
+    color: #0f172a;
 }
 
 /* 墙屏页（门诊/急诊/手术室）按「视口 - 顶栏 - 外边距」算高度，弹框里视口还是弹框外那个，

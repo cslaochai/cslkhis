@@ -55,6 +55,37 @@ public class CssdPackVO {
     private String statusText;
 
     /**
+     * 来源单据类型（0-供应室直收 1-手术申请）
+     */
+    private Integer sourceType;
+    private String sourceTypeText;
+    /**
+     * 来源单据ID（手术申请单ID）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long sourceId;
+    /**
+     * 来源单据号（快照）
+     */
+    private String sourceNo;
+    /**
+     * 来源摘要（患者/手术名称快照）
+     */
+    private String sourceDesc;
+    /**
+     * 回收申请批次号（同次申请多只包共用）
+     */
+    private String applyGroupNo;
+    /**
+     * 同批申请包数
+     */
+    private Integer applyQty;
+    /**
+     * 回收交接差异说明
+     */
+    private String diffNote;
+
+    /**
      * 申请人（临床科室发起回收的护士）
      */
     private String applyBy;

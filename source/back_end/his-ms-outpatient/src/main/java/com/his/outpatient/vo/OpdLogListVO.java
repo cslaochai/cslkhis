@@ -47,6 +47,11 @@ public class OpdLogListVO {
      */
     private Boolean charged;
 
+    /**
+     * 结算方式（1-全自费 2-医保联网），取挂号信息 settlement_type
+     */
+    private Integer settlementType;
+
     // 患者
 
     /**

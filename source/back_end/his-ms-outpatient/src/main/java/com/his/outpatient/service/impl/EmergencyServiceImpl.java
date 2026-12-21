@@ -12,6 +12,7 @@ import com.his.common.enums.*;
 import com.his.outpatient.mapper.*;
 import com.his.outpatient.service.EmergencyService;
 import com.his.outpatient.service.DutyRosterService;
+import com.his.outpatient.service.OpdLogStatusService;
 import com.his.outpatient.trigger.EmergencyStaleCloseJob;
 import com.his.outpatient.support.EmergencyObservationPolicy;
 import com.his.outpatient.support.EmergencyWaitPolicy;
@@ -150,6 +151,9 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
      * 接诊医生职称码只读窄口（定价档位推导用）
      */
     private final SysEmployeeTitleMapper sysEmployeeTitleMapper;
+
+    /** 就诊状态冗余列同步：急诊直录/接诊/离院之后必须跟着刷新 */
+    private final OpdLogStatusService opdLogStatusService;
 
     /**
      * 滞留候诊收口（急诊单跨日没人动时自动转离院）。进页面顺手跑，10 分钟最多一次。
@@ -606,6 +610,9 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         queue.setIsOverdue(YesOrNoEnum.NO.getCode());
         queue.setCallCount(0);
         queueMapper.insert(queue);
+
+        // 就诊状态冗余列：急诊直录也是「一条挂号 + 一条候诊队列」，门诊日志要能查到「候诊中」
+        opdLogStatusService.refresh(appointInfo.getId());
 
         return true;
     }
@@ -1069,6 +1076,9 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
                 }
             }
         }
+        // 就诊状态冗余列：急诊的接诊/离院/转住院同样要落到门诊日志
+        //（跨日已收口的行不回写，但队列/挂号状态没动，重算结果与原值一致，不会倒回历史）
+        opdLogStatusService.refresh(appointInfo.getId());
     }
 
     /**

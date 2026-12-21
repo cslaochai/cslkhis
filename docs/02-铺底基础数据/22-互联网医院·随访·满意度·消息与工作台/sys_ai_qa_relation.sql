@@ -1,4 +1,4 @@
--- sys_ai_qa_relation  铺底数据：360 行（按主键序 自 dev 库 2026-12-04 导出）
+-- sys_ai_qa_relation  铺底数据：356 行（按主键序 自 dev 库 2026-12-04 导出）
 SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 START TRANSACTION;
@@ -30,7 +30,7 @@ VALUES
 (2480000000000000606, 'biz_adverse_event', 'patient_id', 'biz_patient', 'patient_id', 1, '关联患者', 1, 26, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000607, 'biz_adverse_event', 'visit_id', 'biz_visit', 'visit_id', 1, '关联就诊 biz_regist_info.id（可空）', 1, 27, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000608, 'biz_ai_draft_diff', 'dept_id', 'sys_department', 'id', 2, '接诊科室ID', 1, 28, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
-(2480000000000000609, 'biz_ai_draft_diff', 'doctor_id', 'sys_employee', 'id', 2, '终审医师ID', 1, 29, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
+(2480000000000000609, 'biz_ai_draft_diff', 'doctor_id', 'sys_employee', 'id', 2, '终审医生ID', 1, 29, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000610, 'biz_ai_draft_diff', 'patient_id', 'biz_patient', 'patient_id', 1, '患者ID', 1, 30, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000611, 'biz_anesthesia_followup', 'admission_id', 'biz_admission', 'admission_id', 1, '入院ID', 1, 31, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000612, 'biz_anesthesia_followup', 'patient_id', 'biz_patient', 'patient_id', 1, '患者ID', 1, 32, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
@@ -260,6 +260,8 @@ VALUES
 (2480000000000000840, 'biz_pivas_item', 'admission_id', 'biz_admission', 'admission_id', 1, '入院ID（冗余）', 1, 260, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000841, 'biz_pivas_item', 'patient_id', 'biz_patient', 'patient_id', 1, '患者ID（冗余）', 1, 261, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000842, 'biz_pivas_item', 'ward_id', 'sys_ward', 'ward_id', 2, '病区ID（快照）', 1, 262, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
+(2480000000000000843, 'biz_prepay', 'admission_id', 'biz_admission', 'admission_id', 1, '入院ID', 1, 263, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
+(2480000000000000844, 'biz_prepay', 'patient_id', 'biz_patient', 'patient_id', 1, '患者ID', 1, 264, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000845, 'biz_prescription', 'doctor_id', 'sys_employee', 'id', 2, '医生ID', 1, 265, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000846, 'biz_prescription', 'patient_id', 'biz_patient', 'patient_id', 1, '患者ID', 1, 266, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000847, 'biz_prescription_audit_log', 'prescription_id', 'biz_prescription', 'id', 1, '处方 id', 1, 267, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),

@@ -187,4 +187,9 @@ public interface SystemConfigKeyConst {
      * 停费费用类别（逗号分隔码值，对应 ArrearsFeeClassEnum）：药品/手术/输血不受此配置影响，永不拦截
      */
     public static final String CHARGE_ARREARS_STOP_CLASSES = "charge.arrears.stop_classes";
+
+    /**
+     * 绿色通道免停费（1-开启 0-关闭）：胸痛/卒中/创伤中心患者住院期间不停费、不催缴
+     */
+    public static final String CHARGE_ARREARS_GREEN_CHANNEL_EXEMPT = "charge.arrears.green_channel_exempt";
 }

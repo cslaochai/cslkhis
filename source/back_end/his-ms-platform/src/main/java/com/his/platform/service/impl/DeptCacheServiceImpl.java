@@ -21,7 +21,11 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class DeptCacheServiceImpl implements DeptCacheService {
 
-    private static final String DEPT_CACHE_PREFIX = "sys:dept:brief:";
+    /**
+     * 摘要缓存键。加字段必须升版（v2 因 DeptBriefVO 增 subjectCode）：旧缓存里没有该 key，
+     * 反序列化得到 null 会让「专科对口」这类新校验静默放行，而 TTL 24 小时足够把问题藏一整天。
+     */
+    private static final String DEPT_CACHE_PREFIX = "sys:dept:brief:v2:";
 
     private static final long CACHE_EXPIRE_HOURS = 24;
 
@@ -77,6 +81,7 @@ public class DeptCacheServiceImpl implements DeptCacheService {
         vo.setLocation(department.getLocation());
         vo.setContactPhone(department.getContactPhone());
         vo.setDeptType(department.getDeptType());
+        vo.setSubjectCode(department.getSubjectCode());
         vo.setNodeType(department.getNodeType());
         vo.setStatus(department.getStatus());
         vo.setOutpatientAuditorId(department.getOutpatientAuditorId());

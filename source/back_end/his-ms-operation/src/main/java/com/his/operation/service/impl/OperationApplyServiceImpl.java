@@ -106,6 +106,21 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     private static final String STALE_CANCEL_REASON = "超期未执行（跨日自动作废）";
 
     /**
+     * 待排期申请单的作废时长（小时）：申请了却一直没排上台。
+     *
+     * <p>择期手术的现实节奏是「当天申请、次日排台、48 小时内上台」。过了这个窗口还没排上的单，
+     * 要么患者已经出院/改保守治疗，要么临床已改方案——留着只会把手术排班台堆成几百条废单
+     * （2026-12-17~12-21 排台断链期间积了 700 条就是这样来的）。
+     *
+     * <p>注意与 {@link #OCCUPY_HOURS} 区分：那条管的是「排上台但没定版」的占位，
+     * 这条管的是「根本没排上」的申请单，靠 apply_time 判，不看 planned_start_time。
+     */
+    private static final long PENDING_ABANDON_HOURS = 48;
+
+    /** 待排期超时作废的原因文案。 */
+    private static final String ABANDON_CANCEL_REASON = "超 48 小时未排台，自动作废（临床已无需手术或患者已出院）";
+
+    /**
      * 审批层级（1-科主任 2-医务科）
      */
     private static final int APPROVAL_LEVEL_DEPT = 1;
@@ -1317,6 +1332,41 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                         entity.getApplyNo(), entity.getPlannedStartTime(), entity.getPatientName(),
                         OperationApplyStatusEnum.getLabel(beforeStatus));
             }
+        }
+        closed += abandonNeverScheduled(operatorId, operatorName);
+        return closed;
+    }
+
+    /**
+     * 待排期积压清理：申请超过 {@link #PENDING_ABANDON_HOURS} 小时、从头到尾没排上台的单，作废并写明原因。
+     *
+     * <p>为什么单独一段：{@link #expireStale()} 原来只认「planned_start_time 早于今日」，
+     * 而待排期的单 planned_start_time 是空的，永远命中不了——排台链路一断，这些单就永久挂在待排里，
+     * 越积越多（实测 700 条），手术排班台、器械清点待建单全被它们占着。
+     */
+    private int abandonNeverScheduled(Long operatorId, String operatorName) {
+        LocalDateTime cutoff = LocalDateTime.now().minusHours(PENDING_ABANDON_HOURS);
+        List<BizOperationApply> abandoned = bizOperationApplyMapper.selectList(new LambdaQueryWrapper<BizOperationApply>()
+                .eq(BizOperationApply::getOperationStatus, OperationApplyStatusEnum.PENDING_SCHEDULE.getCode())
+                .isNull(BizOperationApply::getPlannedStartTime)
+                .lt(BizOperationApply::getApplyTime, cutoff));
+        int closed = 0;
+        for (BizOperationApply entity : abandoned) {
+            entity.setOperationStatus(OperationApplyStatusEnum.CANCELLED.getCode());
+            entity.setCancelReason(ABANDON_CANCEL_REASON);
+            entity.setCancelDoctorId(operatorId);
+            entity.setCancelDoctorName(operatorName);
+            entity.setCancelTime(TimeUtil.nowSeconds());
+            int rows = bizOperationApplyMapper.update(entity, new LambdaUpdateWrapper<BizOperationApply>()
+                    .eq(BizOperationApply::getId, entity.getId())
+                    .eq(BizOperationApply::getOperationStatus, OperationApplyStatusEnum.PENDING_SCHEDULE.getCode()));
+            if (rows > 0) {
+                closed++;
+            }
+        }
+        if (closed > 0) {
+            log.info("[手术] 待排期超 {} 小时未排台自动作废 {} 条（申请 {} 之前）",
+                    PENDING_ABANDON_HOURS, closed, cutoff);
         }
         return closed;
     }

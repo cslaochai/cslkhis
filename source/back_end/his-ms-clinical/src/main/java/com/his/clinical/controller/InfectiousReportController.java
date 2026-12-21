@@ -6,6 +6,7 @@ import com.his.clinical.dto.InfectiousReportDTO;
 import com.his.clinical.dto.InfectiousReportPageQueryDTO;
 import com.his.clinical.service.InfectiousReportService;
 import com.his.clinical.vo.InfectiousReportVO;
+import com.his.spi.vo.ReportPreviewVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -125,5 +126,16 @@ public class InfectiousReportController {
     @PostMapping("/notifyOverdue")
     public Result<Integer> notifyOverdue() {
         return Result.success(infectiousReportService.notifyOverdue());
+    }
+
+    /**
+     * 报文预览：按疾控录入界面的字段口径分段给出报卡内容与缺失项，供人工照此抄录到直报系统。
+     * 用于「传染病报告卡」页的报文弹框，不改变任何业务状态。
+     */
+    @PreAuthorize("hasAuthority('emr:infectiousReport:list')")
+    @Operation(summary = "报文预览（分段字段 + 缺失项提醒，不改状态）")
+    @GetMapping("/preview")
+    public Result<ReportPreviewVO> preview(@RequestParam Long id) {
+        return Result.success(infectiousReportService.preview(id));
     }
 }

@@ -609,6 +609,9 @@
 
     <!-- 登记详情（只读，已拆至 DeathCertificateRegisterDetail.vue，按登记 id 自取详情） -->
     <DeathCertificateRegisterDetail v-model="rdVisible" :dict="dict" :id="rdId"/>
+
+    <!-- 报文预览：死因监测分段字段 + 死因链明细 + 可复制等宽全文，人工带到监测系统照抄 -->
+    <ReportPayloadPreview v-model="payloadVisible" :preview="payloadData" :loading="payloadLoading"/>
   </div>
 </template>
 
@@ -628,13 +631,14 @@ import OpCell from '@/components/his/OpCell.vue';
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Plus, Printer, Promotion, Refresh, Search, Warning, View, CircleCheck, CircleClose, Edit, RefreshRight, EditPen} from '@element-plus/icons-vue'
+import {Delete, Plus, Printer, Promotion, Refresh, Search, Warning, View, CircleCheck, CircleClose, Edit, RefreshRight, EditPen, Document} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {patientGenderText} from '@/lib/patientGender'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue'
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue'
+import ReportPayloadPreview from '@/components/his/ReportPayloadPreview.vue'
 import {
   certAudit,
   certIssue,
@@ -648,6 +652,7 @@ import {
   getCertDetail,
   getCertListPage,
   getCertPendingListPage,
+  getCertReportPreview,
   getDeathStats,
   getRegisterAdmissions,
   getRegisterBase,
@@ -1347,6 +1352,25 @@ const showRegisterDetail = (row) => {
 /** 台账行的可编辑判定：草稿/已审核可改，已开具与已作废走状态动作 */
 const certEditable = (row) => [CS.DRAFT, CS.AUDITED].includes(Number(row.certStatus))
 
+// ---------------- 报文预览（只读，不改状态；可复制文本由 ReportPayloadPreview 内部拼） ----------------
+const payloadVisible = ref(false)
+const payloadLoading = ref(false)
+const payloadData = ref(null)
+const showCertPayload = async (row) => {
+  payloadData.value = null
+  payloadVisible.value = true
+  payloadLoading.value = true
+  try {
+    const res = await getCertReportPreview(row.id)
+    payloadData.value = res.code === 200 ? res.data : null
+  } catch (e) {
+    // 报错由 request.js 统一提示，这里只留痕
+    console.error('load death cert preview failed', e)
+  } finally {
+    payloadLoading.value = false
+  }
+}
+
 onMounted(async () => {
   await loadDicts()
   await reloadAll()
@@ -1355,6 +1379,7 @@ onMounted(async () => {
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
 const opActions = (row) => [
   {label: '详情', icon: View, testid: 'cert-detail-' + row.certNo, on: () => showCertDetail(row)},
+  {label: '报文', icon: Document, show: Number(row.certStatus) === CS.ISSUED, testid: 'cert-payload-' + row.certNo, on: () => showCertPayload(row)},
   {label: '修改', icon: Edit, type: 'primary', show: (certEditable(row)) && (hasPerm('ipd:deathCertificate:add')), testid: 'cert-edit-' + row.certNo, on: () => openCertEdit(row.id)},
   {label: '审核', icon: CircleCheck, type: 'primary', show: (Number(row.certStatus) === CS.DRAFT) && (hasPerm('ipd:deathCertificate:edit')), testid: 'cert-audit-' + row.certNo, on: () => onAudit(row)},
   {label: '签发', icon: EditPen, type: 'success', show: (Number(row.certStatus) === CS.AUDITED) && (hasPerm('ipd:deathCertificate:edit')), testid: 'cert-issue-' + row.certNo, on: () => onIssue(row)},

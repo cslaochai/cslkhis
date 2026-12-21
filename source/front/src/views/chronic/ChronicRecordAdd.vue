@@ -1,5 +1,7 @@
 <template>
   <el-dialog v-model="visible" destroy-on-close title="慢病建档（建档即认定）" width="560px">
+    <el-alert v-if="qualification && !qualification.qualified" :closable="false" :title="qualification.reason"
+              class="!mb-3" data-testid="chronic-form-noqual" show-icon type="error"/>
     <el-form label-width="110px">
       <el-form-item label="患者" required>
         <PatientSelect v-model="form.patientId" :selected-patient="patientEcho" data-testid="chronic-form-patient"
@@ -8,8 +10,8 @@
       <el-form-item label="慢病病种" required>
         <el-select v-model="form.diseaseCode" data-testid="chronic-form-disease" filterable style="width:100%"
                    @change="onDiseaseChange">
-          <el-option v-for="d in diseaseDict" :key="d.dictValue" :label="`${d.dictLabel}（${d.dictValue}）`"
-                     :value="d.dictValue"/>
+          <el-option v-for="d in diseaseDict" :key="d.dictValue" :value="d.dictValue"
+                     :label="`${d.dictLabel}（${d.dictValue}）${regularSet.has(d.dictValue) ? '' : ' · 非本科室常规'}`"/>
         </el-select>
       </el-form-item>
       <el-form-item label="慢病名称" required>
@@ -22,7 +24,8 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :loading="submitting" data-testid="chronic-form-save" type="primary" @click="onSubmit">保存并认定
+      <el-button :disabled="!qualified" :loading="submitting" data-testid="chronic-form-save" type="primary"
+                 @click="onSubmit">保存并认定
       </el-button>
       <el-button @click="visible = false">取消</el-button>
     </template>
@@ -42,7 +45,7 @@
 import {computed, onMounted, reactive, ref, watch} from 'vue'
 import {ElMessage} from 'element-plus'
 import PatientSelect from '@/components/his/PatientSelect.vue'
-import {upsertChronicRecord} from '@/api/chronic'
+import {upsertChronicRecord, getEnrollQualification} from '@/api/chronic'
 import {DICT_TYPE, loadDictDataList} from '@/lib/dict-cache'
 
 const props = defineProps({
@@ -63,6 +66,22 @@ onMounted(async () => {
   diseaseDict.value = await loadDictDataList(DICT_TYPE.CHRONIC_DISEASE)
 })
 
+// ---------- 认定资格（职称 + 本科室常规病种）----------
+// 服务端 upsert/review 各自复核；这里只决定「保存按钮能不能点」和「病种是否标注非本科室常规」。
+// 拿不到资格（接口异常）时按「未限制」放行，不因一次网络抖动挡住建档。
+const qualification = ref(null)
+const qualified = computed(() => qualification.value?.qualified !== false)
+const regularSet = computed(() => new Set(qualification.value?.regularDiseaseCodes || []))
+const loadQualification = async () => {
+  try {
+    const res = await getEnrollQualification()
+    qualification.value = res.data || null
+  } catch (e) {
+    console.error('加载慢病认定资格失败', e)
+    qualification.value = null
+  }
+}
+
 const submitting = ref(false)
 const form = reactive({patientId: null, patientName: '', patientNo: '', diseaseCode: '', diseaseName: '', remark: ''})
 
@@ -76,6 +95,8 @@ const patientEcho = computed(() => {
 // 每次打开清空表单（与拆分前 onCreate 口径一致）；带预填时用预填覆盖
 watch(() => props.modelValue, (v) => {
   if (!v) return
+  // 每次打开都重取资格：职称/科室可能刚被改过，缓存一次会给出错误的按钮状态
+  loadQualification()
   Object.assign(form, {patientId: null, patientName: '', patientNo: '', diseaseCode: '', diseaseName: '', remark: ''})
   const p = props.preset
   if (p) {

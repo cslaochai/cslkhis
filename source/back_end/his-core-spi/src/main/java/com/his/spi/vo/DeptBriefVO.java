@@ -50,6 +50,12 @@ public class DeptBriefVO {
     private String deptType;
 
     /**
+     * 诊疗科目代码（sys_department.subject_code，去点格式如 0304；未维护为空白）
+     * <p>慢病认定按「专科对口」收口用：调用方须自行容错空白与历史「03.04」带点写法。
+     */
+    private String subjectCode;
+
+    /**
      * 节点类型（0-医疗机构 1-管理片区 2-临床科室 3-医技科室 4-药剂科室 5-行政后勤 6-医疗辅助 7-其他）
      * <p>排班单元、开诊科室等「必须是真人上班的地方」按它过滤，片区与行政后勤不能入选。
      */

@@ -9,6 +9,11 @@ export function listDiseases() {
   return request({ url: '/qc/singleDisease/diseaseList', method: 'get' })
 }
 
+/** 病种目录分页（编码/名称/ICD 前缀检索） */
+export function listDiseasePage(data) {
+  return request({ url: '/qc/singleDisease/diseaseListPage', method: 'post', data })
+}
+
 /** 病种目录新增/修改（编码唯一） */
 export function upsertDisease(data) {
   return request({ url: '/qc/singleDisease/diseaseUpsert', method: 'post', data })
@@ -47,4 +52,9 @@ export function listCasePage(data) {
 /** 病种指标（治愈率/死亡率/平均住院日/平均费用） */
 export function getMetrics() {
   return request({ url: '/qc/singleDisease/metrics', method: 'get' })
+}
+
+/** 病种指标分页 */
+export function listMetricPage(data) {
+  return request({ url: '/qc/singleDisease/metricListPage', method: 'post', data })
 }

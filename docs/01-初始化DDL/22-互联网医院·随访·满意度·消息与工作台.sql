@@ -750,7 +750,8 @@ CREATE TABLE `sys_message` (
   PRIMARY KEY (`message_id`),
   UNIQUE KEY `uk_message_no` (`message_no`),
   KEY `idx_receiver` (`receiver_id`,`read_status`),
-  KEY `idx_send_time` (`send_time`)
+  KEY `idx_send_time` (`send_time`),
+  KEY `idx_message_biz` (`biz_type`,`biz_id`,`handle_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='消息通知';
 
 -- ----------------------------

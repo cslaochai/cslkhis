@@ -5,6 +5,12 @@ export function getPatientList(params) {
     return request.post('/patient/listPage', params)
 }
 
+// 患者下拉候选（选患者组件专用）：只取前 N 条、不查总数。
+// listPage 要算 total，等于把四个字段的 %kw% 全表比一遍；下拉从不显示「共 N 条」，所以走这条。
+export function getPatientSelectList(params) {
+    return request.post('/patient/selectListPage', params)
+}
+
 // 获取患者详情
 export function getPatientDetail(id) {
     return request.get('/patient/getById', {params: {patientId: id}})

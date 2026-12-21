@@ -205,6 +205,10 @@ public interface BizCodeConst {
      */
     String REFUND_APPLY_NO_KEY_PREFIX = "REFUND_APPLY";
     /**
+     * 欠费处置申请号（挂账/救助基金/院内减免审批单）
+     */
+    String ARREARS_DISPOSAL_NO_KEY_PREFIX = "ARREARS_DISPOSAL";
+    /**
      * 处方流转单号（开方到配药/发药之间的流转记录）
      */
     String RX_FLOW_NO_KEY_PREFIX = "RX_FLOW";
@@ -722,6 +726,10 @@ public interface BizCodeConst {
      * 退费申请单号前缀（RA）
      */
     String REFUND_APPLY_NO_PREFIX = "RA";
+    /**
+     * 欠费处置申请号前缀（AD = Arrears Disposal）
+     */
+    String ARREARS_DISPOSAL_NO_PREFIX = "AD";
     /**
      * 处方流转单号前缀（RXF，与处方号 RX 分两条流水）
      */

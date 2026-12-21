@@ -20,8 +20,9 @@ public interface BizArrearsPolicyMapper extends BaseMapper<BizArrearsPolicy> {
      *
      * <p>口径必须与 {@code InpatientAccountService.arrearsView} 逐项对应（同一个患者两个页面两个欠费额
      * 就等于没有口径）：已发生 = L1 应收净额（{@code fee_status<>4} 的正负行合计）；
-     * 已收 = 账单上直接收的钱（{@code bill_id IS NOT NULL}，收正退负净额）；本系统不设住院预交金，没有院前预存。
-     * 只列在院（admit_status=1）；欠费 = max(0, 已发生 − 已收) > 0，按欠费额倒序。
+     * 已收 = 账单上直接收的钱（{@code bill_id IS NOT NULL}，收正退负净额）；本系统不设住院预交金，没有院前预存；
+     * 已核销 = 欠费处置审批通过并核销落账的金额（{@code apply_status=3}），核销不是收款、不进支付流水，只在这里减。
+     * 只列在院（admit_status=1）；欠费 = max(0, 已发生 − 已收 − 已核销) > 0，按欠费额倒序。
      */
     @Select("""
             <script>
@@ -34,7 +35,7 @@ public interface BizArrearsPolicyMapper extends BaseMapper<BizArrearsPolicy> {
                      d.dept_name AS deptName, a.diagnosis AS diagnosis,
                      a.admit_time AS admitTime,
                      IFNULL(fr.tot, 0) AS chargedAmount,
-                     GREATEST(IFNULL(fr.tot, 0) - IFNULL(bc.net, 0), 0) AS arrearsAmount
+                     GREATEST(IFNULL(fr.tot, 0) - IFNULL(bc.net, 0) - IFNULL(wo.off, 0), 0) AS arrearsAmount
                 FROM biz_admission a
                 JOIN biz_patient p ON p.id = a.patient_id AND p.del_flag = 0
                 LEFT JOIN sys_department d ON d.id = a.dept_id AND d.del_flag = 0
@@ -46,6 +47,10 @@ public interface BizArrearsPolicyMapper extends BaseMapper<BizArrearsPolicy> {
                             WHERE del_flag = 0 AND txn_status = 1 AND bill_id IS NOT NULL
                               AND encounter_type = 2 GROUP BY encounter_id) bc
                        ON bc.encounter_id = a.admission_id
+                LEFT JOIN (SELECT admission_id, SUM(apply_amount) off FROM biz_arrears_disposal
+                            WHERE del_flag = 0 AND apply_status = 3
+                            GROUP BY admission_id) wo
+                       ON wo.admission_id = a.admission_id
                WHERE a.del_flag = 0 AND a.admit_status = 1
             ) t
             WHERE t.arrearsAmount &gt; 0

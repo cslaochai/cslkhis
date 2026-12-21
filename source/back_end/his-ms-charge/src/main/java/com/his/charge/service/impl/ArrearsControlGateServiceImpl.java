@@ -5,6 +5,8 @@ import com.his.charge.service.ArrearsControlGateService;
 import com.his.charge.service.InpatientAccountService;
 import com.his.charge.support.ArrearsPolicySettings;
 import com.his.common.enums.ArrearsFeeClassEnum;
+import com.his.common.util.TextUtil;
+import com.his.spi.service.GreenChannelFacadeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -32,11 +34,20 @@ public class ArrearsControlGateServiceImpl implements ArrearsControlGateService 
 
     private final InpatientAccountService inpatientAccountService;
 
+    private final GreenChannelFacadeService greenChannelFacadeService;
+
     @Override
     public CheckResult checkNewOrder(OrderCheck command) {
         // 先看开关：关闭时一条参数都不用再读（开医嘱是高频路径）
         if (!arrearsPolicySettings.stopEnabled() || command == null || command.getAdmissionId() == null) {
             return CheckResult.allow();
+        }
+        // 绿色通道优先于额度：胸痛/卒中/创伤的时间窗不容许等家属缴费，达线也不拦
+        if (arrearsPolicySettings.greenChannelExempt()) {
+            String greenChannel = greenChannelFacadeService.greenChannelOf(command.getAdmissionId());
+            if (TextUtil.hasText(greenChannel)) {
+                return CheckResult.allow();
+            }
         }
         BigDecimal stopLine = arrearsPolicySettings.stopLine();
         if (stopLine.signum() <= 0) {

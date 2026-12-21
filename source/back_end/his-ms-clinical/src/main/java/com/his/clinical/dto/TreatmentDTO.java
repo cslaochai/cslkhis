@@ -50,6 +50,13 @@ public class TreatmentDTO {
          */
         @JsonFormat(pattern = "yyyy-MM-dd")
         private LocalDate endDate;
+
+        /**
+         * 执行工位类别（7-治疗室）。给了就只出该工位项目开出的疗程，且不再按开单科室切数据
+         * ——门诊治疗室是全院公共执行区（换药/拆线/雾化/导尿/导管维护），各科门诊患者都来做。
+         */
+        @AllowedValues(values = {"1", "2", "3", "4", "5", "6", "7", "9"}, message = "工位类别取值不合法")
+        private Integer stationKind;
     }
 
     @Data
@@ -171,6 +178,13 @@ public class TreatmentDTO {
          */
         @JsonFormat(pattern = "yyyy-MM-dd")
         private LocalDate endDate;
+
+        /**
+         * 执行工位类别（7-治疗室）。给了就按治疗项目归口收口，且不再按开单科室切数据——
+         * 门诊治疗室是全院公共执行区，患者来自各科门诊。
+         */
+        @AllowedValues(values = {"1", "2", "3", "4", "5", "6", "7", "9"}, message = "工位类别取值不合法")
+        private Integer stationKind;
     }
 
     @Data

@@ -38,6 +38,9 @@
         <el-table-column label="申请人" width="100">
           <template #default="{ row }">{{ row.applyBy || '' }}</template>
         </el-table-column>
+        <el-table-column label="来源" min-width="170" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.sourceDesc || row.sourceTypeText || '科室自送' }}</template>
+        </el-table-column>
         <el-table-column label="灭菌方式" width="100">
           <template #default="{ row }">{{ methodText(row.sterilizeMethod) }}</template>
         </el-table-column>
@@ -166,19 +169,29 @@ const openAdvance = (row) => {
   advanceVisible.value = true;
 };
 // ---------------- 回收确认（临床科室申请过来的 0-待回收） ----------------
-// 无表单的纯动作，按规范留页面（ElMessageBox 确认），不另拆弹框
+// 无表单的纯动作，按规范留页面（ElMessageBox 确认），不另拆弹框；
+// 交接差异说明走 prompt：缺件/破损/临时加包必须当场说清楚，写进追溯节点
 const confirmReceive = async (row) => {
+  const source = row.sourceDesc ? `来源：${row.sourceDesc}${row.sourceNo ? '（' + row.sourceNo + '）' : ''}。` : '';
+  let diffNote = '';
   try {
-    await ElMessageBox.confirm(
-        `确认回收器械包「${row.packName}」（${row.deptName || '未填科室'} 申请）？确认后进入清洗流程。`,
-        '回收确认', {type: 'warning', confirmButtonText: '确认回收', cancelButtonText: '取消'});
+    const {value} = await ElMessageBox.prompt(
+        `${source}确认回收「${row.packName}」（${row.deptName || '未填科室'} 送交）？确认后进入清洗流程。与申请不一致时请在下方写明原因。`,
+        '回收确认', {
+          type: 'warning',
+          confirmButtonText: '确认回收',
+          cancelButtonText: '取消',
+          inputType: 'textarea',
+          inputPlaceholder: '可不填；缺件、破损、临时加包请写明',
+        });
+    diffNote = (value || '').trim();
   } catch {
     return; // 用户点了取消
   }
   try {
-    const res = await cssdReceiveConfirm({packId: row.id});
+    const res = await cssdReceiveConfirm({packId: row.id, diffNote: diffNote || undefined});
     if (res.code === 200) {
-      ElMessage.success('已确认回收');
+      ElMessage.success(diffNote ? '已确认回收，差异已记入追溯链' : '已确认回收');
       loadList();
     }
   } catch (e) {

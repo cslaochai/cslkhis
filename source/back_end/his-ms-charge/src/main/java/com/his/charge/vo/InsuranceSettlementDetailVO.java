@@ -340,4 +340,43 @@ public class InsuranceSettlementDetailVO implements Serializable {
      * 账单行列表：4101 报文与合规审核共用的同一份明细口径
      */
     private List<BizSettlementBillItem> items;
+
+    // 清单编码明细（合规审核里维护的那一份，未报盘时就是待上报内容）
+
+    /**
+     * 诊断明细：主要诊断 + 其他诊断
+     */
+    private List<SettlementDiagnosisVO> diagnoses;
+
+    /**
+     * 手术操作明细
+     */
+    private List<SettlementOperationVO> operations;
+
+    // 报盘留痕（最近一次 4101 报文）
+
+    /**
+     * 最近一次上传报文的 HIS 流水号
+     */
+    private String uploadTradeNo;
+
+    /**
+     * 最近一次上传报文状态：0-待发送 1-回执成功 2-回执失败 3-已被撤销
+     */
+    private Integer uploadReportStatus;
+
+    /**
+     * 最近一次上传的医保回执号
+     */
+    private String uploadReceiptNo;
+
+    /**
+     * 报文里的诊断段：已报盘时这是医保端真正收到的那几条，与清单编码明细可能不是同一份
+     */
+    private List<SettlementDiagnosisVO> reportedDiagnoses;
+
+    /**
+     * 报文里的手术操作段
+     */
+    private List<SettlementOperationVO> reportedOperations;
 }

@@ -35,6 +35,12 @@ public class IcdStdResolveVO implements Serializable {
     private String ybCode;
 
     /**
+     * 医保目录名称（仅 state=1 时非空）。清单与报文里的诊断/手术名称必须用它，
+     * 临床名称进报文会被医保端判「编码与名称不符」。
+     */
+    private String ybName;
+
+    /**
      * 候选医保码（state=2 时为全部候选；其余为空列表）
      */
     private List<String> candidates;

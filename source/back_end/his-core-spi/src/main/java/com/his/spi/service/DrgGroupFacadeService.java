@@ -22,4 +22,18 @@ public interface DrgGroupFacadeService {
      * @return 与入参等长、同序的入组结果
      */
     List<DrgGroupResultVO> group(List<DrgGroupFactsDTO> factsList);
+
+    /**
+     * 病案首页保存后按住院 encounterId 重跑一次入组（仅对已出院的首页生效）。
+     *
+     * <p>为什么需要这条：分组原来只在「出院结算出账」时触发，编码员补完主诊断 ICD 后
+     * 组号永远是空的，要人工去模拟页点一次。首页保存是编码补录的唯一出口，必须顺手重跑。
+     *
+     * <p>静默跳过的三种情况（都不抛异常，首页保存是病历链路的核心动作）：
+     * 首页未建、主诊断编码为空、尚未出院（在院草稿随保存反复入组没有意义）。
+     *
+     * @param admissionId 住院 encounterId（= 病案首页 admission_id）
+     * @return true=写出了分组结果；false=按上述情形跳过
+     */
+    boolean regroupByAdmission(Long admissionId);
 }

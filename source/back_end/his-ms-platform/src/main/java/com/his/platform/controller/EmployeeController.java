@@ -108,13 +108,15 @@ public class EmployeeController {
      * 岗位调配：只整体替换某员工的岗位（角色 × 科室），不更新档案其他字段。
      * 用于「员工管理 → 岗位调配」独立弹框保存。
      * 权限独立于 org:employee:add：调配员只改岗位归属，不开档案新增/编辑（583 起）。
+     *
+     * <p>data 带回排班影响提示（被移出/失效的科室里还挂着未来排班）：只提示不拦截，
+     * 前端据此在保存成功后追加一条 warning。
      */
     @Operation(summary = "保存员工岗位调配")
     @PreAuthorize("hasAuthority('org:employee:post')")
     @PostMapping("/postsUpsert")
-    public Result<Void> postsUpsert(@RequestBody @Valid EmployeePostUpsertDTO upsertDTO) {
-        sysEmployeeService.savePosts(upsertDTO.getId(), upsertDTO.getPosts());
-        return Result.success("岗位保存成功", null);
+    public Result<String> postsUpsert(@RequestBody @Valid EmployeePostUpsertDTO upsertDTO) {
+        return Result.success("岗位保存成功", sysEmployeeService.savePosts(upsertDTO.getId(), upsertDTO.getPosts()));
     }
 
     /**

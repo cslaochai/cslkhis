@@ -1,7 +1,6 @@
 package com.his.charge.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -12,9 +11,7 @@ import com.his.charge.entity.DrgSimResult;
 import com.his.common.enums.DrgSimStatusEnum;
 import com.his.charge.mapper.DrgSimMapper;
 import com.his.charge.service.DrgSimService;
-import com.his.charge.support.DrgFacts;
-import com.his.charge.support.DrgGroupDiagnosis;
-import com.his.charge.support.DrgGrouper;
+import com.his.charge.support.DrgResultWriter;
 import com.his.charge.support.DrgScheme;
 import com.his.charge.support.DrgSchemeCache;
 import com.his.charge.vo.DrgDiagPrefixVO;
@@ -25,8 +22,8 @@ import com.his.charge.vo.DrgSummaryRowVO;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -44,9 +41,8 @@ import java.util.stream.Collectors;
 public class DrgSimServiceImpl extends ServiceImpl<DrgSimMapper, DrgSimResult> implements DrgSimService {
 
     private final DrgSimMapper drgSimMapper;
-    private final DrgGrouper grouper;
+    private final DrgResultWriter drgResultWriter;
     private final DrgSchemeCache drgSchemeCache;
-    private final DrgGroupDiagnosis drgGroupDiagnosis;
 
     /**
      * 金额归一到两位小数；没有值就是 null，不兜 0。
@@ -61,81 +57,28 @@ public class DrgSimServiceImpl extends ServiceImpl<DrgSimMapper, DrgSimResult> i
 
     @Transactional(rollbackFor = Exception.class)
     public DrgSimVO.SimResult simulate(DrgSimDTO.Simulate dto) {
-        DrgSummaryRowVO s = drgSimMapper.selectSummary(dto.getSummaryId());
-        if (s == null) {
-            throw new BusinessException("病案首页不存在");
+        // 落库统一走 DrgResultWriter：与出院结算自动分组、定时补跑、首页保存重跑共用同一份实现，
+        // 否则同一条病案在模拟页与结算链路上会出现两个组码、两个金额
+        DrgResultWriter.Outcome outcome = drgResultWriter.write(dto.getSummaryId(),
+                dto.getIcdCode(), dto.getIcdName(), dto.getVersion(), currentOperator());
+        if (!outcome.written()) {
+            throw new BusinessException(DrgResultWriter.SKIP_NO_SUMMARY.equals(outcome.skipReason())
+                    ? "病案首页不存在"
+                    : "该首页主诊断编码为空，请先补录 ICD 编码再模拟");
         }
-        String icd = TextUtil.hasText(dto.getIcdCode()) ? dto.getIcdCode().trim() : s.getMainDiagnosisCode();
-        String icdName = TextUtil.hasText(dto.getIcdName()) ? dto.getIcdName().trim() : s.getMainDiagnosisName();
-        if (!TextUtil.hasText(icd)) {
-            throw new BusinessException("该首页主诊断编码为空，请先补录 ICD 编码再模拟");
-        }
-        // 分组事实全量取自首页明细：主手术可有多条，其他手术（QTSS）与联合手术判定有关，不能只取第一条
-        List<String> mainOpers = List.of();
-        List<String> otherOpers = List.of();
-        List<String> otherDiags = List.of();
-        if (s.getAdmissionId() != null) {
-            mainOpers = drgSimMapper.selectMainOperCodes(s.getAdmissionId());
-            otherOpers = drgSimMapper.selectOtherOperCodes(s.getAdmissionId());
-            otherDiags = drgSimMapper.selectOtherDiagCodes(s.getAdmissionId());
-        }
-        BigDecimal actual = money(s.getActualAmount());
+        return toSimVo(outcome.row());
+    }
 
-        // 版本必须来自显式入参或"医保付费"参数配置，不做任何代码兜底
-        String version = TextUtil.hasText(dto.getVersion()) ? dto.getVersion().trim() : drgSchemeCache.requireVersion();
-        DrgFacts facts = new DrgFacts(icd, mainOpers, otherDiags, otherOpers,
-                s.getGender(), s.getAge(), s.getAgeUnit(), s.getBirthWeight());
-        DrgGrouper.GroupResult g = grouper.group(facts, version);
-        boolean grouped = g.grouped();
-        BigDecimal pay = g.payStandard();
-        // 支付标准未下发时盈亏算不出来，留 null，不拿 0 减实际费用冒充超支
-        BigDecimal profit = grouped && pay != null ? money(pay.subtract(actual)) : null;
-
-        // upsert：每首页每版本一条，重跑覆盖（含软删行复活）
-        DrgSimResult r = drgSimMapper.selectOne(new LambdaQueryWrapper<DrgSimResult>()
-                .eq(DrgSimResult::getSummaryId, dto.getSummaryId())
-                .eq(DrgSimResult::getVersion, version)
-                .last("LIMIT 1"));
-        boolean create = r == null;
-        if (create) {
-            r = new DrgSimResult();
-            r.setSummaryId(dto.getSummaryId());
-            r.setCreateBy(UserUtils.getCurrentUser().getRealName());
+    /**
+     * 当前操作人姓名（无登录态时兜 system，审计列不允许留空）
+     */
+    private String currentOperator() {
+        try {
+            return UserUtils.getCurrentUser().getRealName();
+        } catch (Exception e) {
+            log.warn("[DRG分组] 取当前操作人失败，按 system 记：{}", e.getMessage());
+            return "system";
         }
-        r.setPatientName(s.getPatientName());
-        r.setMainDiagCode(icd);
-        r.setMainDiagName(icdName);
-        r.setIsSurgery(s.getIsSurgery());
-        r.setInpatientDays(s.getInpatientDays());
-        r.setDrgCode(g.drgCode());
-        r.setDrgName(g.drgName());
-        r.setMdcCode(g.mdcCode());
-        r.setVersion(version);
-        r.setWeight(g.weight());
-        r.setPayStandard(pay);
-        r.setActualAmount(actual);
-        r.setProfitAmount(profit);
-        r.setSimStatus(g.ambiguous() ? DrgSimStatusEnum.AMBIGUOUS.getCode()
-                : grouped ? DrgSimStatusEnum.GROUPED.getCode() : DrgSimStatusEnum.UNGROUPED.getCode());
-        r.setRuleNote(drgGroupDiagnosis.explain(g.ruleNote(), facts, g.grouped(), g.ambiguous()));
-        r.setUpdateBy(UserUtils.getCurrentUser().getRealName());
-        if (create) {
-            try {
-                drgSimMapper.insert(r);
-            } catch (DuplicateKeyException e) {
-                // 并发 upsert 兜底：uk_summary(summary_id, version) 拦截了同键并发插入，
-                // 说明另一事务已建行 —— 改为按 (summary_id, version) 覆盖，与「重跑覆盖」语义一致
-                int rows = drgSimMapper.update(r, new LambdaUpdateWrapper<DrgSimResult>()
-                        .eq(DrgSimResult::getSummaryId, r.getSummaryId())
-                        .eq(DrgSimResult::getVersion, version));
-                if (rows == 0) {
-                    throw e;
-                }
-            }
-        } else {
-            drgSimMapper.updateById(r);
-        }
-        return toSimVo(r);
     }
 
     /**
@@ -378,30 +321,25 @@ public class DrgSimServiceImpl extends ServiceImpl<DrgSimMapper, DrgSimResult> i
      * <p>静默跳过的三种情况：
      * <ol>
      *   <li>encounterId 为空（防御式：结算链路 encounterId 理论上必填，但有人调错了别炸）</li>
-     *   <li>找不到首页（住院出院结算完成时首页可能还没归档，病历归档链路稍后会再触发一次）</li>
+     *   <li>找不到首页（住院出院结算完成时首页可能还没归档）</li>
      *   <li>首页主诊断编码为空（编码员还没补录，返回 null 让结算正常走完，页面上显示「未分组」）</li>
      * </ol>
      * 上述三种情况都返回 null，绝不抛异常 —— 出院结算是医院核心流程，分组是可选增强。
+     *
+     * <p><b>必须 REQUIRES_NEW</b>：调用方（出院结算出账、首页保存）都在自己的事务里用 try-catch 兜分组异常，
+     * 若本方法加入调用方事务，异常会把外层事务标记 rollback-only —— catch 根本兜不住，
+     * 结算在提交时抛 {@code UnexpectedRollbackException}，正是「分组失败把结算带崩」。
+     * 独立事务后，内层回滚只回滚分组这一笔，外层照常提交。
      */
     @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public DrgSimVO.SimResult simulateByEncounter(Long encounterId, String version) {
-        if (encounterId == null) {
+        DrgResultWriter.Outcome outcome = drgResultWriter.writeByEncounter(encounterId, version, currentOperator());
+        if (!outcome.written()) {
+            log.info("[DRG分组] encounterId={} {}，跳过分组", encounterId, outcome.skipReason());
             return null;
         }
-        DrgSummaryRowVO s = drgSimMapper.selectSummaryByEncounter(encounterId);
-        if (s == null) {
-            log.info("[DRG分组] encounterId={} 首页尚未创建，跳过分组", encounterId);
-            return null;
-        }
-        if (!TextUtil.hasText(s.getMainDiagnosisCode())) {
-            log.info("[DRG分组] encounterId={} (summaryId={}) 主诊断编码为空，跳过分组，等编码员补录后手动触发",
-                    encounterId, s.getSummaryId());
-            return null;
-        }
-        DrgSimDTO.Simulate dto = new DrgSimDTO.Simulate();
-        dto.setSummaryId(s.getSummaryId());
-        dto.setVersion(version);
-        return simulate(dto);
+        return toSimVo(outcome.row());
     }
 
     private DrgSimVO.SimResult toSimVo(DrgSimResult r) {

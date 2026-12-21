@@ -51,6 +51,12 @@ public enum BizTypeEnum {
     DRUG_AUDIT("drugaudit", "处方审核结果"),
     DRUG_STOCK("stock", "缺药库存预警"),
 
+    /* ---------- 消毒供应域 ---------- */
+    // cssd-recycle：临床/手术室护士发起器械包回收申请 → 投「去回收」待办给持 asset:cssd:edit 的供应室岗位。
+    // bizId 是回收申请批次号（纯数字 yyyyMMdd+6 位流水），同一批多只包共用一条待办；
+    // 该批次每只包都完成回收确认后由 CssdServiceImpl 闭环，缺件未收则保持待处理。
+    CSSD_RECYCLE("cssd-recycle", "器械包待回收"),
+
     /* ---------- 病历域 ---------- */
     EMR_ARCHIVE("emr-arch", "病历归档超期"),
     EMR_QC("emr-qc", "病历质控问题"),
@@ -82,6 +88,11 @@ public enum BizTypeEnum {
     /* ---------- 财务医保域 ---------- */
     SETTLE("settle", "医保结算结果"),
     ARREARS("arrears", "欠费提醒"),
+    // drg-ungrouped：出院病案未入组（主诊断未编码 / 编码未命中病组 / 官方歧义组）→ 投给病案编码员，
+    // 闭环动作是「补录 ICD 后重跑入组」，重跑出组即由 DrgRegroupTrigger 自动置已处理。
+    // 与 code-task 分码：code-task 是编码任务退修（临床发起的退修单），这里是 DRG 自动链路的补编码待办，
+    // 混成一条码会让收件箱里两种处置口径互相顶掉。
+    DRG_UNGROUPED("drg-ungrouped", "DRG 未入组待补编码"),
 
     /* ---------- 系统域 ---------- */
     NOTICE("notice", "系统公告"),

@@ -85,6 +85,14 @@ const CATALOG = {
         severity: 'warning', kind: 'task',
         owner: '手术室护士', permissions: ['ipd:operationCount:list', 'ipd:operationCount:edit'],
     },
+    // 接通发送方（CssdServiceImpl.apply）：临床/手术室护士发起器械包回收申请 → 投「去回收」待办
+    // 给持 asset:cssd:edit 的供应室岗位。同一批多只包共用一条（bizId = 申请批次号），
+    // 批次全部回收确认后由 CssdServiceImpl.closeRecycleTodoIfDone 闭环，缺件未收保持待处理。
+    'cssd-recycle': {
+        label: '器械包待回收', tagClass: 'bg-amber-100 text-amber-700',
+        severity: 'warning', kind: 'task',
+        owner: '供应室', permissions: ['asset:cssd:edit'],
+    },
     // 接通发送方（EmergencyServiceImpl.escalateOverdue）：急诊候诊超过该分诊级别的应接诊时限
     // → 催办给派单医生；无人认领的发当班医生/科室主任；严重超时两路一起发。
     // 闭环动作是「接诊」（status 离开候诊即不再被扫到），不是在收件箱点已读 → 待办型，
@@ -294,6 +302,15 @@ const CATALOG = {
         severity: 'warning', kind: 'notify',
         owner: '收费员', permissions: ['portal:messages:view'],
     },
+    // 接通发送方（DrgRegroupTrigger，charge，每 5 分钟扫已出院病案）：主诊断未编码 / 编码未命中病组 / 官方歧义组
+    // → 投「补编码」待办给持编码处置权的病案编码员（按权限码圈人，排除系统管理员）。
+    // 待办型：就地补录 ICD 后由首页保存链路立即重跑入组，出组即 closeTodoByBiz 自动闭环；
+    // 24 小时同人同病案判重，补录期不会一天催 288 次。不跳页：处置动作就在病案首页/编码任务池里。
+    'drg-ungrouped': {
+        label: 'DRG 未入组待补编码', tagClass: 'bg-amber-100 text-amber-700',
+        severity: 'warning', kind: 'task',
+        owner: '病案编码员', permissions: ['emr:codeTask:edit'],
+    },
     // 收费/支付回执（库内历史码值，his-ms-charge 发出）：已收款结果通知，收费员查阅即可
     pay: {
         label: '支付结果', tagClass: 'bg-teal-100 text-teal-700',
@@ -412,6 +429,7 @@ const PAYLOAD_FIELD_LABELS = {
     noticeNo: '通知单号',
     noticeTypeText: '通知类别',
     doctorName: '告知医师',
+    summaryId: '病案首页ID',
 }
 
 /** payload 是 JSON 字符串（SysMessageVO.payload 为 String），脏数据不能把详情表打断 */

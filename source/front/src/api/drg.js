@@ -49,6 +49,11 @@ export function drgWeightRate() {
   return request.get('/report/drg/weight/rate')
 }
 
+// 权重覆盖度（当前生效版本：正常病组总数 / 已落权重 / 缺权重 + 费率是否已配置）
+export function drgWeightCoverage(version) {
+  return request.get('/report/drg/weight/coverage', {params: version ? {version} : {}})
+}
+
 // 维护单个 DRG 组权重（服务端联动重算支付标准）
 export function upsertDrgWeight(data) {
   return request.post('/report/drg/weight/weightUpsert', data)

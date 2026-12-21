@@ -6,6 +6,14 @@
         当前状态
         <el-tag :type="cssdStatusTag(detail.status)">{{ statusText(detail.status) }}</el-tag>
       </div>
+      <div class="text-xs text-gray-500 mb-3">
+        来源：{{ detail.sourceDesc || detail.sourceTypeText || '科室自送' }}<span v-if="detail.sourceNo">（{{ detail.sourceNo }}）</span>
+        <span v-if="detail.applyBy"> · 申请人 {{ detail.applyBy }}</span>
+        <span v-if="detail.applyGroupNo"> · 回收批次 {{ detail.applyGroupNo }}（共 {{ detail.applyQty || 1 }} 只）</span>
+      </div>
+      <div v-if="detail.diffNote" class="text-xs mb-3" style="color: #e6a23c">
+        交接差异：{{ detail.diffNote }}
+      </div>
       <el-timeline data-testid="cssd-trace-timeline">
         <el-timeline-item v-for="t in detail.traces || []" :key="t.id"
                           :timestamp="`${fmtTime(t.nodeTime)} · ${t.operatorName || ''}`"

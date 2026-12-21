@@ -1,5 +1,5 @@
 -- 领域：21-专项质控与专科管理（路径·抗菌药物·VTE·营养·体检·透析·监护）
--- 库：hn_biz_his    表数：27
+-- 库：hn_biz_his    表数：29
 -- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
@@ -174,6 +174,53 @@ CREATE TABLE `biz_checkup_record` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='体检登记';
 
 -- ----------------------------
+-- biz_checkup_report  体检报告（总检-终检两级签发）
+-- ----------------------------
+CREATE TABLE `biz_checkup_report` (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `report_no` varchar(32) COLLATE utf8mb4_general_ci NOT NULL COMMENT '体检报告编号（唯一）',
+  `record_id` bigint NOT NULL COMMENT '体检登记ID',
+  `record_no` varchar(32) COLLATE utf8mb4_general_ci NOT NULL DEFAULT '' COMMENT '体检编号（快照）',
+  `patient_id` bigint NOT NULL DEFAULT '0' COMMENT '体检人ID',
+  `patient_name` varchar(50) COLLATE utf8mb4_general_ci NOT NULL COMMENT '体检人姓名（快照）',
+  `gender` tinyint COMMENT '性别（1-男 2-女 9-未知）',
+  `age` int COMMENT '年龄（快照）',
+  `package_name` varchar(100) COLLATE utf8mb4_general_ci NOT NULL COMMENT '套餐名称（快照）',
+  `checkup_date` date COMMENT '体检日期',
+  `report_status` tinyint NOT NULL DEFAULT '0' COMMENT '报告状态（0-草稿 1-待审核 2-已签发 3-已退回）',
+  `conclusion` varchar(1000) COLLATE utf8mb4_general_ci COMMENT '总检结论',
+  `suggestion` varchar(1000) COLLATE utf8mb4_general_ci COMMENT '总检建议',
+  `abnormal_summary` varchar(2000) COLLATE utf8mb4_general_ci COMMENT '异常项目汇总（签发时快照）',
+  `infectious_summary` varchar(1000) COLLATE utf8mb4_general_ci COMMENT '防疫/传染病项目阳性汇总（签发时快照）',
+  `write_by` varchar(64) COLLATE utf8mb4_general_ci COMMENT '总检医师（提交人）',
+  `write_by_id` bigint COMMENT '总检医师员工ID',
+  `write_time` datetime COMMENT '总检提交时间',
+  `audit_by` varchar(64) COLLATE utf8mb4_general_ci COMMENT '终审医师（审核签发人）',
+  `audit_by_id` bigint COMMENT '终审医师员工ID',
+  `audit_time` datetime COMMENT '审核时间',
+  `audit_opinion` varchar(500) COLLATE utf8mb4_general_ci COMMENT '审核意见',
+  `issue_time` datetime COMMENT '签发时间',
+  `pdf_path` varchar(300) COLLATE utf8mb4_general_ci COMMENT '签名报告PDF路径',
+  `pdf_hash` varchar(64) COLLATE utf8mb4_general_ci COMMENT 'PDF文件SHA-256',
+  `pdf_sign` text COLLATE utf8mb4_general_ci COMMENT 'PDF文件签名值（Base64）',
+  `pdf_cert_id` bigint COMMENT 'PDF签名证书ID',
+  `pdf_signed_time` datetime COMMENT 'PDF签名时刻',
+  `version` int NOT NULL DEFAULT '1' COMMENT '报告版本（退回重出递增）',
+  `create_by` varchar(64) COLLATE utf8mb4_general_ci NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_by` varchar(64) COLLATE utf8mb4_general_ci NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(500) COLLATE utf8mb4_general_ci COMMENT '备注',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_checkup_report_no` (`report_no`),
+  UNIQUE KEY `uk_checkup_report_record` (`record_id`),
+  KEY `idx_checkup_report_status` (`report_status`,`checkup_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='体检报告（总检-终检两级签发）';
+
+-- ----------------------------
 -- biz_checkup_result  体检结果明细
 -- ----------------------------
 CREATE TABLE `biz_checkup_result` (
@@ -191,6 +238,12 @@ CREATE TABLE `biz_checkup_result` (
   `abnormal_flag` tinyint NOT NULL DEFAULT '0' COMMENT '异常标志（0-正常 1-异常 2-待查）',
   `summary_text` varchar(500) COMMENT '单项小结/建议',
   `checker_name` varchar(50) COMMENT '检查/检验医师',
+  `tech_record_id` bigint NOT NULL DEFAULT '0' COMMENT '医技执行记录ID（0-未下医技单）',
+  `tech_record_type` tinyint COMMENT '医技记录类型（1-检验 2-检查）',
+  `tech_record_no` varchar(32) COMMENT '医技执行记录号（快照）',
+  `tech_record_status` tinyint COMMENT '医技记录状态快照（检查1-7，检验1-8）',
+  `result_source` tinyint NOT NULL DEFAULT '1' COMMENT '结果来源（1-体检录入 2-医技回传）',
+  `public_health_flag` tinyint NOT NULL DEFAULT '0' COMMENT '防疫/传染病项目（0-否 1-是）',
   `result_time` datetime COMMENT '结果录入时间',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
   `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
@@ -201,7 +254,8 @@ CREATE TABLE `biz_checkup_result` (
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
-  KEY `idx_record` (`record_id`)
+  KEY `idx_record` (`record_id`),
+  KEY `idx_checkup_result_tech` (`tech_record_type`,`tech_record_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='体检结果明细';
 
 -- ----------------------------
@@ -656,6 +710,7 @@ CREATE TABLE `biz_pathway` (
   `dept_id` bigint COMMENT '适用科室ID',
   `dept_name` varchar(128) COMMENT '适用科室名称（快照）',
   `diagnosis` varchar(255) COMMENT '适用病种/诊断',
+  `icd10_prefix` varchar(128) COMMENT '准入ICD-10编码前缀（逗号分隔）',
   `enroll_criteria` varchar(500) COMMENT '准入标准',
   `exclude_criteria` varchar(500) COMMENT '排除标准',
   `discharge_criteria_text` varchar(2000) COMMENT '出院标准（文本，逐条列出可核对条件）',
@@ -695,9 +750,12 @@ CREATE TABLE `biz_pathway_enroll` (
   `dept_id` bigint COMMENT '入院科室ID（快照）',
   `dept_name` varchar(128) COMMENT '入院科室名称（快照）',
   `diagnosis` varchar(255) COMMENT '入院诊断',
+  `admit_time` datetime COMMENT '入院时间（快照）',
   `enroll_date` date NOT NULL DEFAULT (curdate()) COMMENT '入径日期',
   `enroll_by` varchar(64) COMMENT '入径操作人',
   `enroll_time` datetime COMMENT '入径时间',
+  `consent_signed` tinyint NOT NULL DEFAULT '0' COMMENT '知情同意签署（0-未签 1-已签）',
+  `enroll_source` tinyint NOT NULL DEFAULT '1' COMMENT '入径来源（1-医生站 2-质控代录）',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-在径 2-已完成 3-已退径）',
   `finish_date` date COMMENT '完成/退径日期',
   `finish_by` varchar(64) COMMENT '完成/退径操作人',
@@ -717,6 +775,37 @@ CREATE TABLE `biz_pathway_enroll` (
   KEY `idx_enroll_pathway` (`pathway_id`),
   KEY `idx_enroll_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='临床路径入径记录';
+
+-- ----------------------------
+-- biz_pathway_noenroll  临床路径不入径登记
+-- ----------------------------
+CREATE TABLE `biz_pathway_noenroll` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花）',
+  `admission_id` bigint NOT NULL DEFAULT '0' COMMENT '入院ID',
+  `patient_id` bigint NOT NULL DEFAULT '0' COMMENT '患者ID',
+  `patient_no` varchar(64) COMMENT '患者编号（快照）',
+  `patient_name` varchar(128) COMMENT '患者姓名（快照）',
+  `dept_id` bigint COMMENT '入院科室ID（快照）',
+  `dept_name` varchar(128) COMMENT '入院科室名称（快照）',
+  `diagnosis` varchar(255) COMMENT '入院诊断（快照）',
+  `reason_type` tinyint NOT NULL DEFAULT '0' COMMENT '不入径原因类型（1-不符合准入标准 2-患者拒绝 3-合并症/禁忌 4-费用/经济原因 5-其他）',
+  `reason` varchar(255) COMMENT '原因说明',
+  `recorder_id` bigint COMMENT '登记人（员工ID）',
+  `recorder_name` varchar(64) COMMENT '登记人姓名',
+  `record_time` datetime COMMENT '登记时间',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(512) COMMENT '备注',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  KEY `idx_noenroll_admission` (`admission_id`),
+  KEY `idx_noenroll_dept` (`dept_id`),
+  KEY `idx_noenroll_reason` (`reason_type`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='临床路径不入径登记';
 
 -- ----------------------------
 -- biz_pathway_step  临床路径步骤
@@ -819,6 +908,8 @@ CREATE TABLE `biz_treatment_apply` (
   `apply_time` datetime NOT NULL DEFAULT (now()) COMMENT '申请时间',
   `execute_time` datetime COMMENT '执行时间',
   `apply_status` tinyint NOT NULL DEFAULT '0' COMMENT '申请状态（0-待执行 1-已执行 2-已取消）',
+  `pay_status` tinyint NOT NULL DEFAULT '1' COMMENT '缴费状态（0-待缴费 1-已缴费）',
+  `source` tinyint NOT NULL DEFAULT '2' COMMENT '开单来源（1-医生申请 2-治疗室代录）',
   `remark` varchar(500) COMMENT '备注',
   `patient_no` varchar(32) COMMENT '患者编号',
   `patient_name` varchar(50) COMMENT '患者姓名（快照）',
@@ -831,6 +922,8 @@ CREATE TABLE `biz_treatment_apply` (
   `item_code` varchar(32) COMMENT '治疗项目编码（快照）',
   `item_name` varchar(200) COMMENT '治疗项目名称（快照）',
   `item_type` tinyint COMMENT '治疗项目类别（1-注射 2-输液 3-换药 4-拆线 5-其他）',
+  `body_part` varchar(100) NOT NULL DEFAULT '' COMMENT '处置部位',
+  `diagnosis` varchar(200) NOT NULL DEFAULT '' COMMENT '临床诊断',
   `price` decimal(10,2) COMMENT '项目单价',
   `total_times` int NOT NULL DEFAULT '1' COMMENT '疗程总次数',
   `done_times` int NOT NULL DEFAULT '0' COMMENT '已完成次数',
@@ -870,7 +963,7 @@ CREATE TABLE `biz_treatment_record` (
   `plan_date` date COMMENT '计划执行日期',
   `exec_status` tinyint NOT NULL DEFAULT '0' COMMENT '执行状态（0-待执行 1-已执行 2-已取消）',
   `executor_name` varchar(50) COMMENT '执行人姓名',
-  `charge_status` tinyint NOT NULL DEFAULT '0' COMMENT '计费状态（0-未计费 1-已计费 2-计费失败 3-无需计费）',
+  `charge_status` tinyint NOT NULL DEFAULT '0' COMMENT '计费状态（0-未计费 1-已计费 2-计费失败 3-无需计费 4-已红冲）',
   `charge_time` datetime COMMENT '计费时间',
   `fee_no` varchar(32) COMMENT '记账单号',
   `fee_record_id` bigint COMMENT '记账行ID',

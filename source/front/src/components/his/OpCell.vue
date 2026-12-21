@@ -15,7 +15,7 @@
  *   - testid：E2E 脚本用的 data-testid，**搬动时逐字保留**
  */
 import {computed} from 'vue';
-import {ArrowDown, MoreFilled} from '@element-plus/icons-vue';
+import {ArrowDown} from '@element-plus/icons-vue';
 
 const props = defineProps({
   actions: {type: Array, default: () => []},
@@ -49,8 +49,8 @@ const run = (a) => {
     >{{ a.label }}
     </el-button>
     <el-dropdown v-if="more.length" trigger="click">
-      <el-button :icon="MoreFilled" link style="margin-left: 8px" type="primary" @click.stop>
-        更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
+      <el-button link style="margin-left: 8px" type="primary" @click.stop>
+        <el-icon style="margin-right: 3px"><ArrowDown/></el-icon>更多
       </el-button>
       <template #dropdown>
         <el-dropdown-menu>

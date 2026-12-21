@@ -5,6 +5,7 @@ import com.his.clinical.dto.ChronicCancelDTO;
 import com.his.clinical.dto.ChronicPageQueryDTO;
 import com.his.clinical.dto.ChronicReviewDTO;
 import com.his.clinical.dto.ChronicUpsertDTO;
+import com.his.clinical.vo.ChronicEnrollQualificationVO;
 import com.his.clinical.vo.ChronicStatVO;
 import com.his.spi.vo.ChronicMyRecordsVO;
 import com.his.spi.vo.ChronicRecordListVO;
@@ -47,6 +48,12 @@ public interface ChronicRecordService {
      * 按患者查慢病档案列表（不按认定状态过滤，作废/待认定都在内，按主键倒序）。
      */
     List<ChronicRecordListVO> listByPatient(Long patientId);
+
+    /**
+     * 当前登录人的认定资格自检：职称是否达独立认定门槛、本科室诊疗科目、本科室常规病种。
+     * 只读、不改任何状态；upsert / review 仍各自复核，前端结果不构成授权。
+     */
+    ChronicEnrollQualificationVO enrollQualification();
 
     /**
      * 慢病档案复审（续期）：已认定档案续 12 个月（或指定截止日），并关闭到期提醒待办。

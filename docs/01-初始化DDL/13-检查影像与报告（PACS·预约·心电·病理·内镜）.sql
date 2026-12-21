@@ -523,6 +523,8 @@ CREATE TABLE `biz_inspection_record` (
   `body_part` varchar(200) COMMENT '检查部位',
   `inspection_purpose` varchar(500) COMMENT '检查目的',
   `clinical_diagnosis` varchar(500) COMMENT '临床诊断',
+  `source_type` tinyint NOT NULL DEFAULT '1' COMMENT '来源（1-门急诊/住院申请 2-体检）',
+  `source_id` bigint NOT NULL DEFAULT '0' COMMENT '来源单据ID（source_type=2 时为体检登记ID）',
   `price` decimal(10,2) COMMENT '检查费用',
   `appointment_time` datetime COMMENT '预约时间',
   `check_in_time` datetime COMMENT '签到时间',
@@ -564,7 +566,8 @@ CREATE TABLE `biz_inspection_record` (
   KEY `idx_patient_id` (`patient_id`),
   KEY `idx_inspection_item_id` (`inspection_item_id`),
   KEY `idx_inspection_dept_id` (`inspection_dept_id`),
-  KEY `idx_record_status` (`record_status`)
+  KEY `idx_record_status` (`record_status`),
+  KEY `idx_inspection_source` (`source_type`,`source_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='检查记录';
 
 -- ----------------------------

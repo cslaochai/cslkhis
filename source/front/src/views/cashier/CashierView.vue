@@ -32,7 +32,7 @@
           style="width: 100%"
       >
         <el-table-column label="患者" prop="patientName" width="110"/>
-        <el-table-column label="患者号" prop="patientNo" show-overflow-tooltip width="150"/>
+        <el-table-column label="患者号" prop="patientNo" show-overflow-tooltip width="168"/>
         <el-table-column label="就诊单号" min-width="180" prop="encounterNo" show-overflow-tooltip/>
         <el-table-column align="right" label="待出账应收" width="170">
           <template #default="{ row }">

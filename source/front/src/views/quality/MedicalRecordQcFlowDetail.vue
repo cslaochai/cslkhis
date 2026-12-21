@@ -12,10 +12,17 @@
           <div><span class="text-slate-400">患者：</span>{{ flowDetail.patientName }}</div>
           <div><span class="text-slate-400">科室：</span>{{ flowDetail.deptName || '' }}</div>
           <div><span class="text-slate-400">当前级：</span>{{ flowDetail.currentLevelText }}</div>
-          <div><span class="text-slate-400">终审定级：</span>{{ flowGradeText(flowDetail.grade) }}<span
-              v-if="flowDetail.finalScore !== null && flowDetail.finalScore !== undefined">（{{
-              flowDetail.finalScore
-            }} 分）</span></div>
+          <div class="col-span-2"><span class="text-slate-400">终审定级：</span>
+            <template v-if="flowDetail.grade">
+              <span data-testid="g18-drawer-grade">{{ flowGradeText(flowDetail.grade) }}</span><span
+                v-if="flowDetail.finalScore !== null && flowDetail.finalScore !== undefined">（{{
+                flowDetail.finalScore
+              }} 分）</span>
+              <span class="ml-2 text-xs text-slate-500">{{ flowDetail.finalBy }}<template
+                  v-if="flowDetail.finalTime"> · {{ fmtTime(flowDetail.finalTime) }}</template></span>
+            </template>
+            <span v-else class="text-slate-400">未定级</span>
+          </div>
           <div class="col-span-2 rounded border border-slate-200 px-2 py-1 text-xs" data-testid="g18-base">
             <span class="text-slate-400">机器质控：</span>
             <template v-if="flowDetail.baseQcId">

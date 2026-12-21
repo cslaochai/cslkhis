@@ -5,7 +5,7 @@
       :disabled="disabled"
       :fit-input-width="true"
       :loading="loading"
-      :no-data-text="keyword ? '未找到匹配的患者' : '输入姓名 / 患者号 / 手机号 / 身份证号搜索'"
+      :no-data-text="noDataText"
       :placeholder="placeholder"
       :remote-method="handleSearch"
       :size="size"
@@ -91,8 +91,8 @@
 </template>
 
 <script lang="js" setup>
-import {computed, ref, watch} from 'vue'
-import {getPatientList} from '@/api/patient'
+import {computed, onBeforeUnmount, ref, watch} from 'vue'
+import {getPatientSelectList} from '@/api/patient'
 import {patientAgeText, patientAvatarTone, patientGenderSymbol} from '@/lib/patientGender'
 import {feeShortLabel} from '@/lib/payType'
 
@@ -134,21 +134,59 @@ watch(selectedId, v => {
 })
 
 /* ---------- 搜索 ---------- */
-const handleSearch = async (query) => {
-  keyword.value = query || ''
-  if (!query) {
-    results.value = [];
-    return
-  }
+/*
+ * 与 PatientSelect 同一口径：防抖 + 竞态丢弃 + 同关键字复用，三件缺一都会「越打越慢/结果乱跳」。
+ * 同接口 /patient/listPage 要按角色算今日就诊队列并回填标签与预约次数，不去抖就是一个按键一个请求。
+ */
+let searchTimer = null
+let reqSeq = 0
+const cache = new Map()
+const CACHE_MAX = 30
+/** 已排队、尚未发请求：把「未找到」换成「正在匹配」，避免防抖窗口里闪一句假结论 */
+const pending = ref(false)
+
+const noDataText = computed(() => {
+  if (pending.value) return '正在匹配患者…'
+  return keyword.value ? '未找到匹配的患者' : '输入姓名 / 患者号 / 手机号 / 身份证号搜索'
+})
+
+const runSearch = async (query) => {
+  const seq = ++reqSeq
+  pending.value = false
   loading.value = true
   try {
-    const res = await getPatientList({keyword: query, pageNum: 1, pageSize: props.pageSize})
-    results.value = res.data?.records || []
+    const res = await getPatientSelectList({keyword: query, pageNum: 1, pageSize: props.pageSize})
+    if (seq !== reqSeq) return
+    const records = res.data || []
+    cache.set(query, records)
+    if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value)
+    results.value = records
   } catch (e) {
-    console.error('搜索患者失败:', e)
+    if (seq === reqSeq) console.error('搜索患者失败:', e)
   } finally {
-    loading.value = false
+    if (seq === reqSeq) loading.value = false
   }
+}
+
+const handleSearch = (query) => {
+  keyword.value = query || ''
+  clearTimeout(searchTimer)
+  pending.value = false
+  if (!query) {
+    reqSeq++
+    loading.value = false
+    results.value = []
+    return
+  }
+  const hit = cache.get(query)
+  if (hit) {
+    reqSeq++
+    loading.value = false
+    results.value = hit
+    return
+  }
+  pending.value = true
+  searchTimer = setTimeout(() => runSearch(query), 350)
 }
 
 /**
@@ -179,10 +217,17 @@ const handleSelect = (patientId) => {
 }
 
 const handleClear = () => {
+  clearTimeout(searchTimer)
+  reqSeq++
+  pending.value = false
+  loading.value = false
   results.value = []
   keyword.value = ''
   emit('clear')
 }
+
+// 定时器不随组件卸载自动清：弹框关了还会补发一次患者请求
+onBeforeUnmount(() => clearTimeout(searchTimer))
 
 /* ---------- 展示辅助 ---------- */
 const calcAge = (birthDate) => {

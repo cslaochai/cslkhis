@@ -21,6 +21,12 @@ public final class ChargeFlowConst {
      */
     public static final String PRICE_FILING_REVIEW = "PRICE_FILING_REVIEW";
 
+    /**
+     * 欠费处置审批：医务科审核（role:10036，核临床合理性与身份）→ 财务科审批（role:10058，核金额与账务口径）。
+     * <p>通过后单据落「2-待核销」，由财务科在欠费管控页执行核销，核销额才从欠费口径扣减。
+     */
+    public static final String ARREARS_DISPOSAL = "ARREARS_DISPOSAL";
+
     private ChargeFlowConst() {
     }
 }

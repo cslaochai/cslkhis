@@ -407,14 +407,15 @@
                         <el-tooltip v-else-if="!chronicQualified" effect="dark"
                                     :content="longRxDiagnosisIsChronic
                                         ? '本次诊断属慢病病种，但该患者未认定；可就地建档认定后再开'
-                                        : '该患者无有效慢病档案（未认定或已过有效期），不能开慢病长处方'">
+                                        : '该患者未认定慢病；有既往病历/检验依据可当场认定，否则不能开长处方'">
                           <span class="text-[10px] text-amber-600"
                                 data-testid="emg-doc-longrx-nochronic">无有效慢病档案</span>
                         </el-tooltip>
-                        <el-button v-if="!chronicQualified && longRxDiagnosisIsChronic"
+                        <!-- 建档入口常开：认定依据是既往病历/检验，不是今天看的这个病 -->
+                        <el-button v-if="!chronicQualified"
                                    v-perm="'opd:chronicRecord:add'" link size="small" type="primary"
                                    data-testid="emg-doc-longrx-enroll" @click="openChronicEnroll">
-                          去建档认定
+                          建档认定
                         </el-button>
                         <el-tooltip v-if="chronicQualified" effect="dark" :content="'已认定：' + chronicDiseaseText">
                           <span class="text-[10px] text-slate-400">{{ chronicDiseaseText }}</span>
@@ -1480,6 +1481,8 @@ const openChronicEnroll = () => {
 const onChronicEnrolled = async () => {
   chronicEnrollVisible.value = false;
   await loadChronicQualification(current.value?.patientId);
+  // 刚认定的就是本次诊断命中的病种 → 顺手勾开长处方；补历史认定（诊断不符）不勾，否则保存会被后端退回
+  if (longRxDiagnosisIsChronic.value) rxDraft.isLongPrescription = true;
 };
 
 // ---------- 处方 ----------

@@ -1,6 +1,7 @@
 package com.his.clinical.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.clinical.dto.QcCandidatePageQueryDTO;
@@ -184,16 +185,31 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
     @Override
     public PageResult<BizQualityControlVO> selectQcPage(QcPageQueryDTO query) {
         List<Long> scope = deptScopeService.scopedDeptIds(null);
-        Page<BizQualityControlVO> page = new Page<>(query.getPageNum(), query.getPageSize());
-        // 总数单独走 countQcPage：分页 SQL 为了取病历号/患者姓名要 LEFT JOIN 门诊与住院文书，
-        // 让 MyBatis-Plus 自动生成 count 会把两个连接一起数（每行两次随机回表，实测 1.3~2.9s）；
-        // 计数只需要 q 侧行 + 关键字 EXISTS 短路，实测 15ms。别改回 setSearchCount(true)。
-        page.setSearchCount(false);
-        var result = baseMapper.selectQcPage(page, query, scope);
-        result.setTotal(baseMapper.countQcPage(query, scope));
-        result.getRecords().forEach(this::enrich);
-        return PageResult.of(result.getTotal(), result.getCurrent(), result.getSize(), result.getPages(),
-                result.getRecords());
+        // 两段式：先只取当前页主键（q 表单表排序，几十毫秒），再按主键回表取病历号/患者姓名等展示列。
+        // 一条 SQL 直接 join 两张病历表再分页，会把连接放在 ORDER BY 之前，等于 9 千张单逐行回表两遍，
+        // 实测 1.6~2.0s。总数单独走 countQcPage（与第一段共用同一套 WHERE，条件不会漂）。
+        Page<Long> idPage = new Page<>(query.getPageNum(), query.getPageSize());
+        idPage.setSearchCount(false);
+        IPage<Long> idResult = baseMapper.selectQcIdPage(idPage, query, scope);
+        long total = baseMapper.countQcPage(query, scope);
+        idResult.setTotal(total);
+        List<Long> idList = idResult.getRecords();
+        if (idList.isEmpty()) {
+            return PageResult.of(total, idResult.getCurrent(), idResult.getSize(), idResult.getPages(), new ArrayList<>());
+        }
+        Map<Long, BizQualityControlVO> byId = new HashMap<>();
+        for (BizQualityControlVO vo : baseMapper.selectQcVoByIds(idList)) {
+            byId.put(vo.getId(), vo);
+        }
+        List<BizQualityControlVO> records = new ArrayList<>(idList.size());
+        for (Long id : idList) {
+            BizQualityControlVO vo = byId.get(id);
+            if (vo != null) {
+                enrich(vo);
+                records.add(vo);
+            }
+        }
+        return PageResult.of(total, idResult.getCurrent(), idResult.getSize(), idResult.getPages(), records);
     }
 
     @Override
@@ -220,7 +236,9 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
 
     @Override
     public QcOverviewVO getOverview() {
-        List<Long> scope = deptScopeService.scopedDeptIds(null);
+        // 「全院角色跳过科室过滤」这件事必须在这里收口：scopedDeptIds 对全院角色返回的是全部科室主键，
+        // 永不返回 null，所以 mapper 里传 null=全院 的分支从来没走到过，物化子查询白扫一遍（9000 张单 3 条 SQL 2s）。
+        List<Long> scope = deptScopeService.isScoped() ? deptScopeService.scopedDeptIds(null) : null;
         QcOverviewVO overview = baseMapper.selectOverview(scope);
         QcOverviewVO issueTotals = baseMapper.selectIssueTotals(scope);
         overview.setIssueCount(issueTotals.getIssueCount());

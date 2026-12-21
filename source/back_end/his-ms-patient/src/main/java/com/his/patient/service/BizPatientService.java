@@ -92,6 +92,18 @@ public interface BizPatientService extends IService<BizPatient> {
     PageResult<PatientVO> queryPatientPage(PatientPageQueryDTO queryDTO);
 
     /**
+     * 患者下拉候选（懒加载下拉专用）：只取前 N 条、<b>不统计总数</b>、置顶不用 CASE 表达式排序。
+     *
+     * <p>为什么不复用 {@link #queryPatientPage}：精确 count 要把姓名/患者号/手机号/身份证
+     * 四个字段的 {@code %kw%} 全表比一遍（29 万行实测 6.9s），而下拉从不显示「共 N 条」；
+     * {@code ORDER BY CASE WHEN id IN (...)} 又会强制 filesort 把全部命中行算完（实测 7.4s）。
+     * 本方法改成「我的今日 → 今日其他 → 其余」分段各取几条，实测建 40ms 内。
+     *
+     * <p>出参口径（标签、今日就诊标注、脱敏、临床字段裁剪）与列表页完全一致。
+     */
+    List<PatientVO> selectListPage(PatientPageQueryDTO queryDTO);
+
+    /**
      * 按主键取患者出参。<b>编辑回显口径，敏感字段保持明文</b>：表单是「回填 → 整对象回写」，
      * 回显打码值会把真号洗成星号。
      */

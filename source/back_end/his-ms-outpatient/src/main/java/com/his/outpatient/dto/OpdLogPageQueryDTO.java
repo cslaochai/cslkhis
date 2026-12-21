@@ -60,4 +60,9 @@ public class OpdLogPageQueryDTO extends PageParam {
      * 关键词：患者姓名 / 就诊号 / 门诊号 / 排队号 / 医保卡号
      */
     private String keyword;
+
+    /**
+     * 结算方式：1 全自费 2 医保联网（挂号信息 settlement_type，空 = 不限）
+     */
+    private Integer settlementType;
 }

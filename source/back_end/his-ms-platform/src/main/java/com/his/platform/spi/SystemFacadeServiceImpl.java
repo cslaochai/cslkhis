@@ -520,6 +520,7 @@ public class SystemFacadeServiceImpl implements SystemFacadeService {
             vo.setState(1);
             vo.setStateText("已确定医保码");
             vo.setYbCode(codes.get(0));
+            vo.setYbName(rows.get(0).getYbName());
             vo.setCandidates(codes);
             return vo;
         }
@@ -558,6 +559,7 @@ public class SystemFacadeServiceImpl implements SystemFacadeService {
         vo.setLocation(department.getLocation());
         vo.setContactPhone(department.getContactPhone());
         vo.setDeptType(department.getDeptType());
+        vo.setSubjectCode(department.getSubjectCode());
         vo.setNodeType(department.getNodeType());
         vo.setStatus(department.getStatus());
         vo.setOutpatientAuditorId(department.getOutpatientAuditorId());

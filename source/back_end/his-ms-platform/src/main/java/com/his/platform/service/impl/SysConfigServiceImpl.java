@@ -198,13 +198,15 @@ public class SysConfigServiceImpl extends ServiceImpl<SysConfigMapper, SysConfig
     public ArrearsConfigVO getArrearsConfig() {
         List<String> keys = List.of(SystemConfigKeyConst.CHARGE_ARREARS_WARN_LINE,
                 SystemConfigKeyConst.CHARGE_ARREARS_STOP_LINE,
-                SystemConfigKeyConst.CHARGE_ARREARS_STOP_ENABLED);
+                SystemConfigKeyConst.CHARGE_ARREARS_STOP_ENABLED,
+                SystemConfigKeyConst.CHARGE_ARREARS_GREEN_CHANNEL_EXEMPT);
         Map<String, String> valueByKey = selectValues(keys);
 
         ArrearsConfigVO vo = new ArrearsConfigVO();
         vo.setWarnLine(toDecimal(valueByKey, SystemConfigKeyConst.CHARGE_ARREARS_WARN_LINE));
         vo.setStopLine(toDecimal(valueByKey, SystemConfigKeyConst.CHARGE_ARREARS_STOP_LINE));
         vo.setStopEnabled(toInt(valueByKey, SystemConfigKeyConst.CHARGE_ARREARS_STOP_ENABLED));
+        vo.setGreenChannelExempt(toInt(valueByKey, SystemConfigKeyConst.CHARGE_ARREARS_GREEN_CHANNEL_EXEMPT));
         return vo;
     }
 
@@ -227,6 +229,8 @@ public class SysConfigServiceImpl extends ServiceImpl<SysConfigMapper, SysConfig
                 money(stopLine), reason);
         setConfigValue(SystemConfigKeyConst.CHARGE_ARREARS_STOP_ENABLED, "住院欠费停费管控",
                 String.valueOf(upsertDTO.getStopEnabled()), reason);
+        setConfigValue(SystemConfigKeyConst.CHARGE_ARREARS_GREEN_CHANNEL_EXEMPT, "住院绿色通道免停费",
+                String.valueOf(upsertDTO.getGreenChannelExempt()), reason);
     }
 
     /**

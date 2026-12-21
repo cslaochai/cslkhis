@@ -43,6 +43,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -70,6 +71,11 @@ public class NurseScheduleTemplateServiceImpl extends ServiceImpl<BizNurseSchedu
 
     private static final int DEL = 1;
     private static final int NOT_DEL = 0;
+
+    /** 套用结果里点名「不在本单元在册」的护士上限（人名） */
+    private static final int NOT_IN_UNIT_NAME_LIMIT = 5;
+    /** 每个人最多列几个被跳过的日期 */
+    private static final int NOT_IN_UNIT_DATE_LIMIT = 6;
 
     // ---------------- 统计 ----------------
 
@@ -340,6 +346,9 @@ public class NurseScheduleTemplateServiceImpl extends ServiceImpl<BizNurseSchedu
 
         int created = 0, skippedFilled = 0, skippedPast = 0, skippedParity = 0, skippedExpired = 0, skippedInvalid = 0;
         Set<String> generated = new HashSet<>();
+        // 「已不在本单元在册」的跳过按人聚合日期：轮岗/借调到期后模板还挂着他，
+        // 只报总数护士长看不出漏了谁，得自己回表格逐格对
+        Map<String, List<LocalDate>> notInUnit = new LinkedHashMap<>();
         for (BizNurseScheduleTemplateItem item : items) {
             LocalDate date = targetStart.plusDays(item.getWeekDay() - 1L);
             if (date.isBefore(today)) {
@@ -363,7 +372,9 @@ public class NurseScheduleTemplateServiceImpl extends ServiceImpl<BizNurseSchedu
             // 套用是按具体日期生成排班的，归属要按那天算：月中转走的人 7 月这一周就该被跳过
             if (nurse == null || bizScheduleMapper.countEmployeeInDeptAt(nurse.getEmployeeId(), ward.getDeptId(), date) == 0) {
                 skippedInvalid++;
-                log.warn("套用模板 {} 跳过护士 {}：{} 不在「{}」在册", tpl.getId(), item.getEmployeeId(), date, ward.getWardName());
+                notInUnit.computeIfAbsent(item.getEmployeeName(), k -> new ArrayList<>()).add(date);
+                log.warn("套用模板 {} 跳过护士 {}（{}）：{} 不在「{}」在册", tpl.getId(), item.getEmployeeId(),
+                        item.getEmployeeName(), date, ward.getWardName());
                 continue;
             }
             StaffDutyStatusEnum status = StaffDutyStatusEnum.fromCode(item.getScheduleStatus());
@@ -396,12 +407,45 @@ public class NurseScheduleTemplateServiceImpl extends ServiceImpl<BizNurseSchedu
         }
 
         int skipped = skippedFilled + skippedPast + skippedParity + skippedExpired + skippedInvalid;
-        String message = "套用模板《" + tpl.getName() + "》到 " + targetStart + " ~ " + targetEnd
-                + " 完成：新增 " + created + " 格";
+        StringBuilder msg = new StringBuilder("套用模板《").append(tpl.getName()).append("》到 ")
+                .append(targetStart).append(" ~ ").append(targetEnd).append(" 完成：新增 ").append(created).append(" 格");
         if (skipped > 0) {
-            message += "，跳过 " + skipped + " 格（已排 " + skippedFilled + " / 日期已过 " + skippedPast
-                    + " / 单双周不匹配 " + skippedParity + " / 不在生效期 " + skippedExpired + " / 班次失效或跨单元 " + skippedInvalid + "）";
+            msg.append("，跳过 ").append(skipped).append(" 格（已排 ").append(skippedFilled)
+                    .append(" / 日期已过 ").append(skippedPast)
+                    .append(" / 单双周不匹配 ").append(skippedParity)
+                    .append(" / 不在生效期 ").append(skippedExpired)
+                    .append(" / 班次失效或跨单元 ").append(skippedInvalid).append("）");
         }
+        if (!notInUnit.isEmpty()) {
+            msg.append("。不在本单元在册已跳过：");
+            int shownName = 0;
+            for (Map.Entry<String, List<LocalDate>> entry : notInUnit.entrySet()) {
+                if (shownName >= NOT_IN_UNIT_NAME_LIMIT) {
+                    msg.append(" 等 ").append(notInUnit.size()).append(" 人");
+                    break;
+                }
+                if (shownName > 0) {
+                    msg.append("、");
+                }
+                msg.append(entry.getKey()).append("（");
+                int shownDate = 0;
+                for (LocalDate d : entry.getValue()) {
+                    if (shownDate >= NOT_IN_UNIT_DATE_LIMIT) {
+                        msg.append("…");
+                        break;
+                    }
+                    if (shownDate > 0) {
+                        msg.append("、");
+                    }
+                    msg.append(d.getMonthValue()).append("-").append(d.getDayOfMonth());
+                    shownDate++;
+                }
+                msg.append("）");
+                shownName++;
+            }
+            msg.append("，请核对岗位生效日期或另排他人");
+        }
+        String message = msg.toString();
 
         BizNurseScheduleTemplateApply apply = new BizNurseScheduleTemplateApply();
         apply.setTemplateId(tpl.getId());

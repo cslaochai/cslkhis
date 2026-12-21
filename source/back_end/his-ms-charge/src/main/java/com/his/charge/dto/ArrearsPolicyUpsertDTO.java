@@ -36,4 +36,10 @@ public class ArrearsPolicyUpsertDTO {
      * 被拦截的医嘱类别（2-检查 3-检验 4-治疗）；不传则沿用当前配置
      */
     private String stopClasses;
+
+    /**
+     * 绿色通道免停费（0-关 1-开）；不传则沿用当前配置
+     */
+    @AllowedValues(values = {"0", "1"}, message = "绿色通道免停费开关取值不合法")
+    private Integer greenChannelExempt;
 }

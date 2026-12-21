@@ -1,5 +1,5 @@
 -- 领域：19-收费四层（记账·结算·支付·票据）
--- 库：hn_biz_his    表数：20
+-- 库：hn_biz_his    表数：23
 -- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
@@ -210,7 +210,6 @@ CREATE TABLE `biz_fee_record` (
   `orig_fee_id` bigint COMMENT '红冲双向指针',
   `refunded_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '累计已冲金额',
   `book_time` datetime NOT NULL DEFAULT (now()) COMMENT '记账时间',
-  `book_date` date GENERATED ALWAYS AS (date(`book_time`)) VIRTUAL COMMENT '记账日期（book_time 的日期部分）',
   `book_by_id` bigint COMMENT '记账人员工ID',
   `book_by_name` varchar(64) COMMENT '记账人姓名（快照）',
   `bill_id` bigint COMMENT '所属结算账单ID',
@@ -222,13 +221,17 @@ CREATE TABLE `biz_fee_record` (
   `remark` varchar(500),
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  `book_date` date GENERATED ALWAYS AS (cast(`book_time` as date)) VIRTUAL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_fee_no` (`fee_no`),
   KEY `idx_fee_encounter` (`encounter_type`,`encounter_id`),
   KEY `idx_fee_source` (`source_type`,`source_id`),
-  KEY `idx_fee_dept_date` (`dept_id`,`book_date`,`amount`,`del_flag`),
+  KEY `idx_fee_orig` (`orig_fee_id`),
+  KEY `idx_fee_bill` (`bill_id`),
+  KEY `idx_fee_bookdate_type` (`book_date`,`item_type`,`amount`,`del_flag`),
   KEY `idx_fee_bookdate_main` (`book_date`,`dept_id`,`encounter_type`,`amount`,`del_flag`),
-  KEY `idx_fee_bookdate_type` (`book_date`,`item_type`,`amount`,`del_flag`)
+  KEY `idx_fee_dept_date` (`dept_id`,`book_date`,`amount`,`del_flag`),
+  KEY `idx_fee_pending` (`encounter_type`,`fee_status`,`del_flag`,`encounter_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='费用记账流水';
 
 -- ----------------------------
@@ -452,6 +455,93 @@ CREATE TABLE `biz_payment_txn` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='支付资金流水';
 
 -- ----------------------------
+-- biz_price_filing  市场调节价备案与公示
+-- ----------------------------
+CREATE TABLE `biz_price_filing` (
+  `id` bigint NOT NULL COMMENT '主键（雪花）',
+  `filing_no` varchar(32) NOT NULL COMMENT '备案件号：BF+yyyyMMdd+4位',
+  `subject_type` tinyint NOT NULL COMMENT '标的类型：1-诊疗项目 2-体检套餐',
+  `subject_id` bigint NOT NULL COMMENT '标的主键',
+  `subject_code` varchar(64) NOT NULL COMMENT '标的编码',
+  `subject_name` varchar(200) NOT NULL COMMENT '标的名称',
+  `price_type` tinyint NOT NULL DEFAULT '2' COMMENT '价格属性：2-市场调节价 3-试行价',
+  `price` decimal(10,2) NOT NULL COMMENT '备案价格（拟执行价）',
+  `cost_amount` decimal(10,2) COMMENT '成本测算金额',
+  `filing_authority` varchar(100) NOT NULL COMMENT '备案机关',
+  `ext_filing_no` varchar(64) COMMENT '备案机关编号',
+  `filing_date` date NOT NULL COMMENT '备案日期',
+  `publish_channel` varchar(100) COMMENT '公示渠道',
+  `publish_start` date COMMENT '公示开始日',
+  `publish_end` date COMMENT '公示结束日（≥开始+7个工作日）',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '0-草稿 1-已备案 2-公示中 3-已生效 4-已失效',
+  `lock_until` date COMMENT '锁价截止日（备案日+12个月）',
+  `review_status` tinyint NOT NULL DEFAULT '0' COMMENT '财务复核状态（0-待复核 1-复核通过 2-复核驳回）',
+  `review_submit_time` datetime COMMENT '提交复核时间（待复核且非空视为在审）',
+  `review_by_id` bigint COMMENT '复核人ID',
+  `review_by` varchar(64) COMMENT '复核人姓名',
+  `review_time` datetime COMMENT '复核时间',
+  `review_opinion` varchar(500) COMMENT '复核意见（驳回时必填）',
+  `attachment_url` varchar(500) COMMENT '公示快照/附件地址',
+  `expire_time` datetime COMMENT '失效时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除：0-正常 1-删除',
+  `remark` varchar(500) COMMENT '备注',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '更新时间',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_price_filing_no` (`filing_no`),
+  KEY `idx_price_filing_subject` (`subject_type`,`subject_id`),
+  KEY `idx_price_filing_status` (`status`,`lock_until`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='市场调节价备案与公示';
+
+-- ----------------------------
+-- biz_price_float_apply  政府指导价浮动定价申请单
+-- ----------------------------
+CREATE TABLE `biz_price_float_apply` (
+  `id` bigint NOT NULL COMMENT '主键（雪花）',
+  `apply_no` varchar(32) NOT NULL COMMENT '申请单号：FP+yyyyMMdd+4位',
+  `change_type` tinyint NOT NULL DEFAULT '1' COMMENT '单据类型：0-直接调价 1-区间浮动',
+  `item_type` varchar(20) NOT NULL COMMENT '价表类型：DRUG/CONSUMABLE/INSPECTION/LABORATORY/TREATMENT',
+  `item_id` bigint NOT NULL COMMENT '价表行ID',
+  `item_code` varchar(64) NOT NULL COMMENT '项目编码',
+  `item_name` varchar(200) NOT NULL COMMENT '项目名称（冗余）',
+  `price_type` tinyint NOT NULL DEFAULT '1' COMMENT '价格属性：1-政府指导价 2-市场调节价 3-试行价',
+  `base_price` decimal(10,2) NOT NULL COMMENT '省级基准价（快照）',
+  `current_price` decimal(10,2) COMMENT '申请前本院执行价',
+  `apply_price` decimal(10,2) NOT NULL COMMENT '申请执行价',
+  `float_rate` decimal(6,4) NOT NULL COMMENT '浮动率=申请价/基准价，1.0000=不浮动',
+  `low_rate` decimal(6,4) NOT NULL DEFAULT '1.0000' COMMENT '区间下限系数（快照）',
+  `high_rate` decimal(6,4) NOT NULL DEFAULT '1.0000' COMMENT '区间上限系数（快照）',
+  `basis_doc` varchar(200) COMMENT '定价依据文号（如湘医保发〔2026〕XX号）',
+  `reason` varchar(500) NOT NULL COMMENT '浮动理由',
+  `status` tinyint NOT NULL DEFAULT '0' COMMENT '0-草稿 1-待审批 2-已通过 3-已驳回 4-已撤回',
+  `approval_level` tinyint NOT NULL DEFAULT '1' COMMENT '审批层级：1-物价科负责人 2-分管副院长 3-价格管理委员会',
+  `submit_by_id` bigint COMMENT '提交人ID（员工ID）',
+  `submit_by` varchar(64) COMMENT '提交人姓名',
+  `submit_time` datetime COMMENT '提交时间',
+  `approve_by_id` bigint COMMENT '审批人ID（员工ID）',
+  `approve_by` varchar(64) COMMENT '审批人姓名',
+  `approve_time` datetime COMMENT '审批时间',
+  `approve_opinion` varchar(500) COMMENT '审批意见',
+  `effective_time` datetime COMMENT '生效时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除：0-正常 1-删除',
+  `remark` varchar(500) COMMENT '备注',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '更新时间',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_price_float_no` (`apply_no`),
+  KEY `idx_price_float_item` (`item_type`,`item_id`),
+  KEY `idx_price_float_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='政府指导价浮动定价申请单';
+
+-- ----------------------------
 -- biz_refund_apply  退费申请单
 -- ----------------------------
 CREATE TABLE `biz_refund_apply` (
@@ -534,6 +624,7 @@ CREATE TABLE `biz_settlement_bill` (
   `discount_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '院内优惠/抹零',
   `settlement_mode` tinyint NOT NULL DEFAULT '1' COMMENT '结算方式（1-自费 2-医保）',
   `insurance_type` varchar(32) COMMENT '医保类型',
+  `insurance_mdtrt_id` varchar(64) COMMENT '医保就医登记号：门诊2201/住院2401下发',
   `pool_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '医保统筹支付',
   `account_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '医保个人账户支付',
   `self_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '个人自费',
@@ -568,7 +659,8 @@ CREATE TABLE `biz_settlement_bill` (
   KEY `idx_bill_date` (`bill_date`),
   KEY `idx_bill_by` (`bill_by_id`,`bill_time`),
   KEY `idx_bill_pay_time` (`pay_time`,`bill_status`),
-  KEY `idx_orig_bill` (`orig_bill_id`)
+  KEY `idx_orig_bill` (`orig_bill_id`),
+  KEY `idx_bill_pending` (`encounter_type`,`bill_status`,`del_flag`,`encounter_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='结算账单';
 
 -- ----------------------------
@@ -704,3 +796,71 @@ CREATE TABLE `sys_charge_policy_price` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_policy_tier` (`policy_code`,`tier_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='收费政策价目（政策×档位的价格行）';
+
+-- ----------------------------
+-- sys_price_approval_rule  价格审批规则（调整幅度→审批层级）
+-- ----------------------------
+CREATE TABLE `sys_price_approval_rule` (
+  `id` bigint NOT NULL COMMENT '主键（雪花/固定种子）',
+  `rule_name` varchar(64) NOT NULL COMMENT '规则名称',
+  `price_type` tinyint COMMENT '价格属性：1-政府指导价 2-市场调节价 3-试行价；NULL=不限',
+  `max_abs_rate` decimal(6,4) NOT NULL COMMENT '幅度上限（0.0500=5%以内）',
+  `approval_level` tinyint NOT NULL COMMENT '审批层级：1-物价科负责人 2-分管副院长 3-价格管理委员会',
+  `approve_permission` varchar(64) NOT NULL DEFAULT 'finance:price:approve' COMMENT '该层级所需审批权限码',
+  `sort_order` int NOT NULL DEFAULT '0' COMMENT '排序',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态：0-停用 1-启用',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '逻辑删除：0-正常 1-删除',
+  `remark` varchar(255) COMMENT '备注',
+  `create_by` varchar(64) COMMENT '创建人',
+  `create_time` datetime COMMENT '创建时间',
+  `update_by` varchar(64) COMMENT '更新人',
+  `update_time` datetime COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_status_rate` (`status`,`max_abs_rate`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='价格审批规则（调整幅度→审批层级）';
+
+-- ---------------------------------------------------------------------
+-- 欠费处置申请单（599 新增）
+--   在院期间绿色通道/三无人员付不起的钱怎么落账：挂账待追缴 / 疾病应急救助基金 / 院内减免。
+--   申请 → 医务科审临床合理性（role:10036）→ 财务科审金额（role:10058）→ 财务科核销落账。
+--   核销**不动支付流水、不动日结班结**（挂账不是收到钱），核销额记在本表 apply_amount，
+--   欠费口径（InpatientAccountServiceImpl#arrearsView 与欠费榜 SQL）计算时扣减 apply_status=3 的金额。
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `biz_arrears_disposal` (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `disposal_no` varchar(40) NOT NULL COMMENT '处置申请号',
+  `admission_id` bigint NOT NULL DEFAULT '0' COMMENT '入院ID',
+  `admission_no` varchar(40) COMMENT '住院号（快照）',
+  `patient_id` bigint COMMENT '患者ID',
+  `patient_no` varchar(40) COMMENT '患者号（快照）',
+  `patient_name` varchar(50) COMMENT '患者姓名（快照）',
+  `dept_name` varchar(100) COMMENT '科室名称（快照）',
+  `green_channel` varchar(20) COMMENT '绿色通道（胸痛中心/卒中中心/创伤中心；申请时快照）',
+  `arrears_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '申请时欠费额（快照）',
+  `apply_amount` decimal(12,2) NOT NULL DEFAULT '0.00' COMMENT '申请处置金额',
+  `disposal_type` tinyint NOT NULL DEFAULT '1' COMMENT '处置方式（1-挂账待追缴 2-疾病应急救助基金 3-院内减免）',
+  `reason` varchar(500) NOT NULL DEFAULT '' COMMENT '申请理由',
+  `apply_status` tinyint NOT NULL DEFAULT '1' COMMENT '申请状态（1-待审批 2-待核销 3-已核销 4-已驳回 5-已作废）',
+  `apply_by` varchar(64) COMMENT '申请人',
+  `apply_time` datetime COMMENT '申请时间',
+  `audit_by` varchar(64) COMMENT '审批人',
+  `audit_time` datetime COMMENT '审批时间',
+  `audit_opinion` varchar(500) COMMENT '审批意见',
+  `write_off_by` varchar(64) COMMENT '核销人',
+  `write_off_time` datetime COMMENT '核销时间',
+  `cancel_by` varchar(64) COMMENT '作废人',
+  `cancel_time` datetime COMMENT '作废时间',
+  `cancel_reason` varchar(200) COMMENT '作废原因',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(500) COMMENT '备注',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_disposal_no` (`disposal_no`),
+  KEY `idx_disposal_admission` (`admission_id`),
+  KEY `idx_disposal_status` (`apply_status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='欠费处置申请单';

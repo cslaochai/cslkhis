@@ -23,7 +23,12 @@ public interface BizRecordQcFlowMapper extends BaseMapper<BizRecordQcFlow> {
      * null = 当前角色不限科室（全院）；非 null = 只能看集合内科室。
      */
     @Select("<script>" +
-            "SELECT f.* FROM biz_record_qc_flow f " +
+            "SELECT f.*, " +
+            "  (SELECT a.operator_name FROM biz_record_qc_flow_action a WHERE a.flow_id = f.id AND a.del_flag = 0 " +
+            "    AND a.action = 5 ORDER BY a.action_time DESC, a.id DESC LIMIT 1) AS finalBy, " +
+            "  (SELECT a.action_time FROM biz_record_qc_flow_action a WHERE a.flow_id = f.id AND a.del_flag = 0 " +
+            "    AND a.action = 5 ORDER BY a.action_time DESC, a.id DESC LIMIT 1) AS finalTime " +
+            "FROM biz_record_qc_flow f " +
             "WHERE f.del_flag = 0 " +
             "<if test='flowNo != null and flowNo != \"\"'> AND f.flow_no LIKE CONCAT('%', #{flowNo}, '%') </if> " +
             "<if test='flowStatus != null'> AND f.flow_status = #{flowStatus} </if> " +

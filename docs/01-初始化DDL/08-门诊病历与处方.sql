@@ -279,8 +279,22 @@ CREATE TABLE `biz_outp_infusion` (
   `remark` varchar(500),
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  `prescription_id` bigint COMMENT '来源处方ID',
+  `prescription_no` varchar(64) COMMENT '来源处方号',
+  `combo_group` int COMMENT '处方组合组号（一组=一瓶）',
+  `regist_id` bigint COMMENT '挂号ID（本次就诊）',
+  `drug_detail` varchar(1000) COMMENT '药品明细快照（药名/规格/单次剂量/数量）',
+  `dept_name` varchar(100) COMMENT '开单科室名称',
+  `dept_id` bigint COMMENT '开单科室ID（收入归属科室）',
+  `doctor_name` varchar(50) COMMENT '开单医师姓名',
+  `sign_time` datetime COMMENT '签到时间',
+  `charge_status` tinyint NOT NULL DEFAULT '0' COMMENT '输液费计费状态（0-未计费 1-已计费 2-计费失败 3-无需计费）',
+  `fee_record_id` bigint COMMENT '记账行ID',
+  `charge_amount` decimal(10,2) COMMENT '输液费金额',
+  `charge_fail_reason` varchar(500) COMMENT '计费失败原因',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_infusion_no` (`infusion_no`)
+  UNIQUE KEY `uk_infusion_no` (`infusion_no`),
+  KEY `idx_outp_infusion_rx` (`prescription_id`,`combo_group`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门诊输液单';
 
 -- ----------------------------
@@ -340,8 +354,8 @@ CREATE TABLE `biz_prescription` (
   `payment_status` tinyint COMMENT '缴费状态（0-未缴费 1-已缴费 2-已退费）',
   `is_long_prescription` tinyint NOT NULL DEFAULT '0' COMMENT '长处方（0-否 1-是）',
   `long_prescription_days` int COMMENT '长处方用药天数',
-  `long_prescription_disease_code` varchar(32) DEFAULT NULL COMMENT '长处方慢病病种编码（ICD-10，按认定档案回填）',
-  `long_prescription_disease_name` varchar(100) DEFAULT NULL COMMENT '长处方慢病病种名称（认定档案快照）',
+  `long_prescription_disease_code` varchar(32) COMMENT '长处方慢病病种编码（ICD-10，按认定档案回填）',
+  `long_prescription_disease_name` varchar(100) COMMENT '长处方慢病病种名称（认定档案快照）',
   `pay_time` datetime COMMENT '缴费时间',
   `pay_amount` decimal(10,2) COMMENT '实付金额',
   `pay_method` tinyint COMMENT '支付方式（1-现金 2-微信 3-支付宝 4-医保卡 5-余额）',

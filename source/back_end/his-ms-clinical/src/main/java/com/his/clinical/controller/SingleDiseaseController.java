@@ -3,6 +3,7 @@ package com.his.clinical.controller;
 import com.his.common.base.PageResult;
 import com.his.common.base.Result;
 import com.his.clinical.dto.SingleDiseaseDTO;
+import com.his.clinical.dto.SingleDiseasePageQueryDTO;
 import com.his.clinical.service.SingleDiseaseService;
 import com.his.clinical.vo.SingleDiseaseAutoEnrollStatVO;
 import com.his.clinical.vo.SingleDiseaseVO;
@@ -33,6 +34,14 @@ public class SingleDiseaseController {
     @GetMapping("/diseaseList")
     public Result<List<SingleDiseaseVO.Disease>> diseaseList() {
         return Result.success(singleDiseaseService.diseaseList());
+    }
+
+    @PreAuthorize("hasAuthority('qc:singleDisease:list')")
+    @Operation(summary = "病种目录分页（编码/名称/ICD 前缀检索）")
+    @PostMapping("/diseaseListPage")
+    public Result<PageResult<SingleDiseaseVO.Disease>> diseaseListPage(
+            @Valid @RequestBody SingleDiseasePageQueryDTO query) {
+        return Result.success(singleDiseaseService.diseasePage(query));
     }
 
     /**
@@ -116,5 +125,13 @@ public class SingleDiseaseController {
     @GetMapping("/metrics")
     public Result<List<SingleDiseaseVO.Metric>> metrics() {
         return Result.success(singleDiseaseService.metrics());
+    }
+
+    @PreAuthorize("hasAuthority('qc:singleDisease:list')")
+    @Operation(summary = "病种指标分页")
+    @PostMapping("/metricListPage")
+    public Result<PageResult<SingleDiseaseVO.Metric>> metricListPage(
+            @Valid @RequestBody SingleDiseasePageQueryDTO query) {
+        return Result.success(singleDiseaseService.metricPage(query));
     }
 }

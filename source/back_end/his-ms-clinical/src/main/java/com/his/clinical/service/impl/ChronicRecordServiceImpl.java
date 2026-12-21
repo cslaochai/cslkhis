@@ -17,11 +17,18 @@ import com.his.clinical.mapper.BizChronicRecordMapper;
 import com.his.clinical.mapper.BizPrescriptionMapper;
 import com.his.clinical.service.ChronicRecordService;
 import com.his.clinical.service.FollowupTaskService;
+import com.his.clinical.support.ChronicEnrollScope;
+import com.his.common.constant.DictTypeConst;
+import com.his.clinical.vo.ChronicEnrollQualificationVO;
 import com.his.clinical.vo.ChronicStatDiseaseVO;
 import com.his.clinical.vo.ChronicStatVO;
 import com.his.common.enums.YbChronicDisplayStatusEnum;
 import com.his.common.enums.YbChronicRegStatusEnum;
+import com.his.spi.service.SystemFacadeService;
 import com.his.spi.service.YbChronicRegFacadeService;
+import com.his.spi.vo.DeptBriefVO;
+import com.his.spi.vo.DictItemVO;
+import com.his.spi.vo.EmployeeBriefVO;
 import com.his.spi.vo.YbChronicRegBriefVO;
 import com.his.spi.vo.ChronicMyRecordsVO;
 import com.his.spi.vo.ChronicRecordListVO;
@@ -64,10 +71,13 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
     private final SysMessageService sysMessageService;
     private final YbChronicRegFacadeService ybChronicRegFacadeService;
     private final FollowupTaskService followupTaskService;
+    private final SystemFacadeService systemFacadeService;
 
     @Override
     public ChronicRecordListVO upsert(ChronicUpsertDTO dto) {
         var current = UserUtils.getCurrentUser();
+        // 认定是「谁有资格给谁定慢病」，不是随手打个标签：职称不够直接拒（医保飞检查这一条）
+        assertEnrollQualified();
         // 同患者同慢病唯一有效档案：过期档案不再允许「另建一条」顶替，只能走复审续期——
         // 建档是「首次评估」的凭据，续期是「再次评估」，两者分开留痕，才追得清谁在什么时候做的评估
         List<BizChronicRecord> exist = bizChronicRecordMapper.selectList(new LambdaQueryWrapper<BizChronicRecord>()
@@ -336,6 +346,8 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
         if (!Objects.equals(record.getConfirmStatus(), ChronicConfirmStatusEnum.CONFIRMED.getCode())) {
             throw new BusinessException("仅「已认定」的慢病档案可复审");
         }
+        // 复审 = 再认定一次，同一把资质闸：谁也没资格把别人的认定往后续一年
+        assertEnrollQualified();
         LocalDate today = LocalDate.now();
         LocalDate validTo = dto.getValidTo() != null ? dto.getValidTo() : today.plusMonths(VALID_MONTHS);
         if (!validTo.isAfter(today)) {
@@ -360,6 +372,55 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
             log.warn("[慢病] 复审后生成慢病随访任务失败 patientId={}：{}", record.getPatientId(), e.getMessage());
         }
         return toVO(record);
+    }
+
+    @Override
+    public ChronicEnrollQualificationVO enrollQualification() {
+        var current = UserUtils.getCurrentUser();
+        EmployeeBriefVO emp = current.getEmployeeId() == null
+                ? null : systemFacadeService.findEmployee(current.getEmployeeId());
+        String titleCode = emp == null ? "" : TextUtil.trimToEmpty(emp.getTitle());
+        DeptBriefVO dept = current.getDeptId() == null
+                ? null : systemFacadeService.findDepartment(current.getDeptId());
+        String subject = dept == null ? "" : ChronicEnrollScope.normSubject(dept.getSubjectCode());
+
+        ChronicEnrollQualificationVO vo = new ChronicEnrollQualificationVO();
+        vo.setTitleCode(titleCode);
+        vo.setTitleLabel(titleLabelOf(titleCode));
+        vo.setSubjectCode(subject);
+        vo.setDeptName(current.getDeptName());
+        vo.setRegularDiseaseCodes(ChronicEnrollScope.diseasesOfSubject(subject));
+        boolean qualified = ChronicEnrollScope.titleAllows(titleCode);
+        vo.setQualified(qualified);
+        if (!qualified) {
+            vo.setReason("慢病认定/复审须由主治（主管）医师及以上完成，当前职称「"
+                    + (TextUtil.hasText(vo.getTitleLabel()) ? vo.getTitleLabel() : "未维护") + "」；请由上级医师认定");
+        }
+        return vo;
+    }
+
+    /**
+     * 认定/复审共用的资质闸（业务规则，非入参校验）：走 Service 内部，不依赖 Controller 的 Bean Validation。
+     */
+    private void assertEnrollQualified() {
+        ChronicEnrollQualificationVO q = enrollQualification();
+        if (!Boolean.TRUE.equals(q.getQualified())) {
+            throw new BusinessException(q.getReason());
+        }
+    }
+
+    /**
+     * 职称码 → 文案（字典 sys_hospital_title）。取不到返回空串，与枚举 getLabel 同口径。
+     */
+    private String titleLabelOf(String titleCode) {
+        if (!TextUtil.hasText(titleCode)) {
+            return "";
+        }
+        return systemFacadeService.listDictItems(DictTypeConst.HOSPITAL_TITLE).stream()
+                .filter(d -> titleCode.equals(d.getDictValue()))
+                .map(DictItemVO::getDictLabel)
+                .findFirst()
+                .orElse("");
     }
 
     @Override

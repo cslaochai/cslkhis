@@ -164,6 +164,13 @@ CREATE TABLE `biz_cssd_pack` (
   `sign_time` datetime COMMENT '签收时间',
   `sterilize_method` tinyint NOT NULL DEFAULT '1' COMMENT '灭菌方式（1-高压蒸汽 2-环氧乙烷 3-低温等离子）',
   `status` tinyint NOT NULL COMMENT '包状态（0-待回收 1-已回收 2-清洗中 3-已打包 4-灭菌中 5-待发放 6-已发放 7-已签收）',
+  `source_type` tinyint NOT NULL DEFAULT '0' COMMENT '来源单据类型（0-无来源单据 1-手术申请 2-供应室直收）',
+  `source_id` bigint COMMENT '来源单据ID（手术申请单ID）',
+  `source_no` varchar(32) COMMENT '来源单据号（快照）',
+  `source_desc` varchar(200) COMMENT '来源摘要（患者/手术名称快照）',
+  `apply_group_no` varchar(20) COMMENT '回收申请批次号（同次申请多只包共用）',
+  `apply_qty` int COMMENT '同批申请包数',
+  `diff_note` varchar(500) COMMENT '回收交接差异说明',
   `sterilizer_no` varchar(32) COMMENT '最近灭菌锅次',
   `batch_no` varchar(32) COMMENT '灭菌批次号',
   `last_node_time` datetime COMMENT '最近流转时间',
@@ -176,7 +183,9 @@ CREATE TABLE `biz_cssd_pack` (
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_biz_cssd_pack_no` (`pack_no`),
-  KEY `idx_bcp_status` (`status`)
+  KEY `idx_bcp_status` (`status`),
+  KEY `idx_bcp_apply_group` (`apply_group_no`),
+  KEY `idx_bcp_source` (`source_type`, `source_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='CSSD 器械包';
 
 -- ----------------------------

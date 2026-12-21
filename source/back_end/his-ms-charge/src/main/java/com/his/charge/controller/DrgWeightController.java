@@ -5,6 +5,7 @@ import com.his.charge.dto.DrgWeightPageQueryDTO;
 import com.his.charge.dto.DrgWeightUpsertDTO;
 import com.his.charge.service.DrgWeightService;
 import com.his.charge.support.MedpayRoles;
+import com.his.charge.vo.DrgCoverageVO;
 import com.his.charge.vo.DrgRateVO;
 import com.his.charge.vo.DrgWeightVO;
 import com.his.common.base.PageResult;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -46,6 +48,13 @@ public class DrgWeightController {
     @GetMapping("/rate")
     public Result<DrgRateVO> rate() {
         return Result.success(drgWeightService.getRate());
+    }
+
+    @PreAuthorize("hasAuthority('report:drgWeight:list')")
+    @Operation(summary = "DRG 权重覆盖度（当前生效版本，页面页头卡片）")
+    @GetMapping("/coverage")
+    public Result<DrgCoverageVO> coverage(@RequestParam(required = false) String version) {
+        return Result.success(drgWeightService.coverage(version));
     }
 
     @PreAuthorize("hasAuthority('report:drgWeight:edit') and " + MedpayRoles.SETTLE_ROLE_EXPR)

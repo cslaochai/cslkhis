@@ -267,6 +267,11 @@ public interface RedisSequenceService {
     String generateRefundApplyNo();
 
     /**
+     * 欠费处置申请号：AD + yyyyMMdd + 4 位序号
+     */
+    String generateArrearsDisposalNo();
+
+    /**
      * 处方流转单号：RXF + yyyyMMdd + 4 位序号
      */
     String generateRxFlowNo();

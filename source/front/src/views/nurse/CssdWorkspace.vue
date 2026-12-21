@@ -24,6 +24,9 @@
         <el-table-column label="申请人" width="100">
           <template #default="{ row }">{{ row.applyBy || row.createBy || '' }}</template>
         </el-table-column>
+        <el-table-column label="来源" min-width="150" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.sourceDesc || row.sourceTypeText || '科室自送' }}</template>
+        </el-table-column>
         <el-table-column label="申请时间" width="160">
           <template #default="{ row }">{{ fmtTime(row.applyTime || row.createTime) }}</template>
         </el-table-column>

@@ -3,6 +3,7 @@ package com.his.inpatient.service;
 import com.his.common.base.PageResult;
 import com.his.inpatient.dto.DeathCertificateDTO;
 import com.his.inpatient.vo.DeathCertificateVO;
+import com.his.spi.vo.ReportPreviewVO;
 
 import java.time.LocalDateTime;
 
@@ -65,6 +66,11 @@ public interface DeathCertificateService {
      * 死因监测上报（当前不对接外部平台：组装标准报文落库留痕，真实对接时本方法是唯一替换点）
      */
     String report(Long id);
+
+    /**
+     * 报文预览：按死因监测系统录入界面口径分段给出死者、死亡、死因链与报告信息，并列出缺失项
+     */
+    ReportPreviewVO preview(Long id);
 
     /**
      * 逾期催报（定时 + 手工补跑双路径，按天幂等），返回发送条数

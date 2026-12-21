@@ -47,6 +47,12 @@ public interface InpatientAccountService {
      */
     ArrearsView arrearsView(Long admissionId);
 
-    record ArrearsView(BigDecimal chargedNet, BigDecimal collected, BigDecimal arrearsAmount) {
+    /**
+     * @param chargedNet    已发生费用净额（L1 记账行）
+     * @param collected     已收（账单上直接收的钱）
+     * @param writeOff      已核销（欠费处置审批 + 核销落账的金额，apply_status=3）
+     * @param arrearsAmount chargedNet - collected - writeOff，负数归零
+     */
+    record ArrearsView(BigDecimal chargedNet, BigDecimal collected, BigDecimal writeOff, BigDecimal arrearsAmount) {
     }
 }

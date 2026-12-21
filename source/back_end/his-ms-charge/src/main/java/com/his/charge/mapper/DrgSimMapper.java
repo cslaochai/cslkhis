@@ -7,17 +7,21 @@ import com.his.charge.vo.DrgDiagPrefixVO;
 import com.his.charge.vo.DrgAdrgRowVO;
 import com.his.charge.vo.DrgGroupRowVO;
 import com.his.charge.vo.DrgMdcRowVO;
+import com.his.charge.vo.DrgRegroupCandidateVO;
 import com.his.charge.vo.DrgSchemeDataHealthVO;
 import com.his.charge.vo.DrgSchemeRowVO;
 import com.his.charge.vo.DrgSetRowVO;
 import com.his.charge.vo.DrgSummaryListRowVO;
 import com.his.charge.vo.DrgSummaryRowVO;
 import com.his.charge.vo.InsuranceUploadPayloadVO;
+import com.his.charge.vo.SettlementDiagnosisVO;
+import com.his.charge.vo.SettlementOperationVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -61,6 +65,129 @@ public interface DrgSimMapper extends BaseMapper<DrgSimResult> {
 
     @Select(SUMMARY_SELECT + " ORDER BY s.id DESC LIMIT #{limit}")
     List<DrgSummaryRowVO> selectSummaries(@Param("limit") int limit);
+
+    /**
+     * 出院后还没分组的首页（自动补跑候选）：已出院 + 主诊断已编码 + 当前版本无结果行。
+     *
+     * <p>为什么按「首页有没有结果行」而不是按结算账单判断：分组是首页维度的产物，
+     * 一次住院可能有多张结算账单（中途结算 + 出院结算），按账单判断会把同一病例重跑多次。
+     */
+    @Select("""
+            SELECT s.id AS summaryId, s.admission_id AS admissionId, s.patient_id AS patientId,
+                   s.patient_name AS patientName, s.main_diagnosis_code AS mainDiagCode
+              FROM biz_inpatient_summary s
+              LEFT JOIN biz_drg_sim_result r
+                     ON r.summary_id = s.id AND r.version = #{version} AND r.del_flag = 0
+             WHERE s.del_flag = 0 AND s.discharge_time IS NOT NULL
+               AND s.main_diagnosis_code IS NOT NULL AND s.main_diagnosis_code <> ''
+               AND r.id IS NULL
+             ORDER BY s.discharge_time DESC, s.id DESC
+             LIMIT #{limit}
+            """)
+    List<DrgRegroupCandidateVO> listPendingRegroup(@Param("version") String version, @Param("limit") int limit);
+
+    /**
+     * 出院后主诊断仍未编码的首页（转编码待办候选）。
+     *
+     * <p>{@code days} 限定在最近 N 天内：存量历史首页（dev 库里常年挂着几百条空编码）不该
+     * 在开关第一次打开时把编码员的收件箱一次性刷满，历史欠账由病案室的专项清理处理。
+     */
+    @Select("""
+            SELECT s.id AS summaryId, s.admission_id AS admissionId, s.patient_id AS patientId,
+                   s.patient_name AS patientName, s.main_diagnosis_code AS mainDiagCode
+              FROM biz_inpatient_summary s
+             WHERE s.del_flag = 0 AND s.discharge_time IS NOT NULL
+               AND s.discharge_time >= DATE_SUB(NOW(), INTERVAL #{days} DAY)
+               AND (s.main_diagnosis_code IS NULL OR s.main_diagnosis_code = '')
+             ORDER BY s.discharge_time DESC, s.id DESC
+             LIMIT #{limit}
+            """)
+    List<DrgRegroupCandidateVO> listUncodedDischarged(@Param("days") int days, @Param("limit") int limit);
+
+    /**
+     * 首页出院时间：自动重跑只在「已出院」的首页上做，在院草稿随保存反复重跑没有意义。
+     *
+     * @return 未出院 / 首页不存在返回 {@code null}
+     */
+    /**
+     * 已出组但没进组的存量结果（sim_status 2-未分组 / 3-歧义组）→ 编码质量待办候选。
+     *
+     * <p>为什么单列这一类：补跑扫描按「还没有结果行」取候选，这些病案已经有结果行（组号 0000 或 ?QY），
+     * 永远不会再被扫到 —— 缺了这条，227 条「已出组但未入组」的病案在收件箱里没有任何人负责。
+     */
+    @Select("""
+            SELECT s.id AS summaryId, s.admission_id AS admissionId, s.patient_id AS patientId,
+                   s.patient_name AS patientName, s.main_diagnosis_code AS mainDiagCode
+              FROM biz_drg_sim_result r
+              JOIN biz_inpatient_summary s ON s.id = r.summary_id AND s.del_flag = 0
+             WHERE r.del_flag = 0 AND r.version = #{version}
+               AND r.sim_status IN (2, 3)
+               AND s.discharge_time >= DATE_SUB(NOW(), INTERVAL #{days} DAY)
+             ORDER BY r.update_time DESC, s.id DESC
+             LIMIT #{limit}
+            """)
+    List<DrgRegroupCandidateVO> listNotGrouped(@Param("version") String version,
+                                              @Param("days") int days, @Param("limit") int limit);
+
+    @Select("SELECT s.discharge_time FROM biz_inpatient_summary s "
+            + " WHERE s.del_flag = 0 AND s.admission_id = #{encounterId} LIMIT 1")
+    LocalDateTime dischargeTimeOfEncounter(@Param("encounterId") Long encounterId);
+
+    /**
+     * 已出组但未入组、且主诊断是「位数不足」的缩写码 → 重算候选。
+     *
+     * <p>这批是历史欠账：结果行是短码未归一之前写下的（0000），补跑只扫「没有结果行」永远轮不到它们。
+     * 加 6 小时冷却，避免同一批每 5 分钟反复重算。
+     */
+    @Select("""
+            SELECT s.id AS summaryId, s.admission_id AS admissionId, s.patient_id AS patientId,
+                   s.patient_name AS patientName, s.main_diagnosis_code AS mainDiagCode
+              FROM biz_drg_sim_result r
+              JOIN biz_inpatient_summary s ON s.id = r.summary_id AND s.del_flag = 0
+             WHERE r.del_flag = 0 AND r.version = #{version} AND r.sim_status IN (2, 3)
+               AND s.discharge_time >= DATE_SUB(NOW(), INTERVAL #{days} DAY)
+               AND CHAR_LENGTH(REPLACE(s.main_diagnosis_code, '.', '')) < 6
+               AND r.update_time < DATE_SUB(NOW(), INTERVAL #{coolHours} HOUR)
+             ORDER BY s.discharge_time DESC, s.id DESC
+             LIMIT #{limit}
+            """)
+    List<DrgRegroupCandidateVO> listShortCodeUngrouped(@Param("version") String version,
+                                                      @Param("days") int days,
+                                                      @Param("coolHours") int coolHours,
+                                                      @Param("limit") int limit);
+
+    /**
+     * 已出组未入组的真实条数（列表查询有 batch 上限，待办文案要用全量数，不能拿「前 50」当真数）
+     */
+    @Select("""
+            SELECT COUNT(*)
+              FROM biz_drg_sim_result r
+              JOIN biz_inpatient_summary s ON s.id = r.summary_id AND s.del_flag = 0
+             WHERE r.del_flag = 0 AND r.version = #{version} AND r.sim_status IN (2, 3)
+               AND s.discharge_time >= DATE_SUB(NOW(), INTERVAL #{days} DAY)
+            """)
+    int countNotGrouped(@Param("version") String version, @Param("days") int days);
+
+    /**
+     * 3 位缩写码 → 同名 6 位标准码（最多返回 3 个候选，调用方只认唯一命中）。
+     *
+     * <p>病案首页里混着两套码：{@code code_std = 0} 的院内历史缩写码（如 {@code I50.9 心力衰竭}），
+     * 和 {@code code_std = 1} 的医保 2.0 标准码（如 {@code I50.900 心力衰竭}）。DRG 目录按 6 位码收录，
+     * 拿 {@code I50.9} 去精确比对必然「未命中任何 MDC」，这是 dev 库里 20/21 例未入组的真因。
+     *
+     * <p>只按「同名」归一、且只接受唯一候选：多个候选说明缩写码本身分不清亚目，交给编码员补录，
+     * 不替临床猜。
+     */
+    @Select("""
+            SELECT DISTINCT i.icd_code
+              FROM sys_icd10 i
+             WHERE i.del_flag = 0 AND i.status = 1 AND i.code_std = 1
+               AND CHAR_LENGTH(REPLACE(i.icd_code, '.', '')) = 6
+               AND i.icd_name = (SELECT s.icd_name FROM sys_icd10 s
+                                  WHERE s.del_flag = 0 AND s.status = 1 AND s.icd_code = #{code} LIMIT 1)
+             LIMIT 3
+            """)
+    List<String> standardCodesOfShortCode(@Param("code") String code);
 
     /**
      * 可模拟首页列表（带已有模拟结果标记，结果按版本隔离）
@@ -197,6 +324,48 @@ public interface DrgSimMapper extends BaseMapper<DrgSimResult> {
              ORDER BY is_main DESC, seq_no, id
             """)
     List<InsuranceUploadPayloadVO.Oper> selectOperRows(@Param("admissionId") Long admissionId);
+
+    /**
+     * 病案首页诊断明细（清单还没维护编码明细时，详情页用它把临床码/入院病情/CC·MCC 列全）。
+     *
+     * <p>与 {@link #selectDiagRows} 的区别：那条喂 4101，只取贯标码；这条看账，临床码必须带出来，
+     * 否则页面上只剩一个医保码，看不出这单靠什么分 DRG 组。
+     */
+    @Select("""
+            SELECT diag_type AS diagType, seq_no AS seqNo, icd_code AS icdCode, icd_name AS icdName,
+                   yb_code AS ybCode, admit_condition AS admitCondition, cc_level AS ccLevel
+              FROM biz_inpatient_diagnosis
+             WHERE del_flag = 0 AND admission_id = #{admissionId}
+             ORDER BY diag_type, seq_no, id
+            """)
+    List<SettlementDiagnosisVO> selectCaseDiagnoses(@Param("admissionId") Long admissionId);
+
+    /**
+     * 病案首页手术操作明细（口径同上：临床码、级别、主手术标记一起带出）
+     */
+    @Select("""
+            SELECT seq_no AS seqNo, operation_code AS operCode, operation_name AS operName,
+                   yb_code AS ybCode, operation_level AS operLevel, is_main AS isMain,
+                   operation_date AS operDate
+              FROM biz_inpatient_operation
+             WHERE del_flag = 0 AND admission_id = #{admissionId}
+             ORDER BY is_main DESC, seq_no, id
+            """)
+    List<SettlementOperationVO> selectCaseOperations(@Param("admissionId") Long admissionId);
+
+    /**
+     * 并发症合并症级别（目录判定，不靠手工填）：同一归一码在启用版本里的 CC/MCC 归属。
+     *
+     * <p>病案首页的 cc_level 常年空着，而 CC/MCC 本来就是按目录判出来的——详情页不能因为首页没填就显示"-"。
+     */
+    @Select("""
+            SELECT c.cc_level FROM biz_drg_ccmcc c
+             WHERE c.del_flag = 0 AND c.status = 1 AND c.version = #{version}
+               AND REPLACE(REPLACE(UPPER(c.icd_code), '.', ''), ' ', '')
+                   = REPLACE(REPLACE(UPPER(#{code}), '.', ''), ' ', '')
+             LIMIT 1
+            """)
+    String ccLevelOf(@Param("version") String version, @Param("code") String code);
 
     /**
      * 并发症合并症目录（启用的，含每行挂的排除组编号）

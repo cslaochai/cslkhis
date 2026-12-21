@@ -12,8 +12,8 @@
         <div><span class="text-slate-400">患者号：</span><span class="text-slate-700">{{
             detail?.patientNo || ''
           }}</span></div>
-        <div><span class="text-slate-400">收费单号：</span><span
-            class="font-mono text-slate-700">{{ detail?.chargeNo || '' }}</span></div>
+        <div><span class="text-slate-400">结算账单号：</span><span
+            class="font-mono text-slate-700">{{ detail?.chargeNo || detail?.billNo || '' }}</span></div>
         <div><span class="text-slate-400">金额：</span><span
             class="font-semibold text-slate-800">¥{{ formatMoney(detail?.totalAmount) }}</span></div>
         <div><span class="text-slate-400">状态：</span><span

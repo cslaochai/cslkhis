@@ -11,9 +11,14 @@ export function cssdReceive(data) {
   return request.post('/cssd/pack/receive', data)
 }
 
-// 回收申请（临床科室发起，落 0-待回收，等供应室确认）
+// 回收申请（临床科室发起，可一次多只包并挂来源手术单，落 0-待回收并通知供应室）
 export function cssdApply(data) {
   return request.post('/cssd/pack/apply', data)
+}
+
+// 来源手术候选（本科室近 N 天手术申请，带器械清点结果；科室由后端按当前岗位收口）
+export function cssdOperationSourceList(days = 7) {
+  return request.get('/cssd/pack/operationSourceList', { params: { days } })
 }
 
 // 回收确认（供应室 0-待回收→1-已回收）

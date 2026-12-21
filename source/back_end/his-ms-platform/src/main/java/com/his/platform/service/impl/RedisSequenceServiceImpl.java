@@ -337,6 +337,11 @@ public class RedisSequenceServiceImpl implements RedisSequenceService {
     }
 
     @Override
+    public String generateArrearsDisposalNo() {
+        return no(BizCodeConst.ARREARS_DISPOSAL_NO_PREFIX, BizCodeConst.ARREARS_DISPOSAL_NO_KEY_PREFIX, 4);
+    }
+
+    @Override
     public String generateRxFlowNo() {
         return no(BizCodeConst.RX_FLOW_NO_PREFIX, BizCodeConst.RX_FLOW_NO_KEY_PREFIX, 4);
     }

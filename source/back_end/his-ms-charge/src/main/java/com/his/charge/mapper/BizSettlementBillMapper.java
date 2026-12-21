@@ -54,39 +54,44 @@ public interface BizSettlementBillMapper extends BaseMapper<BizSettlementBill> {
      *
      * <p>外层包子查询：MP 分页 count 的 join 优化会把无人引用的 LEFT JOIN 删掉，
      * 内层条件引用聚合列时就报 Unknown column。
+     *
+     * <p>每张表只扫一遍：行数/金额/最后时间在各自的分组里一次算完，再 UNION ALL 回外层按就诊合并。
+     * 不能改成「先取就诊 UNION、再两条派生表算金额」的老写法——那是把 21.9 万行的记账表连扫三遍，
+     * 实测 count 4.2s、首屏 2.1s。配套索引见增量 SQL 617（idx_fee_pending / idx_bill_pending）。
+     *
+     * <p>{@code FORCE INDEX} 不是保险丝而是止血钳：不加时优化器在账单段一律选
+     * {@code idx_bill_encounter}（按 encounter_id 扫 1.25 万行再回表过滤状态），账单段因此独占 1s。
+     * 换成聚合索引后实测首屏+count 从 1.3s 降到 0.6s；统计信息随仿真写入天天在变，
+     * 不钉住索引下一次 ANALYZE 又会漂回老计划。两张表的过滤列与索引前导列逐字一致，
+     * 改了索引名要同步这里。
      */
     @Select("""
             <script>
             SELECT * FROM (
-              SELECT e.encounterType AS encounterType, e.encounterId AS encounterId, e.encounterNo AS encounterNo,
-                     e.patientId AS patientId, e.patientNo AS patientNo, e.patientName AS patientName,
-                     IFNULL(f.cnt, 0) AS pendingFeeCount, IFNULL(f.amt, 0) AS pendingFeeAmount,
-                     IFNULL(b.cnt, 0) AS unpaidBillCount, IFNULL(b.gap, 0) AS unpaidBillAmount,
-                     DATE_FORMAT(GREATEST(IFNULL(f.lastTime, '1970-01-01'), IFNULL(b.lastTime, '1970-01-01')),
-                                 '%Y-%m-%d %H:%i:%s') AS lastTime
+              SELECT u.encounterType AS encounterType, u.encounterId AS encounterId,
+                     MAX(u.encounterNo) AS encounterNo, MAX(u.patientId) AS patientId,
+                     MAX(u.patientNo) AS patientNo, MAX(u.patientName) AS patientName,
+                     SUM(u.pendingFeeCount) AS pendingFeeCount, SUM(u.pendingFeeAmount) AS pendingFeeAmount,
+                     SUM(u.unpaidBillCount) AS unpaidBillCount, SUM(u.unpaidBillAmount) AS unpaidBillAmount,
+                     DATE_FORMAT(MAX(u.lastTime), '%Y-%m-%d %H:%i:%s') AS lastTime
                 FROM (
                       SELECT encounter_type AS encounterType, encounter_id AS encounterId,
                              MAX(encounter_no) AS encounterNo, MAX(patient_id) AS patientId,
-                             MAX(patient_no) AS patientNo, MAX(patient_name) AS patientName
-                        FROM biz_fee_record
+                             MAX(patient_no) AS patientNo, MAX(patient_name) AS patientName,
+                             COUNT(*) AS pendingFeeCount, SUM(amount) AS pendingFeeAmount,
+                             0 AS unpaidBillCount, 0 AS unpaidBillAmount, MAX(book_time) AS lastTime
+                        FROM biz_fee_record FORCE INDEX (idx_fee_pending)
                        WHERE del_flag = 0 AND fee_status = 1 AND encounter_type = #{q.encounterType}
                        GROUP BY encounter_type, encounter_id
-                      UNION
+                      UNION ALL
                       SELECT encounter_type, encounter_id,
-                             MAX(encounter_no), MAX(patient_id), MAX(patient_no), MAX(patient_name)
-                        FROM biz_settlement_bill
+                             MAX(encounter_no), MAX(patient_id), MAX(patient_no), MAX(patient_name),
+                             0, 0, COUNT(*), SUM(payable_amount - paid_amount), MAX(bill_time)
+                        FROM biz_settlement_bill FORCE INDEX (idx_bill_pending)
                        WHERE del_flag = 0 AND bill_status IN (1, 2) AND encounter_type = #{q.encounterType}
                        GROUP BY encounter_type, encounter_id
-                     ) e
-                LEFT JOIN (SELECT encounter_id AS eid, COUNT(*) AS cnt, SUM(amount) AS amt, MAX(book_time) AS lastTime
-                             FROM biz_fee_record
-                            WHERE del_flag = 0 AND fee_status = 1 AND encounter_type = #{q.encounterType}
-                            GROUP BY encounter_id) f ON f.eid = e.encounterId
-                LEFT JOIN (SELECT encounter_id AS eid, COUNT(*) AS cnt,
-                                   SUM(payable_amount - paid_amount) AS gap, MAX(bill_time) AS lastTime
-                             FROM biz_settlement_bill
-                            WHERE del_flag = 0 AND bill_status IN (1, 2) AND encounter_type = #{q.encounterType}
-                            GROUP BY encounter_id) b ON b.eid = e.encounterId
+                     ) u
+               GROUP BY u.encounterType, u.encounterId
             ) t
             WHERE (t.pendingFeeCount &gt; 0 OR t.unpaidBillCount &gt; 0)
             <if test="q.keyword != null and q.keyword != ''">

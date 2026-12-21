@@ -1,5 +1,5 @@
 -- 领域：09-住院与医嘱（入出转·会诊·床位调度）
--- 库：hn_biz_his    表数：18
+-- 库：hn_biz_his    表数：20
 -- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
@@ -578,8 +578,8 @@ CREATE TABLE `biz_inpatient_leave` (
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_leave_no` (`leave_no`) COMMENT '单号一经生成不复用，软删行不会与新单撞号',
-  KEY `idx_leave_admission` (`admission_id`,`leave_status`) COMMENT '按住院回看该患者的全部请假史与待审批单',
-  KEY `idx_leave_status_time` (`leave_status`,`expected_return_time`) COMMENT '按状态与预计返回时间筛查',
+  KEY `idx_leave_admission` (`admission_id`,`leave_status`) COMMENT '按住院回看该患者的全部请假史与在途单',
+  KEY `idx_leave_status_time` (`leave_status`,`expected_return_time`) COMMENT '在途榜（已离院未归）+ 超期榜一次索引扫',
   KEY `idx_leave_dept` (`dept_id`,`apply_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='住院请假登记';
 
@@ -825,8 +825,8 @@ CREATE TABLE `biz_discharge_certificate` (
   `update_by` varchar(64) NOT NULL COMMENT '更新人',
   `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
   `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
-  `create_by_id` bigint NOT NULL DEFAULT '0' COMMENT '创建人ID',
-  `update_by_id` bigint NOT NULL DEFAULT '0' COMMENT '更新人ID',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_cert_no` (`cert_no`),
   KEY `idx_cert_admission` (`admission_id`),
@@ -870,8 +870,8 @@ CREATE TABLE `biz_discharge_handover` (
   `update_by` varchar(64) NOT NULL COMMENT '更新人',
   `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
   `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
-  `create_by_id` bigint NOT NULL DEFAULT '0' COMMENT '创建人ID',
-  `update_by_id` bigint NOT NULL DEFAULT '0' COMMENT '更新人ID',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_handover_no` (`handover_no`),
   KEY `idx_handover_admission` (`admission_id`),

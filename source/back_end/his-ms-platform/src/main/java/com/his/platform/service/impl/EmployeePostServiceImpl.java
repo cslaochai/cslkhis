@@ -22,6 +22,8 @@ import com.his.platform.service.UserIdentityCache;
 import com.his.common.util.JwtUtils;
 import com.his.platform.vo.EmployeePostVO;
 import com.his.platform.vo.SwitchPostVO;
+import com.his.spi.service.EmployeeScheduleImpactFacadeService;
+import com.his.spi.vo.DeptScheduleImpactVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -48,6 +50,7 @@ public class EmployeePostServiceImpl extends ServiceImpl<SysEmployeePostMapper, 
     private final SysAuditLogService sysAuditLogService;
     private final UserIdentityCache userIdentityCache;
     private final SignQualReviewService signQualReviewService;
+    private final EmployeeScheduleImpactFacadeService employeeScheduleImpactFacadeService;
 
     /**
      * 岗位来源：2-权限申请临时授权（与 SysPermApplyServiceImpl 同一口径）
@@ -175,8 +178,10 @@ public class EmployeePostServiceImpl extends ServiceImpl<SysEmployeePostMapper, 
         Map<String, SysRole> roleByCode = loadRoles(rows);
         Map<Long, SysDepartment> deptById = loadDepts(rows);
 
-        // 异动前仍在生效的岗位：签名资格复核只比较「要不要签名」是否翻转
+        // 异动前仍在生效的岗位：签名资格复核只比较「要不要签名」是否翻转；
+        // 同时用来回看「被移出的科室里还挂着多少条未来排班」
         List<EmployeePostVO> beforePosts = listActivePosts(employeeId);
+        String scheduleWarning = buildScheduleWarning(employeeId, beforePosts, rows);
         String empName = null;
         SysEmployee employee = sysEmployeeMapper.selectById(employeeId);
         if (employee != null) {
@@ -217,6 +222,9 @@ public class EmployeePostServiceImpl extends ServiceImpl<SysEmployeePostMapper, 
         }
 
         EmployeePostVO primary = toVO(pickPrimary(saved), roleByCode, deptById);
+        if (scheduleWarning != null) {
+            primary.setScheduleWarning(scheduleWarning);
+        }
         syncPrimaryDept(employeeId, primary);
         // 岗位 = 角色 × 科室是鉴权直接 join 的事实来源，角色集合变了，名下账号的身份缓存必须清
         userIdentityCache.invalidateByEmployeeId(employeeId);
@@ -227,6 +235,80 @@ public class EmployeePostServiceImpl extends ServiceImpl<SysEmployeePostMapper, 
             log.warn("签名资格复核生成失败 empId={}", employeeId, e);
         }
         return primary;
+    }
+
+    /**
+     * 岗位变更对排班的连带提示：这些科室里人已经排出去的班，不会因为岗位保存而消失。
+     *
+     * <p>只提示不拦：调岗是人事动作，排班清理是科室动作。混成一次事务的结果是
+     * 「人已经到新科室报到、排班页还卡着」，两侧都不肯先动。
+     *
+     * <p>受影响起始日：① 科室被整体移出 → 从今天起；② 科室还在但失效日期提前 →
+     * 从「新失效日 + 1 天」起；③ 科室还在且仍有一条不限期的岗位 → 不受影响。
+     * 同科室多条旧岗位（A→B→回 A 的分段）取最早那天，宁多提示不漏提示。
+     */
+    private String buildScheduleWarning(Long employeeId, List<EmployeePostVO> before, List<EmployeePostDTO> after) {
+        Map<Long, LocalDate> cutoffByDept = new LinkedHashMap<>();
+        Map<Long, String> nameByDept = new LinkedHashMap<>();
+        for (EmployeePostVO old : before) {
+            Long deptId = old.getDeptId();
+            if (deptId == null) {
+                continue;
+            }
+            List<EmployeePostDTO> sameDept = after.stream()
+                    .filter(row -> Objects.equals(row.getDeptId(), deptId)).toList();
+            LocalDate cutoff;
+            if (sameDept.isEmpty()) {
+                cutoff = LocalDate.now();
+            } else {
+                // 同科室只要还有一条不限期的岗位，这个人就没被这个科室移出，排班照旧有效
+                if (sameDept.stream().anyMatch(row -> row.getExpireDate() == null)) {
+                    continue;
+                }
+                LocalDate earliestExpire = sameDept.stream()
+                        .map(EmployeePostDTO::getExpireDate)
+                        .filter(Objects::nonNull)
+                        .min(LocalDate::compareTo)
+                        .orElse(null);
+                if (earliestExpire == null) {
+                    continue;
+                }
+                cutoff = earliestExpire.plusDays(1);
+            }
+            nameByDept.putIfAbsent(deptId, old.getDeptName());
+            cutoffByDept.merge(deptId, cutoff, (a, b) -> a.isBefore(b) ? a : b);
+        }
+        if (cutoffByDept.isEmpty()) {
+            return null;
+        }
+        List<String> parts = new ArrayList<>();
+        for (Map.Entry<Long, LocalDate> entry : cutoffByDept.entrySet()) {
+            DeptScheduleImpactVO impact;
+            try {
+                impact = employeeScheduleImpactFacadeService.impactOf(employeeId, entry.getKey(), entry.getValue());
+            } catch (Exception e) {
+                // 回看是二级动作：查不动只记日志，绝不回滚岗位保存
+                log.warn("岗位变更排班影响回看失败 empId={} deptId={}", employeeId, entry.getKey(), e);
+                continue;
+            }
+            if (impact == null || impact.getTotal() == null || impact.getTotal() == 0) {
+                continue;
+            }
+            String deptName = impact.getDeptName() != null ? impact.getDeptName() : nameByDept.get(entry.getKey());
+            StringBuilder part = new StringBuilder()
+                    .append(deptName).append(" 还有 ").append(impact.getTotal()).append(" 条未来排班（")
+                    .append(impact.getFirstDate()).append(" ~ ").append(impact.getLastDate());
+            if (impact.getPublishedTotal() != null && impact.getPublishedTotal() > 0) {
+                part.append("，其中已发布 ").append(impact.getPublishedTotal()).append(" 条");
+            }
+            part.append("）");
+            parts.add(part.toString());
+        }
+        if (parts.isEmpty()) {
+            return null;
+        }
+        return TextUtil.cut("另：该员工在 " + String.join("；", parts)
+                + "。岗位已保存，请到排班页清理或改派这些班", 480);
     }
 
     /**

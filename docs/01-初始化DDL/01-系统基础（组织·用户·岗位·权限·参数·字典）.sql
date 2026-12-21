@@ -1,5 +1,5 @@
 -- 领域：01-系统基础（组织·用户·岗位·权限·参数·字典）
--- 库：hn_biz_his    表数：21
+-- 库：hn_biz_his    表数：26
 -- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
@@ -481,7 +481,11 @@ CREATE TABLE `sys_med_group` (
   `group_code` varchar(32) NOT NULL COMMENT '医疗组编码（唯一）',
   `group_name` varchar(64) NOT NULL COMMENT '医疗组名称（如「呼吸内科一组」）',
   `dept_id` bigint NOT NULL COMMENT '所属科室ID（sys_department.id）',
+  `dept_name` varchar(100) NOT NULL COMMENT '科室名称（快照）',
+  `ward_id` bigint NOT NULL DEFAULT '0' COMMENT '病区ID（0=跨病区收治）',
+  `ward_name` varchar(64) NOT NULL COMMENT '病区名称（快照）',
   `leader_id` bigint COMMENT '主诊医师/医疗组长（sys_employee.id）',
+  `leader_name` varchar(50) NOT NULL COMMENT '主诊医师姓名（快照）',
   `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（0-停用 1-启用）',
   `sort_order` int NOT NULL DEFAULT '0' COMMENT '排序号',
   `remark` varchar(500) COMMENT '备注',
@@ -491,11 +495,37 @@ CREATE TABLE `sys_med_group` (
   `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_group_code` (`group_code`),
   KEY `idx_dept_id` (`dept_id`),
   KEY `idx_leader_id` (`leader_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='医疗组/主诊组（科室下的医师分组，三级查房与主诊医师负责制的落点）';
+
+-- ----------------------------
+-- sys_med_group_bed  医疗组包干床位（一张床同一时刻只归一个医疗组）
+-- ----------------------------
+CREATE TABLE `sys_med_group_bed` (
+  `id` bigint NOT NULL COMMENT '主键ID（雪花）',
+  `group_id` bigint NOT NULL COMMENT '医疗组ID（sys_med_group.id）',
+  `ward_id` bigint NOT NULL COMMENT '病区ID',
+  `bed_id` bigint NOT NULL COMMENT '床位ID',
+  `bed_no` varchar(16) NOT NULL COMMENT '床位号（快照）',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-生效 0-停用）',
+  `effective_time` datetime COMMENT '生效时间',
+  `expire_time` datetime COMMENT '失效时间',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(500) COMMENT '备注',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_med_group_bed` (`ward_id`,`bed_id`),
+  KEY `idx_mgb_group` (`group_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='医疗组包干床位（一张床同一时刻只归一个医疗组）';
 
 -- ----------------------------
 -- sys_med_subject  诊疗科目主数据（国家卫健委《医疗机构诊疗科目名录》）
@@ -682,6 +712,31 @@ CREATE TABLE `sys_sign_cert` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='电子签名证书';
 
 -- ----------------------------
+-- sys_tsa_server  时间戳服务注册
+-- ----------------------------
+CREATE TABLE `sys_tsa_server` (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `tsa_code` varchar(32) NOT NULL COMMENT 'TSA服务编码',
+  `tsa_name` varchar(64) NOT NULL COMMENT 'TSA服务名称',
+  `public_pem` text NOT NULL COMMENT 'TSA公钥',
+  `key_fingerprint` varchar(64) NOT NULL DEFAULT '' COMMENT '公钥指纹',
+  `protected_private_key` text NOT NULL COMMENT '私钥密文',
+  `key_salt` varchar(64) NOT NULL DEFAULT '' COMMENT '私钥派生盐',
+  `key_iterations` int NOT NULL DEFAULT '0' COMMENT '私钥派生迭代次数',
+  `tsa_status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（0-停用 1-启用）',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  `remark` varchar(500) COMMENT '备注',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_tsa_code` (`tsa_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='时间戳服务注册';
+
+-- ----------------------------
 -- sys_user  用户
 -- ----------------------------
 CREATE TABLE `sys_user` (
@@ -747,5 +802,5 @@ CREATE TABLE `sys_perm_apply` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_apply_no` (`apply_no`),
   KEY `idx_emp` (`employee_id`),
-  KEY `idx_status_until` (`status`, `valid_until`)
+  KEY `idx_status_until` (`status`,`valid_until`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='权限申请单（临时授权的审批与到期回收凭证）';

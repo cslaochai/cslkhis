@@ -1,5 +1,5 @@
 -- 领域：17-药房药库（采购·库存·发药·调拨·盘点·静配）
--- 库：hn_biz_his    表数：24
+-- 库：hn_biz_his    表数：25
 -- 说明：DDL 快照（dev 库 SHOW CREATE TABLE 于 2026-12-04 导出，无 DROP / 无数据）。建表语句彼此独立，不含外键约束。
 -- 口径：姓名/名称快照列与操作人列（create_by·update_by·*_by·*_name·name）不留 DEFAULT，漏填直接报错；其余 NOT NULL 列保留库上的 DEFAULT。
 
@@ -661,7 +661,7 @@ CREATE TABLE `biz_pivas_item` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='静配中心调配明细';
 
 -- ----------------------------
--- biz_purchase_order  药品采购订单
+-- biz_purchase_order  采购订单（药品/耗材/设备，按 biz_type 区分）
 -- ----------------------------
 CREATE TABLE `biz_purchase_order` (
   `order_id` bigint NOT NULL COMMENT '采购订单ID',
@@ -685,7 +685,7 @@ CREATE TABLE `biz_purchase_order` (
   KEY `idx_supplier_id` (`supplier_id`),
   KEY `idx_order_time` (`order_time`),
   KEY `idx_supplier_time` (`supplier_id`,`order_time`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='采购订单（药品/设备，按 biz_type 区分）';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='采购订单（药品/耗材/设备，按 biz_type 区分）';
 
 -- ----------------------------
 -- biz_purchase_order_detail  药品采购订单明细
@@ -721,17 +721,17 @@ CREATE TABLE `biz_purchase_order_detail_equipment` (
   `id` bigint NOT NULL COMMENT '主键ID',
   `order_id` bigint NOT NULL COMMENT '采购订单ID',
   `equipment_name` varchar(200) NOT NULL COMMENT '设备名称',
-  `brand` varchar(100) DEFAULT NULL COMMENT '品牌',
-  `model` varchar(100) DEFAULT NULL COMMENT '型号',
+  `brand` varchar(100) COMMENT '品牌',
+  `model` varchar(100) COMMENT '型号',
   `category` tinyint NOT NULL COMMENT '设备类别（码值同 sys_equipment.category）',
   `quantity` int NOT NULL DEFAULT '1' COMMENT '采购数量（台）',
   `unit_price` decimal(14,2) NOT NULL COMMENT '采购单价(元)',
   `amount` decimal(14,2) NOT NULL COMMENT '金额=数量×单价（服务端重算）',
   `received_qty` int NOT NULL DEFAULT '0' COMMENT '已验收台数',
-  `dept_id` bigint DEFAULT NULL COMMENT '拟用科室ID',
-  `dept_name` varchar(100) DEFAULT NULL COMMENT '拟用科室名称',
-  `warranty_months` int DEFAULT NULL COMMENT '保修月数',
-  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `dept_id` bigint COMMENT '拟用科室ID',
+  `dept_name` varchar(100) COMMENT '拟用科室名称',
+  `warranty_months` int COMMENT '保修月数',
+  `remark` varchar(500) COMMENT '备注',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
   `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
   `update_by` varchar(64) NOT NULL COMMENT '更新人',
@@ -740,8 +740,8 @@ CREATE TABLE `biz_purchase_order_detail_equipment` (
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
-  KEY `idx_order` (`order_id`),
-  UNIQUE KEY `uk_order_equipment` (`order_id`, `equipment_name`, `model`)
+  UNIQUE KEY `uk_order_equipment` (`order_id`,`equipment_name`,`model`),
+  KEY `idx_order` (`order_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='设备采购订单明细';
 
 -- 唯一键不含 del_flag：改单时明细整体替换必须物理删（逻辑删会撞 uk_order_equipment）

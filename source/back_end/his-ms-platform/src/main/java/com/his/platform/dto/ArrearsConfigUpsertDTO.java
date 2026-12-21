@@ -28,6 +28,13 @@ public class ArrearsConfigUpsertDTO {
     @AllowedValues(values = {"1", "0"}, message = "停费管控开关取值不合法")
     private Integer stopEnabled;
 
+    /**
+     * 绿色通道免停费（1-开 0-关）：胸痛/卒中/创伤中心患者住院期间不停费、不催缴
+     */
+    @NotNull(message = "绿色通道免停费开关不能为空")
+    @AllowedValues(values = {"1", "0"}, message = "绿色通道免停费开关取值不合法")
+    private Integer greenChannelExempt;
+
     /** 变更原因（审计登记用，不落 sys_config；只写 sys_field_change_log.remark） */
     private String reason;
 }

@@ -1,5 +1,7 @@
 <template>
-  <div v-loading="loading">
+  <!-- 加载遮罩只挂表格一处：外层再挂一个会出现两个「正在加载」转圈（大遮罩罩住小遮罩），
+       查询时用户看到两层转圈，以为是两个请求在跑 -->
+  <div>
     <!-- 统计条（跟随筛选，口径与列表同一套 WHERE） -->
     <div class="mb-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
       <div class="grid grid-cols-4 gap-3 lg:grid-cols-11">
@@ -73,12 +75,23 @@
     <!-- 列表 -->
     <el-card class="table-card" shadow="never">
       <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" stripe style="width: 100%">
-        <el-table-column fixed="left" label="就诊号" prop="registNo" width="160">
+        <!-- 列宽口径：除「就诊号 / 时间三列 / 状态 / 操作」按内容定死，其余一律 min-width ——
+             el-table 只把剩余宽度分给 min-width 的列。全列写 width 时 17 列合计 2026px：
+             宽屏（2560）右侧留一条空白（表头表体不铺满），窄屏（1920）横向滚动把「签到到达」截成半个日期。
+             2026-12-21 收口：单元格内边距收到 8px（见文件末 scoped 样式），各列按内容自然宽实测定，
+             最小合计 1350px —— 1700 以上窗口不横滚，2560 下由 min-width 列吸收余量铺满。
+             表头只留 2~3 字（签到 / 开始 / 结束 / 类型 / 时长 / 医生）：4 字表头在 70px 列里会折成两行，
+             完整含义挂 title 悬停可见。 -->
+        <el-table-column fixed="left" label="就诊号" width="148">
           <template #default="{ row }">
-            <span class="font-mono font-bold text-blue-700">{{ row.registNo }}</span>
+            <div class="flex items-center gap-1">
+              <span class="font-mono text-[13px] font-bold text-blue-700">{{ row.registNo }}</span>
+              <el-button :icon="CopyDocument" link size="small" title="复制就诊号"
+                         @click.stop="copyRegistNo(row.registNo)"/>
+            </div>
           </template>
         </el-table-column>
-        <el-table-column fixed="left" label="患者" width="250">
+        <el-table-column fixed="left" label="患者" min-width="150">
           <template #default="{ row }">
             <div class="flex items-center gap-1.5">
               <span class="font-medium text-slate-800">{{ row.patientName }}</span>
@@ -87,7 +100,7 @@
             <div class="font-mono text-slate-400">{{ row.patientNo }}</div>
           </template>
         </el-table-column>
-        <el-table-column align="center" label="排队号" width="100">
+        <el-table-column align="center" label="排队号" min-width="92">
           <template #default="{ row }">
             <span v-if="row.queueNo" class="rounded bg-blue-50 px-1.5 py-0.5 font-mono text-blue-700">{{
                 shortQueueNo(row.queueNo)
@@ -95,9 +108,9 @@
             <span v-else class="text-slate-300">未签到</span>
           </template>
         </el-table-column>
-        <el-table-column label="科室" prop="deptName" show-overflow-tooltip width="120"/>
-        <el-table-column label="接诊医生" prop="doctorName" show-overflow-tooltip width="130"/>
-        <el-table-column align="center" label="号别" width="86">
+        <el-table-column label="科室" prop="deptName" show-overflow-tooltip min-width="98"/>
+        <el-table-column label="医生" prop="doctorName" show-overflow-tooltip min-width="68"/>
+        <el-table-column align="center" label="号别" min-width="72">
           <template #default="{ row }">
             <el-tag v-if="row.registType != null" :type="statusOf(REGIST_TYPE, row.registType).tagType"
                     effect="plain" size="small">{{ statusOf(REGIST_TYPE, row.registType).label }}
@@ -105,7 +118,8 @@
             <span v-else class="text-slate-400">-</span>
           </template>
         </el-table-column>
-        <el-table-column align="center" label="就诊类型" width="86">
+        <el-table-column align="center" label="类型" min-width="62">
+          <template #header><span title="就诊类型：初诊 / 复诊">类型</span></template>
           <template #default="{ row }">
             <span
                 :class="['rounded px-1.5 py-0.5', row.revisitType != null ? 'bg-slate-100 text-slate-600' : 'text-slate-400']">
@@ -113,47 +127,62 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column align="center" label="来源" width="76">
+        <el-table-column align="center" label="来源" min-width="52">
           <template #default="{ row }">
             <span class="text-slate-500">{{
                 row.registSource != null ? statusOf(REGIST_SOURCE, row.registSource).label : ''
               }}</span>
           </template>
         </el-table-column>
-        <el-table-column align="center" label="就诊日期" width="150">
+        <el-table-column align="center" label="就诊日期" min-width="114">
           <template #default="{ row }"><span class="text-slate-600">{{ row.visitDate || '' }}</span></template>
         </el-table-column>
 
-        <el-table-column label="签到到达" width="150">
-          <template #default="{ row }"><span class="text-slate-600">{{ fmt(row.arriveTime) }}</span></template>
+        <!-- 时间列：日期已在上一列，这里只出时分（HH:mm），完整日期时间挂 title 悬停可见，
+             跨零点（23:50 签到、00:10 结束）时不会读反 -->
+        <el-table-column align="center" label="签到" width="56">
+          <template #header><span title="签到到达时间">签到</span></template>
+          <template #default="{ row }">
+            <span :title="fmtFull(row.arriveTime)"
+                  class="font-mono text-xs text-slate-600">{{ fmtTime(row.arriveTime) }}</span>
+          </template>
         </el-table-column>
-        <el-table-column label="开始就诊" width="150">
-          <template #default="{ row }"><span class="text-slate-600">{{ fmt(row.startTime) }}</span></template>
+        <el-table-column align="center" label="开始" width="56">
+          <template #header><span title="开始就诊时间">开始</span></template>
+          <template #default="{ row }">
+            <span :title="fmtFull(row.startTime)"
+                  class="font-mono text-xs text-slate-600">{{ fmtTime(row.startTime) }}</span>
+          </template>
         </el-table-column>
-        <el-table-column label="结束" width="132">
-          <template #default="{ row }"><span class="text-slate-600">{{ fmt(row.endTime) }}</span></template>
+        <el-table-column align="center" label="结束" width="56">
+          <template #header><span title="结束就诊时间">结束</span></template>
+          <template #default="{ row }">
+            <span :title="fmtFull(row.endTime)"
+                  class="font-mono text-xs text-slate-600">{{ fmtTime(row.endTime) }}</span>
+          </template>
         </el-table-column>
-        <el-table-column align="center" label="候诊" width="70">
+        <el-table-column align="center" label="候诊" min-width="64">
           <template #default="{ row }"><span class="text-slate-600">{{ duration(row.waitMinutes) }}</span></template>
         </el-table-column>
-        <el-table-column align="center" label="就诊时长" width="100">
+        <el-table-column align="center" label="时长" min-width="64">
+          <template #header><span title="就诊时长（结束 − 开始）">时长</span></template>
           <template #default="{ row }"><span class="text-slate-600">{{ duration(row.visitMinutes) }}</span></template>
         </el-table-column>
-        <el-table-column align="center" label="结算" width="90">
+        <el-table-column align="center" label="结算" min-width="56">
           <template #default="{ row }">
             <span class="text-slate-600">{{
                 row.settlementType != null ? statusOf(SETTLEMENT_TYPE, row.settlementType).label : ''
               }}</span>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="状态" width="96">
+        <el-table-column fixed="right" label="状态" width="70">
           <template #default="{ row }">
             <el-tag :type="logStatusStyle(row).tagType" effect="plain" size="small">
               {{ row.logStatusLabel || logStatusStyle(row).label }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="80">
+        <el-table-column fixed="right" label="操作" width="72">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
           </template>
@@ -181,9 +210,11 @@
 
 <script setup>
 import {onMounted, ref} from 'vue';
-import {Refresh, Search, View} from '@element-plus/icons-vue';
+import {CopyDocument, Refresh, Search, View} from '@element-plus/icons-vue';
+import {ElMessage} from 'element-plus';
 import {getOpdLogListPage, getOpdLogStats} from '@/api/appoint';
 import {getEmployeeList} from '@/api/system';
+import {copyText} from '@/lib/clipboard';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import {
   OPD_LOG_STATUS_OPTIONS,
@@ -197,7 +228,7 @@ import {patientGenderText} from '@/lib/patientGender';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import {shortQueueNo} from '@/lib/utils';
-import {duration, fmt, logStatusStyle} from '@/lib/todayVisits';
+import {duration, fmtFull, fmtTime, logStatusStyle} from '@/lib/todayVisits';
 import {staffOptionLabel, STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 import TodayVisitsDetail from './TodayVisitsDetail.vue';
 import TodayVisitsSettleEdit from './TodayVisitsSettleEdit.vue';
@@ -221,9 +252,10 @@ const fmtDate = (d) => {
   const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), dd = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${dd}`;
 };
+/** 本月：1 号 ~ 今天。区间右端封到今天 —— 未来日期的「预约挂号」属于待发生的号，混进就诊日志会看着像明天已经看完了 */
 const thisMonth = () => {
   const now = new Date();
-  return [fmtDate(new Date(now.getFullYear(), now.getMonth(), 1)), fmtDate(new Date(now.getFullYear(), now.getMonth() + 1, 0))];
+  return [fmtDate(new Date(now.getFullYear(), now.getMonth(), 1)), fmtDate(now)];
 };
 const searchForm = ref({
   dateRange: thisMonth(),
@@ -337,6 +369,15 @@ const handleCurrentChange = (v) => {
   loadData();
 };
 // ========== 视图辅助 ==========
+/** 复制就诊号：就诊号要跨系统/跨人传递（检验核对、纸质单据、外院会诊），手抄 15 位必错一位 */
+const copyRegistNo = async (registNo) => {
+  const ok = await copyText(registNo)
+  if (ok) {
+    ElMessage.success(`已复制就诊号：${registNo}`)
+  } else {
+    ElMessage.error('复制失败，请手动选择文本')
+  }
+};
 /** 统计条定义（unrecognized 只在 >0 时出现，避免常规视图多一个恒为 0 的格子） */
 const statCards = () => {
   const list = [
@@ -371,3 +412,13 @@ onMounted(() => {
   loadData();
 });
 </script>
+
+<style scoped>
+/* 17 列的日志表：单元格内边距由全站的 12px 收到 8px。
+   一列省 8px、整表省 136px —— 不收的话各列按内容自然宽合计 1425px，
+   1700 宽的窗口就横滚，签到/开始/结束三列会被截成「15:28…」。
+   只影响本页表格，不改 style.css 的全站口径。 */
+:deep(.el-table .cell) {
+  padding: 0 8px;
+}
+</style>
