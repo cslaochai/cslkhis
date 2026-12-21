@@ -110,52 +110,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="270">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click.stop="showDetail(row)">详情</el-button>
-            <el-button :icon="Edit" link type="primary" v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:add'" data-testid="cn-btn-edit" @click.stop="openForm(row)">编辑
-            </el-button>
-            <el-button :icon="EditPen" link v-if="Number(row.noticeStatus) === NS.DRAFT" v-perm="'ipd:criticalNotice:edit'" :data-testid="'cn-issue-' + row.noticeNo" type="primary" @click.stop="onIssue(row)">签发
-            </el-button>
-            <el-dropdown
-                v-if="(Number(row.noticeStatus) === NS.ISSUED && Number(row.signStatus) === 1 && Number(row.seniorSignStatus) !== 1) && hasPerm('ipd:criticalNotice:edit')
-                      || (Number(row.noticeStatus) === NS.ISSUED) && hasPerm('ipd:criticalNotice:edit')
-                      || (Number(row.noticeStatus) === NS.ACKED) && hasPerm('ipd:criticalNotice:print')
-                      || ([NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))) && hasPerm('ipd:criticalNotice:edit')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="Stamp"
-                    v-if="(Number(row.noticeStatus) === NS.ISSUED && Number(row.signStatus) === 1 && Number(row.seniorSignStatus) !== 1) && hasPerm('ipd:criticalNotice:edit')"
-                    :data-testid="'cn-senior-' + row.noticeNo"
-                    @click.stop="onSeniorReview(row)"
-                    divided
-                >上级审签</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(Number(row.noticeStatus) === NS.ISSUED) && hasPerm('ipd:criticalNotice:edit')"
-                    :disabled="Number(row.signStatus) !== 1 || Number(row.seniorSignStatus) !== 1"
-                    :title="Number(row.seniorSignStatus) === 1 ? '' : '须先由主治及以上上级医师完成电子审签，才能由家属签收'"
-                    :data-testid="'cn-ack-' + row.noticeNo"
-                    @click.stop="openAck(row)"
-                >签收</el-dropdown-item>
-                <el-dropdown-item
-                    v-if="(Number(row.noticeStatus) === NS.ACKED) && hasPerm('ipd:criticalNotice:print')"
-                    :data-testid="'cn-print-' + row.noticeNo"
-                    :icon="Printer"
-                    @click.stop="onPrint(row)"
-                >回执</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="([NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))) && hasPerm('ipd:criticalNotice:edit')"
-                    :data-testid="'cn-void-' + row.noticeNo"
-                    @click.stop="openVoid(row)"
-                ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -193,6 +148,8 @@
 </template>
 
 <script setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 /**
  * 病危/病重通知与告知书签收回执（菜单 319 / 路由 /critical-notice，后端 /patient/criticalNotice）
  *
@@ -203,20 +160,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {
-  Plus,
-  Printer,
-  Refresh,
-  Search,
-  CircleClose,
-  CircleCheck,
-  EditPen,
-  Edit,
-  View,
-  Stamp,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Plus, Printer, Refresh, Search, CircleClose, CircleCheck, EditPen, Edit, View, Stamp} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
@@ -436,4 +380,15 @@ onMounted(async () => {
   await loadDicts()
   await reloadAll()
 })
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => showDetail(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: (Number(row.noticeStatus) === NS.DRAFT) && (hasPerm('ipd:criticalNotice:add')), testid: 'cn-btn-edit', on: () => openForm(row)},
+  {label: '签发', icon: EditPen, type: 'primary', show: (Number(row.noticeStatus) === NS.DRAFT) && (hasPerm('ipd:criticalNotice:edit')), testid: 'cn-issue-' + row.noticeNo, on: () => onIssue(row)},
+  {label: '上级审签', icon: Stamp, show: (Number(row.noticeStatus) === NS.ISSUED && Number(row.signStatus) === 1 && Number(row.seniorSignStatus) !== 1) && hasPerm('ipd:criticalNotice:edit'), testid: 'cn-senior-' + row.noticeNo, on: () => onSeniorReview(row)},
+  {label: '签收', icon: CircleCheck, show: (Number(row.noticeStatus) === NS.ISSUED) && hasPerm('ipd:criticalNotice:edit'), disabled: Number(row.signStatus) !== 1 || Number(row.seniorSignStatus) !== 1, title: Number(row.seniorSignStatus) === 1 ? '' : '须先由主治及以上上级医师完成电子审签，才能由家属签收', testid: 'cn-ack-' + row.noticeNo, on: () => openAck(row)},
+  {label: '回执', icon: Printer, show: (Number(row.noticeStatus) === NS.ACKED) && hasPerm('ipd:criticalNotice:print'), testid: 'cn-print-' + row.noticeNo, on: () => onPrint(row)},
+  {label: '作废', icon: CircleClose, show: ([NS.DRAFT, NS.ISSUED].includes(Number(row.noticeStatus))) && hasPerm('ipd:criticalNotice:edit'), testid: 'cn-void-' + row.noticeNo, on: () => openVoid(row)},
+];
 </script>

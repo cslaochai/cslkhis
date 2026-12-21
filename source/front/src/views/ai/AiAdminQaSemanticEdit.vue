@@ -1,12 +1,5 @@
 <template>
   <el-dialog v-model="visible" :title="form.id ? '编辑语义映射' : '新增语义映射'" width="640px">
-    <el-alert
-        :closable="false"
-        class="qa-semantic-hint"
-        show-icon
-        title="语义映射是「业务口径的权威来源」：问题文本命中语义词时，该口径会作为优先规则注入模型提示词，避免模型每次现场猜口径。"
-        type="info"
-    />
     <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
       <el-form-item label="语义词" prop="term">
         <el-input
@@ -155,10 +148,6 @@ const save = async () => {
 </script>
 
 <style scoped>
-.qa-semantic-hint {
-  margin-bottom: 12px;
-}
-
 .qa-form-tip {
   margin-left: 8px;
   font-size: 12px;

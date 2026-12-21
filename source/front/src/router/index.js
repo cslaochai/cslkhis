@@ -814,8 +814,13 @@ const routes = [
                 path: 'shift-dict',
                 name: 'ShiftDict',
                 component: () => import('@/views/schedule/ShiftDictView.vue'),
-                meta: {title: '班次字典'}
+                // 20261221 起：班次字典/公共工位/值班类型/值班点位/人力配置标准五册合并为「排班字典管理」
+                meta: {title: '排班字典管理'}
             },
+            // 原独立菜单并入排班字典管理的三个 Tab，旧地址保留并跳转，避免书签/历史入口 404
+            {path: 'duty-type', redirect: {path: '/shift-dict', query: {tab: 'dutyType'}}},
+            {path: 'duty-post', redirect: {path: '/shift-dict', query: {tab: 'dutyPost'}}},
+            {path: 'staff-plan-rule', redirect: {path: '/shift-dict', query: {tab: 'staffPlan'}}},
             {
                 path: 'staff-schedule',
                 name: 'StaffSchedule',
@@ -857,12 +862,6 @@ const routes = [
                 name: 'ScheduleHistory',
                 component: () => import('@/views/schedule/ScheduleHistoryView.vue'),
                 meta: {title: '排班历史查询'}
-            },
-            {
-                path: 'staff-plan-rule',
-                name: 'StaffPlanRule',
-                component: () => import('@/views/schedule/StaffPlanRuleView.vue'),
-                meta: {title: '人力配置标准'}
             },
             {
                 path: 'perf',
@@ -932,18 +931,6 @@ const routes = [
                 name: 'DutyLog',
                 component: () => import('@/views/duty/DutyLogView.vue'),
                 meta: {title: '总值班日志（交班本）'}
-            },
-            {
-                path: 'duty-type',
-                name: 'DutyType',
-                component: () => import('@/views/duty/DutyTypeView.vue'),
-                meta: {title: '值班类型'}
-            },
-            {
-                path: 'duty-post',
-                name: 'DutyPost',
-                component: () => import('@/views/duty/DutyPostView.vue'),
-                meta: {title: '值班点位配置'}
             },
             {
                 path: 'duty-call',

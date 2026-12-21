@@ -82,48 +82,7 @@
         <el-table-column label="审核" prop="auditBy" width="90"/>
         <el-table-column fixed="right" label="操作" width="290">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button :icon="CircleCheck" v-if="Number(row.status) === 1" v-perm="'medtech:pathology:edit'" link type="warning"
-                       @click="receive(row)">接收标本
-            </el-button>
-            <el-button :icon="Plus" v-if="[2, 3].includes(Number(row.status))" v-perm="'medtech:pathology:add'" link type="primary"
-                       @click="addBlock(row)">加蜡块
-            </el-button>
-            <el-dropdown
-                v-if="([4, 3].includes(Number(row.status)) || (Number(row.isFrozen) === 1 && [2, 3].includes(Number(row.status)))) && hasPerm('medtech:pathology:edit')
-                      || (Number(row.status) === 5) && hasPerm('medtech:pathology:edit')
-                      || (Number(row.status) === 6) && hasPerm('medtech:pathology:edit')
-                      || (Number(row.status) !== 7 && Number(row.status) !== 8) && hasPerm('medtech:pathology:delete')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="Document"
-                    v-if="([4, 3].includes(Number(row.status)) || (Number(row.isFrozen) === 1 && [2, 3].includes(Number(row.status)))) && hasPerm('medtech:pathology:edit')"
-                    @click="openReport(row)"
-                    divided
-                >初诊</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(Number(row.status) === 5) && hasPerm('medtech:pathology:edit')"
-                    @click="doAudit(row)"
-                >审核</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Promotion"
-                    v-if="(Number(row.status) === 6) && hasPerm('medtech:pathology:edit')"
-                    @click="doPublish(row)"
-                >发布</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(Number(row.status) !== 7 && Number(row.status) !== 8) && hasPerm('medtech:pathology:delete')"
-                    @click="cancel(row)"
-                ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -157,7 +116,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, Promotion, CircleCheck, Document, Plus, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Refresh, Search, CircleClose, Promotion, CircleCheck, Document, Plus, View} from '@element-plus/icons-vue'
 import {
   getPathologyListPage,
   getPathologyStats,
@@ -175,6 +134,8 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import PathologyDetail from './PathologyDetail.vue';
 import PathologyEdit from './PathologyEdit.vue';
 import PathologyReportAdd from './PathologyReportAdd.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(true);
@@ -326,4 +287,15 @@ onMounted(() => {
   loadStats();
   loadList();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '接收标本', icon: CircleCheck, type: 'warning', show: (Number(row.status) === 1) && (hasPerm('medtech:pathology:edit')), on: () => receive(row)},
+  {label: '加蜡块', icon: Plus, type: 'primary', show: ([2, 3].includes(Number(row.status))) && (hasPerm('medtech:pathology:add')), on: () => addBlock(row)},
+  {label: '初诊', icon: Document, show: ([4, 3].includes(Number(row.status)) || (Number(row.isFrozen) === 1 && [2, 3].includes(Number(row.status)))) && hasPerm('medtech:pathology:edit'), on: () => openReport(row)},
+  {label: '审核', icon: CircleCheck, show: (Number(row.status) === 5) && hasPerm('medtech:pathology:edit'), on: () => doAudit(row)},
+  {label: '发布', icon: Promotion, show: (Number(row.status) === 6) && hasPerm('medtech:pathology:edit'), on: () => doPublish(row)},
+  {label: '取消', icon: CircleClose, show: (Number(row.status) !== 7 && Number(row.status) !== 8) && hasPerm('medtech:pathology:delete'), on: () => cancel(row)},
+];
 </script>

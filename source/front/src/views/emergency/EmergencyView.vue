@@ -374,34 +374,7 @@
               <template #default="{ row }">
                 <!-- 详情不挂权限码：这行其余动作都要求急诊写权限，只读角色（如系统管理员）否则整列空白，
                      连"看一眼这个人怎么回事"都做不到 -->
-                <el-button :icon="View" link type="default" data-testid="emg-btn-obs-detail"
-                           @click.stop="openDetail(row)">详情
-                </el-button>
-                <el-button :icon="Ticket" v-if="row.emergencyStatus === 3" v-perm="'opd:emergency:add'" link
-                           type="default"
-                           data-testid="emg-btn-wristband" @click="openWristband(row)">留观腕带
-                </el-button>
-                <el-button :icon="Switch" v-perm="'opd:emergency:edit'" link type="success"
-                           @click="openAdmit(row)">转住院
-                </el-button>
-                <el-dropdown v-if="hasPerm('opd:emergency:edit') || hasPerm('patient:tag:mark:add')" trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item v-if="hasPerm('opd:emergency:edit')"
-                        :icon="Switch"
-                        @click="openTransfer(row)"
-                        divided
-                    >转归</el-dropdown-item>
-                    <el-dropdown-item v-if="hasPerm('patient:tag:mark:add')"
-                        data-testid="emg-btn-obs-tag"
-                        @click.stop="openTagDialog(row)"
-                    >标签</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
           </el-table>
@@ -471,18 +444,7 @@
 
 <script setup>
 import {computed, onMounted, onUnmounted, ref} from 'vue';
-import {
-  View,
-  Ticket,
-  CopyDocument,
-  Plus,
-  Refresh,
-  Search,
-  Switch,
-  MoreFilled,
-  ArrowDown,
-  AlarmClock
-} from '@element-plus/icons-vue'
+import {View, Ticket, CopyDocument, Plus, Refresh, Search, Switch, ArrowDown, AlarmClock} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   escalateEmergencyObservation,
@@ -510,6 +472,8 @@ import EmergencyObsEdit from './EmergencyObsEdit.vue';
 import EmergencyReevalEdit from './EmergencyReevalEdit.vue';
 import EmergencyTransferEdit from './EmergencyTransferEdit.vue';
 import EmergencyWristband from './EmergencyWristband.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import EmergencyBatchAdd from './EmergencyBatchAdd.vue';
 
 const GENDER_DOT = {male: 'bg-blue-500', female: 'bg-pink-500', unknown: 'bg-slate-400'};
@@ -1019,4 +983,13 @@ onUnmounted(() => {
   if (clock)
     clearInterval(clock);
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'default', testid: 'emg-btn-obs-detail', on: () => openDetail(row)},
+  {label: '留观腕带', icon: Ticket, type: 'default', show: (row.emergencyStatus === 3) && (hasPerm('opd:emergency:add')), testid: 'emg-btn-wristband', on: () => openWristband(row)},
+  {label: '转住院', icon: Switch, type: 'success', show: hasPerm('opd:emergency:edit'), on: () => openAdmit(row)},
+  {label: '转归', icon: Switch, show: hasPerm('opd:emergency:edit'), on: () => openTransfer(row)},
+  {label: '标签', show: hasPerm('patient:tag:mark:add'), testid: 'emg-btn-obs-tag', on: () => openTagDialog(row)},
+];
 </script>

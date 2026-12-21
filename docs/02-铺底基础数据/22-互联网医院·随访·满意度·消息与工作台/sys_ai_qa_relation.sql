@@ -30,7 +30,7 @@ VALUES
 (2480000000000000606, 'biz_adverse_event', 'patient_id', 'biz_patient', 'patient_id', 1, '关联患者', 1, 26, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000607, 'biz_adverse_event', 'visit_id', 'biz_visit', 'visit_id', 1, '关联就诊 biz_regist_info.id（可空）', 1, 27, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000608, 'biz_ai_draft_diff', 'dept_id', 'sys_department', 'id', 2, '接诊科室ID', 1, 28, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
-(2480000000000000609, 'biz_ai_draft_diff', 'doctor_id', 'sys_employee', 'id', 2, '终审医生ID', 1, 29, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
+(2480000000000000609, 'biz_ai_draft_diff', 'doctor_id', 'sys_employee', 'id', 2, '终审医师ID', 1, 29, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000610, 'biz_ai_draft_diff', 'patient_id', 'biz_patient', 'patient_id', 1, '患者ID', 1, 30, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000611, 'biz_anesthesia_followup', 'admission_id', 'biz_admission', 'admission_id', 1, '入院ID', 1, 31, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),
 (2480000000000000612, 'biz_anesthesia_followup', 'patient_id', 'biz_patient', 'patient_id', 1, '患者ID', 1, 32, 1, 'admin', '2026-10-13 10:48:14', 1, 'admin', '2026-10-13 10:48:14', 0, NULL),

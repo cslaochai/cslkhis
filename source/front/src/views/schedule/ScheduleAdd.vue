@@ -88,7 +88,8 @@
              style="grid-template-columns: minmax(0,0.7fr) minmax(0,1.1fr) minmax(0,0.7fr) auto minmax(0,0.7fr)">
           <div class="flex items-center gap-1.5">
             <span class="shrink-0 text-sm text-slate-600">号源数</span>
-            <el-input-number v-model="formData.totalSource" :max="999" :min="1" size="small" class="min-w-0 flex-1"
+            <!-- 一条排班 = 一个出诊诊次，最多 20 个号（15 分钟一个患者）；一天要 40 请拆上午/下午两条，后端同样拦 -->
+            <el-input-number v-model="formData.totalSource" :max="sourceCap" :min="1" size="small" class="min-w-0 flex-1"
                              controls-position="right"/>
           </div>
           <div class="flex items-center gap-1.5">
@@ -153,7 +154,7 @@
           </el-table-column>
           <el-table-column v-if="staffTypeHasSource(formData.staffType)" label="号源" width="100">
             <template #default="{ row }">
-              <el-input-number v-model="row.room.totalSource" :controls="false" :max="999" :min="1" class="!w-full"
+              <el-input-number v-model="row.room.totalSource" :controls="false" :max="sourceCap" :min="1" class="!w-full"
                                size="small"/>
             </template>
           </el-table-column>
@@ -209,7 +210,7 @@ import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {createScheduleBatch, getScheduleList, getShiftSelectList, outpatientRestUpsert} from '@/api/appoint';
 import {getClinicRoomListAll, getEmployeeList} from '@/api/system';
-import {shiftOptionLabel, SHIFT_SCOPE_OUTPATIENT, STAFF_TYPE_DOCTOR, staffTypeHasSource, staffTypeText} from '@/lib/scheduleShift';
+import {opdSourceCap, shiftOptionLabel, SHIFT_SCOPE_OUTPATIENT, STAFF_TYPE_DOCTOR, staffTypeHasSource, staffTypeText} from '@/lib/scheduleShift';
 import {DUTY_STATUS_OPTIONS, DUTY_STATUS_TEXT} from '@/lib/staffSchedule';
 import {batchDays, fmtISO} from '@/lib/scheduleDate';
 import {getTitleLabel} from '@/lib/scheduleTitle';
@@ -581,6 +582,9 @@ const batchPlanDesc = computed(() => {
 const formTimeRange = computed(() => formData.value.startTime && formData.value.endTime
     ? `${formData.value.startTime}~${formData.value.endTime}` : '');
 
+/** 号源上限：恒定 20（一条排班 = 一个出诊诊次，与后端 OpdSourceQuota.PER_SHIFT_MAX 同口径） */
+const sourceCap = computed(() => opdSourceCap());
+
 // ========== 班次字典（biz_shift）：排班的唯一时间段与班别来源 ==========
 // 字典 id 是字符串（后端 BIGINT ToStringSerializer），v-model 用 string
 const shiftDictOptions = ref([]);
@@ -618,6 +622,16 @@ const applyShiftDict = (shiftId) => {
   form.shiftId = String(hit.id);
   form.startTime = hit.startTime;
   form.endTime = hit.endTime;
+  // 换班次后号源超上限就地压回 20（一天 40 靠上午 + 下午两条排班凑），别等提交被后端打回
+  const cap = opdSourceCap();
+  if (Number(form.totalSource) > cap)
+    form.totalSource = cap;
+  Object.values(form.doctorRows || {}).forEach((row) => {
+    if (Number(row.totalSource) > cap)
+      row.totalSource = cap;
+    if (Number(row.appointmentSource) > row.totalSource)
+      row.appointmentSource = row.totalSource;
+  });
 };
 
 // ========== 表单候选：人员 / 诊室（本组件自加载，页面不再持有） ==========

@@ -172,29 +172,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button :icon="VideoPlay" v-if="row.canAccept" v-perm="'ipd:consultation:edit'" link type="primary"
-                       @click="handleAccept(row)">接诊
-            </el-button>
-            <el-button :icon="CircleCheck" v-if="row.canFinish" v-perm="'ipd:consultation:edit'" link type="primary"
-                       @click="openFinish(row)">完成
-            </el-button>
-            <el-button :icon="CircleClose" v-if="row.canCancel" v-perm="'ipd:consultation:delete'" link type="danger"
-                       @click="openCancel(row)">取消
-            </el-button>
-            <el-dropdown trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="View"
-                    @click="openDetail(row)"
-                    divided
-                >详情</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -245,7 +223,7 @@
  */
 import {computed, onMounted, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, CircleClose, CircleCheck, VideoPlay, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, View, CircleClose, CircleCheck, VideoPlay} from '@element-plus/icons-vue'
 import {acceptConsultation, getConsultationListPage, getConsultationUnfinishedCount} from '@/api/inpatientConsultation';
 import {getInpatientListPage} from '@/api/inpatient';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
@@ -256,6 +234,8 @@ import ConsultationApply from './ConsultationApply.vue';
 import ConsultationFinish from './ConsultationFinish.vue';
 import ConsultationCancel from './ConsultationCancel.vue';
 import ConsultationDetail from './ConsultationDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+import {hasPerm} from '@/lib/perm';
 // ---------------- 基础数据 ----------------
 const admissions = ref([]);
 const admissionId = ref('');
@@ -442,4 +422,12 @@ onMounted(async () => {
   await loadAdmissions();
   await reloadAll();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, on: () => openDetail(row)},
+  {label: '接诊', icon: VideoPlay, type: 'primary', show: (row.canAccept) && (hasPerm('ipd:consultation:edit')), on: () => handleAccept(row)},
+  {label: '完成', icon: CircleCheck, type: 'primary', show: (row.canFinish) && (hasPerm('ipd:consultation:edit')), on: () => openFinish(row)},
+  {label: '取消', icon: CircleClose, type: 'danger', show: (row.canCancel) && (hasPerm('ipd:consultation:delete')), on: () => openCancel(row)},
+];
 </script>

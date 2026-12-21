@@ -1,12 +1,5 @@
 <template>
   <el-dialog v-model="visible" :title="form.id ? '编辑数据表' : '新增数据表'" width="600px">
-    <el-alert
-        :closable="false"
-        class="qa-schema-hint"
-        show-icon
-        title="数据表即问数白名单：模型只允许查询此处启用的表。新增表后请到「管理列」补充列配置，列含义建议与表结构注释一致。"
-        type="info"
-    />
     <el-form ref="formRef" :model="form" :rules="rules" label-width="110px">
       <el-form-item label="数据表名" prop="tableName">
         <el-input
@@ -125,10 +118,6 @@ const save = async () => {
 </script>
 
 <style scoped>
-.qa-schema-hint {
-  margin-bottom: 12px;
-}
-
 .qa-form-tip {
   margin-left: 8px;
   font-size: 12px;

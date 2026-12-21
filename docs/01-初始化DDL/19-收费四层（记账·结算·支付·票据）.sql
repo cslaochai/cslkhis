@@ -160,6 +160,25 @@ CREATE TABLE `biz_encounter_snapshot` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='就诊快照：收费域按就诊时点留档的患者身份与诊断事实';
 
 -- ----------------------------
+-- biz_fee_daily_summary  费用日汇总（按日 × 科室 × 项目类型 × 就诊类型预聚合）
+-- ----------------------------
+CREATE TABLE `biz_fee_daily_summary` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `stat_date` date NOT NULL COMMENT '记账日期',
+  `dept_id` bigint NOT NULL DEFAULT '0' COMMENT '费用归属科室ID（无科室归0）',
+  `item_type` tinyint NOT NULL DEFAULT '0' COMMENT '项目类型（1-挂号费 2-西药 3-中成药 4-中药饮片 5-检查 6-检验 7-治疗 8-耗材 9-手术）',
+  `encounter_type` tinyint NOT NULL DEFAULT '0' COMMENT '就诊类型（1-门诊 2-住院）',
+  `amount` decimal(14,2) NOT NULL DEFAULT '0.00' COMMENT '金额合计（含红冲负行）',
+  `fee_count` int NOT NULL DEFAULT '0' COMMENT '记账行数',
+  `create_time` datetime NOT NULL DEFAULT (now()),
+  `update_time` datetime NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_fee_daily` (`stat_date`,`dept_id`,`item_type`,`encounter_type`),
+  KEY `idx_sum_query` (`stat_date`,`item_type`,`encounter_type`,`amount`),
+  KEY `idx_sum_dept` (`dept_id`,`stat_date`,`amount`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='费用日汇总：按日×科室×项目类型×就诊类型预聚合，供报表看板查询';
+
+-- ----------------------------
 -- biz_fee_record  费用记账流水
 -- ----------------------------
 CREATE TABLE `biz_fee_record` (

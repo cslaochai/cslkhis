@@ -142,25 +142,7 @@
         </el-table-column>
         <el-table-column align="right" fixed="right" label="操作" width="220">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click.stop="handleViewDetail(row)">详情</el-button>
-            <!-- 患者标签是窗口/护士的运营标记（VIP、欠费、注意事项）：超级管理员的工作对象是配置不是患者，入口不给 -->
-            <el-button :icon="CollectionTag" v-if="!isSystemAdmin" link type="primary" @click.stop="openTagDialog(row)">标签</el-button>
-            <el-button :icon="Edit" v-perm="'patient:edit'" link type="primary" @click.stop="openEdit(row)">编辑</el-button>
-            <el-dropdown v-if="hasPerm('patient:edit')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="Delete"
-                    v-if="hasPerm('patient:edit')"
-                    @click.stop="handleDelete(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -198,7 +180,7 @@
 
 <script setup>
 import {onMounted, ref} from 'vue';
-import {Plus, Refresh, Search, Delete, Edit, CollectionTag, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Delete, Edit, CollectionTag, View} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {deletePatient, getPatientList} from '@/api/patient';
 import {getDictDataList, getPatientTagList} from '@/api/system';
@@ -214,6 +196,8 @@ import PatientTagsEdit from './PatientTagsEdit.vue';
 import PatientsEdit from './PatientsEdit.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {isSystemAdminRole} from '@/lib/role-workspace';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 // 婚姻状况码值与 PatientsEdit 的 el-option 一一对应（0 是非 nil 值，不能换成 null）
@@ -386,6 +370,14 @@ onMounted(() => {
       .then(res => { feeTypeOptions.value = res.data || []; })
       .catch(() => { feeTypeOptions.value = []; });
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => handleViewDetail(row)},
+  {label: '标签', icon: CollectionTag, type: 'primary', show: !isSystemAdmin, on: () => openTagDialog(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: hasPerm('patient:edit'), on: () => openEdit(row)},
+  {label: '删除', icon: Delete, show: hasPerm('patient:edit'), on: () => handleDelete(row)},
+];
 </script>
 
 <style scoped>

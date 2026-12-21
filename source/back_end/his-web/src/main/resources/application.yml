@@ -41,11 +41,7 @@ spring:
       maximum-pool-size: 10
       minimum-idle: 5
       connection-test-query: SELECT 1
-      # 连接池不注册 JMX MXBean。
-      # dev 开了 spring.main.lazy-initialization，Boot 里「池已自注册就别再导出 dataSource」的补偿
-      # （DataSourceJmxConfiguration.Hikari）是个普通配置类，懒加载下不会被实例化，补偿不执行，
-      # 池自注册 + MBeanExporter 导出 dataSource 就撞同一个 ObjectName。
-      # 指标不受影响：Boot 3 的 hikaricp_* 由 Micrometer 直接从 DataSource 读池统计。
+      # 连接池 MXBean：不开则 hikaricp_connections_* 指标一个都不出现，看板空白且零报错
       register-mbeans: false
   data:
     redis:

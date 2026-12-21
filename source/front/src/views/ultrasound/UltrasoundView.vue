@@ -78,54 +78,7 @@
         <el-table-column label="超声医师" prop="sonographer" width="100"/>
         <el-table-column fixed="right" label="操作" width="330">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button :icon="VideoPlay" v-if="Number(row.status) === 1" v-perm="'medtech:ultrasound:exec'" link type="warning"
-                       @click="checkIn(row)">签到
-            </el-button>
-            <el-button :icon="VideoPlay" v-if="[2, 3].includes(Number(row.status))" v-perm="'medtech:ultrasound:exec'" link type="primary"
-                       @click="openExecute(row)">执行
-            </el-button>
-            <el-dropdown
-                v-if="([3].includes(Number(row.status))) && hasPerm('medtech:ultrasound:exec')
-                      || (Number(row.status) === 3) && hasPerm('medtech:ultrasound:write')
-                      || (Number(row.status) === 4) && hasPerm('medtech:ultrasound:audit')
-                      || (Number(row.status) === 5) && hasPerm('medtech:ultrasound:publish')
-                      || (![6, 7].includes(Number(row.status))) && hasPerm('medtech:ultrasound:delete')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="DataLine"
-                    v-if="([3].includes(Number(row.status))) && hasPerm('medtech:ultrasound:exec')"
-                    @click="openMeasures(row)"
-                    divided
-                >测量值</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Document"
-                    v-if="(Number(row.status) === 3) && hasPerm('medtech:ultrasound:write')"
-                    @click="openReport(row)"
-                >出报告</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(Number(row.status) === 4) && hasPerm('medtech:ultrasound:audit')"
-                    @click="doAudit(row)"
-                >审核</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Promotion"
-                    v-if="(Number(row.status) === 5) && hasPerm('medtech:ultrasound:publish')"
-                    @click="doPublish(row)"
-                >发布</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(![6, 7].includes(Number(row.status))) && hasPerm('medtech:ultrasound:delete')"
-                    @click="cancel(row)"
-                ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -200,7 +153,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Delete, Plus, Refresh, Search, CircleClose, Promotion, CircleCheck, Document, DataLine, VideoPlay, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Delete, Plus, Refresh, Search, CircleClose, Promotion, CircleCheck, Document, DataLine, VideoPlay, View} from '@element-plus/icons-vue'
 import {
   getUltrasoundDetail,
   getUltrasoundListPage,
@@ -220,6 +173,8 @@ import {DICT_TYPE} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(true);
@@ -406,4 +361,16 @@ onMounted(() => {
   loadStats();
   loadList();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '签到', icon: VideoPlay, type: 'warning', show: (Number(row.status) === 1) && (hasPerm('medtech:ultrasound:exec')), on: () => checkIn(row)},
+  {label: '执行', icon: VideoPlay, type: 'primary', show: ([2, 3].includes(Number(row.status))) && (hasPerm('medtech:ultrasound:exec')), on: () => openExecute(row)},
+  {label: '测量值', icon: DataLine, show: ([3].includes(Number(row.status))) && hasPerm('medtech:ultrasound:exec'), on: () => openMeasures(row)},
+  {label: '出报告', icon: Document, show: (Number(row.status) === 3) && hasPerm('medtech:ultrasound:write'), on: () => openReport(row)},
+  {label: '审核', icon: CircleCheck, show: (Number(row.status) === 4) && hasPerm('medtech:ultrasound:audit'), on: () => doAudit(row)},
+  {label: '发布', icon: Promotion, show: (Number(row.status) === 5) && hasPerm('medtech:ultrasound:publish'), on: () => doPublish(row)},
+  {label: '取消', icon: CircleClose, show: (![6, 7].includes(Number(row.status))) && hasPerm('medtech:ultrasound:delete'), on: () => cancel(row)},
+];
 </script>

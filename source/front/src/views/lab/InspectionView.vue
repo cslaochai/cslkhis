@@ -75,50 +75,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="handleViewDetail(row)">详情
-            </el-button>
-            <el-button :icon="VideoPlay"
-                v-if="row.statusCode === 1"
-                link type="info"
-                @click="handleCheckIn(row)">
-              签到
-            </el-button>
-            <el-button :icon="VideoPlay"
-                v-if="row.statusCode === 2"
-                link type="warning"
-                @click="handleStartExam(row)">
-              开始检查
-            </el-button>
-            <!-- sql/138 分岗：放射项目（item_type=1）技师只做「拍片完成」，诊断结论归放射诊断工作站 -->
-            <el-dropdown
-                v-if="(row.statusCode === 3 && row.itemType === 1)
-                      || (row.statusCode === 3 && row.itemType !== 1)
-                      || (row.statusCode === 4) && hasPerm('medtech:inspectionWorkstation:audit')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="row.statusCode === 3 && row.itemType === 1"
-                    @click="handleFinishShoot(row)"
-                    divided
-                >拍片完成</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="EditPen"
-                    v-if="row.statusCode === 3 && row.itemType !== 1"
-                    @click="handleResultEntry(row)"
-                >录入</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(row.statusCode === 4) && hasPerm('medtech:inspectionWorkstation:audit')"
-                    @click="handleAudit(row)"
-                >审核</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -277,7 +234,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {Check, Search, View, CircleCheck, EditPen, VideoPlay, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Check, Search, View, CircleCheck, EditPen, VideoPlay} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   auditInspection,
@@ -295,6 +252,8 @@ import SignPinDialog from '@/components/his/SignPinDialog.vue';
 import InspectionDetail from './InspectionDetail.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const searchTerm = ref('');
@@ -575,4 +534,14 @@ const handleSubmitAudit = async () => {
 onMounted(() => {
   loadData();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => handleViewDetail(row)},
+  {label: '签到', icon: VideoPlay, type: 'info', show: row.statusCode === 1, on: () => handleCheckIn(row)},
+  {label: '开始检查', icon: VideoPlay, type: 'warning', show: row.statusCode === 2, on: () => handleStartExam(row)},
+  {label: '拍片完成', icon: CircleCheck, show: row.statusCode === 3 && row.itemType === 1, on: () => handleFinishShoot(row)},
+  {label: '录入', icon: EditPen, show: row.statusCode === 3 && row.itemType !== 1, on: () => handleResultEntry(row)},
+  {label: '审核', icon: CircleCheck, show: (row.statusCode === 4) && hasPerm('medtech:inspectionWorkstation:audit'), on: () => handleAudit(row)},
+];
 </script>

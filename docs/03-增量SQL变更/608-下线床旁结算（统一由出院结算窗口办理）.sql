@@ -1,9 +1,12 @@
--- 600 下线床旁结算（统一由出院结算窗口办理）
+-- 608 下线床旁结算（统一由出院结算窗口办理）
+-- ⚠ 编号说明：本条原用 600，与同日另一条 600（系统管理员补回机器人发单权限）重号，故改为 608。
+--   库里的 update_by 落的是 'sql600'（执行时用的是 600），比对时按本文件内容为准。
 -- 背景：床旁结算把「出院结算 + 亮聚合码收款」做进病区护士站。实际业务里护士只负责给患者出示
 --       每日费用清单（住院日清单，只读），真正的出院结算与收款统一在财务「收费与结算/住院结算」
 --       与「收费结算窗口」办理；医保结算本就走国家医保平台，病区再套一层收款口子只是多一处能出错的入口。
 -- 本次：
---   1) 菜单 29608 软删（is_visible/status=0、del_flag=1），其 permission nur:bedside:settle 随之失效；
+--   1) 菜单 29608 物理删除（配置行不留档；软删会白占 uk_menu_key ipd.bedsideSettle），
+--      其 permission nur:bedside:settle 随之失效；
 --   2) 物理删 sys_role_menu 中该菜单的全部授权（role 1/10 —— 567 已先行收回住院护士 3 的这条）；
 --   3) 后端 /charge/bedside/* 控制器与 service 整簇删除，前端 BedsideSettlementView / Workspace / api 删除。
 -- 替代物（均已有，无需新建）：
@@ -20,24 +23,16 @@
 DELETE FROM sys_role_menu WHERE menu_id = 29608;
 
 -- ---------------------------------------------------------------------------
--- §2 菜单：软删留档（与 558 下线「患者 360 视图」同口径）
---     ⚠ 软删后 uk_menu_key 仍占着 ipd.bedsideSettle，将来若要重建同标识菜单需先物理删这一行。
+-- §2 菜单：物理删，不留档
+--     sys_menu 是配置行，没有留档价值；软删还会让 uk_menu_key 永久占着 ipd.bedsideSettle，
+--     将来若要重建同标识菜单反而要先物理删。故与铺底 sys_menu.sql 同口径：整行 DELETE。
 -- ---------------------------------------------------------------------------
-UPDATE sys_menu
-SET is_visible = 0,
-    status     = 0,
-    del_flag   = 1,
-    update_by  = 'sql600',
-    update_time = NOW(),
-    remark     = '已下线：护士站不做结算，日清单在「在院患者」只读查看，结算统一走收费与结算/住院结算与收费结算窗口'
-WHERE id = 29608;
+DELETE FROM sys_menu WHERE id = 29608;
 
 -- ---------------------------------------------------------------------------
--- §3 回查：菜单应 1 行 del_flag=1（is_visible=0/status=0），授权应 0 行
+-- §3 回查：菜单应 0 行，授权应 0 行
 -- ---------------------------------------------------------------------------
-SELECT id, menu_name, menu_type, permission, is_visible, status, del_flag
-FROM sys_menu
-WHERE id = 29608;
+SELECT COUNT(*) AS remain_menu FROM sys_menu WHERE id = 29608;
 
 SELECT COUNT(*) AS remain_grant FROM sys_role_menu WHERE menu_id = 29608;
 

@@ -83,43 +83,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="300">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click.stop="openTeleDetail(row)">详情
-            </el-button>
-            <el-button :icon="Calendar" v-if="row.canArrange" v-perm="'ipd:teleconsult:edit'" link type="primary"
-                       @click.stop="openArrange(row)">安排
-            </el-button>
-            <el-button :icon="CircleCheck" v-if="row.canComplete" v-perm="'ipd:teleconsult:edit'" link type="success"
-                       @click.stop="openTeleAct(row, 'complete')">出意见完成
-            </el-button>
-            <el-dropdown
-                v-if="(row.canCancel) && hasPerm('ipd:teleconsult:edit')
-                      || (row.canEdit) && hasPerm('ipd:teleconsult:add')
-                      || (row.canDelete) && hasPerm('ipd:teleconsult:add')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(row.canCancel) && hasPerm('ipd:teleconsult:edit')"
-                    @click.stop="openTeleAct(row, 'cancel')"
-                    divided
-                >取消</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Edit"
-                    v-if="(row.canEdit) && hasPerm('ipd:teleconsult:add')"
-                    @click.stop="openTeleEdit(row)"
-                >编辑</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Delete"
-                    v-if="(row.canDelete) && hasPerm('ipd:teleconsult:add')"
-                    @click.stop="removeTele(row)"
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -171,7 +135,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Delete, Edit, CircleClose, CircleCheck, Calendar, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Delete, Edit, CircleClose, CircleCheck, Calendar, View} from '@element-plus/icons-vue'
 import {deleteTeleConsult, getTeleConsultStat, listTeleConsultPage} from '@/api/teleconsult';
 import {getDictDataMapList} from '@/api/system';
 import {DICT_TYPE} from '@/lib/dict-cache';
@@ -182,6 +146,8 @@ import TeleConsultEdit from './TeleConsultEdit.vue';
 import TeleConsultArrangeEdit from './TeleConsultArrangeEdit.vue';
 import TeleConsultActEdit from './TeleConsultActEdit.vue';
 import TeleConsultDetail from './TeleConsultDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const stats = reactive({
@@ -329,6 +295,16 @@ onMounted(async () => {
   await loadTele();
   await loadStats();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openTeleDetail(row)},
+  {label: '安排', icon: Calendar, type: 'primary', show: (row.canArrange) && (hasPerm('ipd:teleconsult:edit')), on: () => openArrange(row)},
+  {label: '出意见完成', icon: CircleCheck, type: 'success', show: (row.canComplete) && (hasPerm('ipd:teleconsult:edit')), on: () => openTeleAct(row, 'complete')},
+  {label: '取消', icon: CircleClose, show: (row.canCancel) && hasPerm('ipd:teleconsult:edit'), on: () => openTeleAct(row, 'cancel')},
+  {label: '编辑', icon: Edit, show: (row.canEdit) && hasPerm('ipd:teleconsult:add'), on: () => openTeleEdit(row)},
+  {label: '删除', icon: Delete, show: (row.canDelete) && hasPerm('ipd:teleconsult:add'), on: () => removeTele(row)},
+];
 </script>
 
 <style scoped>

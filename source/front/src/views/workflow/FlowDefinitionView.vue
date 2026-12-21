@@ -46,32 +46,7 @@
         <el-table-column label="更新时间" prop="updateTime" width="170"/>
         <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="handleDetail(row)">详情</el-button>
-            <el-button v-perm="'workflow:definition:config'" :icon="Edit" link type="primary"
-                       @click="handleEdit(row)">编辑
-            </el-button>
-            <el-button :icon="Promotion"
-                v-if="row.status !== 1"
-                v-perm="'workflow:definition:config'"
-                link
-                type="success"
-                @click="handlePublish(row)"
-            >发布
-            </el-button>
-            <el-dropdown v-if="hasPerm('workflow:definition:config')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item v-if="hasPerm('workflow:definition:config')"
-                    :icon="Delete"
-                    @click="handleDelete(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -94,20 +69,12 @@
 </template>
 
 <script lang="js" setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 import {onMounted, ref} from 'vue'
 import {useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {
-  Delete,
-  Edit,
-  Plus,
-  Refresh,
-  Search,
-  Promotion,
-  View,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Delete, Edit, Plus, Refresh, Search, Promotion, View} from '@element-plus/icons-vue'
 import {
   flowDefinitionDelete,
   flowDefinitionListPage,
@@ -216,4 +183,12 @@ const handleCurrentChange = (val) => {
 }
 
 onMounted(loadData)
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => handleDetail(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: hasPerm('workflow:definition:config'), on: () => handleEdit(row)},
+  {label: '发布', icon: Promotion, type: 'success', show: (row.status !== 1) && (hasPerm('workflow:definition:config')), on: () => handlePublish(row)},
+  {label: '删除', icon: Delete, show: hasPerm('workflow:definition:config'), on: () => handleDelete(row)},
+];
 </script>

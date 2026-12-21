@@ -475,32 +475,8 @@
               </el-table-column>
               <el-table-column class-name="tpl-op-col" fixed="right" label="操作" width="180">
                 <template #default="{ row }">
-                  <el-button :icon="CircleClose" v-if="row.status === 1" v-perm="'outpatient:schedule:edit'" link
-                             type="warning"
-                             @click="handleTplToggle(row)">停用
-                  </el-button>
-                  <el-button :icon="CircleCheck" v-else v-perm="'outpatient:schedule:edit'" link type="success"
-                             @click="handleTplToggle(row)">启用
-                  </el-button>
-                  <el-button v-perm="'outpatient:schedule:edit'" :icon="Edit" link type="primary"
-                             @click="handleTplEdit(row)">
-                    编辑
-                  </el-button>
-                  <el-dropdown v-if="hasPerm('outpatient:schedule:delete')" trigger="click">
-                    <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                      更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                    </el-button>
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                      <el-dropdown-item v-if="hasPerm('outpatient:schedule:delete')"
-                          :icon="Delete"
-                          @click="handleTplDelete(row)"
-                          divided
-                      ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
-                </template>
+                  <OpCell :actions="opActions(row)"/>
+</template>
               </el-table-column>
               <template #empty>
                 <div class="py-10 text-sm text-slate-400">
@@ -718,10 +694,14 @@
         <el-form-item v-if="addSourceRow" label="当前号源">
           <span class="text-sm text-slate-600">
             总 {{ addSourceRow.totalSource }} · 剩余 {{ addSourceRow.availableSource }}
+            <span class="ml-1 text-xs text-slate-400">单条排班上限 {{ addSourceCap }}（一天 40 请拆上午/下午两条）</span>
           </span>
         </el-form-item>
         <el-form-item label="加号数量" required>
-          <el-input-number v-model="addSourceForm.num" :min="1" :max="50" class="!w-full" controls-position="right"/>
+          <!-- 加号不能突破单条排班上限：可加 = 20 − 已放号源，满了就只能让患者换医生/换时段 -->
+          <el-input-number v-model="addSourceForm.num" :min="1" :max="Math.max(1, addSourceRoom)"
+                           :disabled="addSourceRoom <= 0" class="!w-full" controls-position="right"/>
+          <span v-if="addSourceRoom <= 0" class="ml-2 text-xs text-rose-500">该排班号源已满（{{ addSourceCap }}），加不了号</span>
         </el-form-item>
         <el-form-item label="加号原因" required>
           <el-input v-model="addSourceForm.reason" type="textarea" :rows="3" maxlength="100" show-word-limit
@@ -729,7 +709,8 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button :loading="addSourceLoading" type="primary" @click="handleAddSourceSubmit">加号</el-button>
+        <el-button :loading="addSourceLoading" type="primary" :disabled="addSourceRoom <= 0"
+                   @click="handleAddSourceSubmit">加号</el-button>
         <el-button @click="addSourceVisible = false">取消</el-button>
       </template>
     </el-dialog>
@@ -738,7 +719,7 @@
 
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
-import {Delete, Edit, Plus, Refresh, Search, CircleCheck, CircleClose, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Delete, Edit, Plus, Refresh, Search, CircleCheck, CircleClose} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   addScheduleSource,
@@ -768,6 +749,7 @@ import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import {DICT_TYPE, loadDictDataList} from '@/lib/dict-cache';
 import {
+  opdSourceCap,
   SCHEDULE_TYPE_TEXT,
   STAFF_TYPE_DOCTOR,
   staffTypeHasSource,
@@ -782,6 +764,8 @@ import ScheduleEdit from './ScheduleEdit.vue';
 import ScheduleRestEdit from './ScheduleRestEdit.vue';
 import ScheduleTplEdit from './ScheduleTplEdit.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -1767,6 +1751,10 @@ const addSourceVisible = ref(false);
 const addSourceLoading = ref(false);
 const addSourceRow = ref(null);
 const addSourceForm = ref({num: 1, reason: ''});
+/** 该条排班能放到多少号：恒定 20（一条排班 = 一个出诊诊次，与后端 OpdSourceQuota.PER_SHIFT_MAX 同口径） */
+const addSourceCap = computed(() => opdSourceCap());
+/** 还能加几个：上限 − 已放。<=0 表示号已满，加号按钮直接禁用（别用 max(1,x) 兜成"永远能加 1 个"） */
+const addSourceRoom = computed(() => addSourceCap.value - Number(addSourceRow.value?.totalSource || 0));
 /** 点格子上的「加」：打开加号弹框，不在这里直接提交 */
 const handleAddSource = (row) => {
   addSourceRow.value = row;
@@ -1774,9 +1762,14 @@ const handleAddSource = (row) => {
   addSourceVisible.value = true;
 };
 const handleAddSourceSubmit = async () => {
-  const num = Math.min(50, Math.max(1, parseInt(addSourceForm.value.num, 10)));
+  const room = addSourceRoom.value;
+  if (room <= 0) {
+    ElMessage.warning(`该排班号源已满（上限 ${addSourceCap.value}），加不了号`);
+    return;
+  }
+  const num = Math.min(room, Math.max(1, parseInt(addSourceForm.value.num, 10)));
   if (!Number.isFinite(num) || num < 1) {
-    ElMessage.warning('请输入 1-50 的加号数量');
+    ElMessage.warning(`请输入 1-${room} 的加号数量`);
     return;
   }
   const reason = (addSourceForm.value.reason || '').trim();
@@ -1856,6 +1849,13 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('resize', onWindowResize);
 });
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '停用', icon: CircleClose, type: 'warning', show: (row.status === 1) && hasPerm('outpatient:schedule:edit'), on: () => handleTplToggle(row)},
+  {label: '启用', icon: CircleCheck, type: 'success', show: (row.status !== 1) && hasPerm('outpatient:schedule:edit'), on: () => handleTplToggle(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: hasPerm('outpatient:schedule:edit'), on: () => handleTplEdit(row)},
+  {label: '删除', icon: Delete, danger: true, show: hasPerm('outpatient:schedule:delete'), on: () => handleTplDelete(row)},
+];
 </script>
 
 <style scoped>

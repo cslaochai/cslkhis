@@ -103,34 +103,8 @@
             <el-table-column label="申请单号" prop="applyNo" show-overflow-tooltip width="110"/>
             <el-table-column fixed="right" label="操作" width="230">
               <template #default="{ row }">
-                <el-button :icon="Lock" v-if="Number(row.status) === 1" v-perm="'medtech:bloodBank:edit'" link
-                           type="primary" @click="reserve(row)">预留
-                </el-button>
-                <template v-if="Number(row.status) === 2">
-                  <el-button :icon="FirstAidKit" v-perm="'medtech:bloodBank:edit'" link type="warning" @click="issue(row)">
-                    发血
-                  </el-button>
-                  <el-button :icon="CircleClose" v-perm="'medtech:bloodBank:edit'" link type="primary"
-                             @click="cancelReserve(row)">取消预留
-                  </el-button>
-                </template>
-                <el-dropdown v-if="([1, 2].includes(Number(row.status))) && hasPerm('medtech:bloodBank:delete')" trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item v-if="hasPerm('medtech:bloodBank:delete')" :icon="Delete"
-                                        @click="scrap(row)">
-                        <span style="color: var(--el-color-danger)">报废</span>
-                      </el-dropdown-item>
-                      <el-dropdown-item v-if="hasPerm('medtech:bloodBank:delete')" :icon="CircleClose"
-                                        @click="returnBag(row)">退回
-                      </el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
-              </template>
+                <OpCell :actions="opActions(row)"/>
+</template>
             </el-table-column>
           </el-table>
           <div class="mt-3 flex justify-end">
@@ -277,7 +251,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, CircleCheck, VideoPlay, Delete, FirstAidKit, Lock, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Refresh, Search, CircleClose, CircleCheck, VideoPlay, Delete, FirstAidKit, Lock} from '@element-plus/icons-vue'
 import {
   bloodCancelReserve,
   bloodIssue,
@@ -299,6 +273,8 @@ import BloodBankInboundAdd from './BloodBankInboundAdd.vue';
 import BloodBankCrossmatchAdd from './BloodBankCrossmatchAdd.vue';
 import BloodBankCrossmatchExecuteEdit from './BloodBankCrossmatchExecuteEdit.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -564,4 +540,12 @@ onMounted(() => {
   loadCrossmatch();
   loadLogs();
 });
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '预留', icon: Lock, type: 'primary', show: (Number(row.status) === 1) && hasPerm('medtech:bloodBank:edit'), on: () => reserve(row)},
+  {label: '发血', icon: FirstAidKit, type: 'warning', show: (Number(row.status) === 2) && hasPerm('medtech:bloodBank:edit'), on: () => issue(row)},
+  {label: '取消预留', icon: CircleClose, type: 'primary', show: (Number(row.status) === 2) && hasPerm('medtech:bloodBank:edit'), on: () => cancelReserve(row)},
+  {label: '报废', icon: Delete, danger: true, show: [1, 2].includes(Number(row.status)) && hasPerm('medtech:bloodBank:delete'), on: () => scrap(row)},
+  {label: '退回', icon: CircleClose, show: [1, 2].includes(Number(row.status)) && hasPerm('medtech:bloodBank:delete'), on: () => returnBag(row)},
+];
 </script>

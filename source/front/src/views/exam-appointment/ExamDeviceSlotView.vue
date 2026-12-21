@@ -3,7 +3,6 @@
     <el-alert
         :closable="false"
         class="mb-3"
-        description="设备档位 = 可被预约的资源：开放时段（上/下午 + 粒度 + 并行台数）与提前开放天数共同决定一天放出多少格子、每个格子多长。改开放时间或粒度不会自动重排历史格子 —— 号源一旦被占用就不允许被静默挪走，保存后按新口径生成后续日期并做一次对账。"
         show-icon
         title="检查设备档位与号源"
         type="info"/>
@@ -72,29 +71,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button :icon="Tickets" v-perm="'medtech:examAppoint:edit'" link type="primary" @click="openItems(row)">
-              项目
-            </el-button>
-            <el-button :icon="Calendar" v-perm="'medtech:examAppoint:edit'" link type="primary"
-                       @click="slot.deviceId = row.id; slot.date = today; loadBoardPanel()">号源
-            </el-button>
-            <el-button :icon="Edit" v-perm="'medtech:examAppoint:edit'" link type="primary" @click="openDevice(row)">
-              编辑
-            </el-button>
-            <el-dropdown v-if="hasPerm('medtech:examAppoint:delete')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item v-if="hasPerm('medtech:examAppoint:delete')"
-                    :icon="Delete"
-                    @click="removeDevice(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -217,7 +194,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Calendar, Search, Delete, Edit, Tickets, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Calendar, Search, Delete, Edit, Tickets} from '@element-plus/icons-vue'
 import {
   deleteExamDevice,
   examDeviceItemSave,
@@ -236,6 +213,8 @@ import {dictLabelText} from '@/lib/utils';
 import {deviceStatusTag, SLOT_STATUS, slotCellState} from '@/lib/examAppointment';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const today = (() => {
@@ -479,6 +458,14 @@ onMounted(() => {
   loadDevices();
   loadSlotDevices();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '项目', icon: Tickets, type: 'primary', show: hasPerm('medtech:examAppoint:edit'), on: () => openItems(row)},
+  {label: '号源', icon: Calendar, type: 'primary', show: hasPerm('medtech:examAppoint:edit'), on: () => { slot.deviceId = row.id; slot.date = today; loadBoardPanel() }},
+  {label: '编辑', icon: Edit, type: 'primary', show: hasPerm('medtech:examAppoint:edit'), on: () => openDevice(row)},
+  {label: '删除', icon: Delete, show: hasPerm('medtech:examAppoint:delete'), on: () => removeDevice(row)},
+];
 </script>
 
 <style scoped>

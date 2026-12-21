@@ -162,28 +162,8 @@
             <el-table-column label="创建时间" prop="createTime" min-width="160"/>
             <el-table-column fixed="right" label="操作" width="250" align="center">
               <template #default="{ row }">
-                <el-button :icon="Edit" link type="primary" @click.stop="openDocEdit(row)">编辑</el-button>
-                <el-button :icon="VideoPlay" v-if="rebuildMap[row.id]?.running" disabled link type="primary">重建中 {{ rebuildMap[row.id].progress }}%</el-button>
-                <el-button :icon="Refresh" v-else link type="primary" @click.stop="startRebuild(row)">重建索引</el-button>
-                <el-dropdown trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item
-                        :icon="row.status === 0 ? CircleClose : CircleCheck"
-                        @click.stop="toggleStatus(row)"
-                        divided
-                    >{{ row.status === 0 ? '停用' : '启用' }}</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="Delete"
-                        @click="removeDoc(row)"
-                    ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
-              </template>
+                <OpCell :actions="opActions(row)"/>
+</template>
             </el-table-column>
           </el-table>
           <div class="list-footer flex items-center justify-end mt-3">
@@ -464,18 +444,9 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import AiAdminIngestAdd from './AiAdminIngestAdd.vue';
 import AiAdminDocEdit from './AiAdminDocEdit.vue';
 import AiAdminEvalCaseEdit from './AiAdminEvalCaseEdit.vue';
-import {
-  CircleCheck,
-  CircleClose,
-  Delete,
-  Document,
-  Edit,
-  Refresh,
-  VideoPlay,
-  View,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import OpCell from '@/components/his/OpCell.vue';
+
+import {CircleCheck, CircleClose, Delete, Document, Edit, Refresh, VideoPlay, View} from '@element-plus/icons-vue'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -922,6 +893,14 @@ onMounted(() => {
   loadEvalRuns();
 });
 onBeforeUnmount(clearRebuildPollers);
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '编辑', icon: Edit, type: 'primary', on: () => openDocEdit(row)},
+  {label: `重建中 ${rebuildMap[row.id]?.progress ?? 0}%`, icon: VideoPlay, type: 'primary', disabled: true, show: rebuildMap[row.id]?.running, on: () => {}},
+  {label: '重建索引', icon: Refresh, type: 'primary', show: !rebuildMap[row.id]?.running, on: () => startRebuild(row)},
+  {label: row.status === 0 ? '停用' : '启用', icon: row.status === 0 ? CircleClose : CircleCheck, on: () => toggleStatus(row)},
+  {label: '删除', icon: Delete, danger: true, on: () => removeDoc(row)},
+];
 </script>
 
 <style scoped>

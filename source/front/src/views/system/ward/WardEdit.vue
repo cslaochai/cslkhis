@@ -17,9 +17,6 @@
             placeholder="默认收治科室（病区的主责科室）"
             @change="handlePrimaryDeptChange"
         />
-        <div class="mt-1 text-[12px] text-slate-500">
-          本位科室会同步写入病区主表，数据权限、排班、床位统计都按它折算；跨科收治的其它科室填在下方。
-        </div>
       </el-form-item>
 
       <el-form-item label="收治科室">
@@ -60,9 +57,6 @@
           <el-button :icon="Plus" data-testid="ward-add-dept" link type="primary" @click="addDeptRow">
             添加收治科室
           </el-button>
-          <div class="mt-1 text-[12px] text-slate-500">
-            一个病区可以收多个科室的患者（跨科收治 / 全院一张床）；优先床数用于标记该科室在本病区的专科床配额，剩余床位作机动床。
-          </div>
         </div>
       </el-form-item>
 

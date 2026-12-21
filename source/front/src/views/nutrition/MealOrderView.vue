@@ -139,43 +139,7 @@
         </el-table-column>
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
-            <el-button :icon="View"
-                link
-                type="primary"
-                @click.stop="openDetail(row)">详情
-            </el-button>
-            <el-button :icon="Promotion"
-                v-if="Number(row.canAdvance) === 1"
-                v-perm="'ipd:meal:status'"
-                link
-                type="primary"
-                data-testid="btn-advance"
-                @click.stop="openAdvance([row], null)">{{ row.nextStatusText || '推进' }}
-            </el-button>
-            <el-button :icon="CircleClose"
-                v-if="Number(row.canCancel) === 1"
-                v-perm="'ipd:meal:status'"
-                link
-                type="danger"
-                data-testid="btn-cancel-meal"
-                @click.stop="openAdvance([row], 4)">退订
-            </el-button>
-            <el-dropdown v-if="(row.deliverStatus < 2) && hasPerm('ipd:meal:status')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="Delete"
-                    v-if="(row.deliverStatus < 2) && hasPerm('ipd:meal:status')"
-                    data-testid="btn-delete-meal"
-                    @click.stop="doDelete(row)"
-                    divided
-                >删除</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -204,6 +168,8 @@
 </template>
 
 <script setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 import {onMounted, reactive, ref} from 'vue'
 import {useRoute} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
@@ -219,14 +185,7 @@ import {MEAL_STATUS_TAG, MEAL_STATUS_TEXT, MEAL_TYPE_TEXT, STATS_TARGETS} from '
 import MealOrderGenerate from './MealOrderGenerate.vue'
 import MealOrderAdvance from './MealOrderAdvance.vue'
 import MealOrderDetail from './MealOrderDetail.vue'
-import {
-  CircleClose,
-  Delete,
-  View,
-  Promotion,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {CircleClose, Delete, View, Promotion} from '@element-plus/icons-vue'
 import {hasPerm} from '@/lib/perm'
 
 const route = useRoute()
@@ -399,6 +358,14 @@ onMounted(() => {
   loadList()
   loadWards()
 })
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: row.nextStatusText || '推进', icon: Promotion, type: 'primary', show: (Number(row.canAdvance) === 1) && (hasPerm('ipd:meal:status')), testid: 'btn-advance', on: () => openAdvance([row], null)},
+  {label: '退订', icon: CircleClose, type: 'danger', show: (Number(row.canCancel) === 1) && (hasPerm('ipd:meal:status')), testid: 'btn-cancel-meal', on: () => openAdvance([row], 4)},
+  {label: '删除', icon: Delete, show: (row.deliverStatus < 2) && hasPerm('ipd:meal:status'), testid: 'btn-delete-meal', on: () => doDelete(row)},
+];
 </script>
 
 <style scoped>

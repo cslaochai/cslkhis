@@ -105,27 +105,7 @@
             <el-table-column label="创建人" prop="creatorName" width="100"/>
             <el-table-column label="操作" width="220" align="center" fixed="right">
               <template #default="{ row }">
-                <el-button :icon="CopyDocument" v-perm="PERM_ADD" link type="primary" @click="openApply(row)">套用</el-button>
-                <el-button :icon="View" link type="primary" @click="viewTemplate(row)">明细</el-button>
-                <el-button :icon="Edit" v-perm="PERM_EDIT" link type="primary" @click="openTemplateEdit(row)">编辑</el-button>
-                <el-dropdown v-if="hasPerm(PERM_EDIT) || hasPerm(PERM_DELETE)" trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item v-if="hasPerm(PERM_EDIT)"
-                        :icon="row.status === 1 ? CircleClose : CircleCheck"
-                        @click="toggleStatus(row)"
-                        divided
-                    >{{ row.status === 1 ? '停用' : '启用' }}</el-dropdown-item>
-                    <el-dropdown-item v-if="hasPerm(PERM_DELETE)"
-                        :icon="Delete"
-                        @click="removeTemplate(row)"
-                    ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
           </el-table>
@@ -392,21 +372,11 @@
 </template>
 
 <script setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 import {ref, reactive, computed, onMounted, nextTick} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {
-  Plus,
-  Search,
-  MagicStick,
-  Delete,
-  CircleClose,
-  CircleCheck,
-  Edit,
-  View,
-  CopyDocument,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Plus, Search, MagicStick, Delete, CircleClose, CircleCheck, Edit, View, CopyDocument} from '@element-plus/icons-vue'
 import {PAGE_SIZES, DEFAULT_PAGE_SIZE} from '@/lib/pagination'
 import {PERM_ADD, PERM_EDIT, PERM_DELETE, loadNurseUnitOptions} from '@/lib/nurseSchedule'
 import {staffOptionLabel} from '@/lib/staffLabel'
@@ -796,4 +766,13 @@ async function doApply() {
 }
 
 defineExpose({openApply})
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '套用', icon: CopyDocument, type: 'primary', show: hasPerm(PERM_ADD), on: () => openApply(row)},
+  {label: '明细', icon: View, type: 'primary', on: () => viewTemplate(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: hasPerm(PERM_EDIT), on: () => openTemplateEdit(row)},
+  {label: row.status === 1 ? '停用' : '启用', icon: row.status === 1 ? CircleClose : CircleCheck, show: hasPerm(PERM_EDIT), on: () => toggleStatus(row)},
+  {label: '删除', icon: Delete, show: hasPerm(PERM_DELETE), on: () => removeTemplate(row)},
+];
 </script>

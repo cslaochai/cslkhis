@@ -82,6 +82,7 @@
 
 <script lang="js" setup>
 import {onMounted, ref} from 'vue'
+import {useRoute} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {Delete, Edit, Plus, Refresh, Search} from '@element-plus/icons-vue'
 import {deleteClinicRoom, getClinicRoomList} from '@/api/system'
@@ -92,6 +93,7 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import ClinicRoomEdit from '@/views/system/clinicRoom/ClinicRoomEdit.vue'
 
 const loading = ref(false)
+const route = useRoute()
 const searchForm = ref({
   name: '',
   deptId: null,
@@ -115,6 +117,10 @@ const dialogVisible = ref(false)
 const dialogRow = ref(null)
 
 onMounted(() => {
+  // 从科室管理「维护诊室」跳进来时带着 deptId：落地即按该科室过滤，不用再手动选一遍
+  const deptId = route.query.deptId
+  if (deptId)
+    searchForm.value.deptId = String(deptId)
   loadData()
   loadDeptList()
 })

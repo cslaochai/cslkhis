@@ -1,11 +1,7 @@
 <template>
   <div data-testid="duty-type-view">
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
-      <div class="flex items-center justify-between gap-4">
-        <div class="text-sm text-slate-500">
-          值班线 = 全院总值班的「条」：医疗总值归医务科、护理总值归护理部、行政总值与院领导带班归院办。
-          线的归口科室决定谁能排它（切换岗位即切换可排范围），资质要求决定能排什么人。
-        </div>
+      <div class="flex items-center justify-end gap-4">
         <el-button v-perm="'org:dutyType:edit'" :icon="Plus" data-testid="duty-type-add" type="primary"
                    @click="handleAdd">
           新增值班类型
@@ -56,7 +52,7 @@
         </el-table-column>
       </el-table>
       <el-empty v-if="!loading && tableData.length === 0" :image-size="60"
-                description="还没有值班类型，先新增一条（如「医疗总值班」，归口医务科）"/>
+                description="暂无值班类型"/>
     </el-card>
 
     <DutyTypeEdit v-model="dialogVisible" :row="editRow" @saved="loadData"/>

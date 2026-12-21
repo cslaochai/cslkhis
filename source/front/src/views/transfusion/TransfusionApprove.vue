@@ -37,7 +37,9 @@
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button v-perm="'medtech:transfusion:audit'" :loading="approveSubmitting" data-testid="p4-tf-approve-submit"
+      <!-- 不在按钮上挂固定码：能签哪一级由行的 approve_level 决定（3 级只医务科），
+           入口在列表行动作已按级别过滤，服务端按级别二次校验 -->
+      <el-button :loading="approveSubmitting" data-testid="p4-tf-approve-submit"
                  type="primary" @click="submitApprove">
         提交审批结论
       </el-button>

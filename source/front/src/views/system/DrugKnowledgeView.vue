@@ -2,11 +2,6 @@
   <div class="space-y-4">
     <div>
       <h1 class="text-xl font-bold text-slate-900">合理用药知识库</h1>
-      <p class="mt-1 text-sm text-slate-500">
-        按<b>成分关键字</b>维护（药品名称或通用名包含即命中，所以「华法林」能命中「华法林钠片」）。
-        <span class="font-medium text-rose-600">禁忌</span>级命中会直接拒绝审方通过，
-        <span class="font-medium text-amber-600">慎用</span>级与剂量超量只标注不拦。改完立即生效，无需重启。
-      </p>
     </div>
 
     <el-tabs v-model="activeTab" class="bg-white rounded-lg border border-slate-200 px-4 pt-2 shadow-sm">

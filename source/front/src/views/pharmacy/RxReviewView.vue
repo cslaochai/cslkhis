@@ -270,38 +270,7 @@
               </el-table-column>
               <el-table-column label="操作" width="220" fixed="right">
                 <template #default="{ row }">
-                  <el-button :icon="Edit"
-                    v-if="row.doctorConfirm !== 1"
-                    v-perm="'pharmacy:rxReview:talk'"
-                    link
-                    type="primary"
-                    @click="openTalkDialog(row)">编辑</el-button>
-                  <el-button :icon="CircleCheck"
-                    v-if="row.doctorConfirm !== 1"
-                    v-perm="'pharmacy:rxReview:talk'"
-                    link
-                    type="success"
-                    @click="doConfirmTalk(row)">医师签字确认</el-button>
-                  <el-button :icon="Delete"
-                    v-if="row.doctorConfirm !== 1"
-                    v-perm="'pharmacy:rxReview:delete'"
-                    link
-                    type="danger"
-                    @click="doDeleteTalk(row)">删除</el-button>
-                  <el-dropdown trigger="click">
-                    <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                      更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                    </el-button>
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                      <el-dropdown-item
-                          :icon="View"
-                          @click="showTalkDetail(row)"
-                          divided
-                      >详情</el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
+                  <OpCell :actions="opActions(row)"/>
                 </template>
               </el-table-column>
             </el-table>
@@ -340,6 +309,9 @@
 </template>
 
 <script setup>
+
+import OpCell from '@/components/his/OpCell.vue';
+import {hasPerm} from '@/lib/perm';
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import RxPublicityView from './RxPublicityView.vue'
@@ -374,15 +346,7 @@ import {
   listRxTalkPage,
   publicityRxItems
 } from '@/api/pharmacy'
-import {
-  CircleCheck,
-  Delete,
-  Edit,
-  Promotion,
-  View,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {CircleCheck, Delete, Edit, Promotion, View} from '@element-plus/icons-vue'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -619,6 +583,14 @@ const mergedTab = ref('review')
 onMounted(async () => {
   await Promise.all([loadStats(), loadBatches(), loadBatchOptions(), loadItems(), loadTalks()])
 })
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, on: () => showTalkDetail(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: (row.doctorConfirm !== 1) && (hasPerm('pharmacy:rxReview:talk')), on: () => openTalkDialog(row)},
+  {label: '医师签字确认', icon: CircleCheck, type: 'success', show: (row.doctorConfirm !== 1) && (hasPerm('pharmacy:rxReview:talk')), on: () => doConfirmTalk(row)},
+  {label: '删除', icon: Delete, type: 'danger', show: (row.doctorConfirm !== 1) && (hasPerm('pharmacy:rxReview:delete')), on: () => doDeleteTalk(row)},
+];
 </script>
 
 <style scoped>

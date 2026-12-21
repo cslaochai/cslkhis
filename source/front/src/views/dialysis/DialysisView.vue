@@ -217,47 +217,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="290">
               <template #default="{ row }">
-                <el-button :icon="View" data-testid="hd-se-view-btn" link type="primary"
-                           @click="openSessionView(row.id)">详情
-                </el-button>
-                <el-button :icon="VideoPlay" v-if="canStart(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-start-btn" link
-                           type="success" @click="openAction('start', row)">上机
-                </el-button>
-                <el-button :icon="VideoPause" v-if="canFinish(row.status)" v-perm="'medtech:dialysis:edit'" data-testid="hd-se-finish-btn" link
-                           type="success" @click="openAction('finish', row)">下机
-                </el-button>
-                <el-dropdown
-                    v-if="(canRecordAdverse(row.status)) && hasPerm('medtech:dialysis:edit')
-                          || (canReschedule(row.status)) && hasPerm('medtech:dialysis:edit')
-                          || (canCancel(row.status)) && hasPerm('medtech:dialysis:edit')"
-                    trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item
-                        :icon="Warning"
-                        v-if="(canRecordAdverse(row.status)) && hasPerm('medtech:dialysis:edit')"
-                        data-testid="hd-se-adverse-btn"
-                        @click="openAction('adverse', row)"
-                        divided
-                    >反应</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="Calendar"
-                        v-if="(canReschedule(row.status)) && hasPerm('medtech:dialysis:edit')"
-                        data-testid="hd-se-resch-btn"
-                        @click="openAction('reschedule', row)"
-                    >改期</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="CircleClose"
-                        v-if="(canCancel(row.status)) && hasPerm('medtech:dialysis:edit')"
-                        data-testid="hd-se-cancel-btn"
-                        @click="openAction('cancel', row)"
-                    ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
             <template #empty>
@@ -381,7 +341,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Plus, Refresh, Search, CircleClose, Calendar, Warning, VideoPause, VideoPlay, View, Odometer, Document, Edit, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, CircleClose, Calendar, Warning, VideoPause, VideoPlay, View, Odometer, Document, Edit} from '@element-plus/icons-vue'
 import {
   getDialysisBoard,
   getDialysisStats,
@@ -412,6 +372,8 @@ import {
   sessionStatusTag,
 } from '@/lib/dialysis';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -662,6 +624,16 @@ onMounted(() => {
   loadMachineOptions();
   loadBoard();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', testid: 'hd-se-view-btn', on: () => openSessionView(row.id)},
+  {label: '上机', icon: VideoPlay, type: 'success', show: (canStart(row.status)) && (hasPerm('medtech:dialysis:edit')), testid: 'hd-se-start-btn', on: () => openAction('start', row)},
+  {label: '下机', icon: VideoPause, type: 'success', show: (canFinish(row.status)) && (hasPerm('medtech:dialysis:edit')), testid: 'hd-se-finish-btn', on: () => openAction('finish', row)},
+  {label: '反应', icon: Warning, show: (canRecordAdverse(row.status)) && hasPerm('medtech:dialysis:edit'), testid: 'hd-se-adverse-btn', on: () => openAction('adverse', row)},
+  {label: '改期', icon: Calendar, show: (canReschedule(row.status)) && hasPerm('medtech:dialysis:edit'), testid: 'hd-se-resch-btn', on: () => openAction('reschedule', row)},
+  {label: '取消', icon: CircleClose, show: (canCancel(row.status)) && hasPerm('medtech:dialysis:edit'), testid: 'hd-se-cancel-btn', on: () => openAction('cancel', row)},
+];
 </script>
 
 <style scoped>

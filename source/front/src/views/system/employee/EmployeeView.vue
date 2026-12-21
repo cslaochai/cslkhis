@@ -130,30 +130,8 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="320">
           <template #default="{ row }">
-            <!-- 档案编辑/签名笔迹的保存走 org:employee:add；调配员只有 org:employee:post（岗位调配），不该看到档案写入口 -->
-            <el-button v-perm="'org:employee:add'" :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-button v-perm="'org:employee:add'" :icon="EditPen" link type="primary" @click="handleSignImage(row)">签名笔迹</el-button>
-            <el-button v-perm="'org:employee:delete'" :icon="Delete" link type="danger" @click="handleDelete(row)">
-              删除
-            </el-button>
-            <!-- 低频动作收进末尾「更多」：前三个固定短按钮 + 更多 -->
-            <el-dropdown trigger="click" @command="(cmd) => handleRowCommand(cmd, row)">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px">
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <!-- 结构型节点用 hasPerm+v-if：v-perm 是删 DOM，下拉项被删后 ElDropdown 的子项索引会错位 -->
-                  <el-dropdown-item v-if="hasPerm('org:employee:post')" :icon="Switch" command="post">岗位调配</el-dropdown-item>
-                  <el-dropdown-item :icon="Postcard" command="cert">数字证书</el-dropdown-item>
-                  <el-dropdown-item v-if="(row.employmentStatus === 1) && hasPerm('org:employee:add')" :icon="Right"
-                                    command="leave" divided>
-                    <span style="color: var(--el-color-danger)">办理离职</span>
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </template>
+            <OpCell :actions="opActions(row)"/>
+</template>
         </el-table-column>
       </el-table>
 
@@ -195,21 +173,11 @@
 </template>
 
 <script lang="js" setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {
-  ArrowDown,
-  Delete,
-  Edit,
-  EditPen,
-  MoreFilled,
-  Plus,
-  Postcard,
-  Refresh,
-  Right,
-  Search,
-  Switch
-} from '@element-plus/icons-vue'
+import {Delete, Edit, EditPen, Plus, Postcard, Refresh, Right, Search, Switch} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
 import EmployeeEdit from './EmployeeEdit.vue'
@@ -374,13 +342,6 @@ const handleLeave = (row) => {
   leaveDialogVisible.value = true
 }
 
-// 操作列「更多」菜单分发
-const handleRowCommand = (cmd, row) => {
-  if (cmd === 'post') return handlePost(row)
-  if (cmd === 'cert') return handleCertDialog(row)
-  if (cmd === 'leave') return handleLeave(row)
-}
-
 const handleDelete = async (row) => {
   try {
     await ElMessageBox.confirm(`确定要删除员工 "${row.empName}" 吗？`, '删除确认', {
@@ -405,4 +366,13 @@ const handleCurrentChange = (val) => {
   pagination.value.pageNum = val
   loadData()
 }
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '编辑', icon: Edit, type: 'primary', show: hasPerm('org:employee:add'), on: () => handleEdit(row)},
+  {label: '签名笔迹', icon: EditPen, type: 'primary', show: hasPerm('org:employee:add'), on: () => handleSignImage(row)},
+  {label: '删除', icon: Delete, type: 'danger', show: hasPerm('org:employee:delete'), on: () => handleDelete(row)},
+  {label: '岗位调配', icon: Switch, show: hasPerm('org:employee:post'), on: () => handlePost(row)},
+  {label: '数字证书', icon: Postcard, on: () => handleCertDialog(row)},
+  {label: '办理离职', icon: Right, danger: true, show: (row.employmentStatus === 1) && hasPerm('org:employee:add'), on: () => handleLeave(row)},
+];
 </script>

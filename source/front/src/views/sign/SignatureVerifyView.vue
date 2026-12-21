@@ -50,7 +50,7 @@
       </div>
       <div class="p-4">
         <el-table :data="coverages" border data-testid="p5-sign-coverage-table" size="small">
-          <el-table-column label="业务对象" width="140">
+          <el-table-column label="业务对象" min-width="160">
             <template #default="{ row }">
               <span class="text-xs font-medium">{{ row.bizTypeText }}</span>
             </template>
@@ -66,7 +66,7 @@
                     class="text-xs font-medium text-emerald-600">{{ num(row.signed) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="未签名（存量）" width="140">
+          <el-table-column label="未签名（存量）" min-width="170">
             <template #default="{ row }">
               <span :data-testid="`p5-sign-cov-pending-${row.bizType}`"
                     class="text-xs text-amber-600">{{ num(row.pendingSign) }}</span>
@@ -140,7 +140,7 @@
               <span class="text-xs font-medium text-slate-700">{{ row.signNo }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="对象" width="190">
+          <el-table-column label="对象" min-width="210">
             <template #default="{ row }">
               <div class="text-xs">{{ row.bizTypeText }} · {{ row.bizNo || '' }}</div>
               <div class="text-xs text-slate-400">{{ row.patientName || '' }}<span
@@ -159,7 +159,7 @@
               <div class="text-xs text-slate-400">{{ row.signerDeptName || '' }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="摘要" width="150">
+          <el-table-column label="摘要" min-width="170">
             <template #default="{ row }">
               <span :data-testid="`p5-sign-row-digest-${row.signNo}`"
                     class="font-mono text-xs text-slate-600">{{ row.contentDigestShort || '' }}</span>

@@ -11,8 +11,7 @@
         </div>
       </div>
       <div class="text-[12px] text-slate-500">
-        标 <span class="text-red-500">*</span> 的是必核项，缺任何一项都无法提交 ——
-        术前核对的价值就在于"在切皮之前逐项确认过"。
+        标 <span class="text-red-500">*</span> 的是必核项，缺任何一项都无法提交。
       </div>
       <el-checkbox-group v-model="checkForm.items" class="flex flex-col gap-2">
         <el-checkbox

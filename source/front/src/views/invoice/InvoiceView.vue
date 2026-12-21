@@ -60,36 +60,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button :icon="Printer" link type="primary" @click="handlePrint(row)">打印</el-button>
-            <el-button
-                v-if="row.invoiceStatus !== 3"
-                v-perm="'finance:invoice:delete'"
-                :icon="CircleClose"
-                link
-                type="danger"
-                @click="handleVoid(row)"
-            >
-              作废
-            </el-button>
-            <!-- 收款即出票后，收费台不再手工出票；作废票重开（含历史已支付未出票账单的补票）只在这里 -->
-            <el-dropdown
-                v-if="(row.invoiceStatus === 3 && row.billId) && hasPerm('finance:invoice:add')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    v-if="(row.invoiceStatus === 3 && row.billId) && hasPerm('finance:invoice:add')"
-                    :icon="Refresh"
-                    @click="handleReissue(row)"
-                    divided
-                >重开</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -115,7 +86,7 @@
 
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
-import {CircleClose, Printer, Refresh, Search, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {CircleClose, Printer, Refresh, Search, View} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {getInvoiceList, issueInvoice, printInvoice, voidInvoice} from '@/api/invoice';
 import {INVOICE_STATUS_OPTIONS, invoiceStatusTagClass, invoiceStatusText, invoiceTypeText,} from '@/lib/invoiceStatus';
@@ -124,6 +95,8 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import InvoiceDetail from './InvoiceDetail.vue';
 import {hasPerm} from '@/lib/perm';
+import OpCell from '@/components/his/OpCell.vue';
+
 // 「加载中 ≠ 没有」：初值 true，未加载完不显示「暂无数据」
 const loading = ref(true);
 const rows = ref([]);
@@ -238,4 +211,12 @@ async function handleReissue(row) {
 }
 
 onMounted(loadList);
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '打印', icon: Printer, type: 'primary', on: () => handlePrint(row)},
+  {label: '作废', icon: CircleClose, type: 'danger', show: (row.invoiceStatus !== 3) && (hasPerm('finance:invoice:delete')), on: () => handleVoid(row)},
+  {label: '重开', icon: Refresh, show: (row.invoiceStatus === 3 && row.billId) && hasPerm('finance:invoice:add'), on: () => handleReissue(row)},
+];
 </script>

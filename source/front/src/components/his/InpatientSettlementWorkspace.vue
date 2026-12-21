@@ -107,7 +107,6 @@
               @click="runSettle"
           >办理结算
           </el-button>
-          <span class="text-xs text-slate-400">一次住院一张有效结算单；欠费也留单，结算后在收费台或床旁结算直接缴费</span>
         </div>
 
         <div v-if="settlement" class="mb-4 rounded border border-green-200 bg-green-50 p-4">

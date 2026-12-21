@@ -59,6 +59,23 @@ public final class PinyinNameUtil {
     }
 
     /**
+     * 名字多音字定点纠正（不限位置）：pinyin4j 第一读音与院内习惯读法不一致的常用字。
+     *
+     * <p>与 {@link #SURNAME_OVERRIDE} 的区别：姓氏表只在首字生效，本表在任何位置生效。
+     * 取舍口径 = 库里已有账号的实际拼法（瞿 qu、柏 bai、晟 cheng），改这里等于改「新员工」的账号口径，
+     * 老账号不会跟着变，所以加字前先全库比对一遍。
+     */
+    private static final java.util.Map<Character, String> CHAR_OVERRIDE = buildCharOverride();
+
+    private static java.util.Map<Character, String> buildCharOverride() {
+        java.util.Map<Character, String> m = new java.util.HashMap<>();
+        m.put('瞿', "qu");
+        m.put('柏', "bai");
+        m.put('晟', "cheng");
+        return java.util.Map.copyOf(m);
+    }
+
+    /**
      * 姓名 → 全拼登录名基串。
      *
      * @return 只含 [a-z0-9] 的拼音串；姓名为空或一个可转换字符都没有时返回空串（由调用方决定报错还是兜底）
@@ -86,6 +103,9 @@ public final class PinyinNameUtil {
                 continue;
             }
             String override = first ? SURNAME_OVERRIDE.get(ch) : null;
+            if (override == null) {
+                override = CHAR_OVERRIDE.get(ch);
+            }
             String[] pinyin = toPinyin(ch);
             if (override != null) {
                 sb.append(override);

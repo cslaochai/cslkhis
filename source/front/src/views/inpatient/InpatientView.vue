@@ -280,43 +280,7 @@
         </el-table-column>
         <el-table-column label="操作" :width="opColumnWidth">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <!-- 费用日清单是只读账目，人人可看 -->
-            <el-button :icon="Document" link type="primary" @click="openDailyBill(row)">日清单</el-button>
-            <!-- 腕带：查看按读权限放开（核对身份不碰钱也不改数据），出纸在弹框里按护理岗再收一道 -->
-            <el-button
-                :disabled="row.admitStatus !== 1" :icon="Printer" link
-                type="primary"
-                @click="openWristband(row)"
-            >腕带
-            </el-button>
-            <!-- 出院只给医师岗，并且只给这个患者的主管医师（科主任可代办）：别的医生的病人按钮灰掉 -->
-            <el-dropdown
-                v-if="(canTransfer) && hasPerm('ipd:inpatient:edit')
-                      || (canDischarge) && hasPerm('ipd:inpatient:edit')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    v-if="(canTransfer) && hasPerm('ipd:inpatient:edit')"
-                    :disabled="row.admitStatus !== 1"
-                    :icon="Warning"
-                    @click="openTransfer(row)"
-                    divided
-                >换床</el-dropdown-item>
-                <el-dropdown-item
-                    v-if="(canDischarge) && hasPerm('ipd:inpatient:edit')"
-                    :disabled="!!dischargeBlockReason(row)"
-                    :icon="Check"
-                    :title="dischargeBlockReason(row)"
-                    @click="confirmDischargeFromList(row)"
-                ><span style="color: var(--el-color-danger)">出院</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -361,24 +325,7 @@
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
 import {patientGenderText} from '@/lib/patientGender';
-import {
-  Check,
-  CircleCheck,
-  CircleClose,
-  Clock,
-  Document,
-  Plus,
-  Printer,
-  RefreshLeft,
-  Search,
-  Suitcase,
-  Tickets,
-  User,
-  View,
-  Warning,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Check, CircleCheck, CircleClose, Clock, Document, Plus, Printer, RefreshLeft, Search, Suitcase, Tickets, User, View, Warning} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   getInpatientListPage,
@@ -404,6 +351,8 @@ import {STAFF_TYPE_DOCTOR} from '@/lib/staffLabel';
 import {getEmployeeList} from '@/api/system';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {admitWayMap, money, orderStatusMap, summaryStatusMap, textOf} from '@/lib/inpatient';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -680,6 +629,15 @@ onMounted(async () => {
   await Promise.all([loadWards(), loadEmployees()]);
   await Promise.all([loadList(), loadStats(), loadPending()]);
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '日清单', icon: Document, type: 'primary', on: () => openDailyBill(row)},
+  {label: '腕带', icon: Printer, type: 'primary', disabled: row.admitStatus !== 1, on: () => openWristband(row)},
+  {label: '换床', icon: Warning, show: (canTransfer) && hasPerm('ipd:inpatient:edit'), disabled: row.admitStatus !== 1, on: () => openTransfer(row)},
+  {label: '出院', icon: Check, show: (canDischarge) && hasPerm('ipd:inpatient:edit'), disabled: !!dischargeBlockReason(row), title: dischargeBlockReason(row), on: () => confirmDischargeFromList(row)},
+];
 </script>
 
 <style scoped>

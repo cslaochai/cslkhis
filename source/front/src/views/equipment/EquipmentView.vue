@@ -113,34 +113,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="300">
           <template #default="{ row }">
-            <el-button :icon="Edit" v-perm="'asset:equipment:add'" link type="primary" @click="openEdit(row)">
-              编辑
-            </el-button>
-            <el-button :icon="Number(row.status) === 1 ? CircleClose : CircleCheck" v-perm="'asset:equipment:add'" link
-                       :type="Number(row.status) === 1 ? 'warning' : 'success'" @click="toggleStatus(row)">
-              {{ Number(row.status) === 1 ? '停用' : '启用' }}
-            </el-button>
-            <el-button :icon="Plus" v-perm="'asset:equipment:maintain'" link type="primary" @click="openMaintain(row)">
-              维保登记
-            </el-button>
-            <el-dropdown v-if="hasPerm('asset:equipment:add') || hasPerm('asset:equipment:maintain')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item v-if="hasPerm('asset:equipment:add')"
-                    :icon="Plus"
-                    @click="openMetering(row)"
-                    divided
-                >计量登记</el-dropdown-item>
-                <el-dropdown-item v-if="hasPerm('asset:equipment:maintain')"
-                    :icon="Document"
-                    @click="openDetail(row)"
-                >记录</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -190,7 +163,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Document, CircleClose, CircleCheck, Edit, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Document, CircleClose, CircleCheck, Edit} from '@element-plus/icons-vue'
 import {equipmentListPage, updateEquipmentRentable, updateEquipmentStatus} from '@/api/equipment';
 import EquipmentEdit from './EquipmentEdit.vue';
 import EquipmentMaintainAdd from './EquipmentMaintainAdd.vue';
@@ -202,6 +175,8 @@ import {dictLabelText} from '@/lib/utils';
 import {fmtDate} from '@/lib/equipment';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 // ---------------- 字典 ----------------
@@ -367,6 +342,15 @@ onMounted(() => {
   loadDicts();
   loadList();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '记录', icon: Document, show: hasPerm('asset:equipment:maintain'), on: () => openDetail(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: hasPerm('asset:equipment:add'), on: () => openEdit(row)},
+  {label: Number(row.status) === 1 ? '停用' : '启用', icon: Number(row.status) === 1 ? CircleClose : CircleCheck, type: Number(row.status) === 1 ? 'warning' : 'success', show: hasPerm('asset:equipment:add'), on: () => toggleStatus(row)},
+  {label: '维保登记', icon: Plus, type: 'primary', show: hasPerm('asset:equipment:maintain'), on: () => openMaintain(row)},
+  {label: '计量登记', icon: Plus, show: hasPerm('asset:equipment:add'), on: () => openMetering(row)},
+];
 </script>
 
 <style scoped>

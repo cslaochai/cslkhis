@@ -2,10 +2,6 @@
   <div>
     <div class="mb-3">
       <h1 class="text-xl font-bold text-slate-900">DRG 权重与费率</h1>
-      <p class="mt-1 text-sm text-slate-500">
-        DRG 权重（RW）与费率（元/权重）由统筹区医保局下发，院内由医保科（医保结算员）落地维护。
-        支付标准 = 权重 × 费率：改权重或改费率即时联动重算，结算时按同一口径现算。
-      </p>
     </div>
 
     <el-card class="mb-3" shadow="never">

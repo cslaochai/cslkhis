@@ -83,32 +83,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="170">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情</el-button>
-            <!-- 待审核期间价格锁定，不摆编辑入口（后端同口径拦截） -->
-            <el-button :icon="Money" v-if="Number(row.reviewStatus) !== 1" v-perm="'checkup:package:add'" link
-                       type="primary" @click.stop="openEdit(row)">改价
-            </el-button>
-            <el-button :icon="CircleCheck" v-if="Number(row.reviewStatus) === 0 || Number(row.reviewStatus) === 3"
-                       v-perm="'checkup:package:submit'" link type="primary"
-                       @click.stop="submitReview(row)">提交审核
-            </el-button>
-            
-            <!-- 通过/驳回在工作流「统一待办」处理（流程 CHECKUP_PACKAGE_PRICE），本页不摆审批按钮 -->
-            <el-dropdown v-if="(Number(row.reviewStatus) === 1) && hasPerm('checkup:package:submit')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(Number(row.reviewStatus) === 1) && hasPerm('checkup:package:submit')"
-                    @click.stop="withdrawReview(row)"
-                    divided
-                >撤回</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -145,7 +120,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, CircleCheck, Money, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Refresh, Search, CircleClose, CircleCheck, Money, View} from '@element-plus/icons-vue'
 import {
   checkupPackageListPage,
   submitCheckupPackageReview,
@@ -155,6 +130,8 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import CheckupPackageDetail from './CheckupPackageDetail.vue';
 import CheckupPackageEdit from './CheckupPackageEdit.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const genderText = (v) => ({0: '不限', 1: '男', 2: '女'}[Number(v)] || '不限');
@@ -280,4 +257,12 @@ const withdrawReview = async (row) => {
 onMounted(() => {
   reload();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '改价', icon: Money, type: 'primary', show: (Number(row.reviewStatus) !== 1) && (hasPerm('checkup:package:add')), on: () => openEdit(row)},
+  {label: '提交审核', icon: CircleCheck, type: 'primary', show: (Number(row.reviewStatus) === 0 || Number(row.reviewStatus) === 3) && (hasPerm('checkup:package:submit')), on: () => submitReview(row)},
+  {label: '撤回', icon: CircleClose, show: (Number(row.reviewStatus) === 1) && hasPerm('checkup:package:submit'), on: () => withdrawReview(row)},
+];
 </script>

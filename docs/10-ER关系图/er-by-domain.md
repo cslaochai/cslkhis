@@ -801,7 +801,7 @@ erDiagram
     bigint regist_id "挂号ID"
     bigint patient_id "患者ID"
     bigint dept_id "接诊科室ID"
-    bigint doctor_id "终审医生ID"
+    bigint doctor_id "终审医师ID"
   }
   biz_appoint_info["挂号信息 · biz_appoint_info"] {
     bigint id "主键ID"

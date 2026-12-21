@@ -55,6 +55,30 @@ import java.util.*;
 public class TransfusionApplyServiceImpl extends ServiceImpl<BizTransfusionApplyMapper, BizTransfusionApply> implements TransfusionApplyService {
     private static final long STALLED_HOURS = 24;
 
+    /**
+     * 用血审批权限码：audit = 1/2 级（上级医师 <800ml、科主任 800~1599ml）；auditMass = 3 级（医务科 ≥1600ml）
+     */
+    private static final String AUDIT_PERM = "medtech:transfusion:audit";
+
+    private static final String AUDIT_MASS_PERM = "medtech:transfusion:auditMass";
+
+    /**
+     * 当前登录人是否持有某权限码（多角色账号的授权集合已是并集，见 CurrentUser#getAuthorities）
+     */
+    private static boolean hasAuthority(String code) {
+        CurrentUser user = UserUtils.getCurrentUser();
+        return user != null && user.getAuthorities().stream()
+                .anyMatch(authority -> code.equals(authority.getAuthority()));
+    }
+
+    /**
+     * 该级别的审批动作归谁：3 级（≥1600ml）报医务部门批准，1/2 级由上级医师/科主任核准
+     */
+    private static String approvePermOf(Integer approveLevel) {
+        return Objects.equals(TransfusionApproveLevelEnum.MEDICAL_AFFAIRS.getCode(), approveLevel)
+                ? AUDIT_MASS_PERM : AUDIT_PERM;
+    }
+
     private final BizTransfusionApplyMapper bizTransfusionApplyMapper;
 
     private final BizTransfusionBagMapper bizTransfusionBagMapper;
@@ -379,6 +403,13 @@ public class TransfusionApplyServiceImpl extends ServiceImpl<BizTransfusionApply
         }
         if (dto.getApproveResult() == 2 && !TextUtil.hasText(dto.getOpinion())) {
             throw new BusinessException("驳回必须写明原因（申请人要知道改什么才能重新提交）");
+        }
+        // 按量分级到人：单子的级别决定谁能签，光有审批入口码不够（否则医务科能签 200ml、科主任能签 2000ml）
+        Integer level = entity.getApproveLevel() == null
+                ? TransfusionApproveLevelEnum.MEDICAL_AFFAIRS.getCode() : entity.getApproveLevel();
+        if (!hasAuthority(approvePermOf(level))) {
+            throw new BusinessException("本次备血量属「" + TransfusionApproveLevelEnum.getLabelOrUnknown(level)
+                    + "」核准签发，当前岗位无该级审批权（≥1600ml 报医务部门批准，<1600ml 由上级医师/科主任核准）");
         }
 
         LocalDateTime now = TimeUtil.nowSeconds();
@@ -1069,7 +1100,8 @@ public class TransfusionApplyServiceImpl extends ServiceImpl<BizTransfusionApply
         boolean approvable = pending
                 && (Objects.equals(TransfusionApproveStatusEnum.PENDING.getCode(), vo.getApproveStatus())
                 || Objects.equals(TransfusionApproveStatusEnum.MAKEUP_PENDING.getCode(), vo.getApproveStatus()));
-        vo.setCanApprove(approvable);
+        // 级别与岗位对上才给「审批」：3 级只有医务科（auditMass），1/2 级只有上级医师/科主任（audit）
+        vo.setCanApprove(approvable && hasAuthority(approvePermOf(vo.getApproveLevel())));
         vo.setCanIssue(crossmatched
                 && Objects.equals(TransfusionCrossmatchStatusEnum.ALL_MATCHED.getCode(), vo.getCrossmatchStatus()));
         vo.setCanStart(issued);

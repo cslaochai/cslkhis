@@ -41,7 +41,7 @@
           </template>
         </el-alert>
         <el-table :data="certList" border data-testid="p5-sign-cert-table" size="small" data-fill-table :height="tableMaxHeight">
-          <el-table-column label="证书编号" width="180">
+          <el-table-column label="证书编号" width="170">
             <template #default="{ row }">
               <span class="text-xs font-medium text-slate-700">{{ row.certNo }}</span>
             </template>
@@ -59,20 +59,20 @@
               <div class="text-xs text-slate-400">{{ row.deptName || '' }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="算法" width="200">
+          <el-table-column label="算法" min-width="190">
             <template #default="{ row }">
               <span class="text-xs text-slate-600">{{ row.keyAlgo }} / {{ row.digestAlgo }} / {{
                   row.signAlgo
                 }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="公钥指纹" width="200">
+          <el-table-column label="公钥指纹" min-width="210">
             <template #default="{ row }">
               <span :data-testid="`p5-sign-cert-fp-${row.certNo}`"
                     class="font-mono text-xs text-slate-600">{{ row.keyFingerprintGroups }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="CA 签发" width="180">
+          <el-table-column label="CA 签发" width="170">
             <template #default="{ row }">
               <el-tooltip :content="row.caLastMessage || ''" :disabled="!row.caLastMessage" placement="top">
                 <span class="inline-block">
@@ -104,7 +104,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="有效期" width="200">
+          <el-table-column label="有效期" width="180">
             <template #default="{ row }">
               <template v-if="row.validityEstimated">
                 <div class="text-xs text-slate-400">待 CA 签发</div>
@@ -122,47 +122,10 @@
               <div class="text-xs text-slate-400">{{ row.lastUsedTime || '未使用' }}</div>
             </template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="300">
+          <el-table-column fixed="right" label="操作" width="260">
             <template #default="{ row }">
               <!-- 证书信息 / 申请进度是只读：不挂按钮码，能进页面的人都能看 -->
-              <el-button :icon="Postcard" link type="primary"
-                         @click="openCertDetail(row)">证书信息
-              </el-button>
-              <el-button :icon="Clock" link type="primary"
-                         data-testid="p5-sign-progress-open" @click="openProgress(row)">申请进度
-              </el-button>
-              <el-button :icon="EditPen" v-if="row.certStatus === 0" v-perm="'sign:cert:edit'" data-testid="p5-sign-bind-open"
-                         link type="primary" @click="openBind(row)">回填证书
-              </el-button>
-              <!-- 低频动作收进末尾「更多」：前三个固定短按钮 + 更多 -->
-              <el-dropdown v-if="canRetryCa(row) || canReissue(row) || (row.canRevoke && !row.expired && canRevokeAny)" trigger="click">
-                <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                  更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                </el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <!-- 只在「断了的单」上放重提：提交失败补送、驳回/撤销换新单；审核中与从未申请一律不出现 -->
-                    <el-dropdown-item :icon="Refresh" v-if="(canRetryCa(row)) && hasPerm('sign:cert:edit')"
-                                      :data-testid="`p5-sign-cert-retry-${row.certNo}`"
-                                      :disabled="caOffline"
-                                      :title="caOffline ? caOfflineTip : ''"
-                                      @click="retryCa(row)">{{ retryLabel(row) }}
-                    </el-dropdown-item>
-                    <!-- 临期=到期换发，过期/吊销=重新签发：同一个动作（给同一人开新证），文案跟着处境走 -->
-                    <el-dropdown-item :icon="RefreshRight" v-if="(canReissue(row)) && hasPerm('sign:cert:edit')"
-                                      :data-testid="`p5-sign-cert-reissue-${row.certNo}`"
-                                      @click="openReissue(row)">{{ reissueLabel(row) }}
-                    </el-dropdown-item>
-                    <!-- 吊销是破坏性操作，固定放最后；临期请走「到期换发」，旧证还要留着给历史签名验签 -->
-                    <el-dropdown-item :icon="CircleClose" v-if="row.canRevoke && !row.expired && canRevokeAny"
-                                      :data-testid="`p5-sign-cert-revoke-${row.certNo}`"
-                                      :title="'仅在证书丢失或私钥泄露时吊销；到期换证请用「到期换发」'"
-                                      @click="openRevoke(row)">
-                      <span style="color: var(--el-color-danger)">{{ revokeLabel }}</span>
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
+              <OpCell :actions="opActions(row)"/>
             </template>
           </el-table-column>
           <template #empty>
@@ -239,17 +202,7 @@
 
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
-import {
-  Search,
-  EditPen,
-  Clock,
-  Postcard,
-  Refresh,
-  RefreshRight,
-  CircleClose,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Search, EditPen, Clock, Postcard, Refresh, RefreshRight, CircleClose} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   getSignCaStatus,
@@ -268,6 +221,8 @@ import SignatureCenterCertIssue from './SignatureCenterCertIssue.vue';
 import SignatureCertApplyFlow from './SignatureCertApplyFlow.vue';
 import SignatureCertEmpTimeline from './SignatureCertEmpTimeline.vue';
 import SignatureQualReviewDialog from './SignatureQualReviewDialog.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -549,4 +504,14 @@ onMounted(async () => {
   await loadCertList();
   await loadReviewCount();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '证书信息', icon: Postcard, type: 'primary', on: () => openCertDetail(row)},
+  {label: '申请进度', icon: Clock, type: 'primary', testid: 'p5-sign-progress-open', on: () => openProgress(row)},
+  {label: '回填证书', icon: EditPen, type: 'primary', show: (row.certStatus === 0) && (hasPerm('sign:cert:edit')), testid: 'p5-sign-bind-open', on: () => openBind(row)},
+  {label: retryLabel(row), icon: Refresh, show: (canRetryCa(row)) && hasPerm('sign:cert:edit'), disabled: caOffline, title: caOffline ? caOfflineTip : '', testid: `p5-sign-cert-retry-${row.certNo}`, on: () => retryCa(row)},
+  {label: reissueLabel(row), icon: RefreshRight, show: (canReissue(row)) && hasPerm('sign:cert:edit'), testid: `p5-sign-cert-reissue-${row.certNo}`, on: () => openReissue(row)},
+  {label: revokeLabel, icon: CircleClose, show: row.canRevoke && !row.expired && canRevokeAny, title: '仅在证书丢失或私钥泄露时吊销；到期换证请用「到期换发」', testid: `p5-sign-cert-revoke-${row.certNo}`, danger: true, on: () => openRevoke(row)},
+];
 </script>

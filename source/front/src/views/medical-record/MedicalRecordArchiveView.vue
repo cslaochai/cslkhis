@@ -105,40 +105,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
-            <el-button :icon="Document" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button
-                v-if="canPaperVerify(row)"
-                v-perm="'emr:archive:edit'"
-                :data-testid="`arc-paper-verify-${row.id}`" :icon="EditPen" link
-                type="primary"
-                @click="openPaperVerify(row)"
-            >纸质核验
-            </el-button>
-            <el-button
-                v-if="canArchive(row)"
-                v-perm="'emr:archive:edit'"
-                :data-testid="`arc-archive-${row.id}`" :icon="Box" :loading="actionLoading" link
-                type="warning"
-                @click="doArchive(row)"
-            >归档
-            </el-button>
-            <el-dropdown v-if="(canSeal(row)) && hasPerm('emr:archive:edit')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    v-if="(canSeal(row)) && hasPerm('emr:archive:edit')"
-                    :data-testid="`arc-seal-${row.id}`"
-                    :icon="Lock"
-                    @click="doSeal(row)"
-                    :disabled="actionLoading"
-                    divided
-                ><span style="color: var(--el-color-danger)">封存</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -173,7 +140,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Bell, Box, Document, EditPen, Lock, Refresh, Search, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Bell, Box, Document, EditPen, Lock, Refresh, Search} from '@element-plus/icons-vue'
 import {
   archiveRecord,
   getArchiveList,
@@ -186,6 +153,8 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import MedicalRecordArchiveDetail from './MedicalRecordArchiveDetail.vue';
 import MedicalRecordArchivePaperVerifyEdit from './MedicalRecordArchivePaperVerifyEdit.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
@@ -370,4 +339,12 @@ onMounted(async () => {
   await loadDicts();
   await reloadAll();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: Document, type: 'primary', on: () => openDetail(row)},
+  {label: '纸质核验', icon: EditPen, type: 'primary', show: (canPaperVerify(row)) && (hasPerm('emr:archive:edit')), testid: `arc-paper-verify-${row.id}`, on: () => openPaperVerify(row)},
+  {label: '归档', icon: Box, type: 'warning', show: (canArchive(row)) && (hasPerm('emr:archive:edit')), loading: actionLoading, testid: `arc-archive-${row.id}`, on: () => doArchive(row)},
+  {label: '封存', icon: Lock, show: (canSeal(row)) && hasPerm('emr:archive:edit'), disabled: actionLoading, testid: `arc-seal-${row.id}`, on: () => doSeal(row)},
+];
 </script>

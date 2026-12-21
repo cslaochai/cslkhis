@@ -10,7 +10,7 @@
  */
 export const DEPT_NODE_TYPE_OPTIONS = [
   {value: '0', label: '医疗机构'},
-  {value: '1', label: '管理片区'},
+  {value: '1', label: '片区'},
   {value: '2', label: '临床科室'},
   {value: '3', label: '医技科室'},
   {value: '4', label: '药剂科室'},
@@ -41,5 +41,5 @@ export function deptNodeTypeLabel(code) {
 
 /** 下拉选项里的层级标注：片区必须显式标出来，否则它就是「一个叫内科系统的科室」 */
 export function deptNodeTypeSuffix(code) {
-  return isAreaNode(code) ? '（管理片区）' : ''
+  return isAreaNode(code) ? '（片区）' : ''
 }

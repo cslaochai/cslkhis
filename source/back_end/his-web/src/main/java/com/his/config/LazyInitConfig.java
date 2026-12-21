@@ -1,5 +1,6 @@
 package com.his.config;
 
+import com.his.platform.support.PasswordCipherService;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.SqlSessionTemplate;
 import org.springframework.boot.LazyInitializationExcludeFilter;
@@ -23,6 +24,11 @@ import javax.sql.DataSource;
  *   <li>{@link SqlSessionFactory}：懒了意味着首个请求才 buildSqlSessionFactory，
  *       那一步要把 mapper/**&#47;*.xml 全解析一遍，首个页面会等好几秒；</li>
  *   <li>{@link SqlSessionTemplate}：Statements 缓存与 SqlSession 代理都挂在它上面，跟着工厂一起提前建。</li>
+ *   <li>{@link JmxHikariExcludeConfig}：构造时要把 dataSource 从 MBeanExporter 的导出名单里摘掉；
+ *       懒了这段就不执行，连接池自注册的 PoolConfig MXBean 与 Spring 的 dataSource 导出会撞同名
+ *       ObjectName，启动直接 InstanceAlreadyExistsException。</li>
+ *   <li>{@link PasswordCipherService}：@PostConstruct 要校验 his.security.sm2.private-key 已配置；
+ *       懒了这道守门就不执行，缺配置会拖到首次登录才暴露，失去「启动即拒绝」的意义。</li>
  * </ul>
  *
  * <p>注意 {@code @Bean} 必须是 static：{@code LazyInitializationBeanFactoryPostProcessor}
@@ -36,7 +42,11 @@ public class LazyInitConfig {
 
     @Bean
     static LazyInitializationExcludeFilter lazyInitExcludeFilter() {
-        return LazyInitializationExcludeFilter.forBeanTypes(
-                DataSource.class, SqlSessionFactory.class, SqlSessionTemplate.class);
+        LazyInitializationExcludeFilter eagerTypes = LazyInitializationExcludeFilter.forBeanTypes(
+                DataSource.class, SqlSessionFactory.class, SqlSessionTemplate.class,
+                JmxHikariExcludeConfig.class, PasswordCipherService.class);
+        return (beanName, beanDefinition, beanType) ->
+                eagerTypes.isExcluded(beanName, beanDefinition, beanType)
+                        || JmxHikariExcludeConfig.class.getName().equals(beanDefinition.getBeanClassName());
     }
 }

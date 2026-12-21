@@ -78,6 +78,27 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
             """;
 
     /**
+     * 科室数据权限收口的「半连接」：先把受限科室的病历号物化成小结果集，再按 id 哈希连接。
+     *
+     * <p><b>为什么不用 EXISTS</b>：同一个过滤条件写成
+     * {@code EXISTS(门诊…) OR EXISTS(住院…)} 时优化器逐行回表，9000 行质控单 × 2 次随机读
+     * 实测 800ms（这块库随机读一行 60µs、顺序扫一行 3µs）；改写成物化子查询 + 哈希连接后
+     * 实测 10ms，结果集逐行一致。别改回 EXISTS。
+     *
+     * <p>{@code sc.src} 必须参与连接条件：门诊/住院两表 id 各自唯一，但丢了来源就可能
+     * 把门诊质控单挂到同号的住院文书上，还会因两侧都命中而重复计数。
+     * 使用前提：被过滤的表别名是 {@code q}，且已有 {@code q.record_source / q.record_id}。
+     */
+    String DEPT_SCOPE_JOIN = """
+            JOIN (SELECT 'OUTPATIENT' AS src, m.id AS rid FROM biz_medical_record m
+                   WHERE m.del_flag = 0 AND m.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>
+                  UNION ALL
+                  SELECT 'INPATIENT' AS src, r.id AS rid FROM biz_inpatient_record r
+                   WHERE r.del_flag = 0 AND r.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>) sc
+              ON sc.rid = q.record_id AND sc.src = q.record_source
+            """;
+
+    /**
      * 质控单分页
      *
      * <p>deptIds 是 DeptScopeProvider 收口后的科室集合（见 QualityControlServiceImpl#scopedDeptIds）：
@@ -85,6 +106,9 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
      * 质控单本身无科室列，取门诊/住院文书两表的 COALESCE）。
      */
     @Select("<script>" + "SELECT " + QC_VO_COLUMNS + QC_VO_JOINS + """
+            <if test="deptIds != null">
+            """ + DEPT_SCOPE_JOIN + """
+            </if>
             WHERE q.del_flag = 0
               AND (#{q.patientId} IS NULL OR q.patient_id = #{q.patientId})
               AND (#{q.recordSource} IS NULL OR q.record_source = #{q.recordSource})
@@ -98,13 +122,43 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
                    OR r.record_no LIKE CONCAT('%', #{q.keyword}, '%')
                    OR m.patient_name LIKE CONCAT('%', #{q.keyword}, '%')
                    OR r.patient_name LIKE CONCAT('%', #{q.keyword}, '%'))
-              <if test="deptIds != null"> AND COALESCE(m.dept_id, r.dept_id) IN
-                <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach></if>
             ORDER BY q.qc_time DESC, q.id DESC
             </script>
             """)
     IPage<BizQualityControlVO> selectQcPage(IPage<BizQualityControlVO> page, @Param("q") QcPageQueryDTO query,
                                             @Param("deptIds") List<Long> deptIds);
+
+    /**
+     * 质控单分页的总条数（配合 {@code page.setSearchCount(false)} 手动调用）。
+     *
+     * <p><b>为什么不交给 MyBatis-Plus 自动 count</b>：分页查询要看病历号 / 患者姓名，
+     * 带两个 LEFT JOIN 且 keyword 条件引用了这两张表，自动生成的 count 只能把两个连接一起数——
+     * 9000 行质控单每行两次随机回表实测 1.3~2.9s（这块库随机读一行 60µs）。
+     * 计数本身只需要 q 侧的行，关键字命中患者/病历号用 EXISTS 短路（非空才求值），
+     * 实测 15ms。条件必须与 selectQcPage 的 q 侧条件逐条对齐，否则总数与列表打架。
+     */
+    @Select("<script>SELECT COUNT(*) FROM biz_quality_control q"
+            + "<if test=\"deptIds != null\">" + DEPT_SCOPE_JOIN + "</if>" + """
+            WHERE q.del_flag = 0
+              AND (#{q.patientId} IS NULL OR q.patient_id = #{q.patientId})
+              AND (#{q.recordSource} IS NULL OR q.record_source = #{q.recordSource})
+              AND (#{q.qcType} IS NULL OR q.qc_type = #{q.qcType})
+              AND (#{q.triggerSource} IS NULL OR q.trigger_source = #{q.triggerSource})
+              AND (#{q.qcStatus} IS NULL OR q.qc_status = #{q.qcStatus})
+              AND (#{q.qcResult} IS NULL OR q.qc_result = #{q.qcResult})
+              AND (#{q.keyword} IS NULL OR #{q.keyword} = ''
+                   OR q.qc_no LIKE CONCAT('%', #{q.keyword}, '%')
+                   OR EXISTS (SELECT 1 FROM biz_medical_record m
+                              WHERE m.id = q.record_id AND q.record_source = 'OUTPATIENT' AND m.del_flag = 0
+                                AND (m.record_no LIKE CONCAT('%', #{q.keyword}, '%')
+                                     OR m.patient_name LIKE CONCAT('%', #{q.keyword}, '%')))
+                   OR EXISTS (SELECT 1 FROM biz_inpatient_record r
+                              WHERE r.id = q.record_id AND q.record_source = 'INPATIENT' AND r.del_flag = 0
+                                AND (r.record_no LIKE CONCAT('%', #{q.keyword}, '%')
+                                     OR r.patient_name LIKE CONCAT('%', #{q.keyword}, '%'))))
+            </script>
+            """)
+    Long countQcPage(@Param("q") QcPageQueryDTO query, @Param("deptIds") List<Long> deptIds);
 
     /**
      * 按 ID 读单张质控单（与分页查询同形）。执行质控与查看详情都必须走它，
@@ -208,16 +262,11 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
                    COALESCE(SUM(qc_type = 0 AND score IS NOT NULL AND 3 > severity_max AND score >= 75 AND 90 > score), 0) AS grade_b_count,
                    COALESCE(SUM(qc_type = 0 AND score IS NOT NULL AND (severity_max = 3 OR 75 > score)), 0)                AS grade_c_count,
                    MAX(qc_time)                                              AS last_qc_time
-            FROM biz_quality_control
-            WHERE del_flag = 0
-            <if test="deptIds != null"> AND (
-                 EXISTS (SELECT 1 FROM biz_medical_record m WHERE m.del_flag = 0
-                         AND biz_quality_control.record_source = 'OUTPATIENT' AND m.id = biz_quality_control.record_id
-                         AND m.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>)
-              OR EXISTS (SELECT 1 FROM biz_inpatient_record r WHERE r.del_flag = 0
-                         AND biz_quality_control.record_source = 'INPATIENT' AND r.id = biz_quality_control.record_id
-                         AND r.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>)
-            )</if>
+            FROM biz_quality_control q
+            <if test="deptIds != null">
+            """ + DEPT_SCOPE_JOIN + """
+            </if>
+            WHERE q.del_flag = 0
             </script>
             """)
     QcOverviewVO selectOverview(@Param("deptIds") List<Long> deptIds);
@@ -230,16 +279,11 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
             <script>
             SELECT COUNT(*)                  AS issue_count,
                    COUNT(DISTINCT record_id) AS issue_record_count
-            FROM biz_quality_control_issue
+            FROM biz_quality_control_issue q
+            <if test="deptIds != null">
+            """ + DEPT_SCOPE_JOIN + """
+            </if>
             WHERE 1 = 1
-            <if test="deptIds != null"> AND (
-                 EXISTS (SELECT 1 FROM biz_medical_record m WHERE m.del_flag = 0
-                         AND biz_quality_control_issue.record_source = 'OUTPATIENT' AND m.id = biz_quality_control_issue.record_id
-                         AND m.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>)
-              OR EXISTS (SELECT 1 FROM biz_inpatient_record r WHERE r.del_flag = 0
-                         AND biz_quality_control_issue.record_source = 'INPATIENT' AND r.id = biz_quality_control_issue.record_id
-                         AND r.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>)
-            )</if>
             </script>
             """)
     QcOverviewVO selectIssueTotals(@Param("deptIds") List<Long> deptIds);
@@ -253,16 +297,11 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
             SELECT dimension                AS dimension,
                    COUNT(*)                 AS hit_count,
                    COALESCE(SUM(deduct), 0) AS deduct_total
-            FROM biz_quality_control_issue
+            FROM biz_quality_control_issue q
+            <if test="deptIds != null">
+            """ + DEPT_SCOPE_JOIN + """
+            </if>
             WHERE 1 = 1
-            <if test="deptIds != null"> AND (
-                 EXISTS (SELECT 1 FROM biz_medical_record m WHERE m.del_flag = 0
-                         AND biz_quality_control_issue.record_source = 'OUTPATIENT' AND m.id = biz_quality_control_issue.record_id
-                         AND m.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>)
-              OR EXISTS (SELECT 1 FROM biz_inpatient_record r WHERE r.del_flag = 0
-                         AND biz_quality_control_issue.record_source = 'INPATIENT' AND r.id = biz_quality_control_issue.record_id
-                         AND r.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>)
-            )</if>
             GROUP BY dimension
             </script>
             """)
@@ -353,17 +392,22 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
                                                    @Param("limit") int limit);
 
     /**
-     * 质控单汇总：窗口期内的总数、通过数、否决数、甲乙级数与平均分。
+     * 质控单汇总：窗口期内的总数、通过数、否决数、甲乙级数、平均分，外加跑过质控的住院文书数。
      *
-     * <p>通过/等级口径与 {@code QcRuleEngine} 一致：最高严重度 &lt; 2 才算通过，
-     * 有否决项（=3）必为丙级，不参与甲乙级统计。
+     * <p>通过/等级口径与 {@code QcRuleEngine#check} 同一条：<b>有否决项（严重度 3）或分数低于 75
+     * 才是不通过/丙级；甲级、乙级都算通过</b>。曾经这里是「严重度 &lt; 2 才算通过」，与等级用的
+     * 「否决项 + 分数线」各算一套，于是 95 分的甲级病历在列表里写成「不通过」。
+     *
+     * <p>时限达标率（{@code inpatient_qc}）原本是第二条独立查询扫同一批行，这里并进同一次聚合：
+     * create_time 窗口命中率极高（近 30 天常常占九成以上），两次全表扫描纯粹是白跑。
      */
     @Select("""
             SELECT COUNT(*) AS totalQc,
-                   SUM(CASE WHEN severity_max < 2 THEN 1 ELSE 0 END) AS passQc,
-                   SUM(CASE WHEN severity_max >= 3 THEN 1 ELSE 0 END) AS vetoQc,
-                   SUM(CASE WHEN severity_max < 2 AND score >= 90 THEN 1 ELSE 0 END) AS gradeAQc,
-                   SUM(CASE WHEN severity_max < 2 AND score >= 75 AND score < 90 THEN 1 ELSE 0 END) AS gradeBQc,
+                   SUM(CASE WHEN COALESCE(severity_max, 0) < 3 AND COALESCE(score, 0) >= 75 THEN 1 ELSE 0 END) AS passQc,
+                   SUM(CASE WHEN COALESCE(severity_max, 0) >= 3 THEN 1 ELSE 0 END) AS vetoQc,
+                   SUM(CASE WHEN COALESCE(severity_max, 0) < 3 AND COALESCE(score, 0) >= 90 THEN 1 ELSE 0 END) AS gradeAQc,
+                   SUM(CASE WHEN COALESCE(severity_max, 0) < 3 AND COALESCE(score, 0) >= 75 AND COALESCE(score, 0) < 90 THEN 1 ELSE 0 END) AS gradeBQc,
+                   COUNT(DISTINCT CASE WHEN record_source = 'INPATIENT' THEN record_id END) AS inpatientQc,
                    ROUND(AVG(score), 1) AS avgScore
             FROM biz_quality_control
             WHERE del_flag = 0
@@ -372,28 +416,20 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
     QcIndicatorVO selectQcIndicator(@Param("since") LocalDateTime since);
 
     /**
-     * 窗口期内跑过质控的住院文书数（时限达标率分母）。
-     */
-    @Select("""
-            SELECT COUNT(DISTINCT q.record_id) AS inpatientQc
-            FROM biz_quality_control q
-            WHERE q.del_flag = 0
-              AND q.record_source = 'INPATIENT'
-              AND q.create_time >= #{since}
-            """)
-    QcIndicatorVO countInpatientQc(@Param("since") LocalDateTime since);
-
-    /**
      * 命中时限规则（F06 入院记录 24h / F07 首次病程 8h / F08 出院记录 24h）的住院文书数。
+     *
+     * <p>{@code NO_INDEX} 是给优化器指路，不是调参：默认计划按质控单逐行回表查问题明细，
+     * 这块库的随机回表一次要 60 多微秒，9000 行质控单就是 800ms+；问题明细只有 5000 行、
+     * 命中规则的更是 970 行，两张小表做哈希连接实测 20ms。别删这两个提示。
      */
     @Select("""
-            SELECT COUNT(DISTINCT q.record_id) AS deadlineViolation
-            FROM biz_quality_control q
-            JOIN biz_quality_control_issue i ON i.qc_id = q.id
-            WHERE q.del_flag = 0
+            SELECT /*+ NO_INDEX(q) NO_INDEX(i) */ COUNT(DISTINCT q.record_id) AS deadlineViolation
+            FROM biz_quality_control_issue i
+            JOIN biz_quality_control q ON q.id = i.qc_id
+            WHERE i.rule_code IN ('F06', 'F07', 'F08')
+              AND q.del_flag = 0
               AND q.record_source = 'INPATIENT'
               AND q.create_time >= #{since}
-              AND i.rule_code IN ('F06', 'F07', 'F08')
             """)
     QcIndicatorVO countDeadlineViolation(@Param("since") LocalDateTime since);
 
@@ -412,11 +448,17 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
 
     /**
      * 科室排名：按质控单数降序，科室名取文书上的科室快照（质控单本身不存科室）。
+     *
+     * <p>两个 LEFT JOIN 都带 {@code NO_INDEX}：默认计划逐行按主键回文书表取科室名，
+     * 9000 行 × 2 次随机回表 ≈ 1s（这块库随机单行读一次 60µs，顺序全表扫一行 3µs）；
+     * 改成把两张小表（2600 / 6300 行）整体读进哈希表再做连接，实测 300ms。
+     * 结果集完全一致，只是换了连接物理算子。别删这两个提示。
      */
     @Select("""
-            SELECT COALESCE(r.dept_name, m.dept_name, '未知科室') AS deptName,
+            SELECT /*+ NO_INDEX(r) NO_INDEX(m) */
+                   COALESCE(r.dept_name, m.dept_name, '未知科室') AS deptName,
                    COUNT(*) AS totalQc,
-                   SUM(CASE WHEN q.severity_max < 2 THEN 1 ELSE 0 END) AS passQc,
+                   SUM(CASE WHEN COALESCE(q.severity_max, 0) < 3 AND COALESCE(q.score, 0) >= 75 THEN 1 ELSE 0 END) AS passQc,
                    ROUND(AVG(q.score), 1) AS avgScore
             FROM biz_quality_control q
             LEFT JOIN biz_inpatient_record r
@@ -432,20 +474,29 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
     List<QcDeptIndicatorVO> selectDeptIndicator(@Param("since") LocalDateTime since);
 
     /**
-     * 7 日归档率：分母是已出院的病历（按住院登记 admission_id 去重），
+     * 7 日归档率：分母是**已出院且有住院文书的病案**（按住院登记 admission_id 去重），
      * 分子是出院后 7 日内完成归档的。未归档的一律计入未达标，不从这里剔除，
      * 否则拖两个月的病历反而抬高比率。
+     *
+     * <p>分母为什么要 `r.id IS NOT NULL`：归档动作的载体就是住院文书，没有文书的出院记录
+     * 在系统里根本没有可归档对象（那属于文书缺失，不是归档超时）。把它们算进分母，
+     * 归档率会永久钉在数据缺口上（实测 507 份出院记录里 258 份没有文书，比率天花板 49%）。
+     *
+     * <p>以首页（出院时间）为驱动表 + {@code NO_INDEX} 哈希连接：反过来按住院文书逐行回查首页
+     * 每行要一次随机读，2600 行 ≈ 630ms；首页本身才 2400 行，全表读一遍十几毫秒。
      */
     @Select("""
-            SELECT COUNT(DISTINCT r.admission_id) AS archiveTotal,
+            SELECT /*+ NO_INDEX(r) */
+                   COUNT(DISTINCT s.admission_id) AS archiveTotal,
                    COUNT(DISTINCT CASE WHEN r.archive_time IS NOT NULL
                         AND TIMESTAMPDIFF(DAY, s.discharge_time, r.archive_time) <= 7
-                        THEN r.admission_id END) AS archiveOnTime
-            FROM biz_inpatient_record r
-            JOIN biz_inpatient_summary s
-                 ON s.admission_id = r.admission_id AND s.del_flag = 0
-            WHERE r.del_flag = 0
+                        THEN s.admission_id END) AS archiveOnTime
+            FROM biz_inpatient_summary s
+            LEFT JOIN biz_inpatient_record r
+                   ON r.admission_id = s.admission_id AND r.del_flag = 0
+            WHERE s.del_flag = 0
               AND s.discharge_time IS NOT NULL
+              AND r.id IS NOT NULL
             """)
     QcIndicatorVO selectArchiveIndicator();
 

@@ -124,40 +124,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="215">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button :icon="Tools" v-if="canAct(row, 'handle')" link type="warning" @click="openAction(row, 'handle')">处理
-            </el-button>
-            <el-button :icon="EditPen" v-if="canAct(row, 'rectify')" link type="success" @click="openAction(row, 'rectify')">整改
-            </el-button>
-            <el-dropdown
-                v-if="(canAct(row, 'close'))
-                      || (canEdit(row)) && hasPerm('emr:adverseEvent:edit')
-                      || (canDelete(row)) && hasPerm('emr:adverseEvent:delete')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="canAct(row, 'close')"
-                    @click="openAction(row, 'close')"
-                    divided
-                >结案</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Edit"
-                    v-if="(canEdit(row)) && hasPerm('emr:adverseEvent:edit')"
-                    @click="openEdit(row)"
-                >编辑</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Delete"
-                    v-if="(canDelete(row)) && hasPerm('emr:adverseEvent:delete')"
-                    @click="remove(row)"
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -209,7 +176,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, WarningFilled, Delete, Edit, CircleCheck, EditPen, Tools, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Refresh, Search, WarningFilled, Delete, Edit, CircleCheck, EditPen, Tools, View} from '@element-plus/icons-vue'
 import {
   closeAdverseEvent,
   deleteAdverseEvent,
@@ -227,6 +194,8 @@ import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import AdverseEventEdit from './AdverseEventEdit.vue';
 import AdverseEventDetail from './AdverseEventDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(true);
@@ -412,4 +381,14 @@ onMounted(() => {
   loadStats();
   loadList();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '处理', icon: Tools, type: 'warning', show: canAct(row, 'handle'), on: () => openAction(row, 'handle')},
+  {label: '整改', icon: EditPen, type: 'success', show: canAct(row, 'rectify'), on: () => openAction(row, 'rectify')},
+  {label: '结案', icon: CircleCheck, show: canAct(row, 'close'), on: () => openAction(row, 'close')},
+  {label: '编辑', icon: Edit, show: (canEdit(row)) && hasPerm('emr:adverseEvent:edit'), on: () => openEdit(row)},
+  {label: '删除', icon: Delete, show: (canDelete(row)) && hasPerm('emr:adverseEvent:delete'), on: () => remove(row)},
+];
 </script>

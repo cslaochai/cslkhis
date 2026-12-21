@@ -98,7 +98,7 @@ public class AntibioticController {
      * 用于药事管理「抗菌药物处方权授权」页的查询卡与台账表格。
      */
     @Operation(summary = "处方权授权分页")
-    @PreAuthorize("hasAuthority('pharmacy:antibiotic:catalog')")
+    @PreAuthorize("hasAuthority('pharmacy:antibiotic:auth:list')")
     @PostMapping("/authListPage")
     public Result<PageResult<AntibioticAuthVO>> authListPage(@Valid @RequestBody AntibioticAuthPageQueryDTO query) {
         return Result.success(antibioticService.authListPage(query));

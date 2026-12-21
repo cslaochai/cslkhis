@@ -102,48 +102,30 @@ public interface BiMapper {
     /**
      * 近 7 日收入趋势。
      *
-     * <p>两个改动都是为了走 idx_fee_bookdate_main：
-     * <ul>
-     *   <li>范围条件用 {@code book_date}（生成列）而不是 {@code book_time}，7 天窗口能精准落在 range 上；</li>
-     *   <li>{@code GROUP BY f.book_date} 而不是 {@code GROUP BY 别名}——按函数/别名分组会让优化器退回
-     *       「扫全索引 + 临时表」，实测 4–6 秒；直接按索引列分组是 220ms。</li>
-     * </ul>
+     * <p>查 {@code biz_fee_daily_summary}（日汇总，约 1000 行/天）而不是明细表——
+     * 明细表 23 万行在 128MB 缓冲池下扫一遍 300ms，汇总表 7 天只有 7000 行，3ms。
+     * 汇总由 {@code FeeDailySummaryTrigger} 每 2 分钟从明细整段重算，口径完全同源。
      */
-    @Select("SELECT DATE_FORMAT(f.book_date, '%m-%d') statDate, ROUND(" + REVENUE_EXPR + ",2) amount, "
+    @Select("SELECT DATE_FORMAT(f.stat_date, '%m-%d') statDate, ROUND(" + REVENUE_EXPR + ",2) amount, "
             + "ROUND(SUM(CASE WHEN f.encounter_type = 1 THEN f.amount ELSE 0 END),2) outpatientAmount, "
             + "ROUND(SUM(CASE WHEN f.encounter_type = 2 THEN f.amount ELSE 0 END),2) inpatientAmount "
-            + "FROM biz_fee_record f WHERE f.del_flag = 0 "
-            + "AND f.book_date >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) "
-            + "GROUP BY f.book_date ORDER BY f.book_date")
+            + "FROM biz_fee_daily_summary f "
+            + "WHERE f.stat_date >= DATE_SUB(CURDATE(), INTERVAL 6 DAY) "
+            + "GROUP BY f.stat_date ORDER BY f.stat_date")
     List<BiDayAmountRowVO> revenueTrend();
 
     /**
      * 近 30 日收入 TOP5 科室。
      *
-     * <p>改成两段式只为性能：19 万行上带 {@code MAX(f.dept_name)} 的单段聚合，优化器要么全表扫（7.8s），
-     * 要么走含 dept_name 的宽索引——那种索引扫描反而更贵（实测 7.0s，宽 varchar 逐行解变长记录）。
-     * 拆成「内层只聚合 dept_id + 金额」「外层补科室名」后，内层吃满 idx_fee_bookdate_main
-     * 的 index-only 扫描（280ms），外层只有几十行。
-     *
-     * <p>三条口径约束原样保留：
-     * <ol>
-     *   <li>只按 dept_id 分组，同一科室不会被历史名称快照拆成多条；</li>
-     *   <li>科室名优先级仍是「费用行快照 → sys_department 字典 → 未分配科室」，
-     *       快照那一层改成标量子查询：COALESCE 短路，字典里有的科室根本不会执行子查询；</li>
-     *   <li>NULLIF(TRIM(...)) 挡空串。IFNULL 只挡 NULL，住院医嘱类费用存在 dept_id 有值、
-     *       dept_name 为空串的行，直接用 IFNULL 会显示成一条没有名字的柱子。</li>
-     * </ol>
+     * <p>查日汇总表：30 天明细 23 万行要 312ms，汇总表 30 天约 3 万行，5ms。
+     * 两段式保留——内层按 dept_id 聚合，外层补科室名，避免同一科室被历史名称快照拆成多条。
+     * 汇总表里 {@code dept_id = 0} 表示明细行没有归属科室，落到「未分配科室」。
      */
     @Select("SELECT t.dept_id AS deptId, "
-            + "COALESCE(NULLIF(TRIM(d.dept_name), ''), "
-            + "  (SELECT NULLIF(TRIM(f2.dept_name), '') FROM biz_fee_record f2 "
-            + "    WHERE f2.del_flag = 0 AND f2.dept_id = t.dept_id "
-            + "      AND NULLIF(TRIM(f2.dept_name), '') IS NOT NULL "
-            + "    ORDER BY f2.book_time DESC LIMIT 1), "
-            + "  '未分配科室') AS deptName, "
+            + "COALESCE(NULLIF(TRIM(d.dept_name), ''), '未分配科室') AS deptName, "
             + "t.amount FROM ("
-            + "  SELECT f.dept_id, ROUND(" + REVENUE_EXPR + ",2) AS amount FROM biz_fee_record f "
-            + "  WHERE f.del_flag = 0 AND f.book_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) "
+            + "  SELECT f.dept_id, ROUND(" + REVENUE_EXPR + ",2) AS amount FROM biz_fee_daily_summary f "
+            + "  WHERE f.stat_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) "
             + "  GROUP BY f.dept_id) t "
             + "LEFT JOIN sys_department d ON d.id = t.dept_id AND d.del_flag = 0 "
             + "ORDER BY t.amount DESC LIMIT 5")
@@ -163,8 +145,8 @@ public interface BiMapper {
             + "WHEN f.item_type = 7 THEN '治疗' WHEN f.item_type = 8 THEN '耗材材料' "
             + "WHEN f.item_type = 9 THEN '手术' ELSE '其他' END AS name, "
             + REVENUE_EXPR + " AS amount "
-            + "FROM biz_fee_record f WHERE f.del_flag = 0 "
-            + "AND f.book_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) "
+            + "FROM biz_fee_daily_summary f "
+            + "WHERE f.stat_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) "
             + "GROUP BY f.item_type"
             + ") t GROUP BY code ORDER BY amount DESC")
     List<BiOverviewVO.RevenueStructure> revenueStructure30d();
@@ -193,22 +175,22 @@ public interface BiMapper {
     /**
      * 近 30 日收入净额（记账净额，与今日口径同源）
      */
-    @Select("SELECT IFNULL(ROUND(" + REVENUE_EXPR + ",2),0) FROM biz_fee_record f "
-            + "WHERE f.del_flag = 0 AND f.book_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)")
+    @Select("SELECT IFNULL(ROUND(" + REVENUE_EXPR + ",2),0) FROM biz_fee_daily_summary f "
+            + "WHERE f.stat_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)")
     BigDecimal sumWindow30dRevenue();
 
     /**
      * 近 30 日耗材材料收入净额（item_type=8 耗材材料，字典 his_charge_item_type）
      */
-    @Select("SELECT IFNULL(ROUND(" + REVENUE_EXPR + ",2),0) FROM biz_fee_record f "
-            + "WHERE f.del_flag = 0 AND f.item_type = 8 AND f.book_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)")
+    @Select("SELECT IFNULL(ROUND(" + REVENUE_EXPR + ",2),0) FROM biz_fee_daily_summary f "
+            + "WHERE f.item_type = 8 AND f.stat_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)")
     BigDecimal sumWindow30dMaterialRevenue();
 
     /** 近 30 日门诊/住院收入拆分（encounter_type 1-门诊 2-住院）。 */
     @Select("SELECT IFNULL(ROUND(SUM(CASE WHEN f.encounter_type = 1 THEN f.amount ELSE 0 END),2),0) outpatient, "
             + "IFNULL(ROUND(SUM(CASE WHEN f.encounter_type = 2 THEN f.amount ELSE 0 END),2),0) inpatient "
-            + "FROM biz_fee_record f WHERE f.del_flag = 0 "
-            + "AND f.book_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)")
+            + "FROM biz_fee_daily_summary f "
+            + "WHERE f.stat_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)")
     BiWindowRevenueRowVO windowRevenue30d();
 
     /** 近 30 日门诊人次（次均分母，口径与今日挂号人次同源，不排退号）。 */

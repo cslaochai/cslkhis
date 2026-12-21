@@ -16,8 +16,8 @@ import java.util.Set;
 @NoArgsConstructor
 public final class TransfusionRules {
 
-    // 一、用血分级审批折算（sql/93；《医疗机构临床用血管理办法》）
-    //   <400ml 上级医师（主治及以上）；400~799ml 科主任；≥800ml 医务科。
+    // 一、用血分级审批折算（sql/93、sql/612；《医疗机构临床用血管理办法》第二十条原文刻度）
+    //   同一患者一天申请备血量：<800ml 上级医师核准；800~1599ml 科主任核准；≥1600ml 报医务部门批准。
     //   折算口径：ml 直取；1U≈200ml（红细胞/全血）；1治疗量≈250ml（血小板/冷沉淀）；
     //   折不出来一律按最高级 —— 宁可多审一级，不可少审。
 
@@ -85,13 +85,14 @@ public final class TransfusionRules {
     }
 
     /**
-     * 按折算量推导审批级别（服务端单点；ml 折不出来按最高级 3）。
+     * 按折算量推导审批级别（服务端单点；刻度取《医疗机构临床用血管理办法》第二十条：
+     * &lt;800ml=1-上级医师，800~1599ml=2-科主任，≥1600ml=3-医务科；ml 折不出来按最高级 3）。
      */
     public static int approveLevelOf(Integer amountMl) {
-        if (amountMl == null || amountMl >= 800) {
+        if (amountMl == null || amountMl >= 1600) {
             return 3;
         }
-        return amountMl >= 400 ? 2 : 1;
+        return amountMl >= 800 ? 2 : 1;
     }
 
     /**

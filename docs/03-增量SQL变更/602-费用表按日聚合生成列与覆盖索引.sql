@@ -61,7 +61,8 @@
 --   新增：
 --     idx_fee_bookdate_main(book_date, dept_id, encounter_type, amount, del_flag)
 --     idx_fee_bookdate_type(book_date, item_type, amount, del_flag)
---   最终 7 条，对应 7 条独立访问路径：
+--   最终 7 条，对应 7 条独立访问路径（⚠ 后续 604 号脚本又补了 idx_fee_bill / idx_fee_orig
+--   两条红冲与账单明细定位索引，当前实库为 9 条；604 明确更正了本文「bill_id 无人查」的口径）：
 --     PRIMARY                             主键
 --     uk_fee_no                           流水号唯一约束
 --     idx_fee_encounter                   按就诊查费用（clinician 门禁、日清单、引导单）

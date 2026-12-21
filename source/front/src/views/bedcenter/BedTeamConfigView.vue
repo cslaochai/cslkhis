@@ -18,9 +18,6 @@
       <el-tabs v-model="tab" class="flex min-h-0 flex-1 flex-col">
         <!-- ==================== 床位包干 ==================== -->
         <el-tab-pane label="床位包干" name="beds">
-          <p class="mb-2 text-xs text-slate-400">
-            医疗组归属在「医疗组」页签勾选床位维护；本页给每张床配责任护士，白班/夜班可分开，不选班次即整段负责。
-          </p>
           <el-table v-loading="loading" :data="rows" border size="small" data-fill-table :height="tableMaxHeight">
             <el-table-column label="房间" prop="roomNo" width="80">
               <template #default="{ row }">{{ row.roomNo || '—' }}</template>

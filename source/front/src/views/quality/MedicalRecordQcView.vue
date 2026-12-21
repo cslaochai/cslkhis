@@ -109,7 +109,7 @@
 
           <div v-loading="qcLoading" class="p-4">
             <el-table :data="qcList" border data-testid="p5-qc-table" size="small" data-fill-table :height="tableMaxHeight">
-              <el-table-column label="质控单号" width="170">
+              <el-table-column label="质控单号" min-width="170">
                 <template #default="{ row }">
                   <span class="text-xs font-medium text-slate-700">{{ row.qcNo }}</span>
                 </template>
@@ -120,14 +120,14 @@
                   <div class="text-xs text-slate-400">{{ row.recordTypeText || '' }}</div>
                 </template>
               </el-table-column>
-              <el-table-column label="病历 / 患者" width="180">
+              <el-table-column label="病历 / 患者" min-width="200">
                 <template #default="{ row }">
                   <div class="text-xs">{{ row.recordNo || '' }}</div>
                   <div class="text-xs text-slate-400">{{ row.patientName || '' }} <span
                       v-if="row.deptName">· {{ row.deptName }}</span></div>
                 </template>
               </el-table-column>
-              <el-table-column label="类型" width="110">
+              <el-table-column label="类型" min-width="110">
                 <template #default="{ row }">
                   <span class="text-xs">{{ row.qcTypeText }}</span>
                 </template>
@@ -174,10 +174,10 @@
                   <span class="text-xs">{{ row.qcStatusText }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="质控人 / 时间" width="150">
+              <el-table-column label="质控人 / 时间" min-width="180">
                 <template #default="{ row }">
                   <div class="text-xs">{{ row.qcBy || '' }}</div>
-                  <div class="text-xs text-slate-400">{{ row.qcTime || '' }}</div>
+                  <div class="text-xs text-slate-400">{{ fmtTime(row.qcTime) }}</div>
                 </template>
               </el-table-column>
               <el-table-column fixed="right" label="操作" width="130">
@@ -191,7 +191,7 @@
                 </template>
               </el-table-column>
               <template #empty>
-                <div class="py-6 text-sm text-slate-400">暂无质控单，可到「待质控病历」执行质控</div>
+                <div class="py-6 text-sm text-slate-400">暂无质控单，可到「质控工作台」执行质控</div>
               </template>
             </el-table>
 
@@ -236,14 +236,16 @@
                 </el-icon>
               </template>
             </el-input>
+            <el-button type="primary"
+                       @click="() => { flowQuery.pageNum = 1; loadFlowList() }">查询
+            </el-button>
             <el-button v-perm="'qc:recordQc:add'" class="!ml-auto" data-testid="g18-open-start" type="primary"
                        @click="openStartDialog">发起流转
             </el-button>
-            <el-button :icon="Refresh" circle @click="loadFlowList"/>
           </div>
           <el-table v-loading="flowLoading" :data="flowList" class="mt-3" data-testid="g18-flow-table" size="default" data-fill-table :height="tableMaxHeight">
-            <el-table-column label="流转单号" prop="flowNo" width="150"/>
-            <el-table-column label="患者" prop="patientName" width="100"/>
+            <el-table-column label="流转单号" min-width="150" prop="flowNo"/>
+            <el-table-column label="患者" min-width="110" prop="patientName"/>
             <el-table-column label="科室" min-width="130" prop="deptName"/>
             <el-table-column label="来源" width="80">
               <template #default="{ row }">{{ row.recordSourceText }}</template>
@@ -281,8 +283,8 @@
         </div>
       </el-tab-pane>
 
-      <!-- ---------------- 待质控病历 ---------------- -->
-      <el-tab-pane label="待质控病历" name="candidate">
+      <!-- ---------------- 质控工作台（选病历执行质控） ---------------- -->
+      <el-tab-pane label="质控工作台" name="candidate">
         <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
           <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
             <el-radio-group v-model="candQuery.recordSource" data-testid="p5-qc-cand-source"
@@ -322,19 +324,19 @@
             <el-table ref="candTableRef" :data="candList" border data-testid="p5-qc-cand-table" size="small"
                       @selection-change="onSelectionChange" data-fill-table :height="tableMaxHeight">
               <el-table-column type="selection" width="45"/>
-              <el-table-column label="病历号" width="160">
+              <el-table-column label="病历号" min-width="170">
                 <template #default="{ row }">
                   <div class="text-xs font-medium">{{ row.recordNo }}</div>
                   <div class="text-xs text-slate-400">{{ row.recordTypeText || row.recordSourceText }}</div>
                 </template>
               </el-table-column>
-              <el-table-column label="患者" width="140">
+              <el-table-column label="患者" min-width="130">
                 <template #default="{ row }">
                   <div class="text-xs">{{ row.patientName || '' }}</div>
                   <div class="text-xs text-slate-400">{{ row.genderText || '' }} · {{ row.age ?? '' }}岁</div>
                 </template>
               </el-table-column>
-              <el-table-column label="科室 / 医师" width="140">
+              <el-table-column label="科室 / 医师" min-width="140">
                 <template #default="{ row }">
                   <div class="text-xs">{{ row.deptName || '' }}</div>
                   <div class="text-xs text-slate-400">{{ row.doctorName || '' }}</div>
@@ -345,20 +347,18 @@
                   <span class="text-xs">{{ row.recordStatusText || '' }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="记录时间" width="150">
+              <el-table-column label="记录时间" min-width="170">
                 <template #default="{ row }">
-                  <span class="text-xs text-slate-500">{{ row.recordTime || '' }}</span>
+                  <span class="text-xs text-slate-500">{{ fmtTime(row.recordTime) }}</span>
                 </template>
               </el-table-column>
-              <el-table-column label="最近质控" width="220">
+              <el-table-column label="最近质控" min-width="220">
                 <template #default="{ row }">
                   <template v-if="row.qced">
                     <span :data-testid="`p5-qc-cand-lastqc-${row.recordNo}`" class="text-xs">
-                      {{ scoreText(row.lastScore) }} 分 / {{
-                        row.lastGrade || ''
-                      }}级 / {{ row.lastResult === 1 ? '通过' : '不通过' }}
+                      {{ lastQcText(row) }}
                     </span>
-                    <div class="text-xs text-slate-400">{{ row.lastQcTime || '' }}</div>
+                    <div class="text-xs text-slate-400">{{ fmtTime(row.lastQcTime) }}</div>
                   </template>
                   <span v-else :data-testid="`p5-qc-cand-unqced-${row.recordNo}`"
                         class="text-xs text-slate-400">从未质控</span>
@@ -462,152 +462,6 @@
         </div>
       </el-tab-pane>
 
-      <!-- ---------------- 超时草稿看板 ---------------- -->
-      <el-tab-pane label="超时草稿" name="overdue">
-        <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
-          <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3">
-            <el-select v-model="overdueQuery.handoverStatus" clearable placeholder="移交状态" style="width: 140px"
-                       @change="() => { overdueQuery.pageNum = 1; loadOverdue() }">
-              <el-option v-for="o in handoverStatusOptions" :key="o.value" :label="o.label" :value="o.value"/>
-            </el-select>
-            <el-input v-model="overdueQuery.keyword" clearable placeholder="病历号 / 患者姓名"
-                      style="width: 200px"
-                      @keyup.enter="() => { overdueQuery.pageNum = 1; loadOverdue() }">
-              <template #prefix>
-                <el-icon>
-                  <Search/>
-                </el-icon>
-              </template>
-            </el-input>
-            <el-button type="primary" @click="() => { overdueQuery.pageNum = 1; loadOverdue() }">查询</el-button>
-          </div>
-
-          <div v-loading="overdueLoading" class="p-4">
-            <el-table :data="overdueList" border data-testid="p5-qc-overdue-table" size="small" data-fill-table :height="tableMaxHeight">
-              <el-table-column label="病历号" width="160" prop="recordNo"/>
-              <el-table-column label="患者" width="140">
-                <template #default="{ row }">
-                  <div class="text-xs">{{ row.patientName || '' }}</div>
-                  <div class="text-xs text-slate-400">{{ overdueGenderText(row.gender) }} · {{ row.age ?? '' }}岁</div>
-                </template>
-              </el-table-column>
-              <el-table-column label="科室" min-width="120" prop="deptName"/>
-              <el-table-column label="经治医师" width="110" prop="doctorName"/>
-              <el-table-column label="就诊日期" width="110" prop="visitDate"/>
-              <el-table-column label="超期天数" width="90">
-                <template #default="{ row }">
-                  <span :class="row.overdueDays > 3 ? 'text-red-600' : 'text-amber-600'" class="text-xs font-medium">
-                    {{ row.overdueDays ?? 0 }} 天
-                  </span>
-                </template>
-              </el-table-column>
-              <el-table-column label="移交状态" width="100">
-                <template #default="{ row }">
-                  <span class="text-xs">{{ row.handoverStatusText || '' }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="承接人" width="110" prop="receiverName"/>
-              <el-table-column label="移交原因" min-width="120" prop="reasonText"/>
-              <template #empty>
-                <div class="py-6 text-sm text-slate-400">没有超时未提交的草稿</div>
-              </template>
-            </el-table>
-
-            <div class="mt-3 flex items-center justify-between">
-              <p class="text-xs text-slate-500" data-testid="p5-qc-overdue-total">共 {{ overdueTotal }} 份</p>
-              <el-pagination
-                  v-model:current-page="overdueQuery.pageNum"
-                  v-model:page-size="overdueQuery.pageSize"
-                  :page-sizes="PAGE_SIZES"
-                  :total="overdueTotal"
-                  layout="sizes, prev, pager, next"
-                  @current-change="loadOverdue"
-                  @size-change="() => { overdueQuery.pageNum = 1; loadOverdue() }"/>
-            </div>
-          </div>
-        </div>
-      </el-tab-pane>
-
-      <!-- ---------------- 规则清单 ---------------- -->
-      <el-tab-pane label="规则清单" name="rules">
-        <div v-if="emptyRules.length"
-             class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800"
-             data-testid="p5-qc-empty-alert">
-          <div class="flex items-start gap-2">
-            <el-icon class="mt-0.5">
-              <WarningFilled/>
-            </el-icon>
-            <div>
-              <p class="font-medium">有 {{ emptyRules.length }} 条规则至今一次都没命中过：</p>
-              <p class="mt-1 leading-6">
-                <span v-for="r in emptyRules" :key="r.ruleCode" class="mr-2 inline-block">{{ r.ruleName }}（{{
-                    r.ruleCode
-                  }}）</span>
-              </p>
-              <p class="mt-1 text-amber-700">0 命中是观测值，不等于"这条规则没问题"，也不等于"这条规则一定生效了"。</p>
-            </div>
-          </div>
-        </div>
-
-        <div class="rounded-lg border border-slate-200 bg-white shadow-sm">
-          <div v-loading="ruleLoading" class="p-4">
-            <el-table :data="ruleList" border data-testid="p5-qc-rules" size="small" data-fill-table :height="tableMaxHeight">
-              <el-table-column label="编码" width="70">
-                <template #default="{ row }">
-                  <span class="text-xs font-medium">{{ row.ruleCode }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="规则" min-width="200">
-                <template #default="{ row }">
-                  <div class="text-xs">{{ row.ruleName }}</div>
-                  <div class="text-xs text-slate-400">{{ row.basis }}</div>
-                </template>
-              </el-table-column>
-              <el-table-column label="维度" width="80">
-                <template #default="{ row }">
-                  <span :style="{ color: dimColor[row.dimension] }" class="text-xs">{{ row.dimensionText }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="严重度" width="80">
-                <template #default="{ row }">
-                  <el-tag :type="severityTag(row.severity)" size="small">{{ row.severityText }}</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="适用范围" width="180">
-                <template #default="{ row }">
-                  <span class="text-xs text-slate-500">{{ row.scopeText }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="单条扣分" width="80">
-                <template #default="{ row }">
-                  <span class="text-xs">{{ row.deduct }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="命中次数" width="110">
-                <template #default="{ row }">
-                  <el-tag v-if="row.empty" :data-testid="`p5-qc-rule-empty-${row.ruleCode}`" size="small"
-                          type="warning">0 命中
-                  </el-tag>
-                  <span v-else :data-testid="`p5-qc-rule-hit-${row.ruleCode}`" class="text-xs font-medium text-red-600">{{
-                      num(row.hitCount)
-                    }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="涉及质控单" width="100">
-                <template #default="{ row }">
-                  <span class="text-xs">{{ num(row.qcCount) }}</span>
-                </template>
-              </el-table-column>
-              <el-table-column label="累计扣分" width="90">
-                <template #default="{ row }">
-                  <span class="text-xs">{{ num(row.deductTotal) }}</span>
-                </template>
-              </el-table-column>
-            </el-table>
-          </div>
-        </div>
-      </el-tab-pane>
-
       <!-- ---------------- 指标看板（P3-6） ---------------- -->
       <el-tab-pane label="指标" lazy name="indicator">
         <QcIndicatorView/>
@@ -699,8 +553,8 @@
 </template>
 
 <script setup>
-import {computed, onMounted, reactive, ref, watch} from 'vue';
-import {Refresh, Search, WarningFilled, CircleCheck, View} from '@element-plus/icons-vue';
+import {computed, onMounted, reactive, ref} from 'vue';
+import {Search, CircleCheck, View} from '@element-plus/icons-vue';
 import {ElMessage} from 'element-plus';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import MedicalRecordQcDetail from './MedicalRecordQcDetail.vue';
@@ -709,23 +563,31 @@ import DataQualityView from './DataQualityView.vue';
 import QcIndicatorView from './QcIndicatorView.vue';
 import {hasPermission} from '@/lib/permission';
 import {executeEmrQc} from '@/api/ai';
-import {dimColor, num, scoreText, severityTag} from '@/lib/quality';
+import {dimColor, fmtTime, num, scoreText, severityTag} from '@/lib/quality';
 import {
   executeQualityControl,
   executeQualityControlBatch,
   getQcFlowListPage,
-  getQcOverdueDraftPage,
   getQcTypeDict,
   getQualityControlList,
   getQualityControlOverview,
   listQcCandidatePage,
-  listQcRuleMetric,
   startQcFlow,
 } from '@/api/qualityControl';
 import {flowGradeText, flowStatusTag, flowStatusText,} from '@/lib/recordQcFlow';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
+
+/** 工作台「最近质控」一列的文字：分数 / 等级 / 结论三段各自缺失时都不留空壳（避免出现「95 分 / 级 / 不通过」）。 */
+const lastQcText = (row) => {
+  const parts = [];
+  if (row.lastScore !== null && row.lastScore !== undefined) parts.push(`${scoreText(row.lastScore)} 分`);
+  if (row.lastGrade) parts.push(`${row.lastGrade}级`);
+  if (row.lastResult === 1) parts.push('通过');
+  else if (row.lastResult === 0) parts.push('不通过');
+  return parts.length ? parts.join(' / ') : '已质控（未评分）';
+};
 // ---------------- 概览 ----------------
 const overviewLoading = ref(false);
 const overview = ref(null);
@@ -762,24 +624,8 @@ const candQuery = reactive({
   pageSize: DEFAULT_PAGE_SIZE,
 });
 // ---------------- 超时草稿看板 ----------------
-const overdueLoading = ref(false);
-const overdueList = ref([]);
-const overdueTotal = ref(0);
-const overdueQuery = reactive({
-  handoverStatus: undefined,
-  keyword: '',
-  pageNum: 1,
-  pageSize: DEFAULT_PAGE_SIZE,
-});
-const handoverStatusOptions = [
-  {value: 0, label: '未移交'},
-  {value: 1, label: '待代补'},
-];
 const qcRunning = ref(false);
 const lastResult = ref(null);
-// ---------------- 规则清单 ----------------
-const ruleLoading = ref(false);
-const ruleList = ref([]);
 const qcTypeOptions = ref([]);
 const activeTab = ref('qc');
 const recordStatusOptions = [
@@ -863,42 +709,6 @@ const loadCandidates = async () => {
     candLoading.value = false;
   }
 };
-const loadOverdue = async () => {
-  overdueLoading.value = true;
-  try {
-    const params = {
-      pageNum: overdueQuery.pageNum,
-      pageSize: overdueQuery.pageSize,
-    };
-    if (overdueQuery.handoverStatus !== undefined && overdueQuery.handoverStatus !== null)
-      params.handoverStatus = overdueQuery.handoverStatus;
-    if (overdueQuery.keyword)
-      params.keyword = overdueQuery.keyword.trim();
-    const res = await getQcOverdueDraftPage(params);
-    overdueList.value = res.data?.records || [];
-    overdueTotal.value = Number(res.data?.total ?? 0);
-  } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */ {
-
-  } finally {
-    overdueLoading.value = false;
-  }
-};
-const overdueGenderText = (g) => (g === 1 ? '男' : g === 2 ? '女' : '');
-watch(activeTab, (v) => {
-  if (v === 'overdue')
-    loadOverdue();
-});
-const loadRules = async () => {
-  ruleLoading.value = true;
-  try {
-    const res = await listQcRuleMetric();
-    ruleList.value = res.data || [];
-  } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */ {
-
-  } finally {
-    ruleLoading.value = false;
-  }
-};
 const loadDicts = async () => {
   try {
     const res = await getQcTypeDict();
@@ -908,7 +718,7 @@ const loadDicts = async () => {
   }
 };
 const refreshAll = async () => {
-  await Promise.all([loadOverview(), loadQcList(), loadCandidates(), loadRules()]);
+  await Promise.all([loadOverview(), loadQcList(), loadCandidates()]);
 };
 // ---------------- 质控单操作 ----------------
 const openDetail = (row) => {
@@ -953,7 +763,7 @@ const runQc = async (row) => {
     });
     lastResult.value = res.data;
     ElMessage.success(`${row.recordNo}：${res.data?.score ?? ''} 分 / ${res.data?.gradeText ?? ''}级 / ${res.data?.qcResultText ?? ''}`);
-    await Promise.all([loadQcList(), loadCandidates(), loadOverview(), loadRules()]);
+    await Promise.all([loadQcList(), loadCandidates(), loadOverview()]);
   } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */ {
 
   } finally {
@@ -978,7 +788,7 @@ const runBatch = async () => {
     lastResult.value = results[0] || null;
     ElMessage.success(`已质控 ${results.length} 份，其中 ${failed} 份不通过`);
     candTableRef.value?.clearSelection?.();
-    await Promise.all([loadQcList(), loadCandidates(), loadOverview(), loadRules()]);
+    await Promise.all([loadQcList(), loadCandidates(), loadOverview()]);
   } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */ {
 
   } finally {
@@ -1001,7 +811,6 @@ const switchSource = (source) => {
 const rateText = (v) => (v === null || v === undefined ? '无样本' : `${Number(v).toFixed(1)}%`);
 const gradeTag = (g) => (g === '甲' ? 'success' : g === '乙' ? 'warning' : g === '丙' ? 'danger' : 'info');
 const dimensions = computed(() => overview.value?.dimensionIssues || []);
-const emptyRules = computed(() => ruleList.value.filter((r) => r.empty));
 // ---------------- 三级质控流转（G18） ----------------
 // 状态机在后端收口；本页按 flow.flowStatus / currentLevel 只做按钮显隐，
 // 不在前端判断「谁有权限」，操作人由服务端记录。

@@ -68,7 +68,9 @@ public class TransfusionApplyController {
         return Result.success("输血申请已提交（等待用血审批）", transfusionApplyService.save(dto));
     }
 
-    @PreAuthorize("hasAuthority('medtech:transfusion:audit')")
+    // 审批按量分级到人：1/2 级（<1600ml）上级医师/科主任签（audit），3 级（≥1600ml）只能医务科签（auditMass），
+    // 具体卡在 service 里按单子的 approveLevel 判，控制器只放行这两枚码
+    @PreAuthorize("hasAnyAuthority('medtech:transfusion:audit','medtech:transfusion:auditMass')")
     /**
      * 对输血申请作出通过或驳回结论，驳回必带原因；急诊先输血后补审也走此口。
      * 用于输血管理页审批弹框由审批人逐级签批。

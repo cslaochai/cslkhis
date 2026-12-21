@@ -22,6 +22,7 @@ import com.his.outpatient.mapper.BizClinicSourceMapper;
 import com.his.outpatient.mapper.BizScheduleMapper;
 import com.his.outpatient.mapper.QueueMapper;
 import com.his.outpatient.service.*;
+import com.his.outpatient.support.OpdSourceQuota;
 import com.his.outpatient.vo.*;
 import com.his.spi.service.ChargeFacadeService;
 import com.his.spi.service.DeptScopeService;
@@ -227,6 +228,13 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
      */
     @Override
     public void initNewScheduleRow(BizClinicSource schedule) {
+        // 号源上限：一条排班 20（一个诊次）、一个医生一天 40（上午 20 + 下午 20）。
+        // 新增、批量、模板生成、复刻四条入口全走这里，上限只管到这里，
+        // 别在 Controller 或各个调用点各写一份（必然漂移）。
+        OpdSourceQuota.checkShift(schedule.getTotalSource(), "号源数超出诊次上限");
+        OpdSourceQuota.checkDayTotal(
+                sumDoctorDaySource(schedule.getDoctorId(), schedule.getScheduleDate(), null),
+                schedule.getTotalSource(), "号源数超出日上限");
         int total = NumUtil.orZero(schedule.getTotalSource());
         schedule.setTotalSource(total);
         schedule.setUsedSource(0);
@@ -247,6 +255,25 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         // 诊查费金额按档位从价表重算（排班岗只能选题档位，不能定价）
         applyPolicyDiagnosisFee(schedule);
         schedule.setExpertFee(NumUtil.orZero(schedule.getExpertFee()));
+    }
+
+    /**
+     * 这位医生当天**其它**排班的号源合计（号源日上限 40 的判据）。
+     *
+     * <p>只看未删除的行：停用/停诊的班次仍占着当天的出诊计划，不能把它当成"没排过"再叠一条。
+     * 修改时用 excludeId 排除自己，否则改自己的号源永远超限。
+     */
+    private int sumDoctorDaySource(Long doctorId, LocalDate date, Long excludeId) {
+        if (doctorId == null || date == null) {
+            return 0;
+        }
+        return list(lambdaQuery()
+                .eq(BizClinicSource::getDoctorId, doctorId)
+                .eq(BizClinicSource::getScheduleDate, date)
+                .ne(excludeId != null, BizClinicSource::getId, excludeId))
+                .stream()
+                .mapToInt(s -> NumUtil.orZero(s.getTotalSource()))
+                .sum();
     }
 
     @Override
@@ -335,6 +362,11 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
                 schedule.getStatus() != null ? schedule.getStatus() : existing.getStatus());
 
         int delta = schedule.getTotalSource() - existing.getTotalSource();
+        // 改号源数也要过上限：新增时卡 20/40，修改时放开等于给了一条绕过口子
+        OpdSourceQuota.checkShift(schedule.getTotalSource(), "号源数超出诊次上限");
+        OpdSourceQuota.checkDayTotal(
+                sumDoctorDaySource(schedule.getDoctorId(), schedule.getScheduleDate(), schedule.getId()),
+                schedule.getTotalSource(), "号源数超出日上限");
         schedule.setAvailableSource(existing.getAvailableSource() + delta);
         if (schedule.getAvailableSource() < 0) {
             throw new BusinessException("号源数量不能小于已使用数量");
@@ -1537,6 +1569,18 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
                     + StaffTypeEnum.getLabel(schedule.getStaffType()) + "岗位是出勤排班，不对外放号");
         }
         int added = schedule.getAddedSource() == null ? 0 : schedule.getAddedSource();
+        // 加号不能突破诊次上限：上限是「这个诊次允不允许再多看一个患者」，加号只提前放余量，
+        // 不是第二套号源口径（历史欠账：仿真一路补号，把一条全天班加到 150 号）。
+        int nowTotal = NumUtil.orZero(schedule.getTotalSource());
+        int request = NumUtil.orZero(addNum);
+        if (request <= 0) {
+            throw new BusinessException("加号数量必须大于 0");
+        }
+        if (nowTotal + request > OpdSourceQuota.PER_SHIFT_MAX) {
+            throw new BusinessException("加号后总号源 " + (nowTotal + request) + " 个，超过单条排班上限 "
+                    + OpdSourceQuota.PER_SHIFT_MAX + "（" + schedule.getStartTime() + "-" + schedule.getEndTime()
+                    + "，一个出诊诊次）：号满请让患者约其他医生或别的时段");
+        }
         String stamp = LocalDate.now() + " 加号" + addNum + "（" + reason + "）";
         String newRemark = TextUtil.hasText(schedule.getRemark()) ? schedule.getRemark() + "；" + stamp : stamp;
         BizClinicSource update = new BizClinicSource();

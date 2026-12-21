@@ -18,6 +18,7 @@ import com.his.outpatient.mapper.BizClinicSourceMapper;
 import com.his.outpatient.mapper.BizClinicSourceSlotMapper;
 import com.his.outpatient.service.BizClinicSourceSlotService;
 import com.his.outpatient.service.ClinicSourceLogService;
+import com.his.outpatient.support.OpdSourceQuota;
 import com.his.outpatient.vo.ScheduleSlotVO;
 import com.his.spi.service.DeptScopeService;
 import lombok.RequiredArgsConstructor;
@@ -240,6 +241,16 @@ public class BizClinicSourceSlotServiceImpl extends ServiceImpl<BizClinicSourceS
                 throw new BusinessException(slot.getStartTime() + " 段预约预留不能小于预约已用（" + usedAppt + "）");
             }
         }
+        // 段级编辑也要过单条排班上限：Σ段写完会回写主表总号源（syncSumToSchedule），
+        // 不在这里拦，改几个段就能把 20 号撑成 60——等于绕开了排班侧的上限。
+        int previewTotal = 0;
+        for (BizClinicSourceSlot s : byId.values()) {
+            previewTotal += NumUtil.orZero(s.getTotalSource());
+        }
+        for (ScheduleSlotItemUpsertDTO item : dto.getSlots()) {
+            previewTotal += NumUtil.orZero(item.getTotalSource()) - NumUtil.orZero(byId.get(item.getId()).getTotalSource());
+        }
+        OpdSourceQuota.checkShift(previewTotal, "段号源合计超出上限");
         // 逐段落库：available 同步重算（used 是已发生的事实，不动）
         for (ScheduleSlotItemUpsertDTO item : dto.getSlots()) {
             BizClinicSourceSlot slot = byId.get(item.getId());

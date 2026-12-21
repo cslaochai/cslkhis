@@ -22,6 +22,7 @@ import com.his.outpatient.service.BizClinicSourceService;
 import com.his.outpatient.service.BizClinicSourceSlotService;
 import com.his.outpatient.service.BizClinicSourceTemplateService;
 import com.his.outpatient.service.ShiftService;
+import com.his.outpatient.support.OpdSourceQuota;
 import com.his.outpatient.vo.ScheduleTemplatePreviewVO;
 import com.his.outpatient.vo.ScheduleTemplateSlotVO;
 import com.his.outpatient.vo.ScheduleTemplateVO;
@@ -266,6 +267,8 @@ public class BizClinicSourceTemplateServiceImpl extends ServiceImpl<BizClinicSou
             if (template.getTotalSource() == null || template.getTotalSource() < 1) {
                 throw new BusinessException("医生模板的号源数量至少为1");
             }
+            // 模板是排班的来源：这里不拦，生成整周时才炸，用户要面对一条条失败的排班
+            OpdSourceQuota.checkShift(template.getTotalSource(), "模板号源数超出诊次上限");
             return;
         }
         template.setTotalSource(0);

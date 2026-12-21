@@ -7,10 +7,7 @@
         {{ deptName }}
       </el-tag>
       <span class="text-sm text-slate-500">{{ monthLabel }} · 本周 {{ weekStart }} 起</span>
-      <span class="ml-auto text-xs text-slate-400">
-        床位图 / 护理排班 / 护理质控 / VTE 防控 / 消毒供应 五处现算，不另存一份数
-      </span>
-      <el-button :loading="anyLoading" data-testid="lead-refresh" size="small" @click="loadAll">刷新</el-button>
+      <el-button :loading="anyLoading" data-testid="lead-refresh" size="small" class="ml-auto" @click="loadAll">刷新</el-button>
     </div>
 
     <!-- 五张卡：病区运行 / 今日人力 / 质量指标 / 风险患者 / 器械包 -->

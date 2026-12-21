@@ -4,23 +4,8 @@
     <div class="mb-3 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div>
         <h1 class="text-xl font-semibold text-slate-900">数据质量报表</h1>
-        <p class="mt-1 max-w-4xl text-sm text-slate-500">
-          按
-          <el-text class="mx-1" size="small">完整性 / 一致性 / 及时性 / 唯一性 / 有效性</el-text>
-          五个维度给全院数据做体检，每条规则都给出「在多少条里命中了多少条」，每条问题都能定位到具体的表、主键和患者。
-        </p>
       </div>
       <el-button :icon="Refresh" @click="refreshAll">刷新</el-button>
-    </div>
-
-    <!-- 口径说明 -->
-    <div class="mb-3 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-xs leading-6 text-slate-700">
-      <p><span class="font-medium text-slate-900">怎么读这张表：</span>每条规则都有<b>分母</b>（在多少条里查）和<b>分子</b>（命中多少条）。只有分子没有分母的数字没有意义。
-      </p>
-      <p><span class="font-medium text-slate-900">分母为 0 的规则是「失效」不是「通过」</span>——它意味着这条规则这次没查到任何对象，页面会单独告警，不要当成干净。
-      </p>
-      <p><span class="font-medium text-slate-900">维度合规率是加权口径</span>（该维度各规则的分母、分子分别求和后相除），只用于横向比较维度、纵向看趋势，不代表「全库数据有某个百分比是干净的」。
-      </p>
     </div>
 
     <!-- 空规则告警：分母为 0 即失效 -->
@@ -264,7 +249,7 @@
           </el-table-column>
           <el-table-column label="时间" width="140">
             <template #default="{ row }">
-              <span class="text-slate-500">{{ row.occurredTime || '' }}</span>
+              <span class="text-slate-500">{{ fmtTime(row.occurredTime) }}</span>
             </template>
           </el-table-column>
           <template #empty>
@@ -308,6 +293,7 @@ import {Refresh, Search, WarningFilled} from '@element-plus/icons-vue';
 import {ElMessage} from 'element-plus';
 import {getQualitySummary, listQualityIssuePage} from '@/api/dataQuality';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {fmtTime} from '@/lib/quality';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const loading = ref(false);

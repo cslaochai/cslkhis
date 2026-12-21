@@ -143,7 +143,7 @@
         <!-- 时间线 -->
         <p class="mt-4 mb-2 text-sm font-medium text-slate-700">流转时间线</p>
         <el-timeline>
-          <el-timeline-item v-for="a in flowActions" :key="a.id" :timestamp="a.actionTime" placement="top">
+          <el-timeline-item v-for="a in flowActions" :key="a.id" :timestamp="fmtTime(a.actionTime)" placement="top">
             <p class="text-sm"><span class="font-medium text-slate-700">{{ a.actionText }}</span><span
                 class="ml-1 text-xs text-slate-400">{{ a.levelText }} · {{ a.operatorName }}</span></p>
             <p v-if="a.opinion" class="text-xs text-slate-500">{{ a.opinion }}</p>
@@ -170,6 +170,7 @@ import {
   returnQcFlow,
 } from '@/api/qualityControl';
 import {flowGradeText, flowStatusTag, flowStatusText} from '@/lib/recordQcFlow';
+import {fmtTime} from '@/lib/quality';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

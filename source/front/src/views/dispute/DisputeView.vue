@@ -118,55 +118,7 @@
         <el-table-column label="登记时间" prop="createTime" width="160"/>
         <el-table-column fixed="right" label="操作" width="370">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情
-            </el-button>
-            <el-button :icon="CircleCheck" v-if="row.canAccept" v-perm="'qc:dispute:edit'" link type="primary"
-                       @click.stop="openAct(row, 'accept')">受理
-            </el-button>
-            <el-button :icon="View" v-if="row.canFollow" v-perm="'qc:dispute:edit'" link type="primary"
-                       @click.stop="openAct(row, 'follow')">处理跟踪
-            </el-button>
-            <el-dropdown
-                v-if="(row.canClose) && hasPerm('qc:dispute:edit')
-                      || (row.canSeal) && hasPerm('qc:dispute:edit')
-                      || (row.canRevoke) && hasPerm('qc:dispute:edit')
-                      || (row.canEdit) && hasPerm('qc:dispute:add')
-                      || (row.canDelete) && hasPerm('qc:dispute:add')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(row.canClose) && hasPerm('qc:dispute:edit')"
-                    @click.stop="openClose(row)"
-                    divided
-                >结案</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Lock"
-                    v-if="(row.canSeal) && hasPerm('qc:dispute:edit')"
-                    @click.stop="doSeal(row)"
-                >补封存</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(row.canRevoke) && hasPerm('qc:dispute:edit')"
-                    @click.stop="openAct(row, 'revoke')"
-                >撤销</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Edit"
-                    v-if="(row.canEdit) && hasPerm('qc:dispute:add')"
-                    @click.stop="openEdit(row)"
-                >编辑</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Delete"
-                    v-if="(row.canDelete) && hasPerm('qc:dispute:add')"
-                    @click.stop="remove(row)"
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -210,7 +162,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Delete, Edit, CircleClose, Lock, CircleCheck, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Delete, Edit, CircleClose, Lock, CircleCheck, View} from '@element-plus/icons-vue'
 import {deleteDispute, getDisputeStat, listDisputePage, sealDisputeNow} from '@/api/dispute';
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 import {dictLabelText} from '@/lib/utils';
@@ -221,6 +173,8 @@ import DisputeEdit from './DisputeEdit.vue';
 import DisputeDetail from './DisputeDetail.vue';
 import DisputeAct from './DisputeAct.vue';
 import DisputeClose from './DisputeClose.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
@@ -383,6 +337,18 @@ onMounted(async () => {
   await loadList();
   await loadStats();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '受理', icon: CircleCheck, type: 'primary', show: (row.canAccept) && (hasPerm('qc:dispute:edit')), on: () => openAct(row, 'accept')},
+  {label: '处理跟踪', icon: View, type: 'primary', show: (row.canFollow) && (hasPerm('qc:dispute:edit')), on: () => openAct(row, 'follow')},
+  {label: '结案', icon: CircleCheck, show: (row.canClose) && hasPerm('qc:dispute:edit'), on: () => openClose(row)},
+  {label: '补封存', icon: Lock, show: (row.canSeal) && hasPerm('qc:dispute:edit'), on: () => doSeal(row)},
+  {label: '撤销', icon: CircleClose, show: (row.canRevoke) && hasPerm('qc:dispute:edit'), on: () => openAct(row, 'revoke')},
+  {label: '编辑', icon: Edit, show: (row.canEdit) && hasPerm('qc:dispute:add'), on: () => openEdit(row)},
+  {label: '删除', icon: Delete, show: (row.canDelete) && hasPerm('qc:dispute:add'), on: () => remove(row)},
+];
 </script>
 
 <style scoped>

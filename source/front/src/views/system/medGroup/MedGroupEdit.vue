@@ -5,9 +5,6 @@
       <el-form-item label="所属科室" prop="deptId">
         <DeptTreeSelect v-model="formData.deptId" mode="LEAF" scope="ALL" class="!w-full"
                         placeholder="请选择科室" @change="loadLeaders"/>
-        <div class="mt-1 text-[12px] text-slate-500">
-          医疗组挂在科室下，不挂病区：医生归属固定在科室与医疗组，查房时才到病区。
-        </div>
       </el-form-item>
       <el-form-item label="医疗组名称" prop="groupName">
         <el-input v-model="formData.groupName" data-testid="medgroup-name" placeholder="如：呼吸内科一组"/>

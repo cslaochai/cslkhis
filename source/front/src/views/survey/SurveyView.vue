@@ -102,9 +102,6 @@
                 </el-table-column>
                 <el-table-column align="right" label="作答数" prop="count" width="90"/>
               </el-table>
-              <div class="text-xs text-gray-400 mt-2">
-                维度均分 ≤ 2 会触发低分转投诉，所以这张表就是「下一步整改往哪使劲」的答案。
-              </div>
             </div>
             <div>
               <div class="block-title">科室短板（百分制由低到高，TOP10）</div>
@@ -125,9 +122,6 @@
                   <template #default="{ row }">{{ row.rate }}%</template>
                 </el-table-column>
               </el-table>
-              <div class="text-xs text-gray-400 mt-2">
-                短信/微信没有网关，发放了也收不回来 —— 回收率挂在 0% 是事实，不是 bug，别用代填把它抹平。
-              </div>
             </div>
           </div>
 
@@ -212,23 +206,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="240">
               <template #default="{ row }">
-                <el-button :icon="View" link type="primary" @click.stop="openDispatchDetail(row)">详情</el-button>
-                <el-button :icon="EditPen" v-if="row.canFill" v-perm="'qc:survey:edit'" link type="primary"
-                           @click.stop="openFill(row)">录入答卷
-                </el-button>
-                <el-button :icon="Bell" v-if="row.canPush" v-perm="'qc:survey:add'" link type="warning"
-                           @click.stop="mark(row, 1)">标记已推送
-                </el-button>
-                <el-dropdown v-if="row.canRefuse && hasPerm('qc:survey:add')" trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item :icon="CloseBold" @click.stop="mark(row, 2)">标记拒答</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
           </el-table>
@@ -410,7 +388,6 @@
       <el-input v-model="voidReason" :rows="3" placeholder="作废原因（必填：误录/患者中途挂断/重复提交等）"
                 type="textarea"/>
       <div class="text-xs text-gray-400 mt-2">
-        作废的答卷不再进统计，但发放单会退回「未回收」—— 作废不等于「没问过」，回收率的分母不能跟着缩。
         已转出投诉的答卷不允许重填，作废前请先在投诉台账结案。
       </div>
       <template #footer>
@@ -447,7 +424,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, View, CloseBold, Bell, EditPen, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, View, CloseBold, Bell, EditPen} from '@element-plus/icons-vue'
 import {
   deleteTemplate,
   getSurveyStat,
@@ -468,6 +445,8 @@ import SurveyAnswerDetail from './SurveyAnswerDetail.vue';
 import SurveyDispatchDetail from './SurveyDispatchDetail.vue';
 import SurveyFillEdit from './SurveyFillEdit.vue';
 import SurveyTemplateEdit from './SurveyTemplateEdit.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -798,6 +777,14 @@ onMounted(async () => {
   await loadDicts();
   reloadAll();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDispatchDetail(row)},
+  {label: '录入答卷', icon: EditPen, type: 'primary', show: (row.canFill) && (hasPerm('qc:survey:edit')), on: () => openFill(row)},
+  {label: '标记已推送', icon: Bell, type: 'warning', show: (row.canPush) && (hasPerm('qc:survey:add')), on: () => mark(row, 1)},
+  {label: '标记拒答', icon: CloseBold, on: () => mark(row, 2)},
+];
 </script>
 
 <style scoped>

@@ -186,95 +186,7 @@
             </el-table-column>
             <el-table-column align="center" fixed="right" label="操作" width="340">
               <template #default="{ row }">
-                <el-button :icon="CircleCheck"
-                    v-if="row.canApprove"
-                    v-perm="'ipd:surgery:approve'"
-                    data-testid="p4-op-approve"
-                    link
-                    type="primary"
-                    @click="openApprove(row)"
-                >
-                  审核
-                </el-button>
-                <el-button :icon="Lock"
-                    v-if="row.canConfirm"
-                    v-perm="'ipd:surgery:confirm'"
-                    data-testid="p4-op-confirm"
-                    link
-                    type="success"
-                    @click="handleConfirm(row)"
-                >
-                  定版
-                </el-button>
-                <el-button :icon="row.operationStatus === 0 ? Calendar : Calendar"
-                    v-if="row.canSchedule"
-                    v-perm="'ipd:surgery:schedule'"
-                    data-testid="p4-op-schedule"
-                    link
-                    type="primary"
-                    @click="openSchedule(row)"
-                >
-                  {{ row.operationStatus === 0 ? '排台' : '改期' }}
-                </el-button>
-                <el-dropdown
-                    v-if="(row.canPreopCheck) && hasPerm('ipd:surgery:preopCheck')
-                          || (row.canFinish) && hasPerm('ipd:surgery:finish')
-                          || (row.canEdit) && hasPerm('ipd:surgery:edit')
-                          || (row.canCancel) && hasPerm('ipd:surgery:delete')
-                          || (row.operationStatus === 1 || row.operationStatus === 2) && hasAnyPerm(['ipd:surgery:preopCheck', 'ipd:anesthesia:edit'])
-                          || ((row.operationStatus === 1 || row.operationStatus === 2) && Number(row.operationLevel || 1) >= 2) && hasPerm('ipd:operationCount:list')
-                          || (hasPerm('ipd:surgery:detail'))"
-                    trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item
-                        :icon="CircleCheck"
-                        v-if="(row.canPreopCheck) && hasPerm('ipd:surgery:preopCheck')"
-                        data-testid="p4-op-preopcheck"
-                        @click="openPreopCheck(row)"
-                        divided
-                    >术前核对</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="Plus"
-                        v-if="(row.canFinish) && hasPerm('ipd:surgery:finish')"
-                        data-testid="p4-op-finish"
-                        @click="openFinish(row)"
-                    >登记完成</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="Edit"
-                        v-if="(row.canEdit) && hasPerm('ipd:surgery:edit')"
-                        data-testid="p4-op-edit"
-                        @click="openApply(row)"
-                    >修改</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="CircleClose"
-                        v-if="(row.canCancel) && hasPerm('ipd:surgery:delete')"
-                        data-testid="p4-op-cancel"
-                        @click="handleCancel(row)"
-                    ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="CircleCheck"
-                        v-if="(row.operationStatus === 1 || row.operationStatus === 2) && hasAnyPerm(['ipd:surgery:preopCheck', 'ipd:anesthesia:edit'])"
-                        data-testid="p134-op-safety"
-                        @click="openSafety(row)"
-                    >三方核查</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="List"
-                        v-if="((row.operationStatus === 1 || row.operationStatus === 2) && Number(row.operationLevel || 1) >= 2) && hasPerm('ipd:operationCount:list')"
-                        data-testid="p4-op-count"
-                        @click="goCount(row)"
-                    >器械清点</el-dropdown-item>
-                    <el-dropdown-item v-if="hasPerm('ipd:surgery:detail')"
-                        :icon="View"
-                        data-testid="p4-op-detail"
-                        @click="openDetail(row)"
-                    >详情</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
             <template #empty>
@@ -637,7 +549,7 @@
 import {computed, onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Setting, Warning, View, CircleCheck, CircleClose, Edit, Calendar, Lock, MoreFilled, ArrowDown, List} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Setting, Warning, View, CircleCheck, CircleClose, Edit, Calendar, Lock, List} from '@element-plus/icons-vue'
 import {
   cancelOperation,
   confirmOperationSchedule,
@@ -665,6 +577,8 @@ import SurgeryRoomAssign from './SurgeryRoomAssign.vue';
 import SurgerySafetyCheck from './SurgerySafetyCheck.vue';
 import OperationCountDialog from './OperationCountDialog.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm, hasAnyPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -991,6 +905,20 @@ onMounted(async () => {
   await Promise.all([loadList(), loadUnfinishedCount()]);
   await openCountFromRoute();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, show: hasPerm('ipd:surgery:detail'), testid: 'p4-op-detail', on: () => openDetail(row)},
+  {label: '审核', icon: CircleCheck, type: 'primary', show: (row.canApprove) && (hasPerm('ipd:surgery:approve')), testid: 'p4-op-approve', on: () => openApprove(row)},
+  {label: '定版', icon: Lock, type: 'success', show: (row.canConfirm) && (hasPerm('ipd:surgery:confirm')), testid: 'p4-op-confirm', on: () => handleConfirm(row)},
+  {label: row.operationStatus === 0 ? '排台' : '改期', icon: row.operationStatus === 0 ? Calendar : Calendar, type: 'primary', show: (row.canSchedule) && (hasPerm('ipd:surgery:schedule')), testid: 'p4-op-schedule', on: () => openSchedule(row)},
+  {label: '术前核对', icon: CircleCheck, show: (row.canPreopCheck) && hasPerm('ipd:surgery:preopCheck'), testid: 'p4-op-preopcheck', on: () => openPreopCheck(row)},
+  {label: '登记完成', icon: Plus, show: (row.canFinish) && hasPerm('ipd:surgery:finish'), testid: 'p4-op-finish', on: () => openFinish(row)},
+  {label: '修改', icon: Edit, show: (row.canEdit) && hasPerm('ipd:surgery:edit'), testid: 'p4-op-edit', on: () => openApply(row)},
+  {label: '取消', icon: CircleClose, show: (row.canCancel) && hasPerm('ipd:surgery:delete'), testid: 'p4-op-cancel', on: () => handleCancel(row)},
+  {label: '三方核查', icon: CircleCheck, show: (row.operationStatus === 1 || row.operationStatus === 2) && hasAnyPerm(['ipd:surgery:preopCheck', 'ipd:anesthesia:edit']), testid: 'p134-op-safety', on: () => openSafety(row)},
+  {label: '器械清点', icon: List, show: ((row.operationStatus === 1 || row.operationStatus === 2) && Number(row.operationLevel || 1) >= 2) && hasPerm('ipd:operationCount:list'), testid: 'p4-op-count', on: () => goCount(row)},
+];
 </script>
 
 <style scoped>

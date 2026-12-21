@@ -2397,7 +2397,7 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
             infoCell.addElement(createParagraph("患者姓名：" + record.getPatientName(), normalFont));
             infoCell.addElement(createParagraph("病历号：" + record.getRecordNo(), normalFont));
             infoCell.addElement(createParagraph("就诊科室：" + record.getDeptName(), normalFont));
-            infoCell.addElement(createParagraph("接诊医生：" + record.getDoctorName(), normalFont));
+            infoCell.addElement(createParagraph("接诊医师：" + record.getDoctorName(), normalFont));
             infoCell.addElement(createParagraph("就诊日期：" + record.getVisitDate(), normalFont));
             headTable.addCell(qrCell);
             headTable.addCell(infoCell);

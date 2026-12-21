@@ -11,13 +11,6 @@
 
       <!-- 政策价（诊查费等政策类项目：价格权威在价表，调价即时生效） -->
       <template v-if="activeTab === POLICY_TAB">
-        <el-alert
-            class="mt-2"
-            :closable="false"
-            show-icon
-            title="政策价是诊查费等政策类项目的价格权威：急诊接诊记账、门诊复诊拆行实时查这里；调价即时生效，价表缺行/停用时急诊不记账、门诊回退兜底价（见后端日志）。"
-            type="info"
-        />
         <el-table v-loading="policyLoading" :data="policyRows" class="mt-3" style="width: 100%" data-fill-table :height="tableMaxHeight">
           <el-table-column label="政策项目" min-width="180">
             <template #default="{ row }">{{ row.policyName }}</template>

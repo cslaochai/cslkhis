@@ -17,7 +17,7 @@ public class AiDraftDiffPageQueryDTO extends PageParam {
     private String patientName;
 
     /**
-     * 终审医生姓名（模糊）
+     * 终审医师姓名（模糊）
      */
     private String doctorName;
 

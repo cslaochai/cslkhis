@@ -3,10 +3,7 @@
        逐条点名写去向才能提交 —— 漏一条就等于把这个人留在上一个班的名单里没人管。 -->
   <el-dialog v-model="visible" destroy-on-close title="急诊交班清零" width="1140px">
     <div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-700">
-      <strong>本班遗留已由系统自动承接</strong>：医生到点下班后，未闭环患者会按排班自动转给当班医生并落一张交班单（交出人记「上一班」）。
-      这里只处理<strong>需要当面交代的例外</strong>：接班人已按本班排班带出、去向已按状态预填，只改要看一眼的那几条即可；
-      逐条都写去向才能提交，漏一条提交不了。移交后责任医生立即变更（叫号队列与挂号单一并改到接续医生名下），
-      并给接续医生发接收待办；台账只增不改，做错了只能重新交一次。
+      逐条都写去向才能提交，漏一条提交不了；移交后责任医生立即变更，台账只增不改。
     </div>
 
     <div class="mb-3 grid grid-cols-2 gap-4">

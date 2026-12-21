@@ -277,6 +277,13 @@ const CATALOG = {
         severity: 'warning', kind: 'task',
         owner: '医务科 / 信息科', permissions: ['portal:messages:view'],
     },
+    // 员工资格证书临期/已过期 → 催医务科、护理部办理换证登记；有过期证书发 urgent，仅临期发 warning。
+    // 待办型：闭环动作是「换证登记」，点已读不算完成；发送方 EmployeeQualificationServiceImpl。
+    'emp-qual': {
+        label: '资格证书到期预警', tagClass: 'bg-amber-100 text-amber-700',
+        severity: 'warning', kind: 'task',
+        owner: '医务科 / 护理部', permissions: ['portal:messages:view'],
+    },
     settle: {
         label: '医保结算结果', tagClass: 'bg-teal-100 text-teal-700',
         severity: 'info', kind: 'notify',

@@ -17,8 +17,7 @@
         </div>
       </div>
       <div class="text-[12px] text-slate-500">
-        标 <span class="text-red-500">*</span> 的是必核项，缺任何一项都无法提交 ——
-        输血是唯一要求双人核对的护理操作，"已核对无误"这句话在飞检时回答不了"到底核了哪几项"。
+        标 <span class="text-red-500">*</span> 的是必核项，缺任何一项都无法提交。
       </div>
       <el-checkbox-group v-model="startForm.items" class="flex flex-col gap-2">
         <el-checkbox

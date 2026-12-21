@@ -17,17 +17,11 @@ const signatureImage = (dataUrl) => dataUrl
     ? `<img class="sig-img" alt="医师签名" src="${esc(dataUrl)}"/>`
     : '<span class="sig-line"></span>'
 const dateOnly = (v) => (v ? String(v).slice(0, 10) : '—')
-const dateTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '—')
 /** 本机时间（不能用 toISOString：它按 UTC 切片，东八区会少 8 小时） */
 const nowDate = () => {
   const d = new Date()
   const p = (n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
-}
-const nowDateTime = () => {
-  const d = new Date()
-  const p = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
 const STYLE = `
@@ -138,7 +132,7 @@ export function printCertificate(cert, admission, hospitalName, meta) {
     <tr><th>用途</th><td colspan="5">${text(cert.purpose)}</td></tr>
   `
   const body = `
-    ${header(hospitalName, title, `编号：${text(cert.certNo)}　　开证时间：${dateTime(cert.issueTime)}`)}
+    ${header(hospitalName, title, `编号：${text(cert.certNo)}　　开证日期：${dateOnly(cert.issueTime)}`)}
     ${patientTable(admission, rows)}
     <div class="section">证明内容</div>
     <div class="para">${text(cert.content, '')}</div>
@@ -199,7 +193,7 @@ export function printDischargeRecord(record, admission, hospitalName, meta, guid
 /** 出院结算确认单（收费处结算完成后打印，与发票、汇总清单配套） */
 export function printSettlement(settlement, admission, hospitalName) {
   const body = `
-    ${header(hospitalName, '出 院 结 算 确 认 单', `结算单号：${text(settlement.settlementNo)}　　结算时间：${dateTime(settlement.settleTime)}`)}
+    ${header(hospitalName, '出 院 结 算 确 认 单', `结算单号：${text(settlement.settlementNo)}　　结算日期：${dateOnly(settlement.settleTime)}`)}
     ${patientTable(admission)}
     <table class="items" style="margin-top:4mm">
       <tr><th>费用总额</th><th>院内优惠</th><th>医保统筹</th><th>医保个账</th><th>个人自付</th><th>本次应缴</th></tr>
@@ -234,7 +228,7 @@ export function printSettlement(settlement, admission, hospitalName) {
 /** 医保结算单（医保患者结算完成后打印；自费患者不出此单） */
 export function printInsuranceSettlement(settlement, admission, hospitalName) {
   const body = `
-    ${header(hospitalName, '医 保 结 算 单', `结算单号：${text(settlement.settlementNo)}　　结算时间：${dateTime(settlement.settleTime)}`)}
+    ${header(hospitalName, '医 保 结 算 单', `结算单号：${text(settlement.settlementNo)}　　结算日期：${dateOnly(settlement.settleTime)}`)}
     ${patientTable(admission)}
     <table class="items" style="margin-top:4mm">
       <tr><th>医保类型</th><td>${text(settlement.insuranceType)}</td><th>结算方式</th><td>${text(settlement.settleModeText)}</td></tr>
@@ -262,7 +256,7 @@ export function printDischargeNotice(summary, admission, hospitalName, discharge
     ? `已结清（应缴 ￥${money(payable)} / 已收 ￥${money(paid)}）`
     : `预计应缴 ￥${money(payable)}`
   const body = `
-    ${header(hospitalName, '出 院 结 算 通 知 单', `通知时间：${nowDateTime()}`)}
+    ${header(hospitalName, '出 院 结 算 通 知 单', `通知日期：${nowDate()}`)}
     ${patientTable({...admission, dischargeTime: dischargeTime || admission?.dischargeTime || nowDate()}, `
       <tr><th>已发生费用</th><td>￥${money(total)}</td><th>结算状态</th><td>${settled ? '已结算' : '未结算'}</td>
           <th>结算提示</th><td>${esc(payText)}</td></tr>
@@ -395,7 +389,7 @@ export function printHandover(handover, admission, hospitalName) {
     <div class="sign">
       <span>护士签字：${text(handover.nurseName || handover.createBy)}</span>
       <span>患者/家属签字：${text(handover.patientSign)}</span>
-      <span>时间：${dateTime(handover.createTime)}</span>
+      <span>日期：${dateOnly(handover.createTime)}</span>
     </div>
     <div class="foot">物品清点未确认或患者/家属未签字时，交接单不得置为「已完成」。转院/转社区必须填写接收机构。</div>
   `

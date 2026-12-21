@@ -89,37 +89,7 @@
         <el-table-column label="制单时间" prop="createTime" width="150"/>
         <el-table-column fixed="right" label="操作" width="280">
           <template #default="{ row }">
-            <el-button :icon="View" data-testid="sreturn-detail-btn" link type="primary" @click="openDetail(row)">详情
-            </el-button>
-            <el-button :icon="RefreshLeft" v-if="canConfirmReturn(row)" v-perm="'pharmacy:supplierReturn:edit'" data-testid="sreturn-confirm-btn" link
-                       type="warning" @click="doConfirm(row)">退货
-            </el-button>
-            <el-button :icon="View" type="primary" v-if="canEditReturn(row)" v-perm="'pharmacy:supplierReturn:add'" link @click="openModify(row)">
-              改明细
-            </el-button>
-            <el-dropdown
-                v-if="(canCancelReturn(row)) && hasPerm('pharmacy:supplierReturn:edit')
-                      || (canDeleteReturn(row)) && hasPerm('pharmacy:supplierReturn:delete')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(canCancelReturn(row)) && hasPerm('pharmacy:supplierReturn:edit')"
-                    @click="doCancel(row)"
-                    divided
-                >作废</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Delete"
-                    v-if="(canDeleteReturn(row)) && hasPerm('pharmacy:supplierReturn:delete')"
-                    @click="doDelete(row)"
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -171,7 +141,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, Delete, CircleClose, RefreshLeft, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, View, Delete, CircleClose, RefreshLeft} from '@element-plus/icons-vue'
 import {
   cancelSupplierReturn,
   confirmSupplierReturn,
@@ -194,6 +164,8 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import SupplierReturnEdit from './SupplierReturnEdit.vue';
 import SupplierReturnDetail from './SupplierReturnDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
@@ -359,4 +331,13 @@ onMounted(() => {
   loadSuppliers();
   loadList();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', testid: 'sreturn-detail-btn', on: () => openDetail(row)},
+  {label: '退货', icon: RefreshLeft, type: 'warning', show: (canConfirmReturn(row)) && (hasPerm('pharmacy:supplierReturn:edit')), testid: 'sreturn-confirm-btn', on: () => doConfirm(row)},
+  {label: '改明细', icon: View, type: 'primary', show: (canEditReturn(row)) && (hasPerm('pharmacy:supplierReturn:add')), on: () => openModify(row)},
+  {label: '作废', icon: CircleClose, show: (canCancelReturn(row)) && hasPerm('pharmacy:supplierReturn:edit'), on: () => doCancel(row)},
+  {label: '删除', icon: Delete, show: (canDeleteReturn(row)) && hasPerm('pharmacy:supplierReturn:delete'), on: () => doDelete(row)},
+];
 </script>

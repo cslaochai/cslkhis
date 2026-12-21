@@ -94,28 +94,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button :icon="Promotion" v-if="hasAction(row, 'assign')" v-perm="'emr:codeTask:edit'" link type="warning"
-                       @click="openAssign(row)">分配
-            </el-button>
-            <el-button :icon="CircleCheck" v-if="hasAction(row, 'submit')" v-perm="'emr:codeTask:edit'" link type="success"
-                       @click="openSubmit(row)">提交编码
-            </el-button>
-            <el-dropdown v-if="(hasAction(row, 'audit')) && hasPerm('emr:codeTask:edit')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(hasAction(row, 'audit')) && hasPerm('emr:codeTask:edit')"
-                    @click="openAudit(row)"
-                    divided
-                >审核</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -205,7 +184,7 @@ import {onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {msgDeeplinkOf, pickRowByDeeplink} from '@/lib/msgDeeplink';
 import {ElMessage} from 'element-plus';
-import {MagicStick, Refresh, Search, CircleCheck, Promotion, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {MagicStick, Refresh, Search, CircleCheck, Promotion, View} from '@element-plus/icons-vue'
 import {
   assignCodeTask,
   auditCodeTask,
@@ -222,6 +201,8 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import {staffOptionLabel} from '@/lib/staffLabel';
 import CodingTaskSubmitEdit from './CodingTaskSubmitEdit.vue';
 import CodingTaskDetail from './CodingTaskDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(true);
@@ -423,4 +404,12 @@ onMounted(async () => {
   await loadList();
   await applyMsgDeeplink();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '分配', icon: Promotion, type: 'warning', show: (hasAction(row, 'assign')) && (hasPerm('emr:codeTask:edit')), on: () => openAssign(row)},
+  {label: '提交编码', icon: CircleCheck, type: 'success', show: (hasAction(row, 'submit')) && (hasPerm('emr:codeTask:edit')), on: () => openSubmit(row)},
+  {label: '审核', icon: CircleCheck, show: (hasAction(row, 'audit')) && hasPerm('emr:codeTask:edit'), on: () => openAudit(row)},
+];
 </script>

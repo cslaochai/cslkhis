@@ -1,13 +1,5 @@
 <template>
   <div>
-    <el-alert
-        :closable="false"
-        class="mb-3"
-        show-icon
-        title="价格只能通过调价单变更：政府指导价（手术、治疗等）在省定区间内申报执行价；药品耗材检查检验按挂网价/集采/目录文件发起直接调价。提交后进入统一待办：财务科负责人初审；幅度超过 5% 加院领导终审。审批通过才回写执行价。"
-        type="info"
-    />
-
     <div class="flex flex-wrap items-center gap-3">
       <el-select v-model="changeTypeFilter" class="!w-32" clearable placeholder="单据类型">
         <el-option label="直接调价" :value="0"/>

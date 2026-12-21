@@ -89,54 +89,7 @@
         <el-table-column label="内镜医师" prop="endoscopist" width="100"/>
         <el-table-column fixed="right" label="操作" width="330">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button :icon="VideoPlay" v-if="Number(row.status) === 1" v-perm="'medtech:endoscopy:exec'" link type="warning"
-                       @click="checkIn(row)">签到
-            </el-button>
-            <el-button :icon="VideoPlay" v-if="[2, 3].includes(Number(row.status))" v-perm="'medtech:endoscopy:exec'" link type="primary"
-                       @click="openExecute(row)">执行
-            </el-button>
-            <el-dropdown
-                v-if="([2, 3].includes(Number(row.status)) && !row.pathologyOrderNo) && hasPerm('medtech:endoscopy:exec')
-                      || (Number(row.status) === 3) && hasPerm('medtech:endoscopy:write')
-                      || (Number(row.status) === 4) && hasPerm('medtech:endoscopy:audit')
-                      || (Number(row.status) === 5) && hasPerm('medtech:endoscopy:publish')
-                      || (![6, 7].includes(Number(row.status))) && hasPerm('medtech:endoscopy:delete')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="Promotion"
-                    v-if="([2, 3].includes(Number(row.status)) && !row.pathologyOrderNo) && hasPerm('medtech:endoscopy:exec')"
-                    @click="sendBiopsy(row)"
-                    divided
-                >送病理</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Document"
-                    v-if="(Number(row.status) === 3) && hasPerm('medtech:endoscopy:write')"
-                    @click="openReport(row)"
-                >出报告</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(Number(row.status) === 4) && hasPerm('medtech:endoscopy:audit')"
-                    @click="doAudit(row)"
-                >审核</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Promotion"
-                    v-if="(Number(row.status) === 5) && hasPerm('medtech:endoscopy:publish')"
-                    @click="doPublish(row)"
-                >发布</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(![6, 7].includes(Number(row.status))) && hasPerm('medtech:endoscopy:delete')"
-                    @click="cancel(row)"
-                ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -172,7 +125,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, Promotion, CircleCheck, Document, VideoPlay, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Refresh, Search, CircleClose, Promotion, CircleCheck, Document, VideoPlay, View} from '@element-plus/icons-vue'
 import {
   endoscopyAudit,
   endoscopyCancel,
@@ -191,6 +144,8 @@ import EndoscopyDetail from './EndoscopyDetail.vue';
 import EndoscopyEdit from './EndoscopyEdit.vue';
 import EndoscopyExecEdit from './EndoscopyExecEdit.vue';
 import EndoscopyReportEdit from './EndoscopyReportEdit.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(true);
@@ -353,4 +308,16 @@ onMounted(() => {
   loadStats();
   loadList();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '签到', icon: VideoPlay, type: 'warning', show: (Number(row.status) === 1) && (hasPerm('medtech:endoscopy:exec')), on: () => checkIn(row)},
+  {label: '执行', icon: VideoPlay, type: 'primary', show: ([2, 3].includes(Number(row.status))) && (hasPerm('medtech:endoscopy:exec')), on: () => openExecute(row)},
+  {label: '送病理', icon: Promotion, show: ([2, 3].includes(Number(row.status)) && !row.pathologyOrderNo) && hasPerm('medtech:endoscopy:exec'), on: () => sendBiopsy(row)},
+  {label: '出报告', icon: Document, show: (Number(row.status) === 3) && hasPerm('medtech:endoscopy:write'), on: () => openReport(row)},
+  {label: '审核', icon: CircleCheck, show: (Number(row.status) === 4) && hasPerm('medtech:endoscopy:audit'), on: () => doAudit(row)},
+  {label: '发布', icon: Promotion, show: (Number(row.status) === 5) && hasPerm('medtech:endoscopy:publish'), on: () => doPublish(row)},
+  {label: '取消', icon: CircleClose, show: (![6, 7].includes(Number(row.status))) && hasPerm('medtech:endoscopy:delete'), on: () => cancel(row)},
+];
 </script>

@@ -118,7 +118,7 @@ CREATE TABLE `sys_department` (
   `display_name` varchar(100) COMMENT '挂号显示名（空表示同科室名；门诊科室显示为XX科门诊）',
   `dept_type` varchar(20) NOT NULL DEFAULT '' COMMENT '科室类型（1-门诊科室 2-医技科室 3-药房 4-住院科室 5-其他 6-急诊科室），多个类型逗号分隔',
   `subject_code` varchar(10) COMMENT '诊疗科目代码（医疗机构诊疗科目名录一级/二级）',
-  `node_type` varchar(2) NOT NULL DEFAULT '2' COMMENT '节点类型（0-医疗机构 1-管理片区 2-临床科室 3-医技科室 4-药剂科室 5-行政后勤 6-医疗辅助 7-其他）',
+  `node_type` varchar(2) NOT NULL DEFAULT '2' COMMENT '节点类型（0-医疗机构 1-片区 2-临床科室 3-医技科室 4-药剂科室 5-行政后勤 6-医疗辅助 7-其他）',
   `parent_id` bigint NOT NULL DEFAULT '0' COMMENT '父科室ID',
   `belong_dept_id` bigint COMMENT '业务归属科室ID（门诊单元挂靠的住院科室，如发热门诊→感染性疾病科）',
   `sort_order` int NOT NULL DEFAULT '0' COMMENT '排序号',

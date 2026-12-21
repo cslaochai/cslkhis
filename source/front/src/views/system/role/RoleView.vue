@@ -55,26 +55,7 @@
         <el-table-column label="创建时间" prop="createTime" width="180"/>
         <el-table-column fixed="right" label="操作" width="330">
           <template #default="{ row }">
-            <el-button :icon="Setting" link type="primary" @click="handleConfigMenu(row)">菜单权限</el-button>
-            <el-button v-perm="'system:workbench:config'" :icon="Grid" link type="primary"
-                       @click="handleConfigWorkbench(row)">工作台配置
-            </el-button>
-            <el-button :icon="Edit" link type="primary" @click="handleEdit(row)">编辑</el-button>
-            <el-dropdown v-if="(row.roleType !== 1) && hasPerm('system:role:delete')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    v-if="(row.roleType !== 1) && hasPerm('system:role:delete')"
-                    :icon="Delete"
-                    @click="handleDelete(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -105,20 +86,11 @@
 </template>
 
 <script lang="js" setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {
-  Delete,
-  Edit,
-  Grid,
-  Plus,
-  Refresh,
-  RefreshRight,
-  Search,
-  Setting,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Delete, Edit, Grid, Plus, Refresh, RefreshRight, Search, Setting} from '@element-plus/icons-vue'
 import {deleteRole, getRoleListPage, refreshAllRolePermissionCache} from '@/api/system'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight'
@@ -275,4 +247,12 @@ const handleDelete = async (row) => {
     
   }
 }
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '菜单权限', icon: Setting, type: 'primary', on: () => handleConfigMenu(row)},
+  {label: '工作台配置', icon: Grid, type: 'primary', show: hasPerm('system:workbench:config'), on: () => handleConfigWorkbench(row)},
+  {label: '编辑', icon: Edit, type: 'primary', on: () => handleEdit(row)},
+  {label: '删除', icon: Delete, show: (row.roleType !== 1) && hasPerm('system:role:delete'), on: () => handleDelete(row)},
+];
 </script>

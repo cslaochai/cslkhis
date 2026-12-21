@@ -119,54 +119,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="290">
               <template #default="{row}">
-                <el-button :icon="View" link
-                           type="primary" @click.stop="openNoticeDetail(row)">详情
-                </el-button>
-                <el-button :icon="Promotion" link v-if="canAppeal(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-appeal-${row.deductNo}`"
-                           type="primary" @click.stop="openAppeal(row)">申诉
-                </el-button>
-                <el-button :icon="Edit" link v-if="canAppealResult(row)" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`deduct-result-${row.deductNo}`"
-                           type="primary" @click.stop="openAppealResult(row)">录结果
-                </el-button>
-                <el-dropdown
-                    v-if="(canConfirm(row)) && hasPerm('finance:insuranceDeduct:edit')
-                          || (canPayback(row)) && hasPerm('finance:insuranceDeduct:edit')
-                          || (canEditNotice(row)) && hasPerm('finance:insuranceDeduct:add')
-                          || (canCancelNotice(row)) && hasPerm('finance:insuranceDeduct:edit')"
-                    trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item
-                        :icon="CircleCheck"
-                        v-if="(canConfirm(row)) && hasPerm('finance:insuranceDeduct:edit')"
-                        :data-testid="`deduct-confirm-${row.deductNo}`"
-                        @click.stop="openConfirm(row)"
-                        divided
-                    >确认追责</el-dropdown-item>
-                    <el-dropdown-item
-                        v-if="(canPayback(row)) && hasPerm('finance:insuranceDeduct:edit')"
-                        :data-testid="`deduct-payback-${row.deductNo}`"
-                        :icon="Money"
-                        @click.stop="openPayback(row)"
-                    >缴回</el-dropdown-item>
-                    <el-dropdown-item
-                        v-if="(canEditNotice(row)) && hasPerm('finance:insuranceDeduct:add')"
-                        :data-testid="`deduct-edit-${row.deductNo}`"
-                        :icon="Edit"
-                        @click.stop="openNoticeEdit(row)"
-                    >编辑</el-dropdown-item>
-                    <el-dropdown-item
-                        v-if="(canCancelNotice(row)) && hasPerm('finance:insuranceDeduct:edit')"
-                        :data-testid="`deduct-cancel-${row.deductNo}`"
-                        :icon="Delete"
-                        @click.stop="cancelDeductRow(row)"
-                    ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
           </el-table>
@@ -239,33 +192,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="280">
               <template #default="{row}">
-                <el-button link type="primary" :data-testid="`inspect-drill-${row.inspectNo}`" :icon="View"
-                           @click="drillNotices(row)">看扣款单
-                </el-button>
-                <el-button :icon="Edit" link v-if="row.status === INSPECT_RUNNING" v-perm="'finance:insuranceDeduct:add'" :data-testid="`inspect-edit-${row.inspectNo}`"
-                           type="primary" @click="openInspectEdit(row)">编辑
-                </el-button>
-                <el-button :icon="CircleCheck" link v-if="row.status === INSPECT_RUNNING" v-perm="'finance:insuranceDeduct:edit'" :data-testid="`inspect-conclude-${row.inspectNo}`"
-                           type="success" @click="openConclude(row)">结项
-                </el-button>
-                <el-dropdown
-                    v-if="(row.status === INSPECT_RUNNING) && hasPerm('finance:insuranceDeduct:edit')"
-                    trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item
-                        v-if="(row.status === INSPECT_RUNNING) && hasPerm('finance:insuranceDeduct:edit')"
-                        :data-testid="`inspect-cancel-${row.inspectNo}`"
-                        :icon="Delete"
-                        @click="cancelInspectRow(row)"
-                        divided
-                    ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions2(row)"/>
               </template>
             </el-table-column>
           </el-table>
@@ -315,7 +242,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Delete, Edit, Money, Plus, Refresh, Search, View, CircleCheck, Promotion, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Delete, Edit, Money, Plus, Refresh, Search, View, CircleCheck, Promotion} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
@@ -336,6 +263,8 @@ import {
   getYbInspectionSelectList
 } from '@/api/insuranceDeduct';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -554,4 +483,23 @@ onMounted(async () => {
   dicts.value = await loadDictDataMap(DEDUCT_DICT_TYPES.join(','));
   await Promise.all([loadNotices(), loadSummary(), loadInspections(), loadInspectionOptions()]);
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openNoticeDetail(row)},
+  {label: '申诉', icon: Promotion, type: 'primary', show: (canAppeal(row)) && (hasPerm('finance:insuranceDeduct:edit')), testid: `deduct-appeal-${row.deductNo}`, on: () => openAppeal(row)},
+  {label: '录结果', icon: Edit, type: 'primary', show: (canAppealResult(row)) && (hasPerm('finance:insuranceDeduct:edit')), testid: `deduct-result-${row.deductNo}`, on: () => openAppealResult(row)},
+  {label: '确认追责', icon: CircleCheck, show: (canConfirm(row)) && hasPerm('finance:insuranceDeduct:edit'), testid: `deduct-confirm-${row.deductNo}`, on: () => openConfirm(row)},
+  {label: '缴回', icon: Money, show: (canPayback(row)) && hasPerm('finance:insuranceDeduct:edit'), testid: `deduct-payback-${row.deductNo}`, on: () => openPayback(row)},
+  {label: '编辑', icon: Edit, show: (canEditNotice(row)) && hasPerm('finance:insuranceDeduct:add'), testid: `deduct-edit-${row.deductNo}`, on: () => openNoticeEdit(row)},
+  {label: '作废', icon: Delete, show: (canCancelNotice(row)) && hasPerm('finance:insuranceDeduct:edit'), testid: `deduct-cancel-${row.deductNo}`, on: () => cancelDeductRow(row)},
+];
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions2 = (row) => [
+  {label: '看扣款单', icon: View, type: 'primary', testid: `inspect-drill-${row.inspectNo}`, on: () => drillNotices(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: (row.status === INSPECT_RUNNING) && (hasPerm('finance:insuranceDeduct:add')), testid: `inspect-edit-${row.inspectNo}`, on: () => openInspectEdit(row)},
+  {label: '结项', icon: CircleCheck, type: 'success', show: (row.status === INSPECT_RUNNING) && (hasPerm('finance:insuranceDeduct:edit')), testid: `inspect-conclude-${row.inspectNo}`, on: () => openConclude(row)},
+  {label: '作废', icon: Delete, show: (row.status === INSPECT_RUNNING) && hasPerm('finance:insuranceDeduct:edit'), testid: `inspect-cancel-${row.inspectNo}`, on: () => cancelInspectRow(row)},
+];
 </script>

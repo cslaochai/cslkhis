@@ -86,36 +86,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="320">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button :icon="RefreshRight" v-if="canResubmitInbound(row)" v-perm="'pharmacy:inbound:edit'" link
-                       type="primary" @click="doResubmit(row)">重新提交审批
-            </el-button>
-            <el-button :icon="Box" v-if="canStockIn(row)" v-perm="'pharmacy:inbound:edit'" data-testid="inbound-stockin-btn" link
-                       type="warning" @click="doStockIn(row)">入库
-            </el-button>
-            <el-dropdown
-                v-if="(canCancelInbound(row)) && hasPerm('pharmacy:inbound:delete')
-                      || (canDeleteInbound(row)) && hasPerm('pharmacy:inbound:delete')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(canCancelInbound(row)) && hasPerm('pharmacy:inbound:delete')"
-                    @click="doCancel(row)"
-                    divided
-                >取消</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Delete"
-                    v-if="(canDeleteInbound(row)) && hasPerm('pharmacy:inbound:delete')"
-                    @click="doDelete(row)"
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -157,7 +128,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, RefreshRight, Search, View, Delete, CircleClose, Box, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Refresh, RefreshRight, Search, View, Delete, CircleClose, Box} from '@element-plus/icons-vue'
 import {
   cancelInbound,
   deleteInbound,
@@ -178,6 +149,8 @@ import {
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import DrugInboundDetail from './DrugInboundDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
@@ -330,4 +303,13 @@ onMounted(() => {
   loadDicts();
   loadList();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '重新提交审批', icon: RefreshRight, type: 'primary', show: (canResubmitInbound(row)) && (hasPerm('pharmacy:inbound:edit')), on: () => doResubmit(row)},
+  {label: '入库', icon: Box, type: 'warning', show: (canStockIn(row)) && (hasPerm('pharmacy:inbound:edit')), testid: 'inbound-stockin-btn', on: () => doStockIn(row)},
+  {label: '取消', icon: CircleClose, show: (canCancelInbound(row)) && hasPerm('pharmacy:inbound:delete'), on: () => doCancel(row)},
+  {label: '删除', icon: Delete, show: (canDeleteInbound(row)) && hasPerm('pharmacy:inbound:delete'), on: () => doDelete(row)},
+];
 </script>

@@ -102,75 +102,8 @@
           </el-table-column>
           <el-table-column label="发布态" prop="publishStatus" width="100">
             <template #default="{ row }">
-              <el-tag
-                  :type="publishStatusTagType(row.publishStatus)"
-                  :data-testid="`duty-publish-tag-${row.id}`"
-                  size="small"
-              >
-                {{ row.publishStatusText }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="换班原因" min-width="160" prop="substituteReason" show-overflow-tooltip/>
-          <!-- 操作列：只留两个主操作，其余收进「更多」——原来 7 个按钮平铺 320px，点错的代价是撤回发布态 -->
-          <el-table-column fixed="right" label="操作" width="210">
-            <template #default="{ row }">
-              <el-button v-perm="'org:duty:edit'" :icon="Edit" link type="primary" @click="handleEdit(row)">
-                修改
-              </el-button>
-              <el-button :icon="CircleCheck"
-                  v-if="row.publishStatus === PUBLISH_DRAFT"
-                  v-perm="'org:duty:edit'"
-                  :data-testid="`duty-publish-submit-${row.id}`"
-                  link
-                  type="primary"
-                  @click="handleSubmitPublish(row)"
-              >
-                提交审核
-              </el-button>
-              <el-button :icon="CircleCheck"
-                  v-else-if="row.publishStatus === PUBLISH_PENDING"
-                  v-perm="'org:duty:audit'"
-                  :data-testid="`duty-publish-audit-${row.id}`"
-                  link
-                  type="success"
-                  @click="handleAuditPublish(row)"
-              >
-                审核发布
-              </el-button>
-              <el-dropdown
-                  v-if="(hasPerm('org:duty:substitute'))
-                        || (row.substituted === 1) && hasPerm('org:duty:substitute')
-                        || (isPublishEffective(row.publishStatus)) && hasPerm('org:duty:edit')
-                        || (hasPerm('org:duty:edit'))
-                        || (hasPerm('org:duty:delete'))"
-                  trigger="click" @command="(cmd) => handleRowCommand(cmd, row)">
-                <el-button :icon="MoreFilled" link type="info" style="margin-left: 8px">
-                  更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                </el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                    <el-dropdown-item v-if="hasPerm('org:duty:substitute')" command="substitute" :icon="Switch">
-                      临时换班
-                    </el-dropdown-item>
-                    <el-dropdown-item v-if="(row.substituted === 1) && hasPerm('org:duty:substitute')"
-                                      command="cancelSubstitute">
-                      撤回换班
-                    </el-dropdown-item>
-                    <el-dropdown-item v-if="(isPublishEffective(row.publishStatus)) && hasPerm('org:duty:edit')"
-                                      command="adjust">
-                      进入调班
-                    </el-dropdown-item>
-                    <el-dropdown-item v-if="hasPerm('org:duty:edit')" command="recall">
-                      撤回发布态
-                    </el-dropdown-item>
-                    <el-dropdown-item v-if="hasPerm('org:duty:delete')" command="delete" :icon="Delete" divided>
-                      <span style="color: var(--el-color-danger)">删除</span>
-                    </el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
-            </template>
+              <OpCell :actions="opActions(row)"/>
+</template>
           </el-table-column>
         </el-table>
       </div>
@@ -272,6 +205,8 @@
 </template>
 
 <script lang="js" setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 /**
  * 全院总值班排班（菜单 806，sql/169）。
  *
@@ -282,7 +217,7 @@
 import {onMounted, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 // ⚠ @element-plus/icons-vue 没有导出 Swap（写了会导致整个页面模块加载失败、菜单点了白屏）
-import {ArrowDown, Delete, Edit, Plus, Refresh, Search, Switch, MoreFilled, CircleCheck} from '@element-plus/icons-vue'
+import {Delete, Edit, Plus, Refresh, Search, Switch, CircleCheck} from '@element-plus/icons-vue'
 import {
   checkDutyRoster,
   deleteDutyRoster,
@@ -579,4 +514,15 @@ const runCheck = async () => {
   checkForm.value.endDate = ymd
   checkForm.value.startDate = `${ym}-01`
 }
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '修改', icon: Edit, type: 'primary', show: hasPerm('org:duty:edit'), on: () => handleEdit(row)},
+  {label: '提交审核', icon: CircleCheck, type: 'primary', testid: `duty-publish-submit-${row.id}`, show: (row.publishStatus === PUBLISH_DRAFT) && hasPerm('org:duty:edit'), on: () => handleSubmitPublish(row)},
+  {label: '审核发布', icon: CircleCheck, type: 'success', testid: `duty-publish-audit-${row.id}`, show: (row.publishStatus === PUBLISH_PENDING) && hasPerm('org:duty:audit'), on: () => handleAuditPublish(row)},
+  {label: '临时换班', icon: Switch, show: hasPerm('org:duty:substitute'), on: () => handleRowCommand('substitute', row)},
+  {label: '撤回换班', show: (row.substituted === 1) && hasPerm('org:duty:substitute'), on: () => handleRowCommand('cancelSubstitute', row)},
+  {label: '进入调班', show: isPublishEffective(row.publishStatus) && hasPerm('org:duty:edit'), on: () => handleRowCommand('adjust', row)},
+  {label: '撤回发布态', show: hasPerm('org:duty:edit'), on: () => handleRowCommand('recall', row)},
+  {label: '删除', icon: Delete, danger: true, show: hasPerm('org:duty:delete'), on: () => handleRowCommand('delete', row)},
+];
 </script>

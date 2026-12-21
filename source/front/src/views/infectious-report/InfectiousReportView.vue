@@ -103,36 +103,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
-            <el-button :icon="CircleCheck" link v-if="Number(row.reportStatus) === 1" :data-testid="'audit-' + row.reportNo"
-                       type="primary" @click="onAudit(row)">审核
-            </el-button>
-            <el-button :icon="RefreshLeft" link v-if="[1, 2].includes(Number(row.reportStatus))" :data-testid="'return-' + row.reportNo"
-                       type="danger" @click="onReturn(row)">退报
-            </el-button>
-            <el-button :icon="Upload" link v-if="Number(row.reportStatus) === 2" :data-testid="'direct-' + row.reportNo"
-                       type="success" @click="onDirect(row)">直报
-            </el-button>
-            <el-dropdown trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="Edit"
-                    v-if="([1, 4].includes(Number(row.reportStatus))) && hasPerm('emr:infectiousReport:edit')"
-                    :data-testid="'edit-' + row.reportNo"
-                    @click="onEdit(row)"
-                    divided
-                >修改</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="View"
-                    :data-testid="'detail-' + row.reportNo"
-                    @click="showDetail(row)"
-                >详情</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -191,6 +162,8 @@
 </template>
 
 <script setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 /**
  * 传染病报告卡（G11，菜单 613 / 路由 /infectious-report）
  *
@@ -200,18 +173,7 @@
  */
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {
-  Refresh,
-  Search,
-  Warning,
-  View,
-  Edit,
-  Upload,
-  RefreshLeft,
-  CircleCheck,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Refresh, Search, Warning, View, Edit, Upload, RefreshLeft, CircleCheck} from '@element-plus/icons-vue'
 import PatientSelect from '@/components/his/PatientSelect.vue'
 import request from '@/api/request'
 import {getDictDataMapList} from '@/api/system'
@@ -457,4 +419,13 @@ const showDetail = (row) => {
 onMounted(async () => {
   await Promise.all([loadDicts(), loadStats(), loadRows()])
 })
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, testid: 'detail-' + row.reportNo, on: () => showDetail(row)},
+  {label: '审核', icon: CircleCheck, type: 'primary', show: Number(row.reportStatus) === 1, testid: 'audit-' + row.reportNo, on: () => onAudit(row)},
+  {label: '退报', icon: RefreshLeft, type: 'danger', show: [1, 2].includes(Number(row.reportStatus)), testid: 'return-' + row.reportNo, on: () => onReturn(row)},
+  {label: '直报', icon: Upload, type: 'success', show: Number(row.reportStatus) === 2, testid: 'direct-' + row.reportNo, on: () => onDirect(row)},
+  {label: '修改', icon: Edit, show: ([1, 4].includes(Number(row.reportStatus))) && hasPerm('emr:infectiousReport:edit'), testid: 'edit-' + row.reportNo, on: () => onEdit(row)},
+];
 </script>

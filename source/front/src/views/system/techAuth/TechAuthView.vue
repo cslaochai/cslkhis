@@ -69,38 +69,7 @@
             <el-table-column label="授权依据" min-width="160" prop="authBasis" show-overflow-tooltip/>
             <el-table-column fixed="right" label="操作" width="240">
               <template #default="{ row }">
-                <el-button v-if="row.canEdit" v-perm="'org:techAuth:add'" :icon="Edit" link type="primary"
-                           @click="openEdit(row)">编辑
-                </el-button>
-                <el-button v-if="row.canApprove" v-perm="'org:techAuth:edit'" :icon="Check" link type="success"
-                           @click="handleApprove(row, true)">通过
-                </el-button>
-                <el-button v-if="row.canApprove" v-perm="'org:techAuth:edit'" :icon="Close" link type="warning"
-                           @click="handleApprove(row, false)">驳回
-                </el-button>
-                <el-dropdown
-                    v-if="(row.canRevoke) && hasPerm('org:techAuth:edit')
-                          || (row.canEdit) && hasPerm('org:techAuth:delete')"
-                    trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item
-                        v-if="(row.canRevoke) && hasPerm('org:techAuth:edit')"
-                        :icon="CircleClose"
-                        @click="handleRevoke(row)"
-                        divided
-                    ><span style="color: var(--el-color-danger)">收回</span></el-dropdown-item>
-                    <el-dropdown-item
-                        v-if="(row.canEdit) && hasPerm('org:techAuth:delete')"
-                        :icon="Delete"
-                        @click="handleDelete(row)"
-                    ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
           </el-table>
@@ -225,7 +194,7 @@
 
 <script setup>
 import {onMounted, ref} from 'vue';
-import {Check, CircleClose, Close, Delete, Edit, Plus, Refresh, Search, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Check, CircleClose, Close, Delete, Edit, Plus, Refresh, Search} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   approveTechAuth,
@@ -240,6 +209,8 @@ import {loadDictDataMap} from '@/lib/dict-cache';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import TechAuthEdit from './TechAuthEdit.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -449,4 +420,13 @@ onMounted(async () => {
     console.error('加载授权字典失败:', e);
   }
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '编辑', icon: Edit, type: 'primary', show: (row.canEdit) && (hasPerm('org:techAuth:add')), on: () => openEdit(row)},
+  {label: '通过', icon: Check, type: 'success', show: (row.canApprove) && (hasPerm('org:techAuth:edit')), on: () => handleApprove(row, true)},
+  {label: '驳回', icon: Close, type: 'warning', show: (row.canApprove) && (hasPerm('org:techAuth:edit')), on: () => handleApprove(row, false)},
+  {label: '收回', icon: CircleClose, show: (row.canRevoke) && hasPerm('org:techAuth:edit'), on: () => handleRevoke(row)},
+  {label: '删除', icon: Delete, show: (row.canEdit) && hasPerm('org:techAuth:delete'), on: () => handleDelete(row)},
+];
 </script>

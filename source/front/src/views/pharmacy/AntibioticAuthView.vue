@@ -1,12 +1,5 @@
 <template>
   <div data-testid="antibiotic-auth-view">
-    <el-alert
-      type="info"
-      :closable="false"
-      show-icon
-      title="抗菌药物处方权"
-      description="按《抗菌药物临床应用管理办法》，医师只有取得对应级别的处方权才能开该级别抗菌药：医师授权级别必须 ≥ 药品分级（非限制使用级 / 限制使用级 / 特殊使用级）才放行。授权有有效期，到期需复审；暂停/取消必须写明原因 —— 这张表是事后追溯「当时他到底有没有权限开」的唯一依据，只能另立记录，不能覆盖。" />
-
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
       <div class="flex items-start justify-between gap-4">
         <el-form :model="authQuery" inline @submit.prevent>

@@ -28,6 +28,18 @@ export const scheduleTypeText = (code) => {
 }
 
 /**
+ * 门诊号源上限（与后端 `com.his.outpatient.support.OpdSourceQuota` 同口径）：
+ * **一条排班 = 一个出诊诊次 = 20 个号**（15 分钟一个患者，08:00-12:00 正好 4 小时）；
+ * 一个医生一天最多 40 个号，也就是「上午 20 + 下午 20」两条排班——不是一条全天班放 40。
+ * 前端只做输入夹取，真正的闸门在后端。
+ */
+export const OPD_SOURCE_PER_SHIFT_MAX = 20
+export const OPD_SOURCE_PER_DAY_MAX = 40
+
+/** 一条排班的号源上限：恒定 20，跟班次长短无关（全天班也是 20，多的拆成上午/下午两条） */
+export const opdSourceCap = () => OPD_SOURCE_PER_SHIFT_MAX
+
+/**
  * 班次适用域（biz_shift.use_scope）唯一口径
  *   1-门诊/急诊排班（biz_clinic_source / 排班模板）2-病区护理排班（biz_schedule 护理序列行）
  *   3-全院值守（biz_duty_roster）4-全院通用（sql/200 起：医技/窗口/行政的出勤班次）

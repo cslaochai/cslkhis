@@ -126,42 +126,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="330">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button :icon="Money" v-if="row.settlementStatus === 1" v-perm="'finance:insurance:edit'" :disabled="acting" data-testid="settle-btn"
-                       link
-                       type="success" @click="handleSettle(row)">结算
-            </el-button>
-            <el-button :icon="Upload" v-if="row.settlementStatus === 2" v-perm="'finance:insurance:add'" :disabled="acting" data-testid="upload-btn"
-                       link
-                       type="warning" @click="handleUpload(row)">报盘上传
-            </el-button>
-            <el-dropdown trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="RefreshLeft"
-                    v-if="(row.settlementStatus === 3) && hasPerm('finance:insurance:delete')"
-                    :disabled="acting"
-                    data-testid="cancel-btn"
-                    @click="handleCancelUpload(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">撤销报盘</span></el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Document"
-                    v-if="row.settlementStatus >= 2"
-                    data-testid="report-btn"
-                    @click="openReports(row)"
-                >报文</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Warning"
-                    @click="openCompliance(row)"
-                ><span style="color: var(--el-color-danger)">合规审核</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -802,23 +767,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {
-  Check,
-  Clock,
-  Delete,
-  Document,
-  Money,
-  Plus,
-  Refresh,
-  RefreshLeft,
-  Search,
-  Tickets,
-  Upload,
-  View,
-  Warning,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Check, Clock, Delete, Document, Money, Plus, Refresh, RefreshLeft, Search, Tickets, Upload, View, Warning} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   cancelUploadSettlement,
@@ -836,6 +785,8 @@ import {patientGenderText} from '@/lib/patientGender';
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -1197,4 +1148,14 @@ onMounted(() => {
   loadStats();
   loadSettlements();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '结算', icon: Money, type: 'success', show: (row.settlementStatus === 1) && (hasPerm('finance:insurance:edit')), disabled: acting, testid: 'settle-btn', on: () => handleSettle(row)},
+  {label: '报盘上传', icon: Upload, type: 'warning', show: (row.settlementStatus === 2) && (hasPerm('finance:insurance:add')), disabled: acting, testid: 'upload-btn', on: () => handleUpload(row)},
+  {label: '撤销报盘', icon: RefreshLeft, show: (row.settlementStatus === 3) && hasPerm('finance:insurance:delete'), disabled: acting, testid: 'cancel-btn', on: () => handleCancelUpload(row)},
+  {label: '报文', icon: Document, show: row.settlementStatus >= 2, testid: 'report-btn', on: () => openReports(row)},
+  {label: '合规审核', icon: Warning, on: () => openCompliance(row)},
+];
 </script>

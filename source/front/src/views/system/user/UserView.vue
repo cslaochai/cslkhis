@@ -103,27 +103,7 @@
         <el-table-column label="创建时间" min-width="170" prop="createTime"/>
         <el-table-column fixed="right" label="操作" width="340">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click.stop="openUserDialog(row, true)">详情</el-button>
-            <el-button v-if="canEdit(row)" v-perm="'system:user:edit'" :icon="Edit" link type="primary"
-                       @click.stop="handleEdit(row)">编辑
-            </el-button>
-            <el-button :icon="RefreshLeft" v-if="canManage(row)" v-perm="'system:user:edit'" link type="warning"
-                       @click.stop="handleResetPassword(row)">重置密码
-            </el-button>
-            <!-- 「更多」只在真有条目时才出现：整组动作被拦（admin / 患者·其他账号 / 无删除权限）时
-                 连入口一起收掉，不给出一个点开是空白的下拉 -->
-            <el-dropdown v-if="canDelete(row)" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item :icon="Delete" @click.stop="handleDelete(row)">
-                    <span style="color: var(--el-color-danger)">删除</span>
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -148,19 +128,11 @@
 </template>
 
 <script lang="js" setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {
-  Delete,
-  Edit,
-  Plus,
-  Refresh,
-  Search,
-  View,
-  RefreshLeft,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Delete, Edit, Plus, Refresh, Search, View, RefreshLeft} from '@element-plus/icons-vue'
 import {deleteUser, getDictDataMapList, getUserList, resetPassword} from '@/api/system'
 import {getDictLabel, USER_STATUS} from '@/lib/dict'
 import {getDictLabelByValue} from '@/lib/doctors'
@@ -307,4 +279,12 @@ const handleCurrentChange = (val) => {
   pagination.value.pageNum = val
   loadData()
 }
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openUserDialog(row, true)},
+  {label: '编辑', icon: Edit, type: 'primary', show: (canEdit(row)) && (hasPerm('system:user:edit')), on: () => handleEdit(row)},
+  {label: '重置密码', icon: RefreshLeft, type: 'warning', show: (canManage(row)) && (hasPerm('system:user:edit')), on: () => handleResetPassword(row)},
+  {label: '删除', icon: Delete, danger: true, on: () => handleDelete(row)},
+];
 </script>

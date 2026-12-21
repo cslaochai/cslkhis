@@ -22,16 +22,20 @@ public interface StatsMapper {
 
     String NET = "SUM(f.amount)";
 
-    String FEE_FROM = "FROM biz_fee_record f WHERE f.del_flag = 0 ";
     /**
-     * 日期区间条件走 {@code book_date}（book_time 的 VIRTUAL 生成列，由 MySQL 自动维护），
-     * 命中 idx_fee_bookdate_main / idx_fee_bookdate_type 的 range。
-     * 原来的 {@code f.book_time >= CONCAT(#{start},' 00:00:00')} 虽然也是范围，
-     * 但 book_time 是 DATETIME，和字符串拼出来的边界比较会放弃索引下推，实测全表扫。
-     * book_date 是 DATE，与 'yyyy-MM-dd' 常量比较是标准用法，索引照走。
+     * 费用类统计全部改查日汇总表 {@code biz_fee_daily_summary}
+     * （按日 × 科室 × 项目类型 × 就诊类型预聚合，30 天约 3 万行 vs 明细 23 万行）。
+     *
+     * <p>汇总表是派生数据：没有 del_flag，维护时按天整段重算，明细里 {@code del_flag = 1}
+     * 的行根本不会进汇总，所以这里不需要再过滤。{@code WHERE 1 = 1} 只是给后面的
+     * {@code AND} 片段一个锚点，避免某个查询不带区间条件时拼出裸 {@code WHERE}。
      */
-    String FEE_RANGE = "AND f.book_date >= #{start} "
-            + "AND f.book_date &lt;= #{end} ";
+    String FEE_FROM = "FROM biz_fee_daily_summary f WHERE 1 = 1 ";
+    /**
+     * 日期区间条件走 {@code stat_date}（汇总表的日期列）。
+     */
+    String FEE_RANGE = "AND f.stat_date >= #{start} "
+            + "AND f.stat_date &lt;= #{end} ";
 
     // 门诊（挂号信息，时间轴 visit_date）
     // 口径：regist_status 5-已退号不计入门诊量；初/复诊只认 visit_type（revisit_type 已废弃全 NULL）
@@ -197,12 +201,12 @@ public interface StatsMapper {
     BigDecimal sumInpatientRevenue(@Param("start") String start, @Param("end") String end, @Param("deptId") Long deptId);
 
     /**
-     * 收入按天趋势：{@code GROUP BY f.book_date} 而不是按 DATE_FORMAT 表达式分组——
-     * 按表达式分组必须建临时表并扫全表，按索引列分组才能吃到 idx_fee_bookdate_main。
+     * 收入按天趋势：{@code GROUP BY f.stat_date} 而不是按 DATE_FORMAT 表达式分组——
+     * 按表达式分组必须建临时表，按索引列分组才能吃到 {@code uk_fee_daily} 的最左前缀。
      */
-    @Select("<script>SELECT DATE_FORMAT(f.book_date, '%m-%d') AS d, ROUND(" + NET + ", 2) AS amt "
+    @Select("<script>SELECT DATE_FORMAT(f.stat_date, '%m-%d') AS d, ROUND(" + NET + ", 2) AS amt "
             + FEE_FROM + FEE_RANGE + DEPT_FEE
-            + " GROUP BY f.book_date ORDER BY f.book_date</script>")
+            + " GROUP BY f.stat_date ORDER BY f.stat_date</script>")
     List<StatsOverviewVO.DateAmountRow> revTrend(@Param("start") String start, @Param("end") String end, @Param("deptId") Long deptId);
 
     @Select("<script>SELECT CASE f.item_type WHEN 1 THEN '挂号费' WHEN 2 THEN '西药' WHEN 3 THEN '中成药' "

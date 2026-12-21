@@ -27,9 +27,6 @@
       <el-form-item label="备注">
         <el-input v-model="form.remark" :rows="2" maxlength="500" show-word-limit type="textarea"/>
       </el-form-item>
-      <div class="text-xs text-gray-500 leading-5">
-        门牌上的责任医师 / 责任护士由房间内在院患者的管床关系自动汇总，此处不配人。
-      </div>
     </el-form>
     <template #footer>
       <el-button :loading="submitting" type="primary" @click="submit">保存</el-button>

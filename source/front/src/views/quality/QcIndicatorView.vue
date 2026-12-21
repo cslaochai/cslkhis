@@ -7,7 +7,7 @@
         <el-option :value="180" label="近 180 天"/>
         <el-option :value="365" label="近 365 天"/>
       </el-select>
-      <el-button :icon="Refresh" circle @click="load"/>
+      <el-button type="primary" @click="load">查询</el-button>
       <span class="ml-auto text-xs text-slate-400">数据源：质控单、缺陷明细、病案首页（只读统计）</span>
     </div>
 
@@ -39,23 +39,11 @@
         </template>
       </el-table>
     </div>
-
-    <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs leading-6 text-slate-600">
-      <p class="font-medium text-slate-700">口径说明</p>
-      <p>通过率 = 无重要及以上问题（最高严重度 &lt; 2）的质控单 / 质控单总数；有否决项（严重度 3）必为丙级且不通过。</p>
-      <p>甲级率 = 无重要及以上问题且得分 ≥ 90 的质控单 / 质控单总数；乙级为 75~89 分。</p>
-      <p>时限达标率 = 1 − 命中「入院记录 24h / 首次病程 8h / 出院记录 24h」任一时限规则的住院文书数 / 住院质控文书数。</p>
-      <p>首页完整率 = 主诊断、主诊断编码、入院途径三项齐全的病案首页 / 首页总数；首页缺项会直接影响 DRG/DIP 入组。</p>
-      <p>7 日归档率 = 出院后 7 日内归档的病历 / 已出院病历（按住院登记去重）；未归档一律计入未达标，不从分母剔除。</p>
-      <p>签名完整率 = 已完成电子签名的文书 / 已提交及以上的文书；未签名的电子病历不具备法律效力，归档前必须补签。</p>
-      <p>比率为「—」表示分母为 0（窗口期内没有数据），不是 0 分。</p>
-    </div>
   </div>
 </template>
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {Refresh} from '@element-plus/icons-vue';
 import {getQcIndicators} from '@/api/qualityControl';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
@@ -79,7 +67,7 @@ const cards = computed(() => {
     {
       label: '甲级率',
       value: pct(d.gradeARate),
-      hint: '无重要问题且 ≥90 分',
+      hint: '无否决项且 ≥90 分',
       tone: 'text-sky-600',
     },
     {
@@ -97,7 +85,7 @@ const cards = computed(() => {
     {
       label: '7 日归档率',
       value: pct(d.archiveRate),
-      hint: `${d.archiveOnTime ?? 0} / ${d.archiveTotal ?? 0} 份出院病历 7 日内归档`,
+      hint: `${d.archiveOnTime ?? 0} / ${d.archiveTotal ?? 0} 份已出院且有住院文书的病案 7 日内归档`,
       tone: 'text-violet-600',
     },
     {

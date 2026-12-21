@@ -93,44 +93,7 @@
         <el-table-column label="制单时间" prop="createTime" width="150"/>
         <el-table-column fixed="right" label="操作" width="300">
           <template #default="{ row }">
-            <el-button :icon="View" data-testid="transfer-detail-btn" link type="primary" @click="openDetail(row)">
-              详情
-            </el-button>
-            <el-button :icon="Promotion" v-if="canTransferOut(row)" v-perm="'pharmacy:drugTransfer:edit'" data-testid="transfer-out-btn" link
-                       type="warning" @click="doOut(row)">发出
-            </el-button>
-            <el-button :icon="CircleCheck" v-if="canTransferIn(row)" v-perm="'pharmacy:drugTransfer:edit'" data-testid="transfer-in-btn" link
-                       type="success" @click="doIn(row)">接收
-            </el-button>
-            <el-dropdown
-                v-if="(canEditTransfer(row)) && hasPerm('pharmacy:drugTransfer:add')
-                      || (canCancelTransfer(row)) && hasPerm('pharmacy:drugTransfer:edit')
-                      || (canDeleteTransfer(row)) && hasPerm('pharmacy:drugTransfer:delete')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="View"
-                    v-if="(canEditTransfer(row)) && hasPerm('pharmacy:drugTransfer:add')"
-                    @click="openModify(row)"
-                    divided
-                >改明细</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(canCancelTransfer(row)) && hasPerm('pharmacy:drugTransfer:edit')"
-                    @click="doCancel(row)"
-                >作废</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Delete"
-                    v-if="(canDeleteTransfer(row)) && hasPerm('pharmacy:drugTransfer:delete')"
-                    @click="doDelete(row)"
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -175,7 +138,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, Delete, CircleClose, CircleCheck, Promotion, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, View, Delete, CircleClose, CircleCheck, Promotion} from '@element-plus/icons-vue'
 import {
   cancelDrugTransfer,
   confirmDrugTransferIn,
@@ -198,6 +161,8 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import DrugTransferEdit from './DrugTransferEdit.vue';
 import DrugTransferDetail from './DrugTransferDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
@@ -363,4 +328,14 @@ onMounted(() => {
   loadDicts();
   loadList();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', testid: 'transfer-detail-btn', on: () => openDetail(row)},
+  {label: '发出', icon: Promotion, type: 'warning', show: (canTransferOut(row)) && (hasPerm('pharmacy:drugTransfer:edit')), testid: 'transfer-out-btn', on: () => doOut(row)},
+  {label: '接收', icon: CircleCheck, type: 'success', show: (canTransferIn(row)) && (hasPerm('pharmacy:drugTransfer:edit')), testid: 'transfer-in-btn', on: () => doIn(row)},
+  {label: '改明细', icon: View, show: (canEditTransfer(row)) && hasPerm('pharmacy:drugTransfer:add'), on: () => openModify(row)},
+  {label: '作废', icon: CircleClose, show: (canCancelTransfer(row)) && hasPerm('pharmacy:drugTransfer:edit'), on: () => doCancel(row)},
+  {label: '删除', icon: Delete, show: (canDeleteTransfer(row)) && hasPerm('pharmacy:drugTransfer:delete'), on: () => doDelete(row)},
+];
 </script>

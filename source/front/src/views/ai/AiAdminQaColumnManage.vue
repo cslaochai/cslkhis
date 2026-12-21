@@ -1,12 +1,5 @@
 <template>
   <el-dialog v-model="visible" :title="`列配置 · ${tableName}`" width="860px">
-    <el-alert
-        :closable="false"
-        class="qa-column-manage-hint"
-        show-icon
-        title="只启用经营统计需要的列：患者个人信息列（姓名/手机号/身份证等）与审计列请停用，停用后不会出现在模型提示词中。「可过滤」标记决定模型能否用该列做 WHERE 条件。敏感类型在此统一维护：1-脱敏（出参自动打码）2-禁止出库（查询直接拦截）。"
-        type="info"
-    />
     <el-card class="filter-card" shadow="never">
       <div class="filter-row">
         <el-select v-model="colQuery.isEnabled" clearable placeholder="是否喂给模型" style="width: 150px">
@@ -182,10 +175,6 @@ watch(() => props.modelValue, (v) => {
 </script>
 
 <style scoped>
-.qa-column-manage-hint {
-  margin-bottom: 12px;
-}
-
 .filter-card {
   margin-bottom: 12px;
 }

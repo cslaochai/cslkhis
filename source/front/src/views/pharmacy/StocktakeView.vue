@@ -84,38 +84,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="270">
           <template #default="{ row }">
-            <el-button :icon="View" data-testid="stocktake-detail-btn" link type="primary" @click="openDetail(row)">
-              详情
-            </el-button>
-            <el-button :icon="CircleCheck" v-if="canCount(row)" v-perm="'pharmacy:stocktake:edit'" data-testid="stocktake-submit-btn" link
-                       type="warning" @click="doSubmit(row)">提交
-            </el-button>
-            <el-button :icon="Money" v-if="canAudit(row)" v-perm="'pharmacy:stocktake:edit'" data-testid="stocktake-audit-pass-btn" link
-                       type="success" @click="doAudit(row, true)">过账
-            </el-button>
-            <el-dropdown
-                v-if="(canAudit(row)) && hasPerm('pharmacy:stocktake:edit')
-                      || (canCount(row)) && hasPerm('pharmacy:stocktake:delete')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(canAudit(row)) && hasPerm('pharmacy:stocktake:edit')"
-                    @click="doAudit(row, false)"
-                    divided
-                >退回</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Delete"
-                    v-if="(canCount(row)) && hasPerm('pharmacy:stocktake:delete')"
-                    @click="doDelete(row)"
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -160,7 +129,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, Delete, CircleClose, Money, CircleCheck, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, View, Delete, CircleClose, Money, CircleCheck} from '@element-plus/icons-vue'
 import {
   auditStocktake,
   deleteStocktake,
@@ -175,6 +144,8 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import StocktakeEdit from './StocktakeEdit.vue';
 import StocktakeDetail from './StocktakeDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
@@ -340,4 +311,13 @@ onMounted(() => {
   loadDicts();
   loadList();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', testid: 'stocktake-detail-btn', on: () => openDetail(row)},
+  {label: '提交', icon: CircleCheck, type: 'warning', show: (canCount(row)) && (hasPerm('pharmacy:stocktake:edit')), testid: 'stocktake-submit-btn', on: () => doSubmit(row)},
+  {label: '过账', icon: Money, type: 'success', show: (canAudit(row)) && (hasPerm('pharmacy:stocktake:edit')), testid: 'stocktake-audit-pass-btn', on: () => doAudit(row, true)},
+  {label: '退回', icon: CircleClose, show: (canAudit(row)) && hasPerm('pharmacy:stocktake:edit'), on: () => doAudit(row, false)},
+  {label: '删除', icon: Delete, show: (canCount(row)) && hasPerm('pharmacy:stocktake:delete'), on: () => doDelete(row)},
+];
 </script>

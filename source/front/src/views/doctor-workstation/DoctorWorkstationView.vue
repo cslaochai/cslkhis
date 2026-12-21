@@ -6152,7 +6152,7 @@ const printPrescriptions = () => {
     }
   }
   const signLine = signedRx
-      ? `医师签名：${signedRx.doctorName || patient.doctorName || ''}（电子签名${signedRx.doctorSignedTime ? ' · ' + String(signedRx.doctorSignedTime).slice(0, 16).replace('T', ' ') : ''}，可验签）`
+      ? `医师签名：${signedRx.doctorName || patient.doctorName || ''}（电子签名${signedRx.doctorSignedTime ? ' · ' + String(signedRx.doctorSignedTime).slice(0, 10).replace('T', ' ') : ''}，可验签）`
       : '医师签名：（尚未电子签名，结诊提交后生效）';
   const signDate = signedRx && signedRx.doctorSignedTime
       ? String(signedRx.doctorSignedTime).slice(0, 10)

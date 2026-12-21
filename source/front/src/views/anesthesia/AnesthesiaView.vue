@@ -120,54 +120,7 @@
             </el-table-column>
             <el-table-column align="center" fixed="right" label="操作" width="290">
               <template #default="{ row }">
-                <el-button :icon="DataLine" v-if="row.canEditVitals" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-vital" link
-                           type="primary" @click="openVital(row)">体征
-                </el-button>
-                <el-button :icon="FirstAidKit" v-if="row.canEditVitals" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-med" link
-                           type="primary" @click="openMed(row)">用药
-                </el-button>
-                <el-button :icon="Edit" v-if="row.canEditVitals" v-perm="'ipd:anesthesia:edit'" data-testid="g15-record-update" link
-                           type="primary" @click="openUpdate(row)">编辑
-                </el-button>
-                <el-dropdown trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item
-                        :icon="CircleCheck"
-                        v-if="(row.canSubmit) && hasPerm('ipd:anesthesia:edit')"
-                        data-testid="g15-record-submit"
-                        @click="handleSubmit(row)"
-                        divided
-                    >提交</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="CircleCheck"
-                        v-if="(row.canAudit) && hasPerm('ipd:anesthesia:edit')"
-                        data-testid="g15-record-audit"
-                        @click="handleAudit(row)"
-                    >审核</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="Money"
-                        v-if="(row.canCharge && row.chargeStatus !== 1) && hasPerm('ipd:anesthesia:edit')"
-                        data-testid="g15-record-charge"
-                        @click="handleCharge(row)"
-                    >计费</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="Phone"
-                        v-if="(row.recordStatus === 1 || row.recordStatus === 2) && hasPerm('ipd:anesthesia:add')"
-                        data-testid="p134-record-followup"
-                        @click="openFollowup(undefined, { id: String(row.id), recordNo: row.recordNo, patientName: row.patientName, anesthesiaEndTime: row.anesthesiaEndTime })"
-                    >随访</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="View"
-                        data-testid="g15-record-detail"
-                        @click="openDetail(row)"
-                    >详情</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
             <template #empty>
@@ -495,7 +448,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Warning, Delete, CircleCheck, Edit, Right, Odometer, View, Phone, Money, FirstAidKit, DataLine, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Warning, Delete, CircleCheck, Edit, Right, Odometer, View, Phone, Money, FirstAidKit, DataLine} from '@element-plus/icons-vue'
 import {
   auditAnesthesiaRecord,
   chargeAnesthesiaRecord,
@@ -530,6 +483,8 @@ import {chargeTagType, fmt, statusTagType, text} from '@/lib/anesthesia';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {OPERATION_ANESTHETIST_ROLE_CODE} from '@/lib/operationSchedule';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -883,4 +838,16 @@ onMounted(async () => {
   await loadBaseData();
   await refreshAll();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, testid: 'g15-record-detail', on: () => openDetail(row)},
+  {label: '体征', icon: DataLine, type: 'primary', show: (row.canEditVitals) && (hasPerm('ipd:anesthesia:edit')), testid: 'g15-record-vital', on: () => openVital(row)},
+  {label: '用药', icon: FirstAidKit, type: 'primary', show: (row.canEditVitals) && (hasPerm('ipd:anesthesia:edit')), testid: 'g15-record-med', on: () => openMed(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: (row.canEditVitals) && (hasPerm('ipd:anesthesia:edit')), testid: 'g15-record-update', on: () => openUpdate(row)},
+  {label: '提交', icon: CircleCheck, show: (row.canSubmit) && hasPerm('ipd:anesthesia:edit'), testid: 'g15-record-submit', on: () => handleSubmit(row)},
+  {label: '审核', icon: CircleCheck, show: (row.canAudit) && hasPerm('ipd:anesthesia:edit'), testid: 'g15-record-audit', on: () => handleAudit(row)},
+  {label: '计费', icon: Money, show: (row.canCharge && row.chargeStatus !== 1) && hasPerm('ipd:anesthesia:edit'), testid: 'g15-record-charge', on: () => handleCharge(row)},
+  {label: '随访', icon: Phone, show: (row.recordStatus === 1 || row.recordStatus === 2) && hasPerm('ipd:anesthesia:add'), testid: 'p134-record-followup', on: () => openFollowup(undefined, { id: String(row.id), recordNo: row.recordNo, patientName: row.patientName, anesthesiaEndTime: row.anesthesiaEndTime })},
+];
 </script>

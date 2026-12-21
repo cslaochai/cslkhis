@@ -74,18 +74,22 @@ public class LogRetentionTrigger {
     private int maxBatches;
 
     /**
-     * 开关。压测/演示需要完整日志时置 false，任务直接跳过。
+     * 开关。<b>默认关闭</b>——删除不可回滚，必须由人工确认后显式置 true 才允许跑。
+     *
+     * <p>当前库 30 天内的日志行占 99.9%（{@code sys_field_change_log} 353 万行全在 30 天内），
+     * 「保留 30 天」这个条件等于一行都删不掉；而「50 万行上限」等于只留最近 4 天。
+     * 两个口径都不对，保留策略待定，代码留着备将来决策，不参与日常调度。
      */
-    @Value("${his.log.retention.enabled:true}")
+    @Value("${his.log.retention.enabled:false}")
     private boolean enabled;
 
     /**
-     * 每天 03:30 清理。选这个点是因为日结在 00:10、归档在 01:00 之后，避开所有批量任务。
+     * 每天 03:30 检查。选这个点是因为日结在 00:10、归档在 01:00 之后，避开所有批量任务。
      */
     @Scheduled(cron = "0 30 3 * * ?")
     public void purgeDaily() {
         if (!enabled) {
-            log.info("[日志保留] 已关闭（his.log.retention.enabled=false），本轮跳过");
+            log.debug("[日志保留] 已关闭（his.log.retention.enabled=false），本轮跳过");
             return;
         }
         try {

@@ -40,9 +40,6 @@
       <el-tabs v-model="activeTab">
         <!-- ============ 质量问题清单 ============ -->
         <el-tab-pane label="质量问题" name="quality">
-          <p class="mb-3 text-xs text-slate-400">
-            先把问题列清楚，再决定处理哪个 —— 点了「去处理」会带着筛选条件跳到对应视图。
-          </p>
           <el-table
               v-loading="qualityLoading"
               :data="qualityIssues"
@@ -116,8 +113,7 @@
           </div>
 
           <p v-if="dupNameOnly" class="mb-3 text-xs text-amber-600">
-            仅姓名相同的组量极大（本院 27.8 万份档案里有 3 万余组，因姓名池小），逐组核对没有意义；
-            必须配合姓名关键字使用，或直接看身份证 / 手机号 / 姓名+性别+生日三类。
+            仅姓名相同的组无法逐组核对，请配合姓名关键字，或改用身份证 / 手机号 / 姓名+性别+生日。
           </p>
           <p v-if="!canMerge" class="mb-3 text-xs text-slate-400">
             当前岗位只有查看权限：合并档案需「患者主索引-修改」，撤销合并需「患者主索引-删除」，
@@ -443,11 +439,6 @@
         <el-checkbox v-model="mergeForm.fillBlank" data-testid="p5-empi-merge-fillblank">
           把被并档案"有值而主档为空"的关键字段补全到主档（默认不补，只建立归属关系）
         </el-checkbox>
-
-        <p class="text-xs text-slate-500">
-          合并后：被并档案在主档下失效，但它的挂号/病历/收费等记录
-          <span class="font-medium">原地保留</span>，查询时按主档归并显示 —— 不会搬动或删除任何业务数据。
-        </p>
       </div>
       <template #footer>
         <el-button

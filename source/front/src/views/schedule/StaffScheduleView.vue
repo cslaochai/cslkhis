@@ -157,73 +157,7 @@
           <el-table-column label="备注" min-width="140" prop="remark" show-overflow-tooltip/>
           <el-table-column fixed="right" label="操作" width="380">
             <template #default="{ row }">
-              <el-button v-perm="'staff:schedule:edit'" :icon="Edit" link type="primary" @click="handleEdit(row)">修改
-              </el-button>
-              <el-button
-                  v-if="Number(row.dutyStatus) === 1"
-                  v-perm="'staff:schedule:edit'"
-                  :icon="Switch"
-                  :title="clinicBound(row) ? '已挂门诊号源，换班归门诊排班管理：请到门诊排班页处理' : ''"
-                  data-testid="staff-schedule-swap"
-                  link
-                  type="warning"
-                  @click="openSwap(row)"
-              >
-                换班
-              </el-button>
-              <el-button type="primary" v-perm="'staff:schedule:list'" :icon="Clock" link @click="openChangeLog(row)">留痕</el-button>
-              <el-dropdown
-                  v-if="(hasPerm('staff:schedule:delete'))
-                        || (canSubmitPublish(row)) && hasPerm('staff:schedule:add')
-                        || (canAuditPublish(row)) && hasPerm(PERM_SCHEDULE_AUDIT)
-                        || (canAuditPublish(row)) && hasPerm(PERM_SCHEDULE_AUDIT)
-                        || (canRecallPublish(row) && Number(row.publishStatus) !== 0) && hasPerm('staff:schedule:edit')
-                        || (canAdjustPublish(row)) && hasPerm('staff:schedule:edit')"
-                  trigger="click">
-                <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                  更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                </el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                  <el-dropdown-item v-if="hasPerm('staff:schedule:delete')"
-                      :icon="Delete"
-                      :title="clinicBound(row) ? '已挂门诊号源，删除归门诊排班管理：请到门诊排班页处理' : ''"
-                      @click="handleDelete(row)"
-                      divided
-                  ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                  <el-dropdown-item
-                      v-if="(canSubmitPublish(row)) && hasPerm('staff:schedule:add')"
-                      :icon="Promotion"
-                      data-testid="staff-schedule-submit"
-                      @click="handleSubmitPublish(row)"
-                  >提交审核</el-dropdown-item>
-                  <el-dropdown-item
-                      v-if="(canAuditPublish(row)) && hasPerm(PERM_SCHEDULE_AUDIT)"
-                      :icon="CircleCheck"
-                      data-testid="staff-schedule-audit"
-                      @click="handleAuditPublish(row)"
-                  >审核发布</el-dropdown-item>
-                  <el-dropdown-item
-                      v-if="(canAuditPublish(row)) && hasPerm(PERM_SCHEDULE_AUDIT)"
-                      :icon="CloseBold"
-                      data-testid="staff-schedule-reject"
-                      @click="handleReject(row)"
-                  ><span style="color: var(--el-color-danger)">驳回</span></el-dropdown-item>
-                  <el-dropdown-item
-                      v-if="(canRecallPublish(row) && Number(row.publishStatus) !== 0) && hasPerm('staff:schedule:edit')"
-                      :icon="RefreshLeft"
-                      data-testid="staff-schedule-recall"
-                      @click="handleRecall(row)"
-                  >撤回</el-dropdown-item>
-                  <el-dropdown-item
-                      v-if="(canAdjustPublish(row)) && hasPerm('staff:schedule:edit')"
-                      :icon="Switch"
-                      data-testid="staff-schedule-adjust"
-                      @click="handleAdjustStart(row)"
-                  >进入调班</el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
+              <OpCell :actions="opActions(row)"/>
             </template>
           </el-table-column>
         </el-table>
@@ -390,6 +324,8 @@
 </template>
 
 <script lang="js" setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 /**
  * 全院岗位排班（sql/200 核心表，菜单 2935）。
  *
@@ -402,22 +338,7 @@
  */
 import {onMounted, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {
-  CircleCheck,
-  Clock,
-  CloseBold,
-  CopyDocument,
-  Delete,
-  Edit,
-  Plus,
-  Promotion,
-  Refresh,
-  RefreshLeft,
-  Search,
-  Switch,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {CircleCheck, Clock, CloseBold, CopyDocument, Delete, Edit, Plus, Promotion, Refresh, RefreshLeft, Search, Switch} from '@element-plus/icons-vue'
 import {
   adjustStartStaffSchedule,
   auditPublishStaffSchedule,
@@ -862,4 +783,17 @@ const loadWorkload = async () => {
   checkForm.value.startDate = `${ym}-01`
   workloadForm.value.month = ym
 }
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '修改', icon: Edit, type: 'primary', show: hasPerm('staff:schedule:edit'), on: () => handleEdit(row)},
+  {label: '换班', icon: Switch, type: 'warning', show: (Number(row.dutyStatus) === 1) && (hasPerm('staff:schedule:edit')), title: clinicBound(row) ? '已挂门诊号源，换班归门诊排班管理：请到门诊排班页处理' : '', testid: 'staff-schedule-swap', on: () => openSwap(row)},
+  {label: '留痕', icon: Clock, type: 'primary', show: hasPerm('staff:schedule:list'), on: () => openChangeLog(row)},
+  {label: '删除', icon: Delete, show: hasPerm('staff:schedule:delete'), title: clinicBound(row) ? '已挂门诊号源，删除归门诊排班管理：请到门诊排班页处理' : '', on: () => handleDelete(row)},
+  {label: '提交审核', icon: Promotion, show: (canSubmitPublish(row)) && hasPerm('staff:schedule:add'), testid: 'staff-schedule-submit', on: () => handleSubmitPublish(row)},
+  {label: '审核发布', icon: CircleCheck, show: (canAuditPublish(row)) && hasPerm(PERM_SCHEDULE_AUDIT), testid: 'staff-schedule-audit', on: () => handleAuditPublish(row)},
+  {label: '驳回', icon: CloseBold, show: (canAuditPublish(row)) && hasPerm(PERM_SCHEDULE_AUDIT), testid: 'staff-schedule-reject', on: () => handleReject(row)},
+  {label: '撤回', icon: RefreshLeft, show: (canRecallPublish(row) && Number(row.publishStatus) !== 0) && hasPerm('staff:schedule:edit'), testid: 'staff-schedule-recall', on: () => handleRecall(row)},
+  {label: '进入调班', icon: Switch, show: (canAdjustPublish(row)) && hasPerm('staff:schedule:edit'), testid: 'staff-schedule-adjust', on: () => handleAdjustStart(row)},
+];
 </script>

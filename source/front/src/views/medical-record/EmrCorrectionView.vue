@@ -69,40 +69,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="220">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情</el-button>
-            <el-button :icon="CircleCheck"
-                v-if="Number(row.status) === 1"
-                v-perm="'emr:correction:deptApprove'"
-                link type="warning"
-                @click.stop="openOpinion(row, 'dept')"
-            >
-              科室审核
-            </el-button>
-            <el-button :icon="CircleCheck"
-                v-if="Number(row.status) === 2"
-                v-perm="'emr:correction:medicalApprove'"
-                link type="warning"
-                @click.stop="openOpinion(row, 'medical')"
-            >
-              医务审批
-            </el-button>
-            <el-dropdown
-                v-if="([1, 2].includes(Number(row.status))) && hasPerm('emr:correction:apply')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="([1, 2].includes(Number(row.status))) && hasPerm('emr:correction:apply')"
-                    @click.stop="revoke(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">撤回</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -210,7 +177,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, CircleCheck, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Refresh, Search, CircleClose, CircleCheck, View} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import {
@@ -227,6 +194,8 @@ import {
   revokeCorrection,
 } from '@/api/emrCorrection';
 import EmrCorrectionOpinionDialog from './EmrCorrectionOpinionDialog.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const loading = ref(false);
@@ -338,4 +307,12 @@ const revoke = async (row) => {
 onMounted(() => {
   loadData();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '科室审核', icon: CircleCheck, type: 'warning', show: (Number(row.status) === 1) && (hasPerm('emr:correction:deptApprove')), on: () => openOpinion(row, 'dept')},
+  {label: '医务审批', icon: CircleCheck, type: 'warning', show: (Number(row.status) === 2) && (hasPerm('emr:correction:medicalApprove')), on: () => openOpinion(row, 'medical')},
+  {label: '撤回', icon: CircleClose, show: ([1, 2].includes(Number(row.status))) && hasPerm('emr:correction:apply'), on: () => revoke(row)},
+];
 </script>

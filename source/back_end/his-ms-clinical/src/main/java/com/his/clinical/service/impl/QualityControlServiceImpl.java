@@ -75,6 +75,12 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
     private static final String SYSTEM_RESCAN_OPERATOR = "system:qcAutoRescan";
     private static final Long SYSTEM_RESCAN_EMPLOYEE_ID = 0L;
     /**
+     * 系统操作人前缀：{@code qc_by} 里以它开头的都是无登录态的自动链路（定时补扫等），
+     * 库里留的是「谁跑的」这种可排查的原始标识，展示时才翻成人话。
+     */
+    private static final String SYSTEM_OPERATOR_PREFIX = "system:";
+    private static final String SYSTEM_OPERATOR_LABEL = "系统自动";
+    /**
      * 系统管理员角色编码：应急处置被授予业务权限码，但不是业务处置岗，
      * 按权限码圈质控/医务接收人时按此编码排除，不把业务待办发给超管（与无签结诊催办同一口径）。
      */
@@ -177,8 +183,14 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
 
     @Override
     public PageResult<BizQualityControlVO> selectQcPage(QcPageQueryDTO query) {
+        List<Long> scope = deptScopeService.scopedDeptIds(null);
         Page<BizQualityControlVO> page = new Page<>(query.getPageNum(), query.getPageSize());
-        var result = baseMapper.selectQcPage(page, query, deptScopeService.scopedDeptIds(null));
+        // 总数单独走 countQcPage：分页 SQL 为了取病历号/患者姓名要 LEFT JOIN 门诊与住院文书，
+        // 让 MyBatis-Plus 自动生成 count 会把两个连接一起数（每行两次随机回表，实测 1.3~2.9s）；
+        // 计数只需要 q 侧行 + 关键字 EXISTS 短路，实测 15ms。别改回 setSearchCount(true)。
+        page.setSearchCount(false);
+        var result = baseMapper.selectQcPage(page, query, scope);
+        result.setTotal(baseMapper.countQcPage(query, scope));
         result.getRecords().forEach(this::enrich);
         return PageResult.of(result.getTotal(), result.getCurrent(), result.getSize(), result.getPages(),
                 result.getRecords());
@@ -672,8 +684,8 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
         vo.setPassRate(rate(pass, total));
         vo.setGradeARate(rate(nvl(vo.getGradeAQc()), total));
 
-        QcIndicatorVO inpatient = baseMapper.countInpatientQc(since);
-        long inpatientQc = inpatient == null ? 0L : nvl(inpatient.getInpatientQc());
+        // 住院质控量与质控单汇总在同一次聚合里出（见 selectQcIndicator），不再单独扫一遍
+        long inpatientQc = nvl(vo.getInpatientQc());
         QcIndicatorVO deadline = baseMapper.countDeadlineViolation(since);
         long violation = deadline == null ? 0L : nvl(deadline.getDeadlineViolation());
         vo.setInpatientQc(inpatientQc);
@@ -858,6 +870,19 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
         vo.setRecordTypeText(vo.getRecordType() == null ? null : InpatientRecordTypeEnum.getLabel(vo.getRecordType()));
         vo.setSeverityMaxText(vo.getSeverityMax() == null ? null : QcSeverityEnum.getLabel(vo.getSeverityMax()));
         vo.setGradeText(grade(vo.getScore(), vo.getSeverityMax()));
+        // 自动链路的操作人存的是 system:qcAutoRescan 这种任务名，直接展示就是「质控人 system:xxx」
+        vo.setQcBy(qcByText(vo.getQcBy()));
+    }
+
+    /**
+     * 质控人展示：人工质控显示操作人工号/姓名；自动链路（{@code system:} 前缀）显示「系统自动」，
+     * 具体是哪个任务跑的不丢——触发来源列已经把「结诊自动 / 定时补扫」说清楚了。
+     */
+    private String qcByText(String qcBy) {
+        if (!TextUtil.hasText(qcBy)) {
+            return null;
+        }
+        return qcBy.startsWith(SYSTEM_OPERATOR_PREFIX) ? SYSTEM_OPERATOR_LABEL : qcBy;
     }
 
     private void enrich(QcCandidateVO vo) {

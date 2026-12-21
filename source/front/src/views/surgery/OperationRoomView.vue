@@ -47,30 +47,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
-            <el-button :icon="Document" link type="primary" @click="openEquipment(row)">装备清单</el-button>
-            <el-button :icon="Edit" v-perm="'ipd:surgery:add'" link type="primary" @click="openEdit(row)">编辑</el-button>
-            <el-button :icon="row.status === 1 ? CircleClose : CircleCheck"
-                v-perm="'ipd:surgery:add'"
-                :type="row.status === 1 ? 'warning' : 'success'"
-                link
-                @click="toggleStatus(row)"
-            >
-              {{ row.status === 1 ? '停用' : '启用' }}
-            </el-button>
-            <el-dropdown v-if="hasPerm('ipd:surgery:delete')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item v-if="hasPerm('ipd:surgery:delete')"
-                    :icon="Delete"
-                    @click="removeRoom(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -108,12 +85,14 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, Document, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, Document} from '@element-plus/icons-vue'
 import {deleteOperationRoom, getOperationRoomAll, saveOperationRoom} from '@/api/inpatientOperation';
 import {hasPerm} from '@/lib/perm';
 import {PAGE_SIZES} from '@/lib/pagination';
 import OperationRoomEdit from './OperationRoomEdit.vue';
 import OperationRoomEquipment from './OperationRoomEquipment.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -220,4 +199,12 @@ const openEquipment = (row) => {
 };
 
 onMounted(loadData);
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '装备清单', icon: Document, type: 'primary', on: () => openEquipment(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: hasPerm('ipd:surgery:add'), on: () => openEdit(row)},
+  {label: row.status === 1 ? '停用' : '启用', icon: row.status === 1 ? CircleClose : CircleCheck, type: row.status === 1 ? 'warning' : 'success', show: hasPerm('ipd:surgery:add'), on: () => toggleStatus(row)},
+  {label: '删除', icon: Delete, show: hasPerm('ipd:surgery:delete'), on: () => removeRoom(row)},
+];
 </script>

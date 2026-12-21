@@ -73,40 +73,8 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
-            <el-button :icon="VideoPlay" v-if="row.recordStatus === 1" v-perm="'medtech:ecg:collect'" link type="warning"
-                       @click="openCollect(row)">签到
-            </el-button>
-            <el-button :icon="VideoPlay" v-else-if="row.recordStatus === 2 || row.recordStatus === 3" v-perm="'medtech:ecg:collect'"
-                       link type="warning" @click="openCollect(row)">采集
-            </el-button>
-            <el-button :icon="row.reportId ? View : Operation" v-if="row.recordStatus >= 4" v-perm="'medtech:ecg:write'" link type="primary"
-                       @click="openWrite(row)">
-              {{ row.reportId ? '查看/修改' : '写报告' }}
-            </el-button>
-            <el-dropdown
-                v-if="(row.reportStatus === 1) && hasPerm('medtech:ecg:audit')
-                      || (row.reportStatus === 3) && hasPerm('medtech:ecg:publish')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(row.reportStatus === 1) && hasPerm('medtech:ecg:audit')"
-                    @click="openAudit(row)"
-                    divided
-                >审核</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Promotion"
-                    v-if="(row.reportStatus === 3) && hasPerm('medtech:ecg:publish')"
-                    @click="doPublish(row)"
-                >发布</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </template>
+            <OpCell :actions="opActions(row)"/>
+</template>
         </el-table-column>
       </el-table>
 
@@ -205,7 +173,7 @@
  * 这些闸门都在服务端 EcgServiceImpl 里，前端只负责把流程走通、把波形画出来。
  */
 import {computed, onMounted, ref} from 'vue';
-import {Check, Close, Promotion, Search, CircleCheck, View, Operation, VideoPlay, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Check, Close, Promotion, Search, CircleCheck, View, Operation, VideoPlay} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   ecgAudit,
@@ -221,6 +189,8 @@ import SignPinDialog from '@/components/his/SignPinDialog.vue';
 import EcgWorkstationCollect from './EcgWorkstationCollect.vue';
 import EcgWorkstationWrite from './EcgWorkstationWrite.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -424,4 +394,12 @@ const recordTagType = (st) => {
   return 'info';
 };
 onMounted(refresh);
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '签到', icon: VideoPlay, type: 'warning', show: (row.recordStatus === 1) && hasPerm('medtech:ecg:collect'), on: () => openCollect(row)},
+  {label: '采集', icon: VideoPlay, type: 'warning', show: [2, 3].includes(row.recordStatus) && hasPerm('medtech:ecg:collect'), on: () => openCollect(row)},
+  {label: row.reportId ? '查看/修改' : '写报告', icon: row.reportId ? View : Operation, type: 'primary', show: (row.recordStatus >= 4) && hasPerm('medtech:ecg:write'), on: () => openWrite(row)},
+  {label: '审核', icon: CircleCheck, show: (row.reportStatus === 1) && hasPerm('medtech:ecg:audit'), on: () => openAudit(row)},
+  {label: '发布', icon: Promotion, show: (row.reportStatus === 3) && hasPerm('medtech:ecg:publish'), on: () => doPublish(row)},
+];
 </script>

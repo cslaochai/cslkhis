@@ -191,7 +191,6 @@
                 <p class="text-xs text-slate-500">出院占用床日</p>
               </div>
             </div>
-            <p class="text-xs text-slate-400">床位使用率与在院人数为当前时点快照，不随查询区间回看历史；床位数据不挂科室列，为全院口径。</p>
           </div>
         </div>
       </div>
@@ -199,8 +198,6 @@
       <div v-if="!isSingleDept" class="rounded-lg border border-slate-200 bg-white shadow-sm">
         <div class="px-6 pb-2 pt-4">
           <h3 class="text-base font-semibold text-slate-800">科室出院队列分布 TOP10</h3>
-          <p class="text-xs text-slate-400">出院队列 =
-            出院时间落在查询区间内的住院记录；「期间入院」为该出院患者中医嘱入院时间也落在区间内的人数</p>
         </div>
         <div class="px-6 pb-6 pt-2">
           <el-table v-if="(d.ipDeptDist || []).length" :data="d.ipDeptDist" border size="small">

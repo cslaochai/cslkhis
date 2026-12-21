@@ -219,7 +219,6 @@
         <span v-if="pathNoEnroll" class="text-xs text-amber-700" data-testid="cp-ws-noenroll-record">
           已登记不入径：{{ noEnrollReasonText(pathNoEnroll.reasonType) }}<template v-if="pathNoEnroll.reason">（{{ pathNoEnroll.reason }}）</template>
         </span>
-        <span v-else class="text-xs text-slate-400">诊断明确、符合准入标准后由经治医师入径（入院 24h 内并签署知情同意书）；不入径也可继续诊疗，入径后偏离登记变异</span>
         <span class="ml-auto flex items-center gap-1.5">
           <el-button v-perm="'qc:clinicalPath:edit'" data-testid="cp-ws-noenroll-btn" size="small" @click="openNoEnrollDialog">
             {{ pathNoEnroll ? '修改不入径原因' : '登记不入径原因' }}

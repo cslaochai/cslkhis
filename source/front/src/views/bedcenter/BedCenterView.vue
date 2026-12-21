@@ -134,37 +134,7 @@
               </el-table-column>
               <el-table-column fixed="right" label="操作" width="230">
                 <template #default="{ row }">
-                  <el-button :icon="Location" v-if="row.canAssign" v-perm="'ipd:bedCenter:assign'" data-testid="bc-row-assign" link type="primary" @click="openAssign(row)">安排床位
-                  </el-button>
-                  <el-button :icon="CircleClose" v-if="row.canRelease" v-perm="'ipd:bedCenter:release'" data-testid="bc-row-release" link type="warning" @click="openRelease(row)">退回
-                  </el-button>
-                  <el-button :icon="Plus" v-if="row.canAdmit" v-perm="'ipd:bedCenter:admit'" data-testid="bc-row-admit" link type="success" @click="openAdmit(row)">办理入院
-                  </el-button>
-                  <el-dropdown
-                      v-if="(row.canCancel) && hasPerm('ipd:bedCenter:cancel')
-                            || (row.waitStatus === 0) && hasPerm('ipd:bedCenter:add')"
-                      trigger="click">
-                    <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                      更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                    </el-button>
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                      <el-dropdown-item
-                          :icon="CircleClose"
-                          v-if="(row.canCancel) && hasPerm('ipd:bedCenter:cancel')"
-                          data-testid="bc-row-cancel"
-                          @click="openCancel(row)"
-                          divided
-                      ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
-                      <el-dropdown-item
-                          :icon="Edit"
-                          v-if="(row.waitStatus === 0) && hasPerm('ipd:bedCenter:add')"
-                          data-testid="bc-row-edit"
-                          @click="openEdit(row)"
-                      >改需求</el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
+                  <OpCell :actions="opActions(row)"/>
                 </template>
               </el-table-column>
               <template #empty>
@@ -386,6 +356,8 @@ import {getInpatientWardList} from '@/api/inpatient';
 import BedCenterQueueEdit from './BedCenterQueueEdit.vue';
 import BedCenterAdmit from './BedCenterAdmit.vue';
 import BedCenterBedDetail from './BedCenterBedDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {
   assignBed,
   cancelBedWait,
@@ -397,14 +369,7 @@ import {
   matchBeds,
   releaseBed,
 } from '@/api/bedCenter';
-import {
-  CircleClose,
-  Edit,
-  Location,
-  Plus,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {CircleClose, Edit, Location, Plus} from '@element-plus/icons-vue'
 import {hasPerm} from '@/lib/perm';
 
 const tab = ref('queue');
@@ -730,6 +695,15 @@ const admitFromMap = async () => {
 // ---------------- 展示 ----------------
 const priorityTag = (p) => (p === 3 ? 'danger' : p === 2 ? 'warning' : 'info');
 const waitStatusTag = (s) => (s === 0 ? 'warning' : s === 1 ? 'primary' : s === 2 ? 'success' : 'info');
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '安排床位', icon: Location, type: 'primary', show: (row.canAssign) && (hasPerm('ipd:bedCenter:assign')), testid: 'bc-row-assign', on: () => openAssign(row)},
+  {label: '退回', icon: CircleClose, type: 'warning', show: (row.canRelease) && (hasPerm('ipd:bedCenter:release')), testid: 'bc-row-release', on: () => openRelease(row)},
+  {label: '办理入院', icon: Plus, type: 'success', show: (row.canAdmit) && (hasPerm('ipd:bedCenter:admit')), testid: 'bc-row-admit', on: () => openAdmit(row)},
+  {label: '取消', icon: CircleClose, show: (row.canCancel) && hasPerm('ipd:bedCenter:cancel'), testid: 'bc-row-cancel', on: () => openCancel(row)},
+  {label: '改需求', icon: Edit, show: (row.waitStatus === 0) && hasPerm('ipd:bedCenter:add'), testid: 'bc-row-edit', on: () => openEdit(row)},
+];
 </script>
 
 <style scoped>

@@ -177,7 +177,7 @@
             <div class="min-w-0 flex-1">
               <!-- 高度按视口算（撑满窗口）：日视图 18 行起步，写死高度等于强迫人一直滚 -->
               <div ref="deskScrollEl" v-loading="deskLoading" :style="{height: deskMaxH + 'px'}"
-                   class="overflow-auto rounded border border-slate-200"
+                   class="overflow-auto rounded border border-slate-300"
                    data-testid="desk-scroll">
                 <!-- 空态要说清「是没排班还是筛掉了」：默认落在第一个科室，选「全部科室」即可看全院 -->
                 <div v-if="!deskLoading && !deskColumns.length"
@@ -196,12 +196,12 @@
                        class="border-separate border-spacing-0 text-sm">
                   <thead class="sticky top-0 z-20">
                   <tr>
-                    <th :class="[deskViewMode === 'day' ? 'min-w-[96px] border-slate-300' : 'min-w-[150px] border-slate-100']"
+                    <th :class="[deskViewMode === 'day' ? 'min-w-[96px] border-slate-300' : 'min-w-[150px] border-slate-200']"
                         class="sticky left-0 z-30 border-r border-b bg-slate-50 p-2 text-center font-medium text-slate-500">
                       {{ deskViewMode === 'day' ? '时间段' : '医生' }}
                     </th>
                     <th v-for="col in deskColumns" :key="col.key"
-                        :class="deskViewMode === 'day' ? 'w-[300px] border-slate-300' : 'border-slate-100'"
+                        :class="deskViewMode === 'day' ? 'w-[300px] border-slate-300' : 'border-slate-200'"
                         class="border-r border-b bg-slate-50 p-2 text-center align-top">
                       <!-- 周视图：日期列头可点，下钻到当天日视图。可点性必须在静态态可见，不能只靠 hover tooltip -->
                       <template v-if="deskViewMode === 'week'">
@@ -250,7 +250,7 @@
                   <tbody>
                   <tr v-for="(row, ri) in deskRows" :key="'row-' + row.key" :data-row-key="row.key" class="desk-row">
                     <template v-if="deskViewMode === 'week'">
-                      <td class="desk-row-head sticky left-0 z-10 border-r border-b border-slate-100 bg-slate-50 p-2 align-top">
+                      <td class="desk-row-head sticky left-0 z-10 border-r border-b border-slate-200 bg-slate-50 p-2 align-top">
                         <p :data-doctor-id="row.doctorId"
                            class="flex items-center gap-1 text-sm font-semibold text-slate-700"
                            data-testid="desk-row-doctor">
@@ -262,7 +262,7 @@
                         </p>
                         <p class="text-[11px] text-slate-400">{{ row.deptName || '' }}</p>
                         <p class="mt-0.5 text-[11px] leading-4" data-testid="desk-row-stat">
-                          <span class="text-blue-600">已挂 {{ weekRowStat(row.doctorId).regs }}</span>
+                          <span class="text-blue-600">本周已挂 {{ weekRowStat(row.doctorId).regs }}</span>
                           <span class="text-slate-300"> / </span>
                           <span
                               :class="deskAvailClass(deskSchedules.filter(s => String(s.doctorId) === String(row.doctorId)))">
@@ -280,7 +280,7 @@
                     </td>
                     <td v-for="col in deskColumns" :key="col.key + '-' + row.key"
                         :class="['align-top border-r border-b',
-                               deskViewMode === 'day' ? 'w-[300px] p-1 border-slate-300' : 'min-w-[168px] p-1.5 border-slate-100',
+                               deskViewMode === 'day' ? 'w-[300px] p-1 border-slate-300' : 'min-w-[168px] p-1.5 border-slate-200',
                                ri > 0 && deskRows[ri - 1].sep ? 'border-b-2 !border-b-slate-500' : '',
                                isCellUnavailable(col, row.key) ? 'desk-cell-na' : '']" :data-col="col.key"
                         :data-date="col.date"
@@ -546,49 +546,7 @@
               </el-table-column>
               <el-table-column fixed="right" label="操作" width="300">
                 <template #default="{ row }">
-                  <el-button :icon="VideoPlay" v-if="row.registStatus === 1" v-perm="'opd:triage:edit'" link type="success" @click="handleCheckIn(row)">
-                    签到
-                  </el-button>
-                  <el-button v-if="canReschedule(row)" v-perm="'opd:appointments:edit'"
-                             :icon="Edit" link
-                             type="primary" @click="handleEdit(row)">
-                    编辑
-                  </el-button>
-                  <el-button :icon="Money" v-if="canCollectFee(row)" v-perm="'finance:cashier:add'" link type="success"
-                             @click="handleShowPayment(row)">
-                    收费
-                  </el-button>
-                  <!-- 只有「已挂号(1)」「已签到(2)」才有退号入口，其余状态一律不出现（含灰色禁用态）：
-                       已接诊/已就诊是诊疗已经发生，已过号/爽约/未就诊的号源属过去日期、退了也还不了池
-                       （见 DayEndSettleMapper），已退号更没有重复退的道理。
-                       状态本身在左侧「状态」列已写明，不需要再摆一个点不动的按钮。 -->
-                  
-                  <!-- 就诊日一过，退号入口消失，但「人昨天没来、今天要退钱」的诉求还在。
-                       这条出口走退费申请（挂号状态不动，钱由收费处审核执行），见脚本区同名注释。 -->
-                  <el-dropdown
-                      v-if="(canCancelRegist(row)) && hasPerm('opd:appointments:delete')
-                            || (canApplyRefund(row)) && hasPerm('finance:refund:add')"
-                      trigger="click">
-                    <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                      更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                    </el-button>
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                      <el-dropdown-item
-                          :icon="CircleClose"
-                          v-if="(canCancelRegist(row)) && hasPerm('opd:appointments:delete')"
-                          @click="handleCancel(row)"
-                          divided
-                      ><span style="color: var(--el-color-danger)">退号</span></el-dropdown-item>
-                      <el-dropdown-item
-                          :icon="RefreshLeft"
-                          v-if="(canApplyRefund(row)) && hasPerm('finance:refund:add')"
-                          data-testid="apply-refund"
-                          @click="handleApplyRefund(row)"
-                      >申请退费</el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
+                  <OpCell :actions="opActions(row)"/>
                 </template>
               </el-table-column>
             </el-table>
@@ -642,23 +600,7 @@
 
 <script setup>
 import {computed, nextTick, onMounted, onUnmounted, ref, watch} from 'vue';
-import {
-  RefreshLeft,
-  Money,
-  VideoPlay,
-  ArrowLeft,
-  ArrowRight,
-  CircleCheck,
-  CircleClose,
-  Clock,
-  Edit,
-  Plus,
-  Refresh,
-  Search,
-  Timer,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {RefreshLeft, Money, VideoPlay, ArrowLeft, ArrowRight, CircleCheck, CircleClose, Clock, Edit, Plus, Refresh, Search, Timer} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   cancelRegistration,
@@ -687,6 +629,8 @@ import AppointmentsRescheduleEdit from './AppointmentsRescheduleEdit.vue';
 import AppointmentsRefundEdit from './AppointmentsRefundEdit.vue';
 import AppointmentsCellDetail from './AppointmentsCellDetail.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -2277,6 +2221,15 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('resize', onWinResize);
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '签到', icon: VideoPlay, type: 'success', show: (row.registStatus === 1) && (hasPerm('opd:triage:edit')), on: () => handleCheckIn(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: (canReschedule(row)) && (hasPerm('opd:appointments:edit')), on: () => handleEdit(row)},
+  {label: '收费', icon: Money, type: 'success', show: (canCollectFee(row)) && (hasPerm('finance:cashier:add')), on: () => handleShowPayment(row)},
+  {label: '退号', icon: CircleClose, show: (canCancelRegist(row)) && hasPerm('opd:appointments:delete'), on: () => handleCancel(row)},
+  {label: '申请退费', icon: RefreshLeft, show: (canApplyRefund(row)) && hasPerm('finance:refund:add'), testid: 'apply-refund', on: () => handleApplyRefund(row)},
+];
 </script>
 
 <style scoped>
@@ -2324,6 +2277,18 @@ td.desk-cell-na {
 .desk-board table td,
 .desk-board table th {
   line-height: 1.55;
+  /* 网格线：日视图 slate-300 / 周视图 slate-100 两套灰度并存，屏上都淡到看不出行列。
+     统一压到 #b0c0d1（比 slate-300 深两档），表头与左侧固定列再深一级做层级。 */
+  border-color: #b0c0d1;
+}
+
+.desk-board table thead th {
+  border-color: #98aabf;
+  background-color: #eef2f7;
+}
+
+.desk-board table td.desk-row-head {
+  border-color: #98aabf;
 }
 
 .desk-board .text-slate-300 {

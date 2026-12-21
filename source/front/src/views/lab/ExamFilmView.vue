@@ -109,32 +109,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="240">
           <template #default="{ row }">
-            <el-button :icon="Money" v-if="row.chargeFlag !== 1 && row.filmStatus !== 4" v-perm="'medtech:examFilm:charge'"
-                       link type="warning" @click="doCharge(row)">记账
-            </el-button>
-            <el-button :icon="Printer" v-if="row.filmStatus === 1" v-perm="'medtech:examFilm:deliver'" link type="info"
-                       @click="doPrint(row)">已打印
-            </el-button>
-            <el-button :icon="Box" v-if="row.filmStatus === 2" v-perm="'medtech:examFilm:deliver'" link type="success"
-                       @click="doDeliver(row)">发放
-            </el-button>
-            <el-dropdown
-                v-if="(row.filmStatus !== 4 && row.filmStatus !== 3) && hasPerm('medtech:examFilm:delete')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(row.filmStatus !== 4 && row.filmStatus !== 3) && hasPerm('medtech:examFilm:delete')"
-                    @click="doDelete(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -248,7 +223,7 @@
  * 金额一律服务端按 单价 × 张数 现算，前端不传钱。
  */
 import {computed, onMounted, ref} from 'vue';
-import {Box, Delete, Plus, Printer, Search, Setting, Edit, CircleClose, Money, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Box, Delete, Plus, Printer, Search, Setting, Edit, CircleClose, Money} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   examFilmCharge,
@@ -265,6 +240,8 @@ import {
 import {hasPerm} from '@/lib/perm';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import ExamFilmSpecEdit from './ExamFilmSpecEdit.vue';
 
 const FILM_STATUS_OPTIONS = [
@@ -510,4 +487,12 @@ onMounted(() => {
   dateRange.value = [today, today];
   refresh();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '记账', icon: Money, type: 'warning', show: (row.chargeFlag !== 1 && row.filmStatus !== 4) && (hasPerm('medtech:examFilm:charge')), on: () => doCharge(row)},
+  {label: '已打印', icon: Printer, type: 'info', show: (row.filmStatus === 1) && (hasPerm('medtech:examFilm:deliver')), on: () => doPrint(row)},
+  {label: '发放', icon: Box, type: 'success', show: (row.filmStatus === 2) && (hasPerm('medtech:examFilm:deliver')), on: () => doDeliver(row)},
+  {label: '作废', icon: CircleClose, show: (row.filmStatus !== 4 && row.filmStatus !== 3) && hasPerm('medtech:examFilm:delete'), on: () => doDelete(row)},
+];
 </script>

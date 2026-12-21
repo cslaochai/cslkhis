@@ -70,31 +70,7 @@
         <el-table-column label="建单时间" prop="createTime" width="160"/>
         <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
-            <el-button :icon="View" data-testid="tcm-decoct-detail" link type="primary"
-                       @click.stop="openDetail(row)">详情
-            </el-button>
-            <el-button :icon="Promotion" v-if="canAdvance(row)" v-perm="'pharmacy:tcmDecoct:edit'" data-testid="tcm-decoct-advance" link
-                       type="primary" @click.stop="doAdvance(row)">
-              {{ advanceLabel(row) }}
-            </el-button>
-            <el-button :icon="CircleClose" v-if="canCancel(row)" v-perm="'pharmacy:tcmDecoct:cancel'" data-testid="tcm-decoct-cancel" link
-                       type="danger" @click.stop="doCancel(row)">作废
-            </el-button>
-            <el-dropdown v-if="hasPerm('pharmacy:tcmDecoct:print')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item v-if="hasPerm('pharmacy:tcmDecoct:print')"
-                    :icon="Printer"
-                    data-testid="tcm-decoct-print"
-                    @click.stop="doPrint(row)"
-                    divided
-                >打印</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -130,16 +106,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {
-  Printer,
-  Refresh,
-  Search,
-  View,
-  CircleClose,
-  Promotion,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Printer, Refresh, Search, View, CircleClose, Promotion} from '@element-plus/icons-vue'
 import {
   tcmDecoctAdvance,
   tcmDecoctCancel,
@@ -150,6 +117,8 @@ import {
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import TcmDecoctDetail from './TcmDecoctDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const STATUS_PENDING = 1;
@@ -281,4 +250,12 @@ const doPrint = async (row) => {
   }
 };
 onMounted(refresh);
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', testid: 'tcm-decoct-detail', on: () => openDetail(row)},
+  {label: advanceLabel(row), icon: Promotion, type: 'primary', show: (canAdvance(row)) && (hasPerm('pharmacy:tcmDecoct:edit')), testid: 'tcm-decoct-advance', on: () => doAdvance(row)},
+  {label: '作废', icon: CircleClose, type: 'danger', show: (canCancel(row)) && (hasPerm('pharmacy:tcmDecoct:cancel')), testid: 'tcm-decoct-cancel', on: () => doCancel(row)},
+  {label: '打印', icon: Printer, show: hasPerm('pharmacy:tcmDecoct:print'), testid: 'tcm-decoct-print', on: () => doPrint(row)},
+];
 </script>

@@ -36,7 +36,7 @@ public class AiDraftDiffListVO {
     private String deptName;
 
     /**
-     * 终审医生姓名
+     * 终审医师姓名
      */
     private String doctorName;
 

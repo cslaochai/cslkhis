@@ -69,7 +69,8 @@
       <template v-if="staffTypeHasSource(tplFormData.staffType)">
         <div class="grid grid-cols-3 gap-4">
           <el-form-item label="号源数量" required>
-            <el-input-number v-model="tplFormData.totalSource" :max="999" :min="1" class="w-full"/>
+            <!-- 一条排班 = 一个出诊诊次，最多 20 个号（15 分钟一个患者），后端生成排班时同样拦 -->
+            <el-input-number v-model="tplFormData.totalSource" :max="tplSourceCap" :min="1" class="w-full"/>
           </el-form-item>
           <el-form-item label="门诊诊查费(元)">
             <!-- 金额唯一维护入口是「价格管理 → 政策价」，模板只定档位 -->
@@ -162,7 +163,7 @@ import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {getShiftSelectList, saveScheduleTemplate} from '@/api/appoint';
 import {getClinicRoomListAll, getEmployeeList} from '@/api/system';
-import {shiftOptionLabel, SHIFT_SCOPE_OUTPATIENT, STAFF_TYPE_DOCTOR, STAFF_TYPE_DOCTOR_OPTIONS, staffTypeHasSource, staffTypeText} from '@/lib/scheduleShift';
+import {opdSourceCap, shiftOptionLabel, SHIFT_SCOPE_OUTPATIENT, STAFF_TYPE_DOCTOR, STAFF_TYPE_DOCTOR_OPTIONS, staffTypeHasSource, staffTypeText} from '@/lib/scheduleShift';
 import {getTitleLabel} from '@/lib/scheduleTitle';
 import {DIAGNOSIS_TIER_LIST, loadTierPrices, tierAmount, tierDefaultOf} from '@/lib/diagnosisTier';
 import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';
@@ -268,6 +269,12 @@ const applyShiftDict = (shiftId) => {
   const winChanged = form.startTime !== hit.startTime || form.endTime !== hit.endTime;
   form.startTime = hit.startTime;
   form.endTime = hit.endTime;
+  // 换班次后号源超上限就地压回 20（一天 40 靠上午 + 下午两条），别等保存被后端打回
+  const cap = opdSourceCap();
+  if (Number(form.totalSource) > cap)
+    form.totalSource = cap;
+  if (Number(form.appointmentSource) > Number(form.totalSource))
+    form.appointmentSource = form.totalSource;
   // 模板换班次=换时间窗：已细化的段配置不再铺满新窗，留着保存必失败 → 就地清空（生成时回退半小时均分）
   if (winChanged && Array.isArray(form.slots) && form.slots.length > 0) {
     form.slots = [];
@@ -276,6 +283,8 @@ const applyShiftDict = (shiftId) => {
 };
 const tplTimeRange = computed(() => tplFormData.value.startTime && tplFormData.value.endTime
     ? `${tplFormData.value.startTime}~${tplFormData.value.endTime}` : '');
+/** 模板号源上限：恒定 20（一条排班 = 一个出诊诊次，与后端 OpdSourceQuota.PER_SHIFT_MAX 同口径） */
+const tplSourceCap = computed(() => opdSourceCap());
 
 // ========== 表单候选：人员 / 诊室 ==========
 /**

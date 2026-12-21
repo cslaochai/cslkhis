@@ -102,44 +102,7 @@
         <el-table-column label="创建人" prop="createBy" width="90"/>
         <el-table-column fixed="right" label="操作" width="400">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-            <el-button v-if="canEditAnyOrder(row)" :icon="Edit" link type="primary"
-                       v-perm="isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:edit'"
-                       @click="openEdit(row)">编辑
-            </el-button>
-            <el-button :icon="CircleCheck" v-if="Number(row.approvalStatus) === 0" link type="primary"
-                       v-perm="isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:edit'"
-                       @click="resubmit(row)">重新提交审批
-            </el-button>
-            <el-dropdown
-                v-if="(canAcceptEquipment(row)) && hasPerm('asset:equipment:add')
-                      || (!isEquipmentOrder(row) && canGenerateInbound(row)) && hasPerm('pharmacy:purchase:edit')
-                      || (canDeleteOrder(row)) && hasPerm(deletePerm)"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(canAcceptEquipment(row)) && hasPerm('asset:equipment:add')"
-                    @click="openAccept(row)"
-                    divided
-                >验收</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Box"
-                    v-if="(!isEquipmentOrder(row) && canGenerateInbound(row)) && hasPerm('pharmacy:purchase:edit')"
-                    @click="genInbound(row)"
-                >生成入库单</el-dropdown-item>
-                <el-dropdown-item
-                    v-if="(canDeleteOrder(row)) && hasPerm(deletePerm)"
-                    :icon="Delete"
-                    @click="remove(row)"
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -191,7 +154,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Delete, Edit, Plus, Refresh, Search, View, Box, CircleCheck, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Delete, Edit, Plus, Refresh, Search, View, Box, CircleCheck} from '@element-plus/icons-vue'
 import {
   deletePurchaseOrder,
   generateInbound,
@@ -220,6 +183,8 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import PurchaseOrderEdit from './PurchaseOrderEdit.vue';
 import PurchaseOrderEquipmentEdit from './PurchaseOrderEquipmentEdit.vue';
 import PurchaseOrderEquipmentAccept from './PurchaseOrderEquipmentAccept.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import PurchaseOrderDetail from './PurchaseOrderDetail.vue';
 
 const loading = ref(false);
@@ -442,4 +407,14 @@ onMounted(async () => {
     drawerVisible.value = true;
   }
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: (canEditAnyOrder(row)) && (hasPerm(isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:edit')), on: () => openEdit(row)},
+  {label: '重新提交审批', icon: CircleCheck, type: 'primary', show: (Number(row.approvalStatus) === 0) && (hasPerm(isEquipmentTab ? 'asset:equipment:add' : 'pharmacy:purchase:edit')), on: () => resubmit(row)},
+  {label: '验收', icon: CircleCheck, show: (canAcceptEquipment(row)) && hasPerm('asset:equipment:add'), on: () => openAccept(row)},
+  {label: '生成入库单', icon: Box, show: (!isEquipmentOrder(row) && canGenerateInbound(row)) && hasPerm('pharmacy:purchase:edit'), on: () => genInbound(row)},
+  {label: '删除', icon: Delete, show: (canDeleteOrder(row)) && hasPerm(deletePerm), on: () => remove(row)},
+];
 </script>

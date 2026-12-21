@@ -132,52 +132,7 @@
         </el-table-column>
         <el-table-column label="操作" width="240" fixed="right">
           <template #default="{ row }">
-            <el-button :icon="View"
-                link
-                type="primary"
-                @click.stop="openDetail(row)">详情
-            </el-button>
-            <el-button :icon="VideoPlay"
-                v-if="row.canAccept"
-                v-perm="'ipd:nutrition:consultEdit'"
-                link
-                type="primary"
-                data-testid="btn-accept"
-                @click.stop="doAccept(row)">接诊
-            </el-button>
-            <el-button :icon="Document"
-                v-if="row.canFinish"
-                v-perm="'ipd:nutrition:consultEdit'"
-                link
-                type="success"
-                data-testid="btn-finish"
-                @click.stop="openFinish(row)">出结论
-            </el-button>
-            <el-dropdown
-                v-if="(row.canCancel) && hasPerm('ipd:nutrition:consultEdit')
-                      || (row.canEdit) && hasPerm('ipd:nutrition:consultApply')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(row.canCancel) && hasPerm('ipd:nutrition:consultEdit')"
-                    data-testid="btn-cancel"
-                    @click.stop="doCancel(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Edit"
-                    v-if="(row.canEdit) && hasPerm('ipd:nutrition:consultApply')"
-                    data-testid="btn-edit-consult"
-                    @click.stop="openForm(row)"
-                >修改</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -206,6 +161,8 @@
 </template>
 
 <script setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
@@ -221,15 +178,7 @@ import {responseText} from '@/lib/nutrition'
 import NutritionConsultEdit from './NutritionConsultEdit.vue'
 import NutritionConsultFinish from './NutritionConsultFinish.vue'
 import NutritionConsultDetail from './NutritionConsultDetail.vue'
-import {
-  CircleClose,
-  Document,
-  Edit,
-  VideoPlay,
-  View,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {CircleClose, Document, Edit, VideoPlay, View} from '@element-plus/icons-vue'
 import {hasPerm} from '@/lib/perm'
 
 const STATUS_TAG = {0: 'warning', 3: 'primary', 1: 'success', 2: 'info'}
@@ -372,6 +321,15 @@ onMounted(() => {
   loadOverview()
   loadList()
 })
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '接诊', icon: VideoPlay, type: 'primary', show: (row.canAccept) && (hasPerm('ipd:nutrition:consultEdit')), testid: 'btn-accept', on: () => doAccept(row)},
+  {label: '出结论', icon: Document, type: 'success', show: (row.canFinish) && (hasPerm('ipd:nutrition:consultEdit')), testid: 'btn-finish', on: () => openFinish(row)},
+  {label: '取消', icon: CircleClose, show: (row.canCancel) && hasPerm('ipd:nutrition:consultEdit'), testid: 'btn-cancel', on: () => doCancel(row)},
+  {label: '修改', icon: Edit, show: (row.canEdit) && hasPerm('ipd:nutrition:consultApply'), testid: 'btn-edit-consult', on: () => openForm(row)},
+];
 </script>
 
 <style scoped>

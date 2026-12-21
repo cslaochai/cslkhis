@@ -18,10 +18,6 @@
         <el-input v-model="genForm.followupContent" :rows="2" placeholder="留空则按出院诊断自动生成" type="textarea"/>
       </el-form-item>
     </el-form>
-    <div class="text-xs text-gray-400">
-      日常不需要手工点这个：出院办理会自动建一条（有手术记录 → 术后随访，否则复诊提醒；死亡病例不建）。
-      这里服务的是自动建单失败后的补录，以及慢病/用药指导这类额外计划。
-    </div>
     <template #footer>
       <el-button v-perm="'inpatient:followup:add'" :loading="genLoading" type="primary" @click="submitGenerate">生成
       </el-button>

@@ -153,34 +153,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="230">
               <template #default="{ row }">
-                <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
-                <el-button :icon="VideoPlay" v-if="Number(row.status) === APPT_STATUS.BOOKED" v-perm="'medtech:examAppoint:edit'" link type="success" @click="doArrive(row)">到检
-                </el-button>
-                <el-button :icon="CircleCheck" v-if="Number(row.status) === APPT_STATUS.ARRIVED" v-perm="'medtech:examAppoint:edit'" link type="success" @click="doFinish(row)">完成
-                </el-button>
-                <el-dropdown
-                    v-if="(isMutable(row.status)) && hasPerm('medtech:examAppoint:edit')
-                          || (isMutable(row.status)) && hasPerm('medtech:examAppoint:delete')"
-                    trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item
-                        :icon="Calendar"
-                        v-if="(isMutable(row.status)) && hasPerm('medtech:examAppoint:edit')"
-                        @click="openReschedule(row)"
-                        divided
-                    >改约</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="CircleClose"
-                        v-if="(isMutable(row.status)) && hasPerm('medtech:examAppoint:delete')"
-                        @click="doCancel(row)"
-                    ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
           </el-table>
@@ -210,7 +183,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, CircleClose, Calendar, CircleCheck, VideoPlay, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Refresh, Search, CircleClose, Calendar, CircleCheck, VideoPlay, View} from '@element-plus/icons-vue'
 import {
   examAppointArrive,
   examAppointAutoNoShow,
@@ -229,6 +202,8 @@ import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import ExamAppointmentEdit from './ExamAppointmentEdit.vue';
 import ExamAppointmentDetail from './ExamAppointmentDetail.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -421,6 +396,15 @@ onMounted(() => {
   loadAppts();
   loadDeviceOptions();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '到检', icon: VideoPlay, type: 'success', show: (Number(row.status) === APPT_STATUS.BOOKED) && (hasPerm('medtech:examAppoint:edit')), on: () => doArrive(row)},
+  {label: '完成', icon: CircleCheck, type: 'success', show: (Number(row.status) === APPT_STATUS.ARRIVED) && (hasPerm('medtech:examAppoint:edit')), on: () => doFinish(row)},
+  {label: '改约', icon: Calendar, show: (isMutable(row.status)) && hasPerm('medtech:examAppoint:edit'), on: () => openReschedule(row)},
+  {label: '取消', icon: CircleClose, show: (isMutable(row.status)) && hasPerm('medtech:examAppoint:delete'), on: () => doCancel(row)},
+];
 </script>
 
 <style scoped>

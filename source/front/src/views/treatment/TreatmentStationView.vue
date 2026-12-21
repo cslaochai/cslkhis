@@ -285,35 +285,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="210">
               <template #default="{ row }">
-                <el-button :icon="View" data-testid="btn-apply-detail" link type="primary" @click="openDetail(row)">
-                  详情
-                </el-button>
-                <el-button :icon="RefreshRight" v-if="!Number(row.doneTimes) && Number(row.applyStatus) !== 2 && Number(row.payStatus) !== 1"
-                           v-perm="'opd:treatmentStation:edit'" data-testid="btn-apply-reschedule" link
-                           type="warning" @click="openApplyReschedule(row)">重排
-                </el-button>
-                <el-button :icon="CircleClose" v-if="Number(row.applyStatus) !== 2 && Number(row.payStatus) !== 1" v-perm="'opd:treatmentStation:delete'" data-testid="btn-apply-cancel"
-                           link
-                           type="danger" @click="doApplyCancel(row)">取消
-                </el-button>
-                <el-dropdown
-                    v-if="(!Number(row.doneTimes) && Number(row.payStatus) !== 1) && hasPerm('opd:treatmentStation:delete')"
-                    trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item
-                        :icon="Delete"
-                        v-if="(!Number(row.doneTimes) && Number(row.payStatus) !== 1) && hasPerm('opd:treatmentStation:delete')"
-                        data-testid="btn-apply-delete"
-                        @click="doApplyDelete(row)"
-                        divided
-                    ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
           </el-table>
@@ -438,7 +410,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, EditPen, VideoPlay, Delete, CircleClose, RefreshRight, View, Calendar, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Refresh, Search, EditPen, VideoPlay, Delete, CircleClose, RefreshRight, View, Calendar} from '@element-plus/icons-vue'
 import PatientSelect from '@/components/his/PatientSelect.vue';
 import TreatmentStationExecEdit from './TreatmentStationExecEdit.vue';
 import TreatmentStationRescheduleEdit from './TreatmentStationRescheduleEdit.vue';
@@ -462,6 +434,8 @@ import {
 } from '@/api/treatment';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -811,6 +785,14 @@ onMounted(() => {
   loadApplies();
   loadLedger();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', testid: 'btn-apply-detail', on: () => openDetail(row)},
+  {label: '重排', icon: RefreshRight, type: 'warning', show: (!Number(row.doneTimes) && Number(row.applyStatus) !== 2 && Number(row.payStatus) !== 1) && (hasPerm('opd:treatmentStation:edit')), testid: 'btn-apply-reschedule', on: () => openApplyReschedule(row)},
+  {label: '取消', icon: CircleClose, type: 'danger', show: (Number(row.applyStatus) !== 2 && Number(row.payStatus) !== 1) && (hasPerm('opd:treatmentStation:delete')), testid: 'btn-apply-cancel', on: () => doApplyCancel(row)},
+  {label: '删除', icon: Delete, show: (!Number(row.doneTimes) && Number(row.payStatus) !== 1) && hasPerm('opd:treatmentStation:delete'), testid: 'btn-apply-delete', on: () => doApplyDelete(row)},
+];
 </script>
 
 <style scoped>

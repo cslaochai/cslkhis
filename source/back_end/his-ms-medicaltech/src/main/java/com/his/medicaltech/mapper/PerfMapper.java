@@ -19,26 +19,31 @@ public interface PerfMapper {
     String REVENUE = "SUM(f.amount)";
 
     /**
-     * 账务归属月：用 {@code book_date} 的左闭右开区间，不再按 {@code DATE_FORMAT(book_time,'%Y-%m')} 比较。
+     * 账务归属月：用 {@code stat_date} 的左闭右开区间。
      *
-     * <p>原来那个写法把列包进函数，{@code idx_fee_dept_time} 只剩 dept_id 能用，
-     * {@code book_time} 部分全废，每行都要做一次字符串格式化：
-     * 急诊科单月 484ms、全院单月 958ms。换成日期区间后走 idx_fee_bookdate_main，
-     * 单科室 170ms、全院 190ms。
+     * <p>本 Mapper 查的是日汇总表 {@code biz_fee_daily_summary}（月度约 2–3 万行），
+     * 不是明细表（23 万行）。月度绩效只关心月合计，走汇总表少扫 8 倍行数。
+     *
+     * <p>注意本常量拼进的是纯文本 SQL（未包 {@code <script>}），比较符必须裸写 {@code <}。
      */
-    String MONTH_RANGE = "AND f.book_date >= CONCAT(#{month}, '-01') "
-            + "AND f.book_date < DATE_ADD(CONCAT(#{month}, '-01'), INTERVAL 1 MONTH) ";
+    String MONTH_RANGE = "AND f.stat_date >= CONCAT(#{month}, '-01') "
+            + "AND f.stat_date < DATE_ADD(CONCAT(#{month}, '-01'), INTERVAL 1 MONTH) ";
 
     /**
-     * 不 GROUP BY：同一 dept_id 若有多份科室名快照，分组会返回多行让 Map 接收方直接炸
+     * 不 GROUP BY：汇总表按 dept_id 聚合过，一个科室已经不可能出多行。
+     *
+     * <p>科室名从 {@code sys_department} 取——汇总表只存 dept_id，不存名称快照。
+     * 人数不挂科室时 deptId 传的是真实科室 id，查不到名落「未分配科室」。
      */
-    String DEPT_REVENUE_SQL = "SELECT IFNULL(MAX(f.dept_name), '未分配科室') deptName, "
+    String DEPT_REVENUE_SQL = "SELECT IFNULL(NULLIF(TRIM("
+            + "(SELECT d.dept_name FROM sys_department d WHERE d.id = #{deptId} AND d.del_flag = 0)), ''), "
+            + "'未分配科室') deptName, "
             + "ROUND(IFNULL(" + REVENUE + ", 0), 2) revenue, "
             + "ROUND(IFNULL(SUM(CASE WHEN f.item_type IN (2,3,4) THEN f.amount ELSE 0 END), 0), 2) drugRevenue "
-            + "FROM biz_fee_record f "
-            + "WHERE f.del_flag = 0 AND f.dept_id = #{deptId} " + MONTH_RANGE;
-    String HOSPITAL_REVENUE_SQL = "SELECT ROUND(IFNULL(" + REVENUE + ", 0), 2) revenue FROM biz_fee_record f "
-            + "WHERE f.del_flag = 0 " + MONTH_RANGE;
+            + "FROM biz_fee_daily_summary f "
+            + "WHERE f.dept_id = #{deptId} " + MONTH_RANGE;
+    String HOSPITAL_REVENUE_SQL = "SELECT ROUND(IFNULL(" + REVENUE + ", 0), 2) FROM biz_fee_daily_summary f "
+            + "WHERE 1 = 1 " + MONTH_RANGE;
 
     /**
      * 月度科室收入（净额）+ 药品收入（item_type 2西药 3中成药 4中药饮片）

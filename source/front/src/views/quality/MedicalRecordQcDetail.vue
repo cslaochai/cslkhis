@@ -15,9 +15,15 @@
           </span>
           <span data-testid="p5-qc-detail-issuecount">问题：<b>{{ num(detail.errorCount) }}</b> 条</span>
         </div>
-        <p class="mt-2 text-xs text-slate-500">{{ detail.qcContent }} · 触发 {{ detail.triggerSourceText || '' }} ·
-          质控人 {{ detail.qcBy || '' }} ·
-          {{ detail.qcTime || '' }}</p>
+        <!-- 质控链路信息：分字段给标签。原来是一行「综合（完整性+规范性+逻辑性） · 触发 定时补扫 ·
+             质控人 system:qcAutoRescan · 2026-12-21T09:30:00」——括号、占位串、ISO 时间挤在一起，
+             读的人只能猜哪段是什么。 -->
+        <div class="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 text-xs md:grid-cols-4">
+          <p><span class="text-slate-400">质控类型</span><span class="ml-2 text-slate-700">{{ detail.qcTypeText || '—' }}</span></p>
+          <p><span class="text-slate-400">触发来源</span><span class="ml-2 text-slate-700">{{ detail.triggerSourceText || '—' }}</span></p>
+          <p><span class="text-slate-400">质控人</span><span class="ml-2 text-slate-700">{{ detail.qcBy || '—' }}</span></p>
+          <p><span class="text-slate-400">质控时间</span><span class="ml-2 text-slate-700">{{ fmtTime(detail.qcTime) || '—' }}</span></p>
+        </div>
 
         <!-- 明细表为空但 error_count>0：这类单子的问题只存在 error_detail 文本里
              （旧版质控，以及 qc_type=4 的 AI 内涵质控 —— AI 的发现是自由文本，没有结构化明细）。
@@ -106,7 +112,7 @@
 import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {getQualityControlDetail, handleQualityControl} from '@/api/qualityControl';
-import {dimColor, num, scoreText, severityTag} from '@/lib/quality';
+import {dimColor, fmtTime, num, scoreText, severityTag} from '@/lib/quality';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

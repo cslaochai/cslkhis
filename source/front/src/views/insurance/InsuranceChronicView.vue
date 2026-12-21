@@ -135,31 +135,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="230">
           <template #default="{row}">
-            <el-button link type="primary" :data-testid="`chronic-view-${row.regNo}`" :icon="View"
-                       @click.stop="openRegDetail(row)">详情
-            </el-button>
-            <el-button link v-if="canEditReg(row)" v-perm="'finance:insuranceChronic:add'" :data-testid="`chronic-edit-${row.regNo}`" :icon="Edit"
-                       type="primary" @click.stop="openRegEdit(row)">编辑
-            </el-button>
-            <el-button :icon="CircleClose" link v-if="canRejectReg(row)" v-perm="'finance:insuranceChronic:cancel'" :data-testid="`chronic-reject-${row.regNo}`"
-                       type="warning" @click.stop="terminalReg(row, 'reject')">驳回
-            </el-button>
-            <el-dropdown v-if="(canCancelReg(row)) && hasPerm('finance:insuranceChronic:cancel')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(canCancelReg(row)) && hasPerm('finance:insuranceChronic:cancel')"
-                    :data-testid="`chronic-cancel-${row.regNo}`"
-                    @click.stop="terminalReg(row, 'cancel')"
-                    divided
-                ><span style="color: var(--el-color-danger)">注销</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -195,7 +171,7 @@
 import {computed, onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Edit, Plus, Refresh, Search, View, CircleClose, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Edit, Plus, Refresh, Search, View, CircleClose} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
@@ -209,6 +185,8 @@ import {
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import InsuranceChronicEdit from './InsuranceChronicEdit.vue';
 import InsuranceChronicDetail from './InsuranceChronicDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const route = useRoute();
@@ -345,4 +323,12 @@ onMounted(async () => {
     regQuery.catalogId = String(q);
   await Promise.all([loadRegs(), loadSummary(), loadCatFilterOptions()]);
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', testid: `chronic-view-${row.regNo}`, on: () => openRegDetail(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: (canEditReg(row)) && (hasPerm('finance:insuranceChronic:add')), testid: `chronic-edit-${row.regNo}`, on: () => openRegEdit(row)},
+  {label: '驳回', icon: CircleClose, type: 'warning', show: (canRejectReg(row)) && (hasPerm('finance:insuranceChronic:cancel')), testid: `chronic-reject-${row.regNo}`, on: () => terminalReg(row, 'reject')},
+  {label: '注销', icon: CircleClose, show: (canCancelReg(row)) && hasPerm('finance:insuranceChronic:cancel'), testid: `chronic-cancel-${row.regNo}`, on: () => terminalReg(row, 'cancel')},
+];
 </script>

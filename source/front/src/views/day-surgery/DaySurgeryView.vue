@@ -100,67 +100,7 @@
         <el-table-column label="主刀" min-width="100" prop="surgeon" show-overflow-tooltip/>
         <el-table-column fixed="right" label="操作" width="420">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情
-            </el-button>
-            <el-button :icon="DocumentChecked" v-if="row.canEvaluate" v-perm="'ipd:daySurgery:evaluate'" link type="primary"
-                       @click.stop="openEval(row)">术前评估
-            </el-button>
-            <el-button :icon="Calendar" v-if="row.canArrange" v-perm="'ipd:daySurgery:arrange'" link type="primary"
-                       @click.stop="openArrange(row)">安排
-            </el-button>
-            <el-dropdown
-                v-if="(row.canFinish) && hasPerm('ipd:daySurgery:finish')
-                      || (row.canDischarge) && hasPerm('ipd:daySurgery:discharge')
-                      || (row.canTransfer) && hasPerm('ipd:daySurgery:transfer')
-                      || (row.canFollow) && hasPerm('ipd:daySurgery:follow')
-                      || (row.canCancel) && hasPerm('ipd:daySurgery:cancel')
-                      || (row.canEdit) && hasPerm('ipd:daySurgery:add')
-                      || (row.canDelete) && hasPerm('ipd:daySurgery:add')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(row.canFinish) && hasPerm('ipd:daySurgery:finish')"
-                    @click.stop="doFinish(row)"
-                    divided
-                >完成手术</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Right"
-                    v-if="(row.canDischarge) && hasPerm('ipd:daySurgery:discharge')"
-                    @click.stop="openDischarge(row)"
-                >离院</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Switch"
-                    v-if="(row.canTransfer) && hasPerm('ipd:daySurgery:transfer')"
-                    @click.stop="openTransfer(row)"
-                >转住院</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Phone"
-                    v-if="(row.canFollow) && hasPerm('ipd:daySurgery:follow')"
-                    @click.stop="openFollow(row)"
-                >随访</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(row.canCancel) && hasPerm('ipd:daySurgery:cancel')"
-                    @click.stop="openCancel(row)"
-                >取消</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Edit"
-                    v-if="(row.canEdit) && hasPerm('ipd:daySurgery:add')"
-                    @click.stop="openApplyEdit(row)"
-                >编辑</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Delete"
-                    v-if="(row.canDelete) && hasPerm('ipd:daySurgery:add')"
-                    @click.stop="remove(row)"
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -226,7 +166,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Delete, Edit, CircleClose, Phone, Switch, Right, CircleCheck, Calendar, DocumentChecked, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Delete, Edit, CircleClose, Phone, Switch, Right, CircleCheck, Calendar, DocumentChecked, View} from '@element-plus/icons-vue'
 import {
   deleteDaySurgery,
   finishDaySurgery,
@@ -248,6 +188,8 @@ import DaySurgeryTransfer from './DaySurgeryTransfer.vue';
 import DaySurgeryFollow from './DaySurgeryFollow.vue';
 import DaySurgeryCancel from './DaySurgeryCancel.vue';
 import DaySurgeryDetail from './DaySurgeryDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const stats = reactive({
@@ -470,6 +412,20 @@ onMounted(async () => {
   await loadList();
   await loadStats();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '术前评估', icon: DocumentChecked, type: 'primary', show: (row.canEvaluate) && (hasPerm('ipd:daySurgery:evaluate')), on: () => openEval(row)},
+  {label: '安排', icon: Calendar, type: 'primary', show: (row.canArrange) && (hasPerm('ipd:daySurgery:arrange')), on: () => openArrange(row)},
+  {label: '完成手术', icon: CircleCheck, show: (row.canFinish) && hasPerm('ipd:daySurgery:finish'), on: () => doFinish(row)},
+  {label: '离院', icon: Right, show: (row.canDischarge) && hasPerm('ipd:daySurgery:discharge'), on: () => openDischarge(row)},
+  {label: '转住院', icon: Switch, show: (row.canTransfer) && hasPerm('ipd:daySurgery:transfer'), on: () => openTransfer(row)},
+  {label: '随访', icon: Phone, show: (row.canFollow) && hasPerm('ipd:daySurgery:follow'), on: () => openFollow(row)},
+  {label: '取消', icon: CircleClose, show: (row.canCancel) && hasPerm('ipd:daySurgery:cancel'), on: () => openCancel(row)},
+  {label: '编辑', icon: Edit, show: (row.canEdit) && hasPerm('ipd:daySurgery:add'), on: () => openApplyEdit(row)},
+  {label: '删除', icon: Delete, show: (row.canDelete) && hasPerm('ipd:daySurgery:add'), on: () => remove(row)},
+];
 </script>
 
 <style scoped>

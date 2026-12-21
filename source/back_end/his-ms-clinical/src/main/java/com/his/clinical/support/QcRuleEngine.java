@@ -299,9 +299,12 @@ public class QcRuleEngine {
                 .max().orElse(0);
         int vetoCount = (int) issues.stream().filter(issue -> issue.getSeverity() != null
                 && issue.getSeverity() == QcSeverityEnum.FATAL.getCode()).count();
-        // 通过 = 没有严重度 ≥2 的问题。提示项（严重度 1）只扣分，不判不通过
-        boolean pass = issues.stream()
-                .allMatch(issue -> issue.getSeverity() == null || issue.getSeverity() < QcSeverityEnum.MAJOR.getCode());
+        // 通过 = 合格 = 甲级或乙级：没有否决项（严重度 3）且分数够乙级线。
+        // 曾经的「有一条严重度 ≥2 就判不通过」与等级各自算一套口径（等级只看否决项 + 分数线），
+        // 于是 95 分的甲级病历被标成「不通过」——同一行里自相矛盾。结论必须由同一把尺子推出来：
+        // 甲级/乙级 = 通过，丙级（有否决项或分数不足 75）= 不通过。重要缺陷（严重度 2）照旧扣分，
+        // 扣到 90 分以下自然掉成乙级，扣到 75 分以下才是不合格。
+        boolean pass = vetoCount == 0 && score >= GRADE_B_SCORE;
 
         result.setScore(score);
         result.setSeverityMax(severityMax);

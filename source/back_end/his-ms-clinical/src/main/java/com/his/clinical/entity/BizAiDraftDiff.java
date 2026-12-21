@@ -65,13 +65,13 @@ public class BizAiDraftDiff extends BaseEntity {
     private String deptName;
 
     /**
-     * 终审医生ID
+     * 终审医师ID
      */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long doctorId;
 
     /**
-     * 终审医生姓名
+     * 终审医师姓名
      */
     private String doctorName;
 

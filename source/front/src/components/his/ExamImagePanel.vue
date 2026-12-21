@@ -91,8 +91,6 @@
             <el-slider v-model="windowWidth" :max="3" :min="0.4" :step="0.05" data-testid="exam-ww" size="small"/>
             <p class="mb-1 mt-2 text-xs text-slate-500">窗位 WL {{ windowLevel.toFixed(2) }}</p>
             <el-slider v-model="windowLevel" :max="1" :min="-1" :step="0.05" data-testid="exam-wl" size="small"/>
-            <p class="mt-2 text-[11px] leading-4 text-slate-400">
-              窗宽窗位以 CSS contrast/brightness 模拟观感；接真 DICOM 后换成像素级 windowCenter/Width 重绘。</p>
           </div>
           <div class="flex gap-2">
             <el-button data-testid="exam-prev" @click="step(-1)">上一帧</el-button>

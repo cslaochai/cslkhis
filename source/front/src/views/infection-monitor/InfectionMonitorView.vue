@@ -209,29 +209,7 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="200">
             <template #default="{ row }">
-              <el-button :icon="VideoPlay" data-testid="monitor-punch" link type="primary" @click="onPunch(row)">打卡
-              </el-button>
-              <el-button :icon="Calendar" data-testid="monitor-daily" link type="warning" @click="onShowDaily(row)">导管日
-              </el-button>
-              <el-button :icon="CircleCheck" v-if="Number(row.infectionFlag) !== 1" data-testid="monitor-infect" link
-                         type="danger" @click="onConfirmInfection(row)">感染确认
-              </el-button>
-              <el-dropdown v-if="Number(row.status) === 1" trigger="click">
-                <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                  更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                </el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                  <el-dropdown-item
-                      :icon="Remove"
-                      v-if="Number(row.status) === 1"
-                      data-testid="monitor-remove"
-                      @click="onRemove(row)"
-                      divided
-                  >拔管</el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
+              <OpCell :actions="opActions(row)"/>
             </template>
           </el-table-column>
         </el-table>
@@ -262,6 +240,9 @@
 </template>
 
 <script setup>
+
+import OpCell from '@/components/his/OpCell.vue';
+import {hasPerm} from '@/lib/perm';
 /**
  * 院感监测（L10，菜单 614 / 路由 /infection-monitor）
  *
@@ -272,17 +253,7 @@
  */
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {
-  Refresh,
-  Search,
-  Remove,
-  CircleCheck,
-  Calendar,
-  VideoPlay,
-  CircleClose,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Refresh, Search, Remove, CircleCheck, Calendar, VideoPlay, CircleClose} from '@element-plus/icons-vue'
 import HandHygienePanel from '@/components/his/HandHygienePanel.vue'
 import InfectionMonitorCaseAdd from './InfectionMonitorCaseAdd.vue'
 import InfectionMonitorRegisterAdd from './InfectionMonitorRegisterAdd.vue'
@@ -532,6 +503,14 @@ onMounted(async () => {
   await loadDicts()
   await Promise.all([loadCaseStats(), loadCases(), loadMonitorStats(), loadMonitors()])
 })
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '打卡', icon: VideoPlay, type: 'primary', testid: 'monitor-punch', on: () => onPunch(row)},
+  {label: '导管日', icon: Calendar, type: 'warning', testid: 'monitor-daily', on: () => onShowDaily(row)},
+  {label: '感染确认', icon: CircleCheck, type: 'danger', show: Number(row.infectionFlag) !== 1, testid: 'monitor-infect', on: () => onConfirmInfection(row)},
+  {label: '拔管', icon: Remove, show: Number(row.status) === 1, testid: 'monitor-remove', on: () => onRemove(row)},
+];
 </script>
 
 <style scoped>

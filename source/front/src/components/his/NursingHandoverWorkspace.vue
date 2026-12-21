@@ -100,7 +100,6 @@
             show-word-limit
             type="textarea"
         />
-        <div class="mt-1 text-xs text-slate-400">草稿不写库：核对上方事实后编辑定稿，复制粘贴到交班记录使用。</div>
       </div>
     </template>
 

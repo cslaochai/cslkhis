@@ -31,7 +31,7 @@ public interface DayEndSettleMapper {
      * regist_status IN (2,3) OR 名下有队列行，漏了终态排除。
      * 结果「已就诊(4) 但名下有队列行」「上一轮已判成未就诊(8) 且队列行还在」的行
      * 每轮都被算作「还有遗留」，而 UPDATE 因 {@code NOT IN (4,5,6,7,8)} 一条都不改 ——
-     * 于是 {@code selectEarliestUnsettledDate} 永远指着同一天，日终结转每次触发都从那天重跑，
+     * 于是 {@code selectUnsettledDates} 每轮都把这一天重新捞出来，日终结转每次触发都从那天重跑，
      * <b>且永远跑不完</b>（实测：某天计数 9、实改 0）。
      *
      * <p>对齐后「计数 == 本轮 UPDATE 行数」恒成立，跑完第二遍必然全 0，这也是可重入的判据。

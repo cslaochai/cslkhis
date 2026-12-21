@@ -52,3 +52,9 @@ VALUES
 --    儿童急症要压过成人卒中规则，否则「孩子抽搐」显示成「中风信号」——科室对、命中项错，窗口人员会以为系统乱给
 UPDATE biz_triage_rule SET weight = 95  WHERE symptom_code = 'CHILD'       AND del_flag = 0;
 UPDATE biz_triage_rule SET weight = 110 WHERE symptom_code = 'EMERG_CHILD' AND del_flag = 0;
+
+-- 5) 快照名对齐真实科室名：规则里的 dept_name 是建规则时抄下的文案，挂号弹框的建议卡直接显示它。
+--    与 sys_department.dept_name 不一致时，窗口看到「妇科」，科室下拉里却是「妇产科」，会怀疑系统在乱给。
+UPDATE biz_triage_rule r JOIN sys_department d ON d.id = r.dept_id
+   SET r.dept_name = d.dept_name
+ WHERE r.del_flag = 0 AND d.dept_name <> r.dept_name;

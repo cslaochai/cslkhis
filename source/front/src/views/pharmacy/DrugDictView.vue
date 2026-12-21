@@ -4,7 +4,6 @@
       <div class="flex items-center justify-between mb-3">
         <div>
           <h2 class="text-lg font-semibold text-slate-800">药品字典</h2>
-          <p class="mt-0.5 text-sm text-slate-500">药品主数据（编码/规格/剂型/价格/医保/特殊管理），由药库管理员维护；停用后不参与开方选药。</p>
         </div>
         <el-button v-perm="'pharmacy:drugDict:add'" :icon="Plus" data-testid="drugdict-add-btn" type="primary"
                    @click="openCreate">

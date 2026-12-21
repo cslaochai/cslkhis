@@ -76,38 +76,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click="handleViewDetail(row)">详情
-            </el-button>
-            <el-button :icon="CircleCheck"
-                v-if="row.statusCode === 1"
-                v-perm="'medtech:laboratoryWorkstation:edit'"
-                link type="info"
-                @click="handleReceiveSpecimen(row)">
-              接收标本
-            </el-button>
-            <el-button :icon="EditPen"
-                v-if="row.statusCode === 2 || row.statusCode === 3"
-                v-perm="'medtech:laboratoryWorkstation:edit'"
-                link type="warning"
-                @click="handleResultEntry(row)">录入
-            </el-button>
-            <el-dropdown
-                v-if="(row.statusCode === 4 || row.statusCode === 5) && hasPerm('medtech:laboratoryWorkstation:audit')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(row.statusCode === 4 || row.statusCode === 5) && hasPerm('medtech:laboratoryWorkstation:audit')"
-                    @click="handleAudit(row)"
-                    divided
-                >审核</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -293,7 +262,7 @@
 
 <script setup>
 import {computed, onMounted, ref} from 'vue';
-import {Check, Search, View, CircleCheck, EditPen, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Check, Search, View, CircleCheck, EditPen} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   auditLaboratory,
@@ -310,6 +279,8 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import LaboratoryDetail from './LaboratoryDetail.vue';
 import SignPinDialog from '@/components/his/SignPinDialog.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const searchTerm = ref('');
@@ -635,4 +606,12 @@ const removeLabResultItem = (index) => {
 onMounted(() => {
   loadData();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => handleViewDetail(row)},
+  {label: '接收标本', icon: CircleCheck, type: 'info', show: (row.statusCode === 1) && (hasPerm('medtech:laboratoryWorkstation:edit')), on: () => handleReceiveSpecimen(row)},
+  {label: '录入', icon: EditPen, type: 'warning', show: (row.statusCode === 2 || row.statusCode === 3) && (hasPerm('medtech:laboratoryWorkstation:edit')), on: () => handleResultEntry(row)},
+  {label: '审核', icon: CircleCheck, show: (row.statusCode === 4 || row.statusCode === 5) && hasPerm('medtech:laboratoryWorkstation:audit'), on: () => handleAudit(row)},
+];
 </script>

@@ -403,7 +403,10 @@ const pickHotSymptom = (s) => {
 };
 /** 采纳一条建议：回填科室 + 留痕（规则ID 与「系统建议」），号源列表跟着换 */
 const pickSuggestion = (s) => {
-  newAppointment.value.deptId = s.deptId ?? null;
+  // 建议里的 deptId 是后端 Long 序列化成字符串，科室下拉的 option value 是科室列表原值。
+  // 直接把字符串塞进 v-model，el-select 匹配不到 option，框里会显示「19580022」这样的裸主键。
+  const hit = (props.departments || []).find((d) => String(d.id) === String(s.deptId));
+  newAppointment.value.deptId = hit ? hit.id : (s.deptId ?? null);
   newAppointment.value.triageRuleId = s.ruleId ?? null;
   newAppointment.value.deptPickSource = 2;
   pickSourceLocked = true;

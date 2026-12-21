@@ -127,33 +127,7 @@
             <el-table-column label="操作" width="230" fixed="right">
               <template #default="{row}">
                 <!-- 审批动作已收口到「统一待办」；这里只给待审批单留补发入口（历史单/补发） -->
-                <el-button :icon="RefreshRight" v-if="row.status === 1 && hasPerm('asset:deviceRental:apply')" link type="primary" @click.stop="resubmit(row)">补发审批</el-button>
-                <el-button :icon="Box" v-if="row.status === 2" v-perm="'asset:deviceRental:issue'" link type="primary" @click="issue(row)">发放</el-button>
-                <!-- 归还同样由临床发起；临床入口建成前暂留此处，入口上线后跟着搬走 -->
-                <el-dropdown trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item
-                        :icon="RefreshLeft"
-                        v-if="(row.status === 3) && hasPerm('asset:deviceRental:return')"
-                        @click="markReturn(row)"
-                        divided
-                    >归还</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="CircleCheck"
-                        v-if="(row.status === 4) && hasPerm('asset:deviceRental:accept')"
-                        @click="accept(row)"
-                    >验收</el-dropdown-item>
-                    <el-dropdown-item
-                        :icon="View"
-                        @click="openDetail(row)"
-                    >详情</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
           </el-table>
@@ -228,15 +202,9 @@ import {
 } from '@/api/deviceRental';
 import DeviceRentalDetail from './DeviceRentalDetail.vue';
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
-import {
-  Box,
-  CircleCheck,
-  RefreshLeft,
-  RefreshRight,
-  View,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import OpCell from '@/components/his/OpCell.vue';
+
+import {Box, CircleCheck, RefreshLeft, RefreshRight, View} from '@element-plus/icons-vue'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import {hasPerm} from '@/lib/perm';
 
@@ -432,4 +400,13 @@ onMounted(async () => {
   }, 15_000);
 });
 onUnmounted(() => timer && clearInterval(timer));
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, on: () => openDetail(row)},
+  {label: '补发审批', icon: RefreshRight, type: 'primary', show: row.status === 1 && hasPerm('asset:deviceRental:apply'), on: () => resubmit(row)},
+  {label: '发放', icon: Box, type: 'primary', show: (row.status === 2) && (hasPerm('asset:deviceRental:issue')), on: () => issue(row)},
+  {label: '归还', icon: RefreshLeft, show: (row.status === 3) && hasPerm('asset:deviceRental:return'), on: () => markReturn(row)},
+  {label: '验收', icon: CircleCheck, show: (row.status === 4) && hasPerm('asset:deviceRental:accept'), on: () => accept(row)},
+];
 </script>

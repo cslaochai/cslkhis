@@ -71,49 +71,8 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="300">
           <template #default="{ row }">
-            <el-button :icon="View" v-if="row.recordStatus === 4" v-perm="'checkup:record:list'" data-testid="checkup-report-btn"
-                       link type="primary" @click="openReport(row)">查看报告
-            </el-button>
-            <el-button :icon="Download" v-if="row.recordStatus === 4" v-perm="'checkup:record:list'"
-                       :loading="downloadingId === row.id" data-testid="checkup-download-btn"
-                       link type="primary" @click.stop="downloadReport(row)">下载报告
-            </el-button>
-            <el-button :icon="canEditResult ? Document : View" v-else v-perm="'checkup:record:list'" link type="primary" @click="openDetail(row)">
-              {{ canEditResult ? '结果' : '查看' }}
-            </el-button>
-            <el-button :icon="VideoPlay" v-if="row.recordStatus === 1" v-perm="'checkup:record:edit'" link type="warning"
-                       @click="startOne(row)">开始体检
-            </el-button>
-            <el-dropdown
-                v-if="(row.recordStatus === 3 && row.reportStatus !== 1) && hasPerm('checkup:record:conclude')
-                      || (row.recordStatus === 3 && row.reportStatus === 1) && hasPerm('checkup:report:audit')
-                      || (row.recordStatus === 1) && hasPerm('checkup:record:delete')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="row.reportStatus === 3 ? Operation : Operation"
-                    v-if="(row.recordStatus === 3 && row.reportStatus !== 1) && hasPerm('checkup:record:conclude')"
-                    @click="openConclude(row)"
-                    divided
-                >{{ row.reportStatus === 3 ? '重新总检' : '总检' }}</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="EditPen"
-                    v-if="(row.recordStatus === 3 && row.reportStatus === 1) && hasPerm('checkup:report:audit')"
-                    @click="openAudit(row)"
-                >终审签发</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Delete"
-                    v-if="(row.recordStatus === 1) && hasPerm('checkup:record:delete')"
-                    @click="deleteOne(row)"
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </template>
+            <OpCell :actions="opActions(row)"/>
+</template>
         </el-table-column>
       </el-table>
       <div ref="footerRef" class="list-footer flex items-center justify-end">
@@ -152,7 +111,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Refresh, Search, Delete, EditPen, Operation, VideoPlay, Document, View, Download, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Refresh, Search, Delete, EditPen, Operation, VideoPlay, Document, View, Download} from '@element-plus/icons-vue'
 import {
   checkupRecordDelete,
   checkupRecordListPage,
@@ -171,6 +130,8 @@ import CheckupDetail from './CheckupDetail.vue';
 import CheckupConcludeEdit from './CheckupConcludeEdit.vue';
 import CheckupReportAudit from './CheckupReportAudit.vue';
 import CheckupReportDetail from './CheckupReportDetail.vue';
+import OpCell from '@/components/his/OpCell.vue';
+
 // ---------------- 字典 ----------------
 const statusDict = ref([]);
 const personDict = ref([]);
@@ -344,4 +305,14 @@ onMounted(() => {
   loadDicts();
   loadList();
 });
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '查看报告', icon: View, type: 'primary', testid: 'checkup-report-btn', show: (row.recordStatus === 4) && hasPerm('checkup:record:list'), on: () => openReport(row)},
+  {label: '下载报告', icon: Download, type: 'primary', testid: 'checkup-download-btn', loading: downloadingId === row.id, show: (row.recordStatus === 4) && hasPerm('checkup:record:list'), on: () => downloadReport(row)},
+  {label: canEditResult ? '结果' : '查看', icon: canEditResult ? Document : View, type: 'primary', show: (row.recordStatus !== 4) && hasPerm('checkup:record:list'), on: () => openDetail(row)},
+  {label: '开始体检', icon: VideoPlay, type: 'warning', show: (row.recordStatus === 1) && hasPerm('checkup:record:edit'), on: () => startOne(row)},
+  {label: row.reportStatus === 3 ? '重新总检' : '总检', icon: Operation, show: (row.recordStatus === 3 && row.reportStatus !== 1) && hasPerm('checkup:record:conclude'), on: () => openConclude(row)},
+  {label: '终审签发', icon: EditPen, show: (row.recordStatus === 3 && row.reportStatus === 1) && hasPerm('checkup:report:audit'), on: () => openAudit(row)},
+  {label: '删除', icon: Delete, danger: true, show: (row.recordStatus === 1) && hasPerm('checkup:record:delete'), on: () => deleteOne(row)},
+];
 </script>

@@ -144,51 +144,7 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="300">
             <template #default="{ row }">
-              <el-button :icon="Edit" link type="primary" v-if="certEditable(row)" v-perm="'ipd:deathCertificate:add'" :data-testid="'cert-edit-' + row.certNo" @click.stop="openCertEdit(row.id)">修改
-              </el-button>
-              <el-button :icon="CircleCheck" link v-if="Number(row.certStatus) === CS.DRAFT" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-audit-' + row.certNo" type="primary" @click.stop="onAudit(row)">审核
-              </el-button>
-              <el-button :icon="EditPen" link v-if="Number(row.certStatus) === CS.AUDITED" v-perm="'ipd:deathCertificate:edit'" :data-testid="'cert-issue-' + row.certNo" type="success" @click.stop="onIssue(row)">签发
-              </el-button>
-              <el-dropdown trigger="click">
-                <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                  更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                </el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                  <el-dropdown-item
-                      v-if="(Number(row.certStatus) === CS.ISSUED) && hasPerm('ipd:deathCertificate:print')"
-                      :data-testid="'cert-print-' + row.certNo"
-                      :icon="Printer"
-                      @click.stop="onPrint(row)"
-                      divided
-                  >四联</el-dropdown-item>
-                  <el-dropdown-item
-                      v-if="(Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2) && hasPerm('ipd:deathCertificate:report')"
-                      :data-testid="'cert-report-' + row.certNo"
-                      :icon="Promotion"
-                      @click.stop="onReport(row)"
-                  >上报</el-dropdown-item>
-                  <el-dropdown-item
-                      :icon="CircleClose"
-                      v-if="(Number(row.certStatus) !== CS.VOID) && hasPerm('ipd:deathCertificate:edit')"
-                      :data-testid="'cert-void-' + row.certNo"
-                      @click.stop="onVoidCert(row)"
-                  ><span style="color: var(--el-color-danger)">作废</span></el-dropdown-item>
-                  <el-dropdown-item
-                      :icon="RefreshRight"
-                      v-if="(Number(row.certStatus) === CS.VOID) && hasPerm('ipd:deathCertificate:edit')"
-                      :data-testid="'cert-reissue-' + row.certNo"
-                      @click.stop="onReissue(row)"
-                  >重开</el-dropdown-item>
-                  <el-dropdown-item
-                      :icon="View"
-                      :data-testid="'cert-detail-' + row.certNo"
-                      @click.stop="showCertDetail(row)"
-                  >详情</el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
+              <OpCell :actions="opActions(row)"/>
             </template>
           </el-table-column>
         </el-table>
@@ -276,29 +232,7 @@
           </el-table-column>
           <el-table-column fixed="right" label="操作" width="230">
             <template #default="{ row }">
-              <el-button :icon="Edit" link type="primary" v-if="Number(row.registerStatus) === RS.DRAFT" v-perm="'ipd:deathRegister:add'" :data-testid="'reg-edit-' + row.registerNo" @click.stop="openRegisterEdit(row)">修改
-              </el-button>
-              <el-button :icon="Plus" link v-if="Number(row.registerStatus) === RS.DRAFT" v-perm="'ipd:deathRegister:edit'" :data-testid="'reg-confirm-' + row.registerNo" type="success"
-                         @click.stop="onConfirmRegister(row)">确认登记
-              </el-button>
-              <el-button :icon="CircleClose" link v-if="Number(row.registerStatus) !== RS.VOID" v-perm="'ipd:deathRegister:edit'" :data-testid="'reg-void-' + row.registerNo" type="danger"
-                         @click.stop="onVoidRegister(row)">作废
-              </el-button>
-              <el-dropdown trigger="click">
-                <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                  更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                </el-button>
-                <template #dropdown>
-                  <el-dropdown-menu>
-                  <el-dropdown-item
-                      :icon="View"
-                      :data-testid="'reg-detail-' + row.registerNo"
-                      @click.stop="showRegisterDetail(row)"
-                      divided
-                  >详情</el-dropdown-item>
-                  </el-dropdown-menu>
-                </template>
-              </el-dropdown>
+              <OpCell :actions="opActions2(row)"/>
             </template>
           </el-table-column>
         </el-table>
@@ -679,6 +613,8 @@
 </template>
 
 <script setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 /**
  * 死亡证明与死亡登记（菜单 318 / 路由 /death-certificate，后端 his-patient /patient/death）
  *
@@ -692,23 +628,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {
-  Delete,
-  Plus,
-  Printer,
-  Promotion,
-  Refresh,
-  Search,
-  Warning,
-  View,
-  CircleCheck,
-  CircleClose,
-  Edit,
-  RefreshRight,
-  EditPen,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Delete, Plus, Printer, Promotion, Refresh, Search, Warning, View, CircleCheck, CircleClose, Edit, RefreshRight, EditPen} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {patientGenderText} from '@/lib/patientGender'
@@ -1227,10 +1147,10 @@ const certBodyHtml = (d) => `
       <span>联系电话：${esc(d.relativePhone || '')}</span></div>
     <div class="sign">
       <span>填表医师（签名）：${esc(d.physicianName)}</span>
-      <span>填表日期：${esc(fmt(d.fillTime))}</span>
-      <span>审核：${esc(d.reviewerName || '')} ${esc(fmt(d.reviewTime))}</span>
+      <span>填表日期：${esc(fmtDay(d.fillTime))}</span>
+      <span>审核：${esc(d.reviewerName || '')} ${esc(fmtDay(d.reviewTime))}</span>
     </div>
-    <div class="sign"><span>签发：${esc(fmt(d.issueTime))}</span><span>（医疗卫生机构盖章）</span>
+    <div class="sign"><span>签发：${esc(fmtDay(d.issueTime))}</span><span>（医疗卫生机构盖章）</span>
       <span>第 ${esc(d.printCount || 1)} 次打印 · ${esc(d.printerName || '')}</span></div>`
 const onPrint = async (row) => {
   const got = await gate(getCertDetail(row.id), '加载证明失败')
@@ -1431,6 +1351,26 @@ onMounted(async () => {
   await loadDicts()
   await reloadAll()
 })
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, testid: 'cert-detail-' + row.certNo, on: () => showCertDetail(row)},
+  {label: '修改', icon: Edit, type: 'primary', show: (certEditable(row)) && (hasPerm('ipd:deathCertificate:add')), testid: 'cert-edit-' + row.certNo, on: () => openCertEdit(row.id)},
+  {label: '审核', icon: CircleCheck, type: 'primary', show: (Number(row.certStatus) === CS.DRAFT) && (hasPerm('ipd:deathCertificate:edit')), testid: 'cert-audit-' + row.certNo, on: () => onAudit(row)},
+  {label: '签发', icon: EditPen, type: 'success', show: (Number(row.certStatus) === CS.AUDITED) && (hasPerm('ipd:deathCertificate:edit')), testid: 'cert-issue-' + row.certNo, on: () => onIssue(row)},
+  {label: '四联', icon: Printer, show: (Number(row.certStatus) === CS.ISSUED) && hasPerm('ipd:deathCertificate:print'), testid: 'cert-print-' + row.certNo, on: () => onPrint(row)},
+  {label: '上报', icon: Promotion, show: (Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2) && hasPerm('ipd:deathCertificate:report'), testid: 'cert-report-' + row.certNo, on: () => onReport(row)},
+  {label: '作废', icon: CircleClose, show: (Number(row.certStatus) !== CS.VOID) && hasPerm('ipd:deathCertificate:edit'), testid: 'cert-void-' + row.certNo, on: () => onVoidCert(row)},
+  {label: '重开', icon: RefreshRight, show: (Number(row.certStatus) === CS.VOID) && hasPerm('ipd:deathCertificate:edit'), testid: 'cert-reissue-' + row.certNo, on: () => onReissue(row)},
+];
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions2 = (row) => [
+  {label: '详情', icon: View, testid: 'reg-detail-' + row.registerNo, on: () => showRegisterDetail(row)},
+  {label: '修改', icon: Edit, type: 'primary', show: (Number(row.registerStatus) === RS.DRAFT) && (hasPerm('ipd:deathRegister:add')), testid: 'reg-edit-' + row.registerNo, on: () => openRegisterEdit(row)},
+  {label: '确认登记', icon: Plus, type: 'success', show: (Number(row.registerStatus) === RS.DRAFT) && (hasPerm('ipd:deathRegister:edit')), testid: 'reg-confirm-' + row.registerNo, on: () => onConfirmRegister(row)},
+  {label: '作废', icon: CircleClose, type: 'danger', show: (Number(row.registerStatus) !== RS.VOID) && (hasPerm('ipd:deathRegister:edit')), testid: 'reg-void-' + row.registerNo, on: () => onVoidRegister(row)},
+];
 </script>
 
 <style scoped>

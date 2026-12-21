@@ -196,7 +196,6 @@
                 <el-option label="DRG（按病组付费）" value="DRG"/>
                 <el-option label="DIP（按病种分值付费）" value="DIP"/>
               </el-select>
-              <div class="form-tip">主结算方式由统筹区确定（医保发〔2025〕18号按病种付费办法），DRG/DIP 二选一</div>
             </el-form-item>
             <el-form-item v-if="medpayConfig.mode === 'DRG'" label="DRG 分组方案版本" prop="drgVersion">
               <el-select v-model="medpayConfig.drgVersion" style="width: 260px">

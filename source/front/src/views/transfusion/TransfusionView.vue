@@ -1,136 +1,66 @@
 <template>
   <div class="space-y-6">
-    <!-- 标题 + 在院患者过滤 -->
-    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <div class="flex items-center gap-3">
-        <el-select
-            v-model="filters.admissionId"
-            class="!w-72"
-            clearable
-            data-testid="p4-tf-admission"
-            filterable
-            placeholder="按在院患者过滤"
-            @change="handleSearch"
-        >
-          <el-option
-              v-for="a in admissions"
-              :key="a.admissionId"
-              :label="admissionLabel(a)"
-              :value="String(a.admissionId)"
-          />
-        </el-select>
-        <el-button v-perm="'medtech:transfusion:add'" :icon="Plus" data-testid="p4-tf-apply" type="primary"
-                   @click="openApply()">
-          发起用血申请
-        </el-button>
-        <el-button :icon="Refresh" @click="handleSearch">刷新</el-button>
+    <!-- 查询卡：条件全部下推后端（两卡式列表页，口径参照 views/today-visits/TodayVisitsView.vue） -->
+    <el-card class="query-card" shadow="never">
+      <div class="query-grid-wrap">
+        <el-form class="query-grid" label-width="70px">
+          <el-form-item label="流程状态">
+            <el-select v-model="filters.transfusionStatus" clearable data-testid="p4-tf-filter-status" placeholder="全部">
+              <el-option :value="0" label="待配血"/>
+              <el-option :value="1" label="已配血"/>
+              <el-option :value="2" label="已发血"/>
+              <el-option :value="3" label="输注中"/>
+              <el-option :value="4" label="已完成"/>
+              <el-option :value="5" label="已取消"/>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="配血状态">
+            <el-select v-model="filters.crossmatchStatus" clearable data-testid="p4-tf-filter-crossmatch" placeholder="全部">
+              <el-option :value="0" label="待配血"/>
+              <el-option :value="1" label="配血中（未配齐）"/>
+              <el-option :value="2" label="全部相合"/>
+              <el-option :value="3" label="存在配血不合"/>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="血液品种">
+            <el-select v-model="filters.bloodComponent" clearable data-testid="p4-tf-filter-component" placeholder="全部">
+              <el-option v-for="c in components" :key="c.code" :label="c.label" :value="c.code"/>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="受血者血型">
+            <el-select v-model="filters.patientAbo" clearable data-testid="p4-tf-filter-abo" placeholder="全部">
+              <el-option v-for="t in ABO_TYPES" :key="t" :label="`${t} 型`" :value="t"/>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="输血反应">
+            <el-select v-model="filters.hasReaction" clearable data-testid="p4-tf-filter-reaction" placeholder="全部">
+              <el-option :value="0" label="未上报反应"/>
+              <el-option :value="1" label="已上报有反应"/>
+            </el-select>
+          </el-form-item>
+          <el-form-item label="关键词">
+            <el-input v-model="filters.keyword" :prefix-icon="Search" clearable placeholder="单号 / 入院号 / 患者 / 目的 / 指征"
+                      @clear="handleSearch" @keyup.enter="handleSearch"/>
+          </el-form-item>
+        </el-form>
+        <div class="query-grid-ops">
+          <el-button :icon="Search" type="primary" @click="handleSearch">查询</el-button>
+          <el-button @click="resetFilters">重置</el-button>
+        </div>
       </div>
-    </div>
+    </el-card>
 
-    <!-- 统计卡片 -->
-    <div class="grid grid-cols-2 gap-4 lg:grid-cols-3">
-      <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-xs text-slate-500">未完成用血</p>
-        <p class="text-lg font-bold text-slate-900" data-testid="p4-tf-unfinished">{{ unfinishedCount }}</p>
-        <p class="text-[11px] text-slate-400">待配血 + 已配血 + 已发血 + 输注中</p>
+    <!-- 列表卡：工具条（未完成数 / 刷新 / 发起申请）+ 表格 + 分页 -->
+    <el-card class="table-card" shadow="never">
+      <div class="mb-3 flex items-center gap-2">
+        <span v-if="unfinishedCount > 0" class="text-xs text-slate-500">未完成用血 {{ unfinishedCount }} 单</span>
+        <div class="ml-auto flex items-center gap-2">
+          <el-button :icon="Refresh" @click="reloadAfterSave">刷新</el-button>
+          <el-button v-perm="'medtech:transfusion:add'" :icon="Plus" type="primary" @click="openApply()">
+            发起用血申请
+          </el-button>
+        </div>
       </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-xs text-slate-500">当前筛选结果</p>
-        <p class="text-lg font-bold text-slate-900" data-testid="p4-tf-total">{{ total }}</p>
-        <p class="text-[11px] text-slate-400">共 {{ total }} 条用血申请</p>
-      </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-        <p class="text-xs text-slate-500">本页配血不合 / 回写链不完整</p>
-        <p
-            :class="
-            rows.filter((r) => hasIncompatible(r) || chainBroken(r)).length > 0
-              ? 'text-red-600'
-              : 'text-slate-900'
-          "
-            class="text-lg font-bold"
-            data-testid="p4-tf-abnormal"
-        >
-          {{ rows.filter((r) => hasIncompatible(r) || chainBroken(r)).length }}
-        </p>
-        <p class="text-[11px] text-slate-400">配血不合不可发血；已完成必须有病历号</p>
-      </div>
-    </div>
-
-    <!-- 筛选 + 表格 -->
-    <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <div class="mb-4 flex flex-wrap items-center gap-3">
-        <el-select
-            v-model="filters.transfusionStatus"
-            class="!w-36"
-            clearable
-            data-testid="p4-tf-filter-status"
-            placeholder="流程状态"
-            @change="handleSearch"
-        >
-          <el-option :value="0" label="待配血"/>
-          <el-option :value="1" label="已配血"/>
-          <el-option :value="2" label="已发血"/>
-          <el-option :value="3" label="输注中"/>
-          <el-option :value="4" label="已完成"/>
-          <el-option :value="5" label="已取消"/>
-        </el-select>
-        <el-select
-            v-model="filters.crossmatchStatus"
-            class="!w-40"
-            clearable
-            data-testid="p4-tf-filter-crossmatch"
-            placeholder="配血状态"
-            @change="handleSearch"
-        >
-          <el-option :value="0" label="待配血"/>
-          <el-option :value="1" label="配血中（未配齐）"/>
-          <el-option :value="2" label="全部相合"/>
-          <el-option :value="3" label="存在配血不合"/>
-        </el-select>
-        <el-select
-            v-model="filters.bloodComponent"
-            class="!w-36"
-            clearable
-            data-testid="p4-tf-filter-component"
-            placeholder="血液品种"
-            @change="handleSearch"
-        >
-          <el-option v-for="c in components" :key="c.code" :label="c.label" :value="c.code"/>
-        </el-select>
-        <el-select
-            v-model="filters.patientAbo"
-            class="!w-32"
-            clearable
-            data-testid="p4-tf-filter-abo"
-            placeholder="受血者血型"
-            @change="handleSearch"
-        >
-          <el-option v-for="t in ABO_TYPES" :key="t" :label="`${t} 型`" :value="t"/>
-        </el-select>
-        <el-select
-            v-model="filters.hasReaction"
-            class="!w-36"
-            clearable
-            data-testid="p4-tf-filter-reaction"
-            placeholder="输血反应"
-            @change="handleSearch"
-        >
-          <el-option :value="0" label="未上报反应"/>
-          <el-option :value="1" label="已上报有反应"/>
-        </el-select>
-        <el-input
-            v-model="filters.keyword"
-            :prefix-icon="Search"
-            class="!w-72"
-            clearable
-            placeholder="输血单号 / 入院号 / 患者 / 目的 / 指征"
-            @clear="handleSearch"
-            @keyup.enter="handleSearch"
-        />
-        <el-button :icon="Search" type="primary" @click="handleSearch">查询</el-button>
-        <el-button @click="resetFilters">重置</el-button>
-      </div>
-
       <el-table v-loading="loading" :data="rows" data-testid="p4-tf-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
         <el-table-column label="用血单号" prop="applyNo" width="150"/>
         <el-table-column label="患者" min-width="140">
@@ -239,81 +169,7 @@
         </el-table-column>
         <el-table-column align="center" fixed="right" label="操作" width="250">
           <template #default="{ row }">
-            <el-button :icon="CircleCheck"
-                v-if="row.canApprove"
-                v-perm="'medtech:transfusion:audit'"
-                data-testid="p4-tf-approve"
-                link
-                type="success"
-                @click="openApprove(row)"
-            >
-              审批
-            </el-button>
-            <el-button :icon="FirstAidKit"
-                v-if="row.canCrossmatch"
-                v-perm="'medtech:transfusion:dispatch'"
-                data-testid="p4-tf-crossmatch"
-                link
-                type="warning"
-                @click="openCrossmatch(row)"
-            >
-              配血
-            </el-button>
-            <el-button :icon="FirstAidKit"
-                v-if="row.canIssue"
-                v-perm="'medtech:transfusion:dispatch'"
-                data-testid="p4-tf-issue"
-                link
-                type="primary"
-                @click="openIssue(row)"
-            >
-              发血
-            </el-button>
-            <el-dropdown trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="VideoPlay"
-                    v-if="(row.canStart) && hasPerm('medtech:transfusion:execute')"
-                    data-testid="p4-tf-start"
-                    @click="openStart(row)"
-                    divided
-                >开始输注</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Plus"
-                    v-if="(row.canFinish) && hasPerm('medtech:transfusion:execute')"
-                    data-testid="p4-tf-finish"
-                    @click="openFinish(row)"
-                >登记完成</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleCheck"
-                    v-if="(row.canReportReaction) && hasPerm('medtech:transfusion:execute')"
-                    data-testid="p4-tf-reaction"
-                    @click="openReaction(row)"
-                ><span style="color: var(--el-color-danger)">上报反应</span></el-dropdown-item>
-                <el-dropdown-item
-                    :icon="Edit"
-                    v-if="(row.canEdit) && hasPerm('medtech:transfusion:edit')"
-                    data-testid="p4-tf-edit"
-                    @click="openApply(row)"
-                >修改</el-dropdown-item>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="(row.canCancel) && hasPerm('medtech:transfusion:delete')"
-                    data-testid="p4-tf-cancel"
-                    @click="handleCancel(row)"
-                ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
-                <el-dropdown-item
-                    :icon="View"
-                    data-testid="p4-tf-detail"
-                    @click="openDetail(row)"
-                >详情</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -334,7 +190,7 @@
             @size-change="handleSearch"
         />
       </div>
-    </div>
+    </el-card>
 
     <!-- 发起 / 修改用血申请 -->
     <TransfusionApplyEdit
@@ -343,7 +199,6 @@
         :admission-label="admissionLabel"
         :admissions="admissions"
         :components="components"
-        :default-admission-id="filters.admissionId"
         :rh-types="RH_TYPES"
         :row="applyRow"
         @saved="reloadAfterSave"
@@ -428,7 +283,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Warning, View, CircleClose, Edit, CircleCheck, VideoPlay, FirstAidKit, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Warning, View, CircleClose, Edit, CircleCheck, VideoPlay, FirstAidKit} from '@element-plus/icons-vue'
 import {
   cancelTransfusion,
   getBloodComponentList,
@@ -446,6 +301,8 @@ import TransfusionIssue from './TransfusionIssue.vue';
 import TransfusionReaction from './TransfusionReaction.vue';
 import TransfusionStart from './TransfusionStart.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -480,7 +337,6 @@ const pageSize = ref(DEFAULT_PAGE_SIZE);
 const loading = ref(false);
 const unfinishedCount = ref(0);
 const filters = reactive({
-  admissionId: '',
   transfusionStatus: '',
   crossmatchStatus: '',
   bloodComponent: '',
@@ -492,7 +348,6 @@ const loadList = async () => {
   loading.value = true;
   try {
     const res = await getTransfusionApplyListPage({
-      admissionId: filters.admissionId || undefined,
       transfusionStatus: filters.transfusionStatus === '' ? undefined : filters.transfusionStatus,
       crossmatchStatus: filters.crossmatchStatus === '' ? undefined : filters.crossmatchStatus,
       bloodComponent: filters.bloodComponent === '' ? undefined : filters.bloodComponent,
@@ -574,7 +429,6 @@ const handleSearch = () => {
   loadList();
 };
 const resetFilters = () => {
-  filters.admissionId = '';
   filters.transfusionStatus = '';
   filters.crossmatchStatus = '';
   filters.bloodComponent = '';
@@ -664,4 +518,21 @@ onMounted(() => {
   loadList();
   loadUnfinishedCount();
 });
+
+// 用血审批按量分级到人（《医疗机构临床用血管理办法》第二十条）：3 级（≥1600ml）只医务科可签（auditMass），
+// 1/2 级归上级医师/科主任（audit）。前端只管按钮显隐，真闸门在 TransfusionApplyServiceImpl#approve
+const approvePermOf = (row) => (Number(row.approveLevel) >= 3 ? 'medtech:transfusion:auditMass' : 'medtech:transfusion:audit');
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, testid: 'p4-tf-detail', on: () => openDetail(row)},
+  {label: '审批', icon: CircleCheck, type: 'success', show: (row.canApprove) && hasPerm(approvePermOf(row)), testid: 'p4-tf-approve', on: () => openApprove(row)},
+  {label: '配血', icon: FirstAidKit, type: 'warning', show: (row.canCrossmatch) && (hasPerm('medtech:transfusion:dispatch')), testid: 'p4-tf-crossmatch', on: () => openCrossmatch(row)},
+  {label: '发血', icon: FirstAidKit, type: 'primary', show: (row.canIssue) && (hasPerm('medtech:transfusion:dispatch')), testid: 'p4-tf-issue', on: () => openIssue(row)},
+  {label: '开始输注', icon: VideoPlay, show: (row.canStart) && hasPerm('medtech:transfusion:execute'), testid: 'p4-tf-start', on: () => openStart(row)},
+  {label: '登记完成', icon: Plus, show: (row.canFinish) && hasPerm('medtech:transfusion:execute'), testid: 'p4-tf-finish', on: () => openFinish(row)},
+  {label: '上报反应', icon: CircleCheck, show: (row.canReportReaction) && hasPerm('medtech:transfusion:execute'), testid: 'p4-tf-reaction', on: () => openReaction(row)},
+  {label: '修改', icon: Edit, show: (row.canEdit) && hasPerm('medtech:transfusion:edit'), testid: 'p4-tf-edit', on: () => openApply(row)},
+  {label: '取消', icon: CircleClose, show: (row.canCancel) && hasPerm('medtech:transfusion:delete'), testid: 'p4-tf-cancel', on: () => handleCancel(row)},
+];
 </script>

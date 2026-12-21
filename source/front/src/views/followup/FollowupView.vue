@@ -119,53 +119,8 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="340">
               <template #default="{ row }">
-                <!-- 行点击会开详情弹框，操作列每个按钮必须 .stop，否则点「编辑」同时弹两个框 -->
-                <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情
-                </el-button>
-                <el-button :icon="row.revisitAppointId ? Operation : Operation" v-if="row.followupStatus !== 4" v-perm="'inpatient:followup:edit'"
-                           link type="warning" @click.stop="openRevisit(row)">
-                  {{ row.revisitAppointId ? '重约复诊号' : '生成复诊号' }}
-                </el-button>
-                <el-dropdown v-if="row.followupStatus !== 4" trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <template v-if="row.followupStatus === 1">
-                        <el-dropdown-item v-if="hasPerm('inpatient:followup:edit')" :icon="Edit"
-                                          @click.stop="openEdit(row)">编辑
-                        </el-dropdown-item>
-                        <el-dropdown-item :icon="Edit" v-if="(row.callStatus === 1) && hasPerm('inpatient:followup:edit')"
-                                          @click.stop="openCallResume(row)">回填外呼结果
-                        </el-dropdown-item>
-                        <el-dropdown-item :icon="Phone" v-else-if="hasPerm('inpatient:followup:edit')"
-                                          @click.stop="openCall(row)">电话外呼
-                        </el-dropdown-item>
-                        <el-dropdown-item :icon="VideoPlay" @click.stop="start(row)">开始</el-dropdown-item>
-                        <el-dropdown-item v-if="hasPerm('inpatient:followup:delete')" :icon="CircleClose"
-                                          @click.stop="cancel(row)">
-                          <span style="color: var(--el-color-danger)">取消</span>
-                        </el-dropdown-item>
-                      </template>
-                      <template v-else-if="row.followupStatus === 2">
-                        <el-dropdown-item :icon="Edit" v-if="(row.callStatus === 1) && hasPerm('inpatient:followup:edit')"
-                                          @click.stop="openCallResume(row)">回填外呼结果
-                        </el-dropdown-item>
-                        <el-dropdown-item :icon="Phone" v-else-if="hasPerm('inpatient:followup:edit')"
-                                          @click.stop="openCall(row)">电话外呼
-                        </el-dropdown-item>
-                        <el-dropdown-item :icon="CircleCheck" @click.stop="openComplete(row)">完成随访
-                        </el-dropdown-item>
-                      </template>
-                      <!-- 补发问卷：完成随访时没有启用模板会被后端跳过，这里给一条人工兜底 -->
-                      <el-dropdown-item v-else-if="(row.followupStatus === 3) && hasPerm('qc:survey:add')" :icon="Promotion"
-                                        @click.stop="openIssue(row)">补发问卷
-                      </el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
-              </template>
+                <OpCell :actions="opActions(row)"/>
+</template>
             </el-table-column>
           </el-table>
           <div class="pager">
@@ -191,9 +146,6 @@
                   <template #default="{ row }">{{ row.doneCount }}</template>
                 </el-table-column>
               </el-table>
-              <div class="text-xs text-gray-400 mt-2">
-                待办多可能是出院量大本就该多，所以同一行给出已完成 —— 一眼看出是「活多」还是「没干」。
-              </div>
             </div>
             <div>
               <div class="block-title">按随访方式分布</div>
@@ -201,9 +153,6 @@
                 <el-table-column label="随访方式" min-width="140" prop="name"/>
                 <el-table-column align="right" label="任务数" prop="count" width="100"/>
               </el-table>
-              <div class="text-xs text-gray-400 mt-2">
-                术后随访（出院时有手术记录）与复诊提醒由出院办理自动建单，慢病/用药指导多为手工新建。
-              </div>
             </div>
           </div>
         </el-tab-pane>
@@ -224,7 +173,6 @@
     <el-dialog v-model="completeVisible" title="完成随访" width="480px">
       <el-input v-model="completeResult" :rows="3" placeholder="随访结果（接通情况/患者反馈/处理）" type="textarea"/>
       <div class="text-xs text-gray-400 mt-2">
-        提交后系统会按当前启用的「出院随访」问卷自动发放一张满意度评价单，随访员在同一次通话里回收。
         没有启用中的问卷时随访照常完成，可在列表「补发问卷」人工兜底。
       </div>
       <template #footer>
@@ -271,7 +219,7 @@
  */
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Refresh, Search, Promotion, CircleCheck, Phone, Edit, CircleClose, VideoPlay, Operation, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Refresh, Search, Promotion, CircleCheck, Phone, Edit, CircleClose, VideoPlay, Operation, View} from '@element-plus/icons-vue'
 import {
   cancelFollowup,
   completeFollowup,
@@ -293,6 +241,8 @@ import FollowupSurveyIssue from './FollowupSurveyIssue.vue';
 import RevisitAppointDialog from '@/components/his/RevisitAppointDialog.vue';
 import {REVISIT_SOURCE} from '@/lib/revisitPolicy';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -519,6 +469,19 @@ onMounted(() => {
   loadList();
   loadStat();
 });
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+// 原下拉按随访状态分组，分组条件展开进各动作的 show，分组内互斥的「回填外呼结果 / 电话外呼」按 callStatus 二选一
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: row.revisitAppointId ? '重约复诊号' : '生成复诊号', icon: Operation, type: 'warning', show: (row.followupStatus !== 4) && hasPerm('inpatient:followup:edit'), on: () => openRevisit(row)},
+  {label: '编辑', icon: Edit, show: (row.followupStatus === 1) && hasPerm('inpatient:followup:edit'), on: () => openEdit(row)},
+  {label: '回填外呼结果', icon: Edit, show: [1, 2].includes(row.followupStatus) && row.callStatus === 1 && hasPerm('inpatient:followup:edit'), on: () => openCallResume(row)},
+  {label: '电话外呼', icon: Phone, show: [1, 2].includes(row.followupStatus) && row.callStatus !== 1 && hasPerm('inpatient:followup:edit'), on: () => openCall(row)},
+  {label: '开始', icon: VideoPlay, show: row.followupStatus === 1, on: () => start(row)},
+  {label: '完成随访', icon: CircleCheck, show: row.followupStatus === 2, on: () => openComplete(row)},
+  {label: '取消', icon: CircleClose, danger: true, show: (row.followupStatus === 1) && hasPerm('inpatient:followup:delete'), on: () => cancel(row)},
+  {label: '补发问卷', icon: Promotion, show: (row.followupStatus === 3) && hasPerm('qc:survey:add'), on: () => openIssue(row)},
+];
 </script>
 
 <style scoped>

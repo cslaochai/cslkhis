@@ -145,6 +145,27 @@
                            @current-change="handleStationPageChange" @size-change="handleStationSizeChange"/>
           </div>
         </el-tab-pane>
+
+        <!-- ===== 值班类型：全院总值班的「班线」定义（医疗/护理/行政各一条） ===== -->
+        <el-tab-pane v-if="tabVisible.dutyType" label="值班类型" name="dutyType">
+          <div class="tab-embed">
+            <DutyTypeView/>
+          </div>
+        </el-tab-pane>
+
+        <!-- ===== 值班点位：各科室的值班岗位（一线/二线/三线 × 白班/夜班） ===== -->
+        <el-tab-pane v-if="tabVisible.dutyPost" label="值班点位" name="dutyPost">
+          <div class="tab-embed">
+            <DutyPostView/>
+          </div>
+        </el-tab-pane>
+
+        <!-- ===== 人力配置标准：每班应到人数/岗位类别/资质要求 ===== -->
+        <el-tab-pane v-if="tabVisible.staffPlan" label="人力配置标准" name="staffPlan">
+          <div class="tab-embed">
+            <StaffPlanRuleView/>
+          </div>
+        </el-tab-pane>
       </el-tabs>
     </el-card>
 
@@ -167,7 +188,8 @@
 </template>
 
 <script setup>
-import {onMounted, ref} from 'vue';
+import {computed, onMounted, ref} from 'vue';
+import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Plus, Refresh, Search, Delete, Edit} from '@element-plus/icons-vue';
 import {getShiftListPage} from '@/api/appoint';
@@ -176,12 +198,27 @@ import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions';
 import {SCHEDULE_TYPE_TEXT, SHIFT_SCOPE_OPTIONS, SHIFT_SCOPE_TEXT} from '@/lib/scheduleShift';
 import {STATION_KIND_OPTIONS} from '@/lib/opdStation';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import {hasPerm} from '@/lib/perm';
 import OpdStationEdit from './OpdStationEdit.vue';
 import ScheduleDictAdd from './ScheduleDictAdd.vue';
 import ScheduleShiftEdit from './ScheduleShiftEdit.vue';
+import StaffPlanRuleView from './StaffPlanRuleView.vue';
+import DutyPostView from '@/views/duty/DutyPostView.vue';
+import DutyTypeView from '@/views/duty/DutyTypeView.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
+const route = useRoute();
+
+// ========== 排班字典管理：五册合并维护 ==========
+// 班次字典 / 公共工位 / 值班类型（全院总值班的班线）/ 值班点位（科室岗位）/ 人力配置标准
+// 后三册原为独立菜单，20261221 并入本页做 Tab，菜单只留本页一个入口，权限码原样保留在 Tab 上。
+const tabVisible = computed(() => ({
+  dutyType: hasPerm('org:dutyType:list'),
+  dutyPost: hasPerm('org:duty:list'),
+  staffPlan: hasPerm('staff:planRule:list'),
+}));
+const DICT_TABS = ['shift', 'station', 'dutyType', 'dutyPost', 'staffPlan'];
 
 // ========== 班次字典维护（查询/分页/新增/编辑） ==========
 // 已有班次的编辑只开放改名（时间/科室/类型是铺底口径，界面不可改）；
@@ -312,6 +349,11 @@ const loadDepartments = async () => {
 };
 
 onMounted(() => {
+  // 旧菜单地址（/duty-type、/duty-post、/staff-plan-rule）统一 redirect 到本页并带 tab 参数
+  const wantTab = String(route.query?.tab || '');
+  if (wantTab && DICT_TABS.includes(wantTab) && (wantTab === 'shift' || wantTab === 'station' || tabVisible.value[wantTab])) {
+    activeDictTab.value = wantTab;
+  }
   // 科室列表同时服务列表「适用科室」列与两个弹窗，必须同一份
   loadDepartments();
   loadShifts();
@@ -327,6 +369,16 @@ const handleDictTabChange = (name) => {
 </script>
 
 <style scoped>
+/* Tab 内嵌的独立配置页：本页外层已有卡片容器，内层卡片去掉边框与内边距，避免卡片套卡片 */
+.tab-embed :deep(.el-card) {
+  border: none;
+  box-shadow: none;
+}
+
+.tab-embed :deep(.el-card__body) {
+  padding: 0;
+}
+
 /* 表格线条加深一档：默认 --el-table-border-color #ebeef5 在投影/低对比屏上几乎看不见。
    只作用于本页两个字典表（班次/工位），slate-300 = #cbd5e1 */
 :deep(.el-table) {

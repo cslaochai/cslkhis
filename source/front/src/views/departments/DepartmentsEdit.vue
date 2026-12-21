@@ -1,152 +1,199 @@
 <template>
-  <el-dialog
-      v-model="visible"
-      :title="isEdit ? '编辑科室' : '新增科室'"
-      width="700px"
-  >
-    <el-form v-loading="detailLoading" ref="formRef" :model="formData" :rules="rules" label-width="100px">
-      <div class="grid grid-cols-2 gap-4">
-        <el-form-item label="科室名称" prop="deptName">
-          <el-input v-model="formData.deptName" placeholder="请输入科室名称"/>
-        </el-form-item>
-        <el-form-item label="上级科室">
-          <el-tree-select
-              v-model="formData.parentId"
-              :data="deptTree"
-              :props="{ label: 'deptName', value: 'id', children: 'children' }"
-              node-key="id"
-              :render-after-expand="false"
-              check-strictly
-              class="w-full"
-              clearable
-              placeholder="请选择上级科室（不选则为顶级）"
-          />
-        </el-form-item>
+  <div class="flex h-full min-h-0 flex-col">
+    <!-- 头部：层级路径 + 名称/编码/状态，右侧落保存 -->
+    <div class="flex items-start justify-between gap-3 border-b border-gray-100 px-4 py-3">
+      <div class="min-w-0">
+        <div class="truncate text-xs text-slate-400">{{ pathText }}</div>
+        <div class="mt-0.5 flex items-center gap-2">
+          <span class="truncate text-sm font-medium text-slate-800">{{ isNew ? '新增科室' : form.deptName }}</span>
+          <el-tag v-if="form.deptCode" effect="plain" size="small">{{ form.deptCode }}</el-tag>
+          <el-tag v-if="!isNew" :type="form.status === 1 ? 'success' : 'info'" size="small">
+            {{ form.status === 1 ? '正常' : '停用' }}
+          </el-tag>
+        </div>
       </div>
-      <div class="grid grid-cols-2 gap-4">
-        <el-form-item label="节点类型" prop="nodeType">
-          <el-select v-model="formData.nodeType" :fit-input-width="false" class="w-full"
-                     placeholder="请选择节点类型" @change="handleNodeTypeChange">
-            <el-option v-for="n in nodeTypeOptions" :key="n.value" :label="n.label" :value="n.value"/>
-          </el-select>
-        </el-form-item>
-        <!-- 服务范围与节点类型正交：片区/机构/行政后勤没有门诊/住院/急诊之分，选它就等于让片区再次混进科室 -->
-        <el-form-item label="科室类型" prop="deptType">
-          <el-select v-model="formData.deptType" :disabled="!serviceScopeEnabled" :fit-input-width="false"
-                     class="w-full" multiple
-                     :placeholder="serviceScopeEnabled ? '请选择科室类型' : '该节点类型不设服务范围'">
-            <el-option v-for="d in deptTypeOptions" :key="d.dictValue"
-                       :label="d.dictLabel" :value="Number(d.dictValue)"/>
-          </el-select>
-        </el-form-item>
+      <div class="flex shrink-0 items-center gap-2">
+        <el-button v-if="dirty" @click="handleRevert">撤销</el-button>
+        <el-button v-perm="'org:dept:add'" :disabled="!dirty" :loading="saving" type="primary" @click="handleSubmit">
+          保存
+        </el-button>
       </div>
-      <div class="grid grid-cols-2 gap-4">
-        <el-form-item label="排序号">
-          <el-input-number v-model="formData.sortOrder" :min="0" class="w-full"/>
+    </div>
+
+    <div v-loading="loading" class="min-h-0 flex-1 overflow-auto px-4 py-3">
+      <el-form v-if="ready" ref="formRef" :model="form" :rules="rules" label-width="96px">
+        <div class="grid grid-cols-2 gap-x-6">
+          <el-form-item label="上级科室">
+            <el-tree-select
+                v-model="form.parentId"
+                :data="parentTree"
+                :disabled="form.deptCode === '1001'"
+                :props="{ label: 'deptName', value: 'id', children: 'children' }"
+                :render-after-expand="false"
+                check-strictly
+                class="w-full"
+                clearable
+                node-key="id"
+                placeholder="不选则为顶级科室"
+            />
+          </el-form-item>
+
+          <el-form-item label="科室名称" prop="deptName">
+            <el-input v-model="form.deptName" placeholder="如：心血管内科" @change="form.deptName = (form.deptName || '').trim()"/>
+          </el-form-item>
+
+          <el-form-item label="科室编码">
+            <el-input :model-value="form.deptCode" disabled placeholder="保存后按上级编码自动生成"/>
+          </el-form-item>
+
+          <el-form-item label="节点类型" prop="nodeType">
+            <el-select v-model="form.nodeType" :fit-input-width="false" class="w-full" placeholder="请选择节点类型"
+                       @change="handleNodeTypeChange">
+              <el-option v-for="n in DEPT_NODE_TYPE_OPTIONS" :key="n.value" :label="n.label" :value="n.value"/>
+            </el-select>
+          </el-form-item>
+
+          <!-- 服务范围与节点类型正交：片区/机构/行政后勤没有门诊/住院/急诊之分 -->
+          <el-form-item label="科室类型" prop="deptType">
+            <el-select
+                v-model="form.deptType"
+                :disabled="!serviceScopeEnabled"
+                :fit-input-width="false"
+                :placeholder="serviceScopeEnabled ? '可多选' : '该节点类型不设服务范围'"
+                class="w-full"
+                multiple
+            >
+              <el-option v-for="d in deptTypeOptions" :key="d.dictValue" :label="d.dictLabel"
+                         :value="Number(d.dictValue)"/>
+            </el-select>
+          </el-form-item>
+
+          <el-form-item label="状态">
+            <el-radio-group v-model="form.status">
+              <el-radio :value="1">正常</el-radio>
+              <el-radio :value="0">停用</el-radio>
+            </el-radio-group>
+          </el-form-item>
+
+          <el-form-item label="排序号">
+            <el-input-number v-model="form.sortOrder" :min="0" class="w-full" controls-position="right"/>
+          </el-form-item>
+
+          <el-form-item label="位置">
+            <el-input v-model="form.location" placeholder="如：门诊楼A座3层"/>
+          </el-form-item>
+
+          <el-form-item label="联系电话">
+            <el-input v-model="form.contactPhone" placeholder="如：0731-8888xxxx"/>
+          </el-form-item>
+
+          <el-form-item label="科室负责人">
+            <EmployeeSelect v-model="form.deptLeaderId"
+                            :selected-label="personnelNames[String(form.deptLeaderId)]" placeholder="输入姓名搜索"/>
+          </el-form-item>
+
+          <!-- 门诊/排班审核只认本科室（BizClinicSourceServiceImpl / StaffScheduleServiceImpl 严格等值匹配，
+               不向上继承）：片区/机构/行政后勤上配了等于死数据，存量片区也确实全为空 -->
+          <el-form-item label="门诊审核人">
+            <EmployeeSelect v-if="serviceScopeEnabled" v-model="form.outpatientAuditorId"
+                            :selected-label="personnelNames[String(form.outpatientAuditorId)]"
+                            placeholder="未指定则停诊无人可审"/>
+            <p v-else class="my-0 text-xs leading-5 text-slate-400">
+              按科室生效，片区/机构不设
+            </p>
+          </el-form-item>
+
+          <el-form-item label="排班审核人">
+            <EmployeeSelect v-if="serviceScopeEnabled" v-model="form.scheduleAuditorId"
+                            :selected-label="personnelNames[String(form.scheduleAuditorId)]"
+                            placeholder="未指定则排班提交无人可审"/>
+            <p v-else class="my-0 text-xs leading-5 text-slate-400">
+              按科室生效，片区/机构不设
+            </p>
+          </el-form-item>
+
+          <!-- 护理排班三级链的审核权在片区（大科）节点，末级科室不再单独指定 -->
+          <el-form-item label="护理审核人">
+            <EmployeeSelect v-if="isNursingAreaNode" v-model="form.nursingAuditorId"
+                            :selected-label="personnelNames[String(form.nursingAuditorId)]" placeholder="输入姓名搜索"/>
+            <p v-else class="my-0 text-xs leading-5 text-slate-400">
+              末级科室不单独配置，由所属片区统一指定
+            </p>
+          </el-form-item>
+        </div>
+
+        <el-form-item label="科室简介">
+          <el-input v-model="form.deptDesc" :rows="3" placeholder="科室简介" type="textarea"/>
         </el-form-item>
-        <el-form-item label="位置">
-          <el-input v-model="formData.location" placeholder="如：门诊楼A座3层"/>
-        </el-form-item>
-      </div>
-      <div class="grid grid-cols-2 gap-4">
-        <el-form-item label="联系电话">
-          <el-input v-model="formData.contactPhone" placeholder="请输入联系电话"/>
-        </el-form-item>
-        <el-form-item label="状态">
-          <el-radio-group v-model="formData.status">
-            <el-radio :value="1">正常</el-radio>
-            <el-radio :value="0">停用</el-radio>
-          </el-radio-group>
-        </el-form-item>
-      </div>
-      <div class="grid grid-cols-2 gap-4">
-        <el-form-item label="科室负责人">
-          <el-select v-model="formData.deptLeaderId" :fit-input-width="false" class="w-full" clearable
-                     filterable
-                     placeholder="请选择科室负责人">
-            <el-option v-for="e in employeeList" :key="e.id"
-                       :label="`${e.empName}（${e.title || '无职称'}）`" :value="e.id"/>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="门诊审核人">
-          <el-select v-model="formData.outpatientAuditorId" :fit-input-width="false" class="w-full" clearable
-                     filterable
-                     placeholder="审本科室门诊排班的指定人">
-            <el-option v-for="e in employeeList" :key="e.id"
-                       :label="`${e.empName}（${e.title || '无职称'}）`" :value="e.id"/>
-          </el-select>
-        </el-form-item>
-      </div>
-      <div class="grid grid-cols-2 gap-4">
-        <el-form-item v-if="isNursingAreaNode" label="护理审核人">
-          <el-select v-model="formData.nursingAuditorId" :fit-input-width="false" class="w-full" clearable
-                     filterable
-                     placeholder="审本片区内各科室护理排班的指定人">
-            <el-option v-for="e in employeeList" :key="e.id"
-                       :label="`${e.empName}（${e.title || '无职称'}）`" :value="e.id"/>
-          </el-select>
-        </el-form-item>
-        <!-- 口径：护理排班三级链的审核权在片区（大科）节点，末级病区/临床科室不再单独指定 -->
-        <el-form-item v-else label="护理审核人">
-          <p class="my-0 text-xs leading-5 text-slate-500">
-            本科室是末级科室，不单独配置审核人，由所属护理片区统一指定审核人。
-          </p>
-        </el-form-item>
-        <el-form-item label="排班审核人">
-          <el-select v-model="formData.scheduleAuditorId" :fit-input-width="false" class="w-full" clearable
-                     filterable
-                     placeholder="审本科室全院岗位排班的指定人">
-            <el-option v-for="e in employeeList" :key="e.id"
-                       :label="`${e.empName}（${e.title || '无职称'}）`" :value="e.id"/>
-          </el-select>
-        </el-form-item>
-      </div>
-      <el-form-item label="科室简介">
-        <el-input v-model="formData.deptDesc" :rows="3" placeholder="请输入科室简介" type="textarea"/>
-      </el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button v-perm="'org:dept:add'" :loading="submitLoading" type="primary" @click="handleSubmit">确定
-      </el-button>
-      <el-button @click="visible = false">取消</el-button>
-    </template>
-  </el-dialog>
+
+        <!-- 诊室是科室自己的物理房间，就该挂在科室下面看：单开一个菜单查诊室，科室与诊室必然走散 -->
+        <div v-if="form.id && serviceScopeEnabled" class="mt-1 border-t border-gray-100 pt-3">
+          <div class="mb-2 flex items-center justify-between">
+            <span class="text-sm text-slate-700">
+              诊室
+              <span class="ml-1 text-xs font-normal text-slate-400">{{ rooms.length }} 间</span>
+            </span>
+            <el-button link size="small" type="primary" @click="goClinicRooms">维护诊室</el-button>
+          </div>
+          <el-table v-loading="roomsLoading" :data="rooms" :max-height="220" empty-text="该科室未建诊室" size="small">
+            <el-table-column label="诊室名称" min-width="150" prop="name"/>
+            <el-table-column label="地理位置" min-width="150" prop="location"/>
+            <el-table-column label="状态" width="72">
+              <template #default="{ row }">
+                <el-tag :type="row.status === 1 ? 'success' : 'info'" effect="plain" size="small">
+                  {{ row.status === 1 ? '启用' : '停用' }}
+                </el-tag>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </el-form>
+    </div>
+  </div>
 </template>
 
 <script setup>
-import {computed, reactive, ref, watch} from 'vue';
-import {ElMessage} from 'element-plus';
-import {createDepartment, getDepartmentDetail, getEmployeeList, updateDepartment} from '@/api/system';
+import {computed, nextTick, reactive, ref, watch} from 'vue';
+import {useRouter} from 'vue-router';
+import {ElMessage, ElMessageBox} from 'element-plus';
+import {createDepartment, getClinicRoomList, getDepartmentDetail, updateDepartment} from '@/api/system';
 import {deptTypeToArray} from '@/lib/deptType';
 import {DEPT_NODE_TYPE_OPTIONS, hasServiceScope} from '@/lib/deptNodeType';
+import EmployeeSelect from '@/components/his/EmployeeSelect.vue';
 
-// row 为空 = 新增，有值 = 修改（后端是同一个科室主档的 create/update，两侧字段与校验必须同一份）
+/**
+ * 科室维护面板：右侧常驻表单，新增与修改同一份（deptId 为空即新增，parentId 定上级）。
+ * 不再用弹框：树上的选中节点与表单是同一个对象，点节点即看，改动即存。
+ */
 const props = defineProps({
-  modelValue: {type: Boolean, default: false},
-  row: {type: Object, default: null},
+  // 要维护的科室；为空表示新增
+  deptId: {type: [String, Number], default: null},
+  // 新增时的上级科室 id，'0' = 顶级
+  parentId: {type: [String, Number], default: null},
   deptTree: {type: Array, default: () => []},
-  // 科室类型的唯一口径是字典 his_dept_type，由页面加载一次传下来（列表列同一份）
+  // 科室类型的唯一口径是字典 his_dept_type，由页面加载一次下传
   deptTypeOptions: {type: Array, default: () => []},
 });
-const emit = defineEmits(['update:modelValue', 'saved']);
-
-const visible = computed({
-  get: () => props.modelValue,
-  set: (v) => emit('update:modelValue', v),
-});
+const emit = defineEmits(['saved', 'dirty-change']);
+const router = useRouter();
 
 const formRef = ref(null);
-const submitLoading = ref(false);
-const detailLoading = ref(false);
-const isEdit = computed(() => !!props.row?.id);
+const loading = ref(false);
+const saving = ref(false);
+const ready = ref(false);
+// 载入时/保存后的内容指纹，用来判断「有没有真的改过」（保存钮无修改时置灰）
+const snapshot = ref('');
+// 最近一次从服务端载入的原值：撤销就是把它整条填回来，不重新请求
+const loaded = ref(null);
 
-const formData = reactive({
+const form = reactive({
   id: null,
   deptCode: '',
   deptName: '',
-  nodeType: '2', // 0-医疗机构 1-管理片区 2-临床科室 3-医技 4-药剂 5-行政后勤 6-医疗辅助 7-其他
-  deptType: [], // 多选，提交时 join(',')
-  parentId: 0,
+  // 0-医疗机构 1-管理片区 2-临床科室 3-医技科室 4-药剂科室 5-行政后勤 6-医疗辅助 7-其他
+  nodeType: '2',
+  deptType: [],
+  parentId: '0',
   sortOrder: 0,
   location: '',
   contactPhone: '',
@@ -157,9 +204,30 @@ const formData = reactive({
   deptDesc: '',
   status: 1,
 });
-// 该节点类型是否要填服务范围：片区/机构/行政后勤 不填（后端同样会拒绝给片区挂服务类型）
-const nodeTypeOptions = DEPT_NODE_TYPE_OPTIONS;
-const serviceScopeEnabled = computed(() => hasServiceScope(formData.nodeType));
+
+const isNew = computed(() => !form.id);
+
+/** 固定字段顺序的指纹：判断脏数据只认业务字段，id/编码这类回填项不参与 */
+const serialize = () => JSON.stringify([
+  form.deptName,
+  form.nodeType,
+  form.deptType,
+  form.parentId,
+  form.sortOrder,
+  form.location,
+  form.contactPhone,
+  form.deptLeaderId,
+  form.outpatientAuditorId,
+  form.nursingAuditorId,
+  form.scheduleAuditorId,
+  form.deptDesc,
+  form.status,
+].map(v => (v == null ? '' : String(v))));
+
+const dirty = computed(() => ready.value && serialize() !== snapshot.value);
+watch(dirty, v => emit('dirty-change', v));
+
+const serviceScopeEnabled = computed(() => hasServiceScope(form.nodeType));
 const rules = computed(() => ({
   deptName: [{required: true, message: '请输入科室名称', trigger: 'blur'}],
   nodeType: [{required: true, message: '请选择节点类型', trigger: 'change'}],
@@ -168,108 +236,260 @@ const rules = computed(() => ({
       ? [{required: true, message: '请选择科室类型', trigger: 'change'}]
       : [],
 }));
+
 const handleNodeTypeChange = () => {
-  if (!serviceScopeEnabled.value) formData.deptType = [];
+  if (!serviceScopeEnabled.value)
+    form.deptType = [];
 };
 
-const employeeList = ref([]);
-
-/**
- * 科室树里「被别的科室当父节点」的那批 id（护理片区/大科）。
- * 口径来自现有 deptTree，不新增接口：叶子判定 = 本节点在树上有下级，与后端
- * 「护理审核人只配在有下级的片区节点、末级科室往上找」同一事实。
- */
+/** 被别的科室当父节点的 id 集合（护理片区/大科），判定口径与后端「审核人只配在有下级的节点」一致 */
 const areaDeptIds = computed(() => {
   const ids = new Set();
-  const walk = (nodes) => {
-    (nodes || []).forEach((n) => {
-      const kids = (n.children || []).filter((c) => c && c.id !== undefined && c.id !== null);
-      if (kids.length) ids.add(String(n.id));
-      walk(kids);
-    });
-  };
+  const walk = (nodes) => (nodes || []).forEach((n) => {
+    const kids = (n.children || []).filter(c => c && c.id !== undefined && c.id !== null);
+    if (kids.length)
+      ids.add(String(n.id));
+    walk(kids);
+  });
   walk(props.deptTree);
   return ids;
 });
-/** 当前编辑的是不是护理片区/大科节点：只有它才配护理排班审核人（新增片区按节点类型直接判定） */
-const isNursingAreaNode = computed(() => formData.nodeType === '1'
-    || (!!formData.id && areaDeptIds.value.has(String(formData.id))));
-const loadEmployeeList = async () => {
-  try {
-    const res = await getEmployeeList({});
-    employeeList.value = res.data || [];
-  } catch (error) {
-    console.error('加载员工列表失败:', error);
+const isNursingAreaNode = computed(() => form.nodeType === '1'
+    || (!!form.id && areaDeptIds.value.has(String(form.id))));
+
+/** 上级候选：把自己与自己的子孙剪掉，避免选成环（成环后 buildDeptTree 会静默丢掉整棵子树） */
+const parentTree = computed(() => {
+  const selfId = form.id ? String(form.id) : null;
+  const prune = (nodes) => (nodes || [])
+      .filter(n => !selfId || String(n.id) !== selfId)
+      .map(n => ({...n, children: prune(n.children)}));
+  return prune(props.deptTree);
+});
+
+const trailTo = (nodes, id, trail = []) => {
+  for (const n of nodes || []) {
+    const next = [...trail, n];
+    if (String(n.id) === String(id))
+      return next;
+    const hit = trailTo(n.children, id, next);
+    if (hit)
+      return hit;
   }
+  return null;
+};
+const pathText = computed(() => {
+  if (isNew.value) {
+    const parentTrail = form.parentId == null || String(form.parentId) === '0'
+        ? []
+        : (trailTo(props.deptTree, form.parentId) || []);
+    return parentTrail.length
+        ? [...parentTrail.map(n => n.deptName), '新增下级科室'].join(' / ')
+        : '新增顶级科室';
+  }
+  const trail = trailTo(props.deptTree, form.id) || [];
+  return trail.map(n => n.deptName).join(' / ') || '—';
+});
+
+/**
+ * 已配人员的姓名（详情出参的 deptLeaderName / xxxAuditorName 冗余列）。
+ * 四个下拉都是远程搜索（components/his/EmployeeSelect.vue），候选里查不到的人靠它回显，
+ * 否则下拉框直接漏出 19 位主键。
+ */
+const personnelNames = ref({});
+
+/**
+ * 本科室的诊室（sys_clinic_room.dept_id）。
+ * 一个科室 0–8 间，属「一次性抓全量」不是分页查询，不发 count；切节点用序号丢弃过期响应。
+ */
+const rooms = ref([]);
+const roomsLoading = ref(false);
+let roomsSeq = 0;
+
+const loadRooms = async () => {
+  const seq = ++roomsSeq;
+  // 片区/机构/行政后勤名下不落诊室（诊室属末级业务科室），也不为未保存的新增态发请求
+  if (!form.id || !serviceScopeEnabled.value) {
+    rooms.value = [];
+    roomsLoading.value = false;
+    return;
+  }
+  roomsLoading.value = true;
+  try {
+    const res = await getClinicRoomList({deptId: form.id, pageNum: 1, pageSize: 200});
+    if (seq !== roomsSeq)
+      return;
+    rooms.value = res.code === 200 ? (res.data?.records || []) : [];
+  } catch (error) {
+    console.error('加载科室诊室失败:', error);
+    if (seq === roomsSeq)
+      rooms.value = [];
+  } finally {
+    if (seq === roomsSeq)
+      roomsLoading.value = false;
+  }
+};
+
+/** 去诊室管理继续维护：带上 deptId，落地即按本科室过滤（诊室管理页读 query.deptId） */
+const goClinicRooms = async () => {
+  if (dirty.value) {
+    try {
+      await ElMessageBox.confirm('当前科室有未保存的修改，离开后将丢失，是否继续？', '未保存提示', {
+        type: 'warning',
+        confirmButtonText: '放弃修改',
+        cancelButtonText: '继续编辑',
+      });
+    } catch (error) {
+      return;
+    }
+  }
+  router.push({path: '/system/clinicRoom', query: {deptId: String(form.id)}});
 };
 
 const resetForm = () => {
-  formData.id = null;
-  formData.deptCode = '';
-  formData.deptName = '';
-  formData.nodeType = '2';
-  formData.deptType = [];
-  formData.parentId = 0;
-  formData.sortOrder = 0;
-  formData.location = '';
-  formData.contactPhone = '';
-  formData.deptLeaderId = null;
-  formData.outpatientAuditorId = null;
-  formData.nursingAuditorId = null;
-  formData.scheduleAuditorId = null;
-  formData.deptDesc = '';
-  formData.status = 1;
+  form.id = null;
+  form.deptCode = '';
+  form.deptName = '';
+  form.nodeType = '2';
+  form.deptType = [];
+  // 顶级在表单里用 null 表达（下拉清空即顶级），提交前统一还原成 0
+  form.parentId = props.parentId == null || String(props.parentId) === '0' ? null : String(props.parentId);
+  form.sortOrder = 0;
+  form.location = '';
+  form.contactPhone = '';
+  form.deptLeaderId = null;
+  form.outpatientAuditorId = null;
+  form.nursingAuditorId = null;
+  form.scheduleAuditorId = null;
+  form.deptDesc = '';
+  form.status = 1;
+  personnelNames.value = {};
 };
 
-watch(visible, async (open) => {
-  if (!open) return;
-  resetForm();
+const fillFrom = (data) => {
+  form.id = data.id;
+  form.deptCode = data.deptCode || '';
+  form.deptName = data.deptName || '';
+  // 存量行没有节点类型时按临床科室回显，保存后即回填
+  form.nodeType = data.nodeType == null || data.nodeType === '' ? '2' : String(data.nodeType);
+  // 片区/机构/行政后勤本不设服务范围：存量行上残留的码值不展示（下拉里会露出裸码值），保存时按空串落库
+  form.deptType = hasServiceScope(form.nodeType) ? deptTypeToArray(data.deptType) : [];
+  form.parentId = data.parentId == null || String(data.parentId) === '0' ? null : String(data.parentId);
+  form.sortOrder = data.sortOrder ?? 0;
+  form.location = data.location || '';
+  form.contactPhone = data.contactPhone || '';
+  form.deptLeaderId = data.deptLeaderId == null ? null : String(data.deptLeaderId);
+  // 门诊/排班审核人只对业务科室有效：存量非业务节点上若残留 id 不展示（否则会当成真实审批权），保存时按 null 落库
+  form.outpatientAuditorId = serviceScopeEnabled.value && data.outpatientAuditorId != null
+      ? String(data.outpatientAuditorId) : null;
+  form.nursingAuditorId = data.nursingAuditorId == null ? null : String(data.nursingAuditorId);
+  form.scheduleAuditorId = serviceScopeEnabled.value && data.scheduleAuditorId != null
+      ? String(data.scheduleAuditorId) : null;
+  // 人员姓名回填：员工下拉里查不到该 id（离岗/非员工册）时用它兜底展示；被上面置空的字段不再进名单
+  personnelNames.value = {
+    ...(form.deptLeaderId != null ? {[form.deptLeaderId]: data.deptLeaderName} : {}),
+    ...(form.outpatientAuditorId != null ? {[form.outpatientAuditorId]: data.outpatientAuditorName} : {}),
+    ...(form.nursingAuditorId != null ? {[form.nursingAuditorId]: data.nursingAuditorName} : {}),
+    ...(form.scheduleAuditorId != null ? {[form.scheduleAuditorId]: data.scheduleAuditorName} : {}),
+  };
+  form.deptDesc = data.deptDesc || '';
+  form.status = data.status ?? 1;
+};
+
+const init = async () => {
+  // 首屏之后不再卸载表单：切节点只是回填值，重建整张表单（含四个选人控件）会让主线程明显卡顿
   formRef.value?.clearValidate();
-  if (!employeeList.value.length) await loadEmployeeList();
-  if (!props.row?.id) return;
-  detailLoading.value = true;
-  try {
-    const res = await getDepartmentDetail(props.row.id);
-    if (res.code === 200) {
-      Object.assign(formData, {
-        ...res.data,
-        // 存量行没有节点类型时按临床科室回显，保存后即被回填（不默认成片区，避免历史行被误判）
-        nodeType: res.data.nodeType == null || res.data.nodeType === '' ? '2' : String(res.data.nodeType),
-        deptType: deptTypeToArray(res.data.deptType),
-      });
+  loaded.value = null;
+  if (props.deptId) {
+    loading.value = true;
+    let ok = false;
+    try {
+      const res = await getDepartmentDetail(props.deptId);
+      if (res.code === 200 && res.data) {
+        loaded.value = res.data;
+        fillFrom(res.data);
+        ok = true;
+      }
+    } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
+    } finally {
+      loading.value = false;
     }
-  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
-  } finally {
-    detailLoading.value = false;
+    // 取数失败不复用上一个节点内容（否则可能把 A 节点改的东西存到 B 上）
+    if (!ok) {
+      ready.value = false;
+      return;
+    }
+  } else {
+    resetForm();
   }
-});
+  // 诊室列表跟着节点走，不阻塞表单渲染
+  loadRooms();
+  if (!ready.value) {
+    await nextTick();
+    ready.value = true;
+  }
+  await nextTick();
+  formRef.value?.clearValidate();
+  snapshot.value = serialize();
+};
+
+/** 撤销：回到本次载入的原值（新增态则回到空白初值），不发请求 */
+const handleRevert = async () => {
+  if (loaded.value)
+    fillFrom(loaded.value);
+  else
+    resetForm();
+  await nextTick();
+  formRef.value?.clearValidate();
+};
+
+watch(() => [props.deptId, props.parentId], init, {immediate: true});
 
 const handleSubmit = async () => {
   if (!formRef.value)
     return;
   try {
     await formRef.value.validate();
-  } catch {
+  } catch (error) {
     return;
   }
-  submitLoading.value = true;
+  saving.value = true;
   try {
-    // 提交前把数组转成逗号分隔字符串；非业务节点（片区/机构/行政）一律不带服务范围
+    const wasNew = isNew.value;
+    // 只送 DTO 认的字段：出参里的 nodeTypeText/各姓名冗余列不回传，未知属性一律不拼
     const payload = {
-      ...formData,
-      deptType: serviceScopeEnabled.value ? formData.deptType.join(',') : '',
+      id: form.id,
+      deptCode: form.deptCode,
+      deptName: (form.deptName || '').trim(),
+      nodeType: form.nodeType,
+      // 非业务节点（片区/机构/行政）一律不带服务范围，与后端拦截同口径
+      deptType: serviceScopeEnabled.value ? form.deptType.join(',') : '',
+      parentId: form.parentId == null || form.parentId === '' ? '0' : form.parentId,
+      sortOrder: form.sortOrder,
+      location: form.location,
+      contactPhone: form.contactPhone,
+      deptLeaderId: form.deptLeaderId,
+      // 门诊/排班审核按科室等值匹配，不向上继承：非业务节点一律不写，避免在片区上留死数据
+      outpatientAuditorId: serviceScopeEnabled.value ? form.outpatientAuditorId : null,
+      nursingAuditorId: isNursingAreaNode.value ? form.nursingAuditorId : null,
+      scheduleAuditorId: serviceScopeEnabled.value ? form.scheduleAuditorId : null,
+      deptDesc: form.deptDesc,
+      status: form.status,
     };
-    const res = isEdit.value ? await updateDepartment(payload) : await createDepartment(payload);
+    const res = wasNew ? await createDepartment(payload) : await updateDepartment(payload);
     if (res.code === 200) {
-      ElMessage.success(isEdit.value ? '修改成功' : '新增成功');
-      visible.value = false;
-      emit('saved');
-    } 
+      ElMessage.success(wasNew ? '新增成功' : '修改成功');
+      // 先落快照：父组件随后切到新节点时会重载表单，避免中间态被当成未保存
+      snapshot.value = serialize();
+      emit('saved', {
+        id: form.id,
+        isNew: wasNew,
+        parentId: payload.parentId,
+        deptName: payload.deptName,
+      });
+    }
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
   } finally {
-    submitLoading.value = false;
+    saving.value = false;
   }
 };
 </script>

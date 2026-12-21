@@ -1,13 +1,5 @@
 <template>
   <div>
-    <el-alert
-        :closable="false"
-        class="mb-3"
-        show-icon
-        title="市场调节价（体检套餐、特需服务等）由医院自主定价，但须「成本可查、价格备案、对外公示」：登记后先由财务科负责人复核成本测算与备案价，复核通过才能公示；公示期不少于 7 个工作日，公示期满才能对外执行，锁价 12 个月。"
-        type="info"
-    />
-
     <div class="flex flex-wrap items-center gap-3">
       <el-select v-model="subjectTypeFilter" class="!w-32" clearable placeholder="标的类型">
         <el-option :value="1" label="诊疗项目"/>
@@ -90,34 +82,7 @@
       <el-table-column label="锁价至" prop="lockUntil" width="110"/>
       <el-table-column fixed="right" label="操作" width="210">
         <template #default="{ row }">
-          <el-button :icon="Stamp" v-if="row.status === 1 && row.reviewStatus !== 1" v-perm="'finance:price:edit'" link
-                     type="warning"
-                     @click="handleSubmitReview(row)">{{ row.reviewStatus === 2 ? '重新复核' : '提交复核' }}
-          </el-button>
-          <el-button :icon="Promotion" v-if="row.status === 1 && row.reviewStatus === 1" v-perm="'finance:price:edit'"
-                     link type="primary"
-                     @click="openPublish(row)">公示
-          </el-button>
-          <el-button :icon="CircleCheck" v-if="row.status === 2" v-perm="'finance:price:edit'" link type="primary"
-                     @click="handleEffect(row)">生效
-          </el-button>
-          <el-button :icon="CircleClose" v-if="row.status !== 4" v-perm="'finance:price:edit'" link type="danger"
-                     @click="handleExpire(row)">作废
-          </el-button>
-          <el-dropdown trigger="click">
-            <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-              更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-            </el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-              <el-dropdown-item
-                  :icon="View"
-                  @click="openDetail(row)"
-                  divided
-              >详情</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+          <OpCell :actions="opActions(row)"/>
         </template>
       </el-table-column>
     </el-table>
@@ -277,7 +242,7 @@
 <script setup>
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, CircleClose, CircleCheck, Promotion, MoreFilled, ArrowDown, Stamp} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, View, CircleClose, CircleCheck, Promotion, Stamp} from '@element-plus/icons-vue'
 import {
   effectPriceFiling,
   expirePriceFiling,
@@ -290,6 +255,9 @@ import {
 import {checkupPackageListPage} from '@/api/checkup';
 import {formatMoney} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
+import OpCell from '@/components/his/OpCell.vue';
+import {hasPerm} from '@/lib/perm';
+
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -593,4 +561,13 @@ function handleSizeChange(size) {
 }
 
 onMounted(loadList);
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, on: () => openDetail(row)},
+  {label: row.reviewStatus === 2 ? '重新复核' : '提交复核', icon: Stamp, type: 'warning', show: (row.status === 1 && row.reviewStatus !== 1) && (hasPerm('finance:price:edit')), on: () => handleSubmitReview(row)},
+  {label: '公示', icon: Promotion, type: 'primary', show: (row.status === 1 && row.reviewStatus === 1) && (hasPerm('finance:price:edit')), on: () => openPublish(row)},
+  {label: '生效', icon: CircleCheck, type: 'primary', show: (row.status === 2) && (hasPerm('finance:price:edit')), on: () => handleEffect(row)},
+  {label: '作废', icon: CircleClose, type: 'danger', show: (row.status !== 4) && (hasPerm('finance:price:edit')), on: () => handleExpire(row)},
+];
 </script>

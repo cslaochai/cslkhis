@@ -168,50 +168,7 @@
       </el-table-column>
       <el-table-column label="操作" width="295" fixed="right">
         <template #default="{ row }">
-          <el-button :icon="View"
-            link
-            type="primary"
-            @click.stop="openDetail(row)">详情</el-button>
-          <el-button :icon="CircleCheck"
-            v-if="row.confirmStatus === 0"
-            v-perm="'ipd:diet:confirm'"
-            link
-            type="success"
-            data-testid="btn-accept"
-            @click.stop="confirmOne(row)">接收</el-button>
-          <el-button :icon="Edit" v-perm="'ipd:diet:edit'" link type="primary" data-testid="btn-edit-plan" @click.stop="openForm(row)">修改</el-button>
-          <el-dropdown
-              v-if="(row.planStatus === 1) && hasPerm('ipd:diet:edit')
-                    || (Number(row.needsMeal) === 1 && row.planStatus === 1) && hasPerm('ipd:meal:generate')
-                    || (Number(row.needsMeal) === 1)"
-              trigger="click">
-            <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-              更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-            </el-button>
-            <template #dropdown>
-              <el-dropdown-menu>
-              <el-dropdown-item
-                  :icon="CloseBold"
-                  v-if="(row.planStatus === 1) && hasPerm('ipd:diet:edit')"
-                  data-testid="btn-stop-plan"
-                  @click.stop="openStop(row)"
-                  divided
-              >停餐</el-dropdown-item>
-              <el-dropdown-item
-                  :icon="Plus"
-                  v-if="(Number(row.needsMeal) === 1 && row.planStatus === 1) && hasPerm('ipd:meal:generate')"
-                  data-testid="btn-generate-today"
-                  @click.stop="generateTodayMeal(row)"
-              >补今日餐</el-dropdown-item>
-              <el-dropdown-item
-                  :icon="Plus"
-                  v-if="Number(row.needsMeal) === 1"
-                  data-testid="btn-meal-of-plan"
-                  @click.stop="goMeal(row)"
-              >订餐</el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
+          <OpCell :actions="opActions(row)"/>
         </template>
       </el-table-column>
     </el-table>
@@ -243,6 +200,8 @@
 </template>
 
 <script setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -268,15 +227,7 @@ import DietPlanEdit from './DietPlanEdit.vue'
 import DietPlanReject from './DietPlanReject.vue'
 import DietPlanStop from './DietPlanStop.vue'
 import DietPlanDetail from './DietPlanDetail.vue'
-import {
-  CircleCheck,
-  CloseBold,
-  Edit,
-  Plus,
-  View,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {CircleCheck, CloseBold, Edit, Plus, View} from '@element-plus/icons-vue'
 import {hasPerm} from '@/lib/perm'
 
 /** 医嘱派生时文本解析不出饮食类型会落这个占位档，必须先改成真实饮食才允许接收 */
@@ -480,6 +431,16 @@ onMounted(() => {
   loadList()
   loadBaseData()
 })
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '接收', icon: CircleCheck, type: 'success', show: (row.confirmStatus === 0) && (hasPerm('ipd:diet:confirm')), testid: 'btn-accept', on: () => confirmOne(row)},
+  {label: '修改', icon: Edit, type: 'primary', show: hasPerm('ipd:diet:edit'), testid: 'btn-edit-plan', on: () => openForm(row)},
+  {label: '停餐', icon: CloseBold, show: (row.planStatus === 1) && hasPerm('ipd:diet:edit'), testid: 'btn-stop-plan', on: () => openStop(row)},
+  {label: '补今日餐', icon: Plus, show: (Number(row.needsMeal) === 1 && row.planStatus === 1) && hasPerm('ipd:meal:generate'), testid: 'btn-generate-today', on: () => generateTodayMeal(row)},
+  {label: '订餐', icon: Plus, show: Number(row.needsMeal) === 1, testid: 'btn-meal-of-plan', on: () => goMeal(row)},
+];
 </script>
 
 <style scoped>

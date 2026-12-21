@@ -150,40 +150,7 @@
         <el-table-column label="筛查人" prop="screenerName" width="100"/>
         <el-table-column fixed="right" label="操作" width="210">
           <template #default="{ row }">
-            <el-button :icon="View"
-                link
-                type="primary"
-                @click.stop="openDetail(row)">详情
-            </el-button>
-            <el-button :icon="Edit"
-                v-perm="'ipd:nutrition:screenEdit'"
-                data-testid="btn-edit-screen"
-                link
-                type="primary"
-                @click.stop="openForm(row)">修改
-            </el-button>
-            <el-button :icon="Promotion"
-                v-perm="'ipd:nutrition:consultApply'"
-                data-testid="btn-apply-consult"
-                link
-                type="primary"
-                @click.stop="openConsult(row)">发起营养会诊
-            </el-button>
-            <el-dropdown v-if="hasPerm('ipd:nutrition:screenDelete')" trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item v-if="hasPerm('ipd:nutrition:screenDelete')"
-                    :icon="Delete"
-                    data-testid="btn-delete-screen"
-                    @click.stop="doDelete(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">删除</span></el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -212,6 +179,8 @@
 </template>
 
 <script setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
@@ -229,14 +198,7 @@ import {
 import NutritionScreenEdit from './NutritionScreenEdit.vue'
 import NutritionScreenDetail from './NutritionScreenDetail.vue'
 import NutritionScreenConsult from './NutritionScreenConsult.vue'
-import {
-  Delete,
-  Edit,
-  Promotion,
-  View,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Delete, Edit, Promotion, View} from '@element-plus/icons-vue'
 import {hasPerm} from '@/lib/perm'
 
 const overview = ref({})
@@ -368,6 +330,14 @@ onMounted(() => {
   loadOverview()
   loadList()
 })
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => openDetail(row)},
+  {label: '修改', icon: Edit, type: 'primary', show: hasPerm('ipd:nutrition:screenEdit'), testid: 'btn-edit-screen', on: () => openForm(row)},
+  {label: '发起营养会诊', icon: Promotion, type: 'primary', show: hasPerm('ipd:nutrition:consultApply'), testid: 'btn-apply-consult', on: () => openConsult(row)},
+  {label: '删除', icon: Delete, show: hasPerm('ipd:nutrition:screenDelete'), testid: 'btn-delete-screen', on: () => doDelete(row)},
+];
 </script>
 
 <style scoped>

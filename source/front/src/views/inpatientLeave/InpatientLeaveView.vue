@@ -97,37 +97,7 @@
         </el-table-column>
         <el-table-column fixed="right" label="操作" width="300">
           <template #default="{ row }">
-            <el-button :icon="View" link type="primary" @click.stop="showDetail(row)">详情
-            </el-button>
-            <el-button :icon="Edit" link type="primary" v-if="Number(row.leaveStatus) === NS.PENDING" v-perm="'ipd:leave:add'" data-testid="lv-btn-edit" @click.stop="openForm(row)">编辑
-            </el-button>
-            <el-button :icon="CircleCheck" link v-if="Number(row.leaveStatus) === NS.PENDING" v-perm="'ipd:leave:edit'" :data-testid="'lv-approve-' + row.leaveNo" type="primary" @click.stop="openApprove(row)">审批
-            </el-button>
-            <el-dropdown
-                v-if="([NS.PENDING, NS.APPROVED].includes(Number(row.leaveStatus))) && hasPerm('ipd:leave:edit')
-                      || (Number(row.leaveStatus) === NS.APPROVED) && hasPerm('ipd:leave:print')"
-                trigger="click">
-              <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                <el-dropdown-item
-                    :icon="CircleClose"
-                    v-if="([NS.PENDING, NS.APPROVED].includes(Number(row.leaveStatus))) && hasPerm('ipd:leave:edit')"
-                    :data-testid="'lv-cancel-' + row.leaveNo"
-                    @click.stop="openCancel(row)"
-                    divided
-                ><span style="color: var(--el-color-danger)">取消</span></el-dropdown-item>
-                <el-dropdown-item
-                    v-if="(Number(row.leaveStatus) === NS.APPROVED) && hasPerm('ipd:leave:print')"
-                    :data-testid="'lv-print-' + row.leaveNo"
-                    :icon="Printer"
-                    @click.stop="onPrint(row)"
-                >备案单</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
       </el-table>
@@ -164,6 +134,8 @@
 </template>
 
 <script setup>
+
+import OpCell from '@/components/his/OpCell.vue';
 /**
  * 住院患者请假离院备案（菜单 320 / 路由 /inpatient-leave，后端 /patient/inpatient/leave）
  *
@@ -172,18 +144,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {
-  Plus,
-  Printer,
-  Refresh,
-  Search,
-  CircleClose,
-  CircleCheck,
-  Edit,
-  View,
-  MoreFilled,
-  ArrowDown
-} from '@element-plus/icons-vue'
+import {Plus, Printer, Refresh, Search, CircleClose, CircleCheck, Edit, View} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {patientGenderText} from '@/lib/patientGender'
@@ -403,4 +364,13 @@ onMounted(async () => {
   await loadDicts()
   await reloadAll()
 })
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', on: () => showDetail(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: (Number(row.leaveStatus) === NS.PENDING) && (hasPerm('ipd:leave:add')), testid: 'lv-btn-edit', on: () => openForm(row)},
+  {label: '审批', icon: CircleCheck, type: 'primary', show: (Number(row.leaveStatus) === NS.PENDING) && (hasPerm('ipd:leave:edit')), testid: 'lv-approve-' + row.leaveNo, on: () => openApprove(row)},
+  {label: '取消', icon: CircleClose, show: ([NS.PENDING, NS.APPROVED].includes(Number(row.leaveStatus))) && hasPerm('ipd:leave:edit'), testid: 'lv-cancel-' + row.leaveNo, on: () => openCancel(row)},
+  {label: '备案单', icon: Printer, show: (Number(row.leaveStatus) === NS.APPROVED) && hasPerm('ipd:leave:print'), testid: 'lv-print-' + row.leaveNo, on: () => onPrint(row)},
+];
 </script>

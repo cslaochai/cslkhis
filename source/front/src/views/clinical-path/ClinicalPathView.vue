@@ -52,29 +52,7 @@
             </el-table-column>
             <el-table-column fixed="right" label="操作" width="220">
               <template #default="{ row }">
-                <el-button :icon="View" link type="primary" @click="openTplView(row)">查看</el-button>
-                <el-button :icon="Edit" v-if="canEditPathway(row.status)" v-perm="'qc:clinicalPath:add'" data-testid="cp-tpl-edit-btn" link
-                           type="primary" @click="openTplEdit(row)">编辑
-                </el-button>
-                <el-button :icon="Promotion" v-if="canPublish(row.status)" v-perm="'qc:clinicalPath:add'" data-testid="cp-tpl-publish-btn" link
-                           type="success" @click="onPublish(row)">发布
-                </el-button>
-                <el-dropdown v-if="(canDeprecate(row.status)) && hasPerm('qc:clinicalPath:add')" trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                    <el-dropdown-item
-                        :icon="CircleClose"
-                        v-if="(canDeprecate(row.status)) && hasPerm('qc:clinicalPath:add')"
-                        data-testid="cp-tpl-deprecate-btn"
-                        @click="onDeprecate(row)"
-                        divided
-                    ><span style="color: var(--el-color-danger)">停用</span></el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
+                <OpCell :actions="opActions(row)"/>
               </template>
             </el-table-column>
             <template #empty>
@@ -136,7 +114,6 @@
               </template>
               <span v-else class="text-xs text-slate-400">在下方在院患者列表点一行选中患者</span>
             </div>
-            <div class="mt-1 text-xs text-slate-400">本页登记由质控办代录（来源记为「质控代录」）；知情同意书由经治医师在入径前与患者签署。</div>
             <el-table v-if="candidates.length" :data="candidates" class="mt-2" highlight-current-row
                       max-height="220" size="small" @row-click="pickCandidate">
               <el-table-column label="患者" prop="patientName" width="110"/>
@@ -408,7 +385,7 @@
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, View, CircleClose, Promotion, Edit, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, View, CircleClose, Promotion, Edit} from '@element-plus/icons-vue'
 import {
   deprecatePathway,
   enrollUpsert,
@@ -438,6 +415,8 @@ import ClinicalPathNoEnrollEdit from './ClinicalPathNoEnrollEdit.vue';
 import ClinicalPathTplDetail from './ClinicalPathTplDetail.vue';
 import ClinicalPathTplEdit from './ClinicalPathTplEdit.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -801,4 +780,12 @@ onMounted(async () => {
   await loadDicts();
   await loadTpl();
 });
+
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '查看', icon: View, type: 'primary', on: () => openTplView(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: (canEditPathway(row.status)) && (hasPerm('qc:clinicalPath:add')), testid: 'cp-tpl-edit-btn', on: () => openTplEdit(row)},
+  {label: '发布', icon: Promotion, type: 'success', show: (canPublish(row.status)) && (hasPerm('qc:clinicalPath:add')), testid: 'cp-tpl-publish-btn', on: () => onPublish(row)},
+  {label: '停用', icon: CircleClose, show: (canDeprecate(row.status)) && hasPerm('qc:clinicalPath:add'), testid: 'cp-tpl-deprecate-btn', on: () => onDeprecate(row)},
+];
 </script>

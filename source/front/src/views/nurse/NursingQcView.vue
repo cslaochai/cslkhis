@@ -205,32 +205,8 @@
             <el-table-column label="小结" min-width="200" prop="summary" show-overflow-tooltip/>
             <el-table-column align="center" fixed="right" label="操作" width="230">
               <template #default="{ row }">
-                <el-button :icon="View" data-testid="qc-ck-detail" link type="primary"
-                           @click.stop="openDetail(row)">详情
-                </el-button>
-                <el-button :icon="Edit" v-perm="PERM_EDIT" :disabled="Number(row.status) === 2" data-testid="qc-ck-edit" link
-                           type="primary" @click.stop="openEdit(row)">编辑
-                </el-button>
-                <el-button :icon="CircleCheck" v-if="Number(row.status) !== 2" v-perm="PERM_EDIT" data-testid="qc-ck-confirm" link
-                           type="success" @click.stop="changeStatus(row, 2)">确认
-                </el-button>
-                <el-button :icon="CircleClose" v-else v-perm="PERM_EDIT" data-testid="qc-ck-back" link type="warning"
-                           @click.stop="changeStatus(row, 1)">退回
-                </el-button>
-                <el-dropdown v-if="hasPerm(PERM_DELETE)" trigger="click">
-                  <el-button :icon="MoreFilled" link type="primary" style="margin-left: 8px" @click.stop>
-                    更多<el-icon class="el-icon--right"><ArrowDown/></el-icon>
-                  </el-button>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item v-if="hasPerm(PERM_DELETE)" :icon="Delete" data-testid="qc-ck-del"
-                                        @click.stop="removeCheck(row)">
-                        <span style="color: var(--el-color-danger)">删除</span>
-                      </el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
-              </template>
+                <OpCell :actions="opActions(row)"/>
+</template>
             </el-table-column>
           </el-table>
           <el-pagination :current-page="checkQuery.pageNum" :page-size="checkQuery.pageSize" :page-sizes="PAGE_SIZES"
@@ -454,7 +430,7 @@
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, View, MoreFilled, ArrowDown} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, View} from '@element-plus/icons-vue'
 import {
   deleteQcCheckById,
   deleteQcLedgerById,
@@ -479,6 +455,8 @@ import {DICT_TYPE, loadDictDataList} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
+import OpCell from '@/components/his/OpCell.vue';
+
 import {hasPerm} from '@/lib/perm';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -941,6 +919,14 @@ onMounted(async () => {
   await loadWards();
   await loadBoard();
 });
+// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+const opActions = (row) => [
+  {label: '详情', icon: View, type: 'primary', testid: 'qc-ck-detail', on: () => openDetail(row)},
+  {label: '编辑', icon: Edit, type: 'primary', testid: 'qc-ck-edit', disabled: Number(row.status) === 2, show: hasPerm(PERM_EDIT), on: () => openEdit(row)},
+  {label: '确认', icon: CircleCheck, type: 'success', testid: 'qc-ck-confirm', show: (Number(row.status) !== 2) && hasPerm(PERM_EDIT), on: () => changeStatus(row, 2)},
+  {label: '退回', icon: CircleClose, type: 'warning', testid: 'qc-ck-back', show: (Number(row.status) === 2) && hasPerm(PERM_EDIT), on: () => changeStatus(row, 1)},
+  {label: '删除', icon: Delete, danger: true, testid: 'qc-ck-del', show: hasPerm(PERM_DELETE), on: () => removeCheck(row)},
+];
 </script>
 
 <style scoped>

@@ -25,7 +25,7 @@
 24,20,"biz_adverse_event","不良事件上报","reporter_id","上报人员工ID","sys_employee","id","||--|{","N","A-数据全命中",61,61,1.0000,"命名+覆盖率",""
 25,20,"biz_adverse_event","不良事件上报","visit_id","关联就诊 biz_regist_info.id（可空）","biz_visit","visit_id","||--o{","Y","D-无数据可验证",0,0,,"命名+覆盖率",""
 26,8,"biz_ai_draft_diff","病历草稿AI留痕（草稿与终稿差异，SFT训练原料）","dept_id","接诊科室ID","sys_department","id","||--o{","Y","A-数据全命中",1,1,1.0000,"命名+覆盖率",""
-27,8,"biz_ai_draft_diff","病历草稿AI留痕（草稿与终稿差异，SFT训练原料）","doctor_id","终审医生ID","sys_employee","id","||--o{","Y","A-数据全命中",1,1,1.0000,"命名+覆盖率",""
+27,8,"biz_ai_draft_diff","病历草稿AI留痕（草稿与终稿差异，SFT训练原料）","doctor_id","终审医师ID","sys_employee","id","||--o{","Y","A-数据全命中",1,1,1.0000,"命名+覆盖率",""
 28,8,"biz_ai_draft_diff","病历草稿AI留痕（草稿与终稿差异，SFT训练原料）","patient_id","患者ID","biz_patient","id","||--o{","Y","A-数据全命中",1,1,1.0000,"命名+覆盖率",""
 29,8,"biz_ai_draft_diff","病历草稿AI留痕（草稿与终稿差异，SFT训练原料）","record_id","病历ID","biz_medical_record","id","||--|{","N","A-数据全命中",1,1,1.0000,"命名+覆盖率",""
 30,8,"biz_ai_draft_diff","病历草稿AI留痕（草稿与终稿差异，SFT训练原料）","regist_id","挂号ID","biz_appoint_info","id","||--o{","Y","A-数据全命中",1,1,1.0000,"命名+覆盖率",""

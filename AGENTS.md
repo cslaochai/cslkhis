@@ -24,7 +24,7 @@
 - **只有一个 Spring Boot 进程**：`his-web`（`com.his.HisApplication`，8080）。`his-ms-*` 是同一进程的库模块，**不各自启动、没有独立端口**。
 - 模块名带 `ms-` 前缀，包名不带：`his-ms-pharmacy` → `com.his.pharmacy`，`his-ms-medicaltech` → `com.his.medicaltech`，`his-ms-platform` → `com.his.platform`。
 - 公共层 `his-core-common` = `com.his.common.{base,util,utils,constant,enums,exception,support,validation,config,entity,vo,jackson,mq}`；跨模块契约 `his-core-spi` = `com.his.spi.{service,vo,dto}`。
-- **已删除，别再找、别再照抄调用方式**：`docs/sql/`、`run_8080.cmd`、`run8080.log`、`workspace/环境凭据.md`、`workspace/_gen_ddl_by_domain.mjs`、`_check_comment_coverage.mjs`、`_check_enum_label_api_gate.mjs`、`_check_enum_zero_ref.mjs`、`_check_dict_type_gate.mjs`、`_scan_eq_call_super.mjs`、`_scan_uninjected_fields.mjs`、`_scan_dep_field_names.py`、`_gate_entity_audit_columns.mjs`、`_gate_entity_base_match.mjs`、`_verify_entity_audit_columns.mjs`、`_verify_vo_narrow.mjs`、`_verify_view_split_ui.mjs`、`_probe_strip_default_safety.py`、`src/components/his/ModulePage.vue`。现存可跑门禁只有 5 个，见 §20。
+- **已删除，别再找、别再照抄调用方式**：`docs/sql/`、`run_8080.cmd`、`run8080.log`、`workspace/环境凭据.md`、`workspace/_gen_ddl_by_domain.mjs`、`_check_comment_coverage.mjs`、`_check_enum_label_api_gate.mjs`、`_check_enum_zero_ref.mjs`、`_check_dict_type_gate.mjs`、`_scan_eq_call_super.mjs`、`_scan_uninjected_fields.mjs`、`_scan_dep_field_names.py`、`_gate_entity_audit_columns.mjs`、`_gate_entity_base_match.mjs`、`_verify_entity_audit_columns.mjs`、`_verify_vo_narrow.mjs`、`_verify_view_split_ui.mjs`、`_probe_strip_default_safety.py`、`src/components/his/ModulePage.vue`。现存可跑门禁只有 6 个，见 §20。
 
 ---
 
@@ -87,6 +87,13 @@
       浏览器验收要自己写脚本（原 `_verify_view_split_ui.mjs` 已删）：弹框必须出现（判可见用 `getBoundingClientRect().height > 0`，
       **不能用 display!==none**——关闭的弹框仍留 DOM）、编辑/详情字段有真实值、控制台 0 报错。
 - **表格行点击开详情时，操作列按钮必须 `@click.stop`**；行详情弹框只读（`el-form :disabled` + 无确定键），编辑走独立按钮。
+- **表格操作列一律 `components/his/OpCell.vue`，「更多」不能常驻**：动作枚举成数组 `const opActions = (row) => [{label,icon,type,show,on,...}]`（第二列 `opActions2`），模板只写
+  `<OpCell :actions="opActions(row)"/>`（页面负责 `@click.stop` 的旧写法由组件吸收）。组件按**该行真实可用动作**收口：`show !== false` 的 ≤3 个**全部内联**、
+  **>3 个才出「更多」**（前 3 内联 + 下拉，下拉首项自动 `divided`，`danger` 走红字），0 个就整格空白——**禁止无条件挂 `<el-dropdown>` 更多**（老写法：`更多` 常驻、
+  里面只塞 1 个条目，甚至条目全被 `v-perm` 藏掉变成空下拉）。内联/下拉分界是可调参数 `OpCell.max`（默认 3），按页需要改 `max`，不要回退成手写 `v-if` 链。
+  权限判据用 `hasPerm('code')` 写进 `show`（与 `v-perm` 同源、fail-closed），只读动作（详情/查看/查看报告）排在数组最前，避免被挤进下拉。
+  机械判据：`node workspace/_check_op_more_gate.mjs` 必须 `GATE PASS`（操作列里残留手写「更多」下拉即 FAIL，同时打印「操作列 N 个 / 走 OpCell M 个」）。
+  运行时校验：每行「有更多 → 内联恰好 3；无更多 → 内联 ≤3」，脚本 `workspace/_verify_opcell_ui.mjs`（playwright-core + Edge，需 8080/3000 在跑）。
 - **复用优先级**：① `src/components/his/` 骨架与业务组件（38 个）② 同一表单第 2 次出现抽共用组件（带 `mode` 区分角色）③ 页面私有实现。
 - **选患者一律 `components/his/PatientSelect.vue`**（`v-model` + `@select`），禁止手写 el-select 搜索；预约场景用 `AppointmentPatientSelect.vue`。
 - **筛选条件 >3~4 个用 `.query-grid-wrap` + `.query-grid`**（口径见 `style.css`，参照 `views/today-visits/TodayVisitsView.vue`）：每条件固定
@@ -418,6 +425,13 @@ public enum XxxEnum {
   ```
 
 ## 8. 鉴权与敏感数据
+
+- **登录名（`sys_user.user_name`）= 姓名全拼，重名顺延 `base1`/`base2`**：唯一出处在
+  `his-ms-platform/.../utils/PinyinNameUtil#toUserNameBase`（pinyin4j，姓氏多音字纠正曾/单/解/仇/区/查/朴/覃/缪/尉…，`ü`→`v`，只留
+  `[a-z0-9]`，截 16 位给后缀留位）＋ `SysUserServiceImpl#uniqueUserName`（base 被占则 +1/+2…）。登录名前端只读、由后端生成。
+  **造数与铺底禁止再按工号拼**（历史按工号生成过 791 个 `e90001` 式账号，已在 596 号增量 SQL 全量改为拼音，19 个同音撞车加序号：
+  何秀英 `hexiuying` / 贺秀英 `hexiuying1`、江惠兰 `jianghuilan` / 姜惠兰 `jianghuilan1`）。改名前快照表 `sys_user_name_bak_20261221`；
+  `sys_login_log`/`sys_audit_log` 里的旧登录名是审计留档，不跟着改。
 
 ### 8.1 权限
 
@@ -913,12 +927,13 @@ grep -E "(//|\*+ ).*\b(biz|sys)_[a-z_]{3,}" --include=*.java -rn source/back_end
   simlab `18082`、SSL 网关 `8092`、MIG 网关 `8091`（见 `application-dev.yml` 的 base-url）。
 - **8099 是其他工具（Qoder）的验证实例，勿停勿动**；本项目只认 8080 + 3000。
 - dev 库：`192.168.88.132:3306/hn_biz_his`，账号口令见 `施工手册/环境凭据.md`（pymysql 只读/执行均可）。
-- **现存可跑门禁只有 5 个**（其余门禁脚本已删，别再找）：
+- **现存可跑门禁只有 6 个**（其余门禁脚本已删，别再找）：
   ```bash
   node workspace/_check_view_split_gate.mjs          # 视图拆分，GATE PASS
   node workspace/_check_script_less_dynamic_sql.mjs  # GATE PASS
   node workspace/_scan_tdz_use_before_decl.mjs       # TDZ 命中 = 0
   node workspace/_scan_frontend_batch_loops.mjs      # 本次改动 0 命中
+  node workspace/_check_op_more_gate.mjs             # 操作列「更多」收口（OpCell），GATE PASS
   python workspace/_scan_bean_cycles.py              # TOTAL cycles: 0
   ```
 - `workspace/node_modules` 只装了 `mysql2`；浏览器脚本靠 `../.workbuddy/node_modules/playwright-core`（`.workbuddy` 不入库）。
