@@ -1072,9 +1072,48 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
 
     @Override
     public List<UnitDayWorkingVO> listUnitDayWorking(LocalDate begin, LocalDate end) {
+        return foldUnitDay(baseMapper.groupWorkingByUnitShift(begin, end));
+    }
+
+    @Override
+    public List<StaffTypeDayWorkingVO> listStaffTypeDayWorking(LocalDate begin, LocalDate end) {
+        return foldStaffTypeDay(baseMapper.groupWorkingByUnitShift(begin, end));
+    }
+
+    @Override
+    public WeekWorkingVO weekWorking(LocalDate begin, LocalDate end) {
+        // 总览页原来对同一条聚合 SQL 分别取「岗位类别」与「单元」两套结果（两次全表聚合，实测各 200ms）；
+        // 这里一次扫描折出两套，口径与 listStaffTypeDayWorking / listUnitDayWorking 逐条一致。
+        List<StaffWorkingGroupVO> groups = baseMapper.groupWorkingByUnitShift(begin, end);
+        WeekWorkingVO vo = new WeekWorkingVO();
+        vo.setStaffTypeDays(foldStaffTypeDay(groups));
+        vo.setUnitDays(foldUnitDay(groups));
+        return vo;
+    }
+
+    private List<StaffTypeDayWorkingVO> foldStaffTypeDay(List<StaffWorkingGroupVO> groups) {
+        Map<String, StaffTypeDayWorkingVO> merged = new LinkedHashMap<>();
+        for (StaffWorkingGroupVO row : groups) {
+            LocalDate date = row.getScheduleDate();
+            Integer staffType = row.getStaffType();
+            String key = date + "|" + staffType;
+            StaffTypeDayWorkingVO vo = merged.get(key);
+            if (vo == null) {
+                vo = new StaffTypeDayWorkingVO();
+                vo.setStaffType(staffType);
+                vo.setScheduleDate(date);
+                vo.setWorkingCount(0L);
+                merged.put(key, vo);
+            }
+            vo.setWorkingCount(vo.getWorkingCount() + row.getCnt());
+        }
+        return new ArrayList<>(merged.values());
+    }
+
+    private List<UnitDayWorkingVO> foldUnitDay(List<StaffWorkingGroupVO> groups) {
         // 单元 × 日 = 聚合行再按 (date, org) 折叠（班次与岗位两个维度在这里合掉）
         Map<String, UnitDayWorkingVO> merged = new LinkedHashMap<>();
-        for (StaffWorkingGroupVO row : baseMapper.groupWorkingByUnitShift(begin, end)) {
+        for (StaffWorkingGroupVO row : groups) {
             LocalDate date = row.getScheduleDate();
             Integer orgType = row.getOrgType();
             Long orgId = row.getOrgId();
@@ -1085,26 +1124,6 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
                 vo.setOrgType(orgType);
                 vo.setOrgId(orgId);
                 vo.setOrgName(row.getOrgName());
-                vo.setScheduleDate(date);
-                vo.setWorkingCount(0L);
-                merged.put(key, vo);
-            }
-            vo.setWorkingCount(vo.getWorkingCount() + row.getCnt());
-        }
-        return new ArrayList<>(merged.values());
-    }
-
-    @Override
-    public List<StaffTypeDayWorkingVO> listStaffTypeDayWorking(LocalDate begin, LocalDate end) {
-        Map<String, StaffTypeDayWorkingVO> merged = new LinkedHashMap<>();
-        for (StaffWorkingGroupVO row : baseMapper.groupWorkingByUnitShift(begin, end)) {
-            LocalDate date = row.getScheduleDate();
-            Integer staffType = row.getStaffType();
-            String key = date + "|" + staffType;
-            StaffTypeDayWorkingVO vo = merged.get(key);
-            if (vo == null) {
-                vo = new StaffTypeDayWorkingVO();
-                vo.setStaffType(staffType);
                 vo.setScheduleDate(date);
                 vo.setWorkingCount(0L);
                 merged.put(key, vo);

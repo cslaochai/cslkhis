@@ -46,6 +46,7 @@ import com.his.workflow.mapper.FlowNodeMapper;
 import com.his.workflow.mapper.FlowSkipMapper;
 import com.his.workflow.mapper.FlowTaskMapper;
 import com.his.workflow.service.FlowRuntimeService;
+import com.his.workflow.support.FlowAssigneeMatcher;
 import com.his.workflow.support.FlowConditionEvaluator;
 import com.his.workflow.vo.FlowDispatchResultVO;
 import com.his.workflow.vo.FlowHistoryVO;
@@ -710,23 +711,12 @@ public class FlowRuntimeServiceImpl implements FlowRuntimeService {
     }
 
     private boolean canHandle(String assigneeExpr, CurrentUser user) {
-        if (!TextUtil.hasText(assigneeExpr) || user == null) {
+        if (user == null) {
             return false;
         }
-        String userId = user.getUserId() == null ? "" : user.getUserId().toString();
-        String employeeId = user.getEmployeeId() == null ? "" : user.getEmployeeId().toString();
-        String role = user.getCurrentRole() == null ? "" : user.getCurrentRole();
-        for (String entry : assigneeExpr.split("@@")) {
-            String item = entry.trim();
-            if (item.startsWith("user:") && (item.substring(5).equals(userId)
-                    || item.substring(5).equals(employeeId))) {
-                return true;
-            }
-            if (item.startsWith("role:") && item.substring(5).equals(role)) {
-                return true;
-            }
-        }
-        return false;
+        // 匹配口径收在 support/FlowAssigneeMatcher：铃铛计数（spi）与这里必须同一套，
+        // 各写一份就会出现「待办页有一条、铃铛数不到」
+        return FlowAssigneeMatcher.matches(assigneeExpr, user.getUserId(), user.getEmployeeId(), user.getCurrentRole());
     }
 
     private int requiredPassCount(FlowTask task, FlowNode node) {

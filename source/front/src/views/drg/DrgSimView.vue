@@ -108,6 +108,11 @@
     </el-card>
 
     <el-card class="table-card" shadow="never">
+      <div class="flex items-center gap-2 mb-2 text-xs text-gray-500">
+        <span>支付标准 = 权重 × 费率</span>
+        <span v-if="rate" class="text-gray-700">当前费率 <b>{{ Number(rate).toLocaleString() }}</b> 元/权重</span>
+        <span v-else class="text-red-500">费率未配置，支付标准与盈亏不计算</span>
+      </div>
       <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-testid="drg-result-table" stripe>
         <el-table-column label="患者" prop="patientName" width="100"/>
         <el-table-column label="主诊断" min-width="170" show-overflow-tooltip>
@@ -180,7 +185,7 @@
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
 import {DataAnalysis, Refresh, Search, VideoPlay} from '@element-plus/icons-vue'
-import {drgGroupList, drgResultListPage, drgSchemeHealth, drgSimulateBatch, drgSummaryList} from '@/api/drg';
+import {drgGroupList, drgResultListPage, drgSchemeHealth, drgSimulateBatch, drgSummaryList, drgWeightRate} from '@/api/drg';
 import {getDictDataMapList, getDrgDefaultVersion} from '@/api/system';
 import DrgSimEdit from './DrgSimEdit.vue';
 import {DICT_TYPE} from '@/lib/dict-cache';
@@ -213,6 +218,16 @@ const loadHealth = async () => {
     health.value = res?.data || null;
   } catch (e) {
     console.error('加载方案健康检查失败', e);
+  }
+};
+// ---------------- 费率（支付标准 = 权重 × 费率，费率取系统参数 drg.rate） ----------------
+const rate = ref('');
+const loadRate = async () => {
+  try {
+    const res = await drgWeightRate();
+    rate.value = res?.data?.rate || '';
+  } catch (e) {
+    console.error('加载 DRG 费率失败', e);
   }
 };
 // ---------------- 汇总 + 可模拟首页 ----------------
@@ -299,6 +314,7 @@ onMounted(async () => {
     console.error('加载 DRG 默认版本失败', e);
   }
   loadDicts();
+  loadRate();
   loadHealth();
   loadSummary();
   loadList();

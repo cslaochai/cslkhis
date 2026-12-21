@@ -93,7 +93,7 @@
   里面只塞 1 个条目，甚至条目全被 `v-perm` 藏掉变成空下拉）。内联/下拉分界是可调参数 `OpCell.max`（默认 3），按页需要改 `max`，不要回退成手写 `v-if` 链。
   权限判据用 `hasPerm('code')` 写进 `show`（与 `v-perm` 同源、fail-closed），只读动作（详情/查看/查看报告）排在数组最前，避免被挤进下拉。
   机械判据：`node workspace/_check_op_more_gate.mjs` 必须 `GATE PASS`（操作列里残留手写「更多」下拉即 FAIL，同时打印「操作列 N 个 / 走 OpCell M 个」）。
-  运行时校验：每行「有更多 → 内联恰好 3；无更多 → 内联 ≤3」，脚本 `workspace/_verify_opcell_ui.mjs`（playwright-core + Edge，需 8080/3000 在跑）。
+  运行时校验：每行「有更多 → 内联恰好 3；无更多 → 内联 ≤3」，脚本 `workspace/_verify_opcell_ui.mjs`（playwright-core + Edge，需前后端在跑；AI 用 §20 自有端口，勿占 8080/3000）。
 - **复用优先级**：① `src/components/his/` 骨架与业务组件（38 个）② 同一表单第 2 次出现抽共用组件（带 `mode` 区分角色）③ 页面私有实现。
 - **选患者一律 `components/his/PatientSelect.vue`**（`v-model` + `@select`），禁止手写 el-select 搜索；预约场景用 `AppointmentPatientSelect.vue`。
 - **筛选条件 >3~4 个用 `.query-grid-wrap` + `.query-grid`**（口径见 `style.css`，参照 `views/today-visits/TodayVisitsView.vue`）：每条件固定
@@ -924,17 +924,48 @@ grep -E "(//|\*+ ).*\b(biz|sys)_[a-z_]{3,}" --include=*.java -rn source/back_end
   git grep --cached -n -I -E "Feng123456!|his-system-jwt-secret|laochai:" -- .
   ```
   无输出才干净。⚠ `--cached` 必须排在模式串之前（放后面被当 revision，`fatal: unable to resolve revision`，闸没跑）。
-- **改了凭据配置必须重启实测**：起 8080 → 探 `/api/auth/info`（期望 401）→ `POST /auth/login` + `POST /system/dict/refreshCache`
+- **改了凭据配置必须重启实测**：起自己的后端实例（端口约定见 §20，勿占 8080）→ 探 `/api/auth/info`（期望 401）→ `POST /auth/login` + `POST /system/dict/refreshCache`
   （证明 DB 口令与 Redis 口令都真读到了）。
 
 ## 20. 本机验证环境与重启约定
 
-- **后端 8080 = IDEA 里直接 Run/Debug `his-web` 的 `com.his.HisApplication`**（当前是常驻调试进程，带 JDWP 与 async-profiler）。
+- **后端 8080 = `workspace/_run/his-backend.jar`（或 IDEA Run `com.his.HisApplication`）在跑的常驻实例**，同进程另开
+  actuator `18080`（`application.yml` 的 `management.server.port: ${HIS_MGMT_PORT:18080}`，**18080 不是空闲端口，是 HIS 自己的**）。
   历史上那个 `run_8080.cmd` 托管的独立实例**已废弃、文件已删**；要命令行重启就自己拼 `<各模块 target/classes>` classpath，别指望脚本。
-- 前端 3000 = vite dev（`source/front`，`npm run dev`）。验证可直接停旧进程重启，不必另开端口；前端文件热更新。
+- 前端 3000 = vite dev（`source/front`，`npm run dev`）；前端文件热更新。
+- **本机是「一个端口一条命」的多项目共存环境，AI 一律不得抢占、不得停掉、"先借后还"**。同一层级的兄弟项目各自常驻一套前后端
+  （见下表），任何一个数字被 AI 抢走 = 用户那边某个项目当场打不开。规则三条：
+  1. **启动前先探**：`Get-NetTCPConnection -LocalPort <p> -State Listen` 有输出就换号，不假设"看着像空的"。
+  2. **只用自己的号段**：后端 `18200–18299`、前端 `13200–13299`，从 +0 顺延；连续探 10 个都占着就停下问用户，别硬挤。
+  3. **测完就还**：进程退出 + `Get-NetTCPConnection -LocalPort <p> -State Listen` 无输出 + 临时 log/pid 删掉；
+     `npm run dev` 会拉子 node 进程，按端口反查 pid 后整树 `Stop-Process -Id <pid> -Force`，别只杀父进程。
+     同一任务内多次重启沿用自己那个号；任务结束仍占着端口 = 任务未完成。
+- **启动命令**（端口写命令上，不进 `vite.config.js` / `application-*.yml` 默认值）：
+  ```powershell
+  # 后端
+  java -jar <…>/his-backend.jar --spring.profiles.active=dev --server.port=18200 --management.server.port=18201
+  # 前端：VITE_API_TARGET 不设就退回 8080，等于借了用户的实例
+  $env:VITE_API_TARGET='http://localhost:18200'; npm run dev -- --port 13200 --strictPort
+  ```
+- **本机已登记端口（全部不许 AI 占、不许停）**：
+
+  | 项目 | 后端 | 前端 |
+  |---|---|---|
+  | `cslk`（本项目） | 8080 + actuator 18080 | 3000 |
+  | `csmis` | 8090 | 3100 |
+  | `csmig` | 8091 | 5174 |
+  | `csssl` | 8092 | 5175 |
+  | `cssimlab` | 18082 | 3200 |
+  | `cshsui` | — | 3211 |
+  | `chaipay` | 8099 | 5176 / 5177（商户端） |
+  | `chai_bank` | 8096 | 5179 |
+  | `csa-fault` | 18090 | 3101 |
+  | `medlens` / `yupi` / `xzyl` / `hn_biz_mes` | 8081（yupi） | 3000 / 3000 / 8000 / 5173 |
+
+  另有中间件与网关：MySQL 3306、Redis 6379、EMQX 1883、TDengine 6041、Milvus 19530；`mphelper` 4018/12900、Weixin 8011/14013-14023、
+  WorkBuddy 18488、IDEA 6189。表里没写的号段先探再用，探不到也不等于永久空闲。
 - **外部依赖都在 `192.168.88.132`**：MySQL 3306、Redis、EMQX 1883、TDengine 6041（REST）、Milvus 19530；本机另有
-  simlab `18082`、SSL 网关 `8092`、MIG 网关 `8091`（见 `application-dev.yml` 的 base-url）。
-- **8099 是其他工具（Qoder）的验证实例，勿停勿动**；本项目只认 8080 + 3000。
+  simlab `18082`、SSL 网关 `8092`、MIG 网关 `8091`（见 `application-dev.yml` 的 base-url）——这三个是**本项目要调的对方实例**，更不许停。
 - dev 库：`192.168.88.132:3306/hn_biz_his`，账号口令见 `施工手册/环境凭据.md`（pymysql 只读/执行均可）。
 - **现存可跑门禁只有 6 个**（其余门禁脚本已删，别再找）：
   ```bash

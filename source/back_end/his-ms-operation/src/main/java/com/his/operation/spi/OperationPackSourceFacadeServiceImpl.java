@@ -36,18 +36,28 @@ public class OperationPackSourceFacadeServiceImpl implements OperationPackSource
     private final BizOperationCountMapper countMapper;
 
     @Override
-    public List<OperationPackSourceVO> listRecentByDept(Long deptId, int days) {
-        if (deptId == null) {
-            // 取不到科室就不给看：放宽成 null 条件等于把全院手术单摊给任何护士
+    public List<OperationPackSourceVO> listRecentByOperator(Long employeeId, Long deptId, int days) {
+        if (employeeId == null && deptId == null) {
+            // 人和科室都取不到就不给看：放宽成全表条件等于把全院手术单摊给任何护士
             return List.of();
         }
         int back = days < 1 ? 7 : Math.min(days, 30);
         LocalDateTime since = LocalDateTime.now().minusDays(back);
         List<BizOperationApply> rows = applyMapper.selectList(new LambdaQueryWrapper<BizOperationApply>()
-                .eq(BizOperationApply::getApplyDeptId, deptId)
                 .eq(BizOperationApply::getDelFlag, 0)
                 .ne(BizOperationApply::getOperationStatus, OperationApplyStatusEnum.CANCELLED.getCode())
                 .ge(BizOperationApply::getCreateTime, since)
+                .and(x -> {
+                    if (employeeId != null) {
+                        x.eq(BizOperationApply::getScrubNurseId, employeeId)
+                                .or().eq(BizOperationApply::getCirculatingNurseId, employeeId);
+                        if (deptId != null) {
+                            x.or().eq(BizOperationApply::getApplyDeptId, deptId);
+                        }
+                    } else {
+                        x.eq(BizOperationApply::getApplyDeptId, deptId);
+                    }
+                })
                 .orderByDesc(BizOperationApply::getCreateTime)
                 .orderByDesc(BizOperationApply::getId)
                 .last("LIMIT 50"));

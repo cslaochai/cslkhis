@@ -532,7 +532,8 @@ const passwordForm = reactive({
   confirmPassword: '',
 })
 
-// 通知未读数（铃铛徽标）；列表与处置闭环统一在 /todos 统一待办页
+// 铃铛角标：未读站内信 + 待我处理的流程待办（后端 /system/message/unread/count 聚合，
+// 流程待办落在 biz_flow_task、不落站内信）；列表与处置闭环统一在 /todos 统一待办页
 const unreadCount = ref(0)
 
 // 实时时钟
@@ -541,6 +542,9 @@ const currentWeekday = ref('')
 const dayNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 let clockTimer = null
 let messagePollTimer = null
+// SSE 是否已降级成轮询：铃铛本来常驻 5 秒轮询（见 onMounted），
+// 但「未读数上涨就出声」只在 SSE 断线时生效，否则与推送帧的提示音叠成双响
+let messageStreamFallback = false
 
 // ========== 自助打卡胶囊按钮（顶栏右侧）==========
 // 状态机：none(未签到) → checkedIn(已签到未签退) → checkedOut(已签退)
@@ -957,6 +961,9 @@ onMounted(() => {
   clockTimer = setInterval(updateClock, 1000)
   connectMessageStream()
   connectIotAlarmStream()
+  // 铃铛角标 = 未读站内信 + 待我处理的流程待办：流程待办不落站内信，SSE 收不到帧，
+  // 只在断线时轮询会让「有待办、铃铛不亮」一直挂着，故常驻 5 秒刷新
+  messagePollTimer = setInterval(loadUnreadCount, 5000)
   loadMyAttendance()
 })
 
@@ -969,15 +976,22 @@ onUnmounted(() => {
 })
 
 /**
- * 消息实时通道：SSE 推送优先（新消息秒达），断线自动退回 5 秒轮询。
+ * 消息实时通道：SSE 推送优先（新消息秒达），负责「响铃 + 弹通知 + 触发角标重算」。
+ * 角标另有一条常驻 5 秒轮询（见 onMounted）：流程待办不落站内信，SSE 没有帧可推，
+ * 只靠推送会漏掉「只排了流程待办」的账号。
  * SSE 用原生 fetch 流（EventSource 带不了 Authorization 头，request.js 壳也不兼容），
- * 见 api/messageStream.js。降级是静默的：用户无感，只是回到「最多延迟 5 秒」。
+ * 见 api/messageStream.js。
  */
 const connectMessageStream = () => {
   closeMessageStream = openMessageStream({
     onMessage: (data) => {
       if (data.type !== 'new-message') return
-      unreadCount.value = typeof data.unread === 'number' && data.unread >= 0 ? data.unread : unreadCount.value + 1
+      // 帧能到 = 通道活着，轮询那边不用再补提示音（否则一次新消息会响两遍）
+      messageStreamFallback = false
+      // 推送帧里的 unread 只数站内信，不含流程待办（流程待办不落站内信）；
+      // 直接赋过去会把「未读消息 + 待我处理的流程待办」的角标打回去，故按聚合口径重拉一次。
+      // 声音与弹窗照旧立刻给。
+      loadUnreadCount()
       // 消息到达先出声再弹通知：急会诊(urgent)三连音、重要提醒(warning)双音、普通通知单短音
       playAlert(alertLevelOfSeverity(data.severity))
       ElNotification({
@@ -990,8 +1004,7 @@ const connectMessageStream = () => {
     onFallback: (reason) => {
       console.warn('消息 SSE 断开，退回轮询：', reason)
       closeMessageStream = null
-      if (messagePollTimer) return // 已在轮询，不重复降级
-      messagePollTimer = setInterval(loadUnreadCount, 5000)
+      messageStreamFallback = true // 轮询本就常驻，这里只是恢复「上涨出声」
     },
   })
 }
@@ -1078,10 +1091,10 @@ const loadUnreadCount = async () => {
   try {
     const res = await getUnreadCount()
     if (res.code === 200) {
-      const next = res.data || 0
-      // 降级轮询时也要出声（SSE 断线不能变成哑巴）：只在未读数上涨时响，
-      // 读消息导致的下落不响；SSE 正常时这里只是首屏初始化，不会双响
-      if (messagePollTimer && next > unreadCount.value) playAlert('info')
+      const next = Number(res.data) || 0
+      // 降级轮询时也要出声（SSE 断线不能变成哑巴）：只在角标上涨时响，
+      // 读消息导致的下落不响；SSE 正常时不响，避免与推送帧的提示音双响
+      if (messageStreamFallback && next > unreadCount.value) playAlert('info')
       unreadCount.value = next
     }
   } catch (error) {

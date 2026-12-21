@@ -12,7 +12,10 @@ import com.his.clinical.dto.ChronicPageQueryDTO;
 import com.his.clinical.dto.ChronicReviewDTO;
 import com.his.clinical.dto.ChronicUpsertDTO;
 import com.his.clinical.entity.BizChronicRecord;
+import com.his.clinical.entity.BizPrescription;
 import com.his.common.enums.ChronicConfirmStatusEnum;
+import com.his.common.enums.PrescriptionStatusEnum;
+import com.his.common.enums.YesOrNoEnum;
 import com.his.clinical.mapper.BizChronicRecordMapper;
 import com.his.clinical.mapper.BizPrescriptionMapper;
 import com.his.clinical.service.ChronicRecordService;
@@ -76,22 +79,32 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
     @Override
     public ChronicRecordListVO upsert(ChronicUpsertDTO dto) {
         var current = UserUtils.getCurrentUser();
-        // 认定是「谁有资格给谁定慢病」，不是随手打个标签：职称不够直接拒（医保飞检查这一条）
-        assertEnrollQualified();
         // 同患者同慢病唯一有效档案：过期档案不再允许「另建一条」顶替，只能走复审续期——
         // 建档是「首次评估」的凭据，续期是「再次评估」，两者分开留痕，才追得清谁在什么时候做的评估
+        //
+        // ⚠ 这道检查必须排在资质闸之前：他已经有上级医师认定过了，下级医师来点建档，
+        // 该听到的是「某某已认定、有效期到哪天、你不用再建」，而不是「你没资格」——
+        // 后者是答非所问，还会让人误以为认定白做了。
         List<BizChronicRecord> exist = bizChronicRecordMapper.selectList(new LambdaQueryWrapper<BizChronicRecord>()
                 .eq(BizChronicRecord::getPatientId, dto.getPatientId())
                 .eq(BizChronicRecord::getDiseaseCode, dto.getDiseaseCode())
                 .eq(BizChronicRecord::getConfirmStatus, ChronicConfirmStatusEnum.CONFIRMED.getCode()));
         if (!exist.isEmpty()) {
+            BizChronicRecord exist0 = exist.get(0);
+            String who = (exist0.getDoctorName() == null ? "" : exist0.getDoctorName())
+                    + (exist0.getValidFrom() == null ? "" : "（" + exist0.getValidFrom() + " 认定）");
             LocalDate today0 = LocalDate.now();
             boolean expired = exist.stream().anyMatch(r -> r.getValidTo() != null && r.getValidTo().isBefore(today0));
             if (expired) {
-                throw new BusinessException("该患者「" + dto.getDiseaseName() + "」档案已过期，请到「慢病档案与长处方台账」复审续期");
+                throw new BusinessException("该患者「" + dto.getDiseaseName() + "」档案由" + who
+                        + "，已于 " + exist0.getValidTo() + " 过期，请到「慢病档案与长处方台账」复审续期");
             }
-            throw new BusinessException("该患者已存在「" + dto.getDiseaseName() + "」的有效慢病档案，不可重复建档");
+            throw new BusinessException("该患者「" + dto.getDiseaseName() + "」已由" + who
+                    + "，有效期至 " + exist0.getValidTo() + "，无需重复建档");
         }
+        // 建档不设职称门槛：《长期处方管理规范（试行）》管的是「长期处方由谁开」，
+        // 没有「慢病建档由谁建」这回事。建档是随访管理动作（慢病专员、公卫医师、护士都在做），
+        // 卡主治会让随访档案建不起来；真正要卡资质的是首次开长处方，见 assertLongPrescriptionEligible。
         BizChronicRecord record = new BizChronicRecord();
         record.setRecordNo(redisSequenceService.generateChronicRecordNo());
         record.setPatientId(dto.getPatientId());
@@ -346,8 +359,8 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
         if (!Objects.equals(record.getConfirmStatus(), ChronicConfirmStatusEnum.CONFIRMED.getCode())) {
             throw new BusinessException("仅「已认定」的慢病档案可复审");
         }
-        // 复审 = 再认定一次，同一把资质闸：谁也没资格把别人的认定往后续一年
-        assertEnrollQualified();
+        // 复审 = 更新档案有效期 + 重新纳入年度随访，仍是管理动作（规范要求「长期处方患者每 3 个月复诊随访」），
+        // 不设职称门槛；开方时的资质校验在 assertLongPrescriptionEligible 里按首次/再次分别判。
         LocalDate today = LocalDate.now();
         LocalDate validTo = dto.getValidTo() != null ? dto.getValidTo() : today.plusMonths(VALID_MONTHS);
         if (!validTo.isAfter(today)) {
@@ -393,16 +406,21 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
         boolean qualified = ChronicEnrollScope.titleAllows(titleCode);
         vo.setQualified(qualified);
         if (!qualified) {
-            vo.setReason("慢病认定/复审须由主治（主管）医师及以上完成，当前职称「"
-                    + (TextUtil.hasText(vo.getTitleLabel()) ? vo.getTitleLabel() : "未维护") + "」；请由上级医师认定");
+            vo.setReason("首次开具长期处方须由与疾病相关专业、中级以上职称医师完成，当前职称「"
+                    + (TextUtil.hasText(vo.getTitleLabel()) ? vo.getTitleLabel() : "未维护")
+                    + "」；该患者已有过长处方的，可由本科室医师续开");
         }
         return vo;
     }
 
     /**
-     * 认定/复审共用的资质闸（业务规则，非入参校验）：走 Service 内部，不依赖 Controller 的 Bean Validation。
+     * 首次开具长期处方的资质闸（业务规则，非入参校验）。
+     *
+     * <p>《长期处方管理规范（试行）》政策解读：「原则上，首次长期处方应由二级以上医疗机构具有与疾病相关专业的
+     * 中级以上专业技术职务任职资格的医师开具……再次开具长期处方时，应由二级以上医疗机构疾病相关专业医师，
+     * 或基层医疗卫生机构医师开具。」——门槛只在「首次」，再次不卡职称。
      */
-    private void assertEnrollQualified() {
+    private void assertFirstLongRxQualified() {
         ChronicEnrollQualificationVO q = enrollQualification();
         if (!Boolean.TRUE.equals(q.getQualified())) {
             throw new BusinessException(q.getReason());
@@ -492,6 +510,17 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
         String nameAndText = name + " " + text;
         for (ChronicRecordListVO record : actives) {
             if (matchesDisease(record, code, nameAndText)) {
+                // 首张 vs 续开：《长期处方管理规范（试行）》只对「首次」要求与疾病相关专业的中级以上职称，
+                // 再次开具由疾病相关专业医师即可。判据取「该患者该病种是否已有未作废的长处方」，
+                // 不另立一张「是否首次」的标记——处方本身就是证据，标记只会跟处方脱节。
+                long opened = bizPrescriptionMapper.selectCount(new LambdaQueryWrapper<BizPrescription>()
+                        .eq(BizPrescription::getPatientId, patientId)
+                        .eq(BizPrescription::getIsLongPrescription, YesOrNoEnum.YES.getCode())
+                        .eq(BizPrescription::getLongPrescriptionDiseaseCode, record.getDiseaseCode())
+                        .ne(BizPrescription::getPrescriptionStatus, PrescriptionStatusEnum.CANCELLED.getCode()));
+                if (opened == 0) {
+                    assertFirstLongRxQualified();
+                }
                 return record;
             }
         }

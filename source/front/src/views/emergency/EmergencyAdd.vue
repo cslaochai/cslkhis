@@ -22,7 +22,7 @@
         <el-form-item label="选择患者" required>
           <PatientSelect
               v-model="addForm.patientId"
-              placeholder="姓名 / 患者号 / 手机号 / 身份证号"
+              placeholder="姓名开头 / 患者号 / 手机号 / 身份证号"
               @select="handlePatientSelect"
           />
         </el-form-item>

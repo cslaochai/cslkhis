@@ -6,6 +6,7 @@ import com.his.charge.dto.ArrearsBoardQueryDTO;
 import com.his.charge.dto.ArrearsPolicyUpsertDTO;
 import com.his.charge.mapper.BizArrearsPolicyMapper;
 import com.his.charge.service.ArrearsControlService;
+import com.his.charge.support.ArrearsBoardCache;
 import com.his.charge.support.ArrearsPolicySettings;
 import com.his.charge.vo.ArrearsPatientVO;
 import com.his.charge.vo.ArrearsPolicyVO;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +41,8 @@ public class ArrearsControlServiceImpl implements ArrearsControlService {
     private final BizArrearsPolicyMapper bizArrearsPolicyMapper;
 
     private final ArrearsPolicySettings arrearsPolicySettings;
+
+    private final ArrearsBoardCache arrearsBoardCache;
 
     private final GreenChannelFacadeService greenChannelFacadeService;
 
@@ -73,20 +77,52 @@ public class ArrearsControlServiceImpl implements ArrearsControlService {
         return getPolicy();
     }
 
+    /**
+     * 榜单：一次聚合取全量在院欠费（约 1100 行，0.6 秒），命中缓存则 0 次查询；
+     * 关键字、排序、分页全在内存做，不再让 MP 分页把 4.8 秒的聚合跑两遍（count + 数据）。
+     */
     @Override
     public IPage<ArrearsPatientVO> arrearsBoard(ArrearsBoardQueryDTO query) {
         String kw = query.getKeyword() == null ? null : query.getKeyword().trim();
         if (kw != null && kw.isEmpty()) {
             kw = null;
         }
-        IPage<ArrearsPatientVO> page = bizArrearsPolicyMapper.selectArrearsBoard(
-                new Page<>(query.getPageNum(), query.getPageSize()), kw);
-        fillGreenChannel(page.getRecords());
+        List<ArrearsPatientVO> all = listAll();
+        final String keyword = kw;
+        List<ArrearsPatientVO> matched = keyword == null ? all : all.stream()
+                .filter(vo -> contains(vo.getPatientName(), keyword) || contains(vo.getPatientNo(), keyword))
+                .collect(Collectors.toList());
+
+        int pageNum = query.getPageNum();
+        int pageSize = query.getPageSize();
+        Page<ArrearsPatientVO> page = new Page<>(pageNum, pageSize);
+        page.setTotal(matched.size());
+        int from = Math.min((pageNum - 1) * pageSize, matched.size());
+        int to = Math.min(from + pageSize, matched.size());
+        page.setRecords(new ArrayList<>(matched.subList(from, to)));
         return page;
     }
 
+    private boolean contains(String text, String kw) {
+        return text != null && text.contains(kw);
+    }
+
     /**
-     * 绿色通道批量回填：只查当前页的入院ID（一次 IN 查询），页面据此显示「绿色通道·不停费」。
+     * 全量榜单：先看缓存，未命中再聚合 + 回填绿色通道后写缓存。
+     */
+    private List<ArrearsPatientVO> listAll() {
+        List<ArrearsPatientVO> cached = arrearsBoardCache.get();
+        if (cached != null) {
+            return cached;
+        }
+        List<ArrearsPatientVO> rows = bizArrearsPolicyMapper.selectArrearsBoardList();
+        fillGreenChannel(rows);
+        arrearsBoardCache.put(rows);
+        return rows;
+    }
+
+    /**
+     * 绿色通道批量回填：一次 IN 查询取全量榜单患者的通道标记（缓存里一并存，翻页不再查）。
      */
     private void fillGreenChannel(List<ArrearsPatientVO> records) {
         if (records == null || records.isEmpty()) {

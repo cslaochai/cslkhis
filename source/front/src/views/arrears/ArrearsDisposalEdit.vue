@@ -23,15 +23,11 @@
       </el-form-item>
       <el-form-item label="申请金额" prop="applyAmount">
         <el-input-number v-model="form.applyAmount" :max="maxAmount" :min="0.01" :precision="2" class="!w-56"/>
-        <span class="text-gray-400 text-xs ml-2">不得超过当前欠费额</span>
       </el-form-item>
       <el-form-item label="申请理由" prop="reason">
-        <el-input v-model="form.reason" :rows="4" maxlength="500" placeholder="写清临床情况与费用处置依据（审批人据此判断合理性）"
+        <el-input v-model="form.reason" :rows="4" maxlength="500" placeholder="写清临床情况与费用处置依据"
                   show-word-limit type="textarea"/>
       </el-form-item>
-      <el-alert :closable="false" show-icon type="info">
-        <template #title>提交后进「统一待办」：先由医务科审核临床合理性，再由财务科审批金额；两级签完才可在欠费管控页核销</template>
-      </el-alert>
     </el-form>
     <template #footer>
       <el-button @click="close">取消</el-button>

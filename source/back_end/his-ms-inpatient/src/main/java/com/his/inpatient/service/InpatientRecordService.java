@@ -91,4 +91,15 @@ public interface InpatientRecordService {
      * @return 本轮实际发送催办条数
      */
     int remindOverdueDrafts(int limit);
+
+    /**
+     * 「应建而未建」出院记录扫描：出院满 24 小时、该住院一份出院记录都没有的病例，
+     * 催主管医师补写并签名（24h 判重，出院记录签名后闭环），并在病案质控落一张 F08 时限缺陷单。
+     *
+     * <p>与 {@link #remindOverdueDrafts} 分工：那份管「草稿挂着不提交」，这份管「整份没写」。
+     *
+     * @param limit 单批上限
+     * @return 本轮实际发送催办条数
+     */
+    int remindMissingDischargeRecords(int limit);
 }

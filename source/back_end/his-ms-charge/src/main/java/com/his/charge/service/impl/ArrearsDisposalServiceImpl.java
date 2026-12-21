@@ -10,6 +10,7 @@ import com.his.charge.entity.BizArrearsDisposal;
 import com.his.charge.mapper.BizArrearsDisposalMapper;
 import com.his.charge.service.ArrearsDisposalService;
 import com.his.charge.service.InpatientAccountService;
+import com.his.charge.support.ArrearsBoardCache;
 import com.his.charge.vo.ArrearsDisposalVO;
 import com.his.common.base.PageResult;
 import com.his.common.entity.CurrentUser;
@@ -67,6 +68,7 @@ public class ArrearsDisposalServiceImpl extends ServiceImpl<BizArrearsDisposalMa
     private final GreenChannelFacadeService greenChannelFacadeService;
     private final RedisSequenceService redisSequenceService;
     private final FlowFacadeService flowFacadeService;
+    private final ArrearsBoardCache arrearsBoardCache;
 
     @Override
     public PageResult<ArrearsDisposalVO> listPage(ArrearsDisposalPageQueryDTO query) {
@@ -168,6 +170,8 @@ public class ArrearsDisposalServiceImpl extends ServiceImpl<BizArrearsDisposalMa
         log.info("[欠费处置] 核销落账：申请={} 入院={} 金额={} 方式={} 核销人={}",
                 disposal.getDisposalNo(), disposal.getAdmissionId(), disposal.getApplyAmount(),
                 ArrearsDisposalTypeEnum.getLabel(disposal.getDisposalType()), operator.getRealName());
+        // 核销直接改欠费额：榜单缓存必须立刻失效，否则收费员一分钟内还看到核销前的欠费
+        arrearsBoardCache.evict();
         return true;
     }
 

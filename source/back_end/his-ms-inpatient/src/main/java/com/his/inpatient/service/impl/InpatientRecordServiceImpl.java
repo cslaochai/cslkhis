@@ -30,7 +30,9 @@ import com.his.inpatient.vo.InpatientRecordDetailVO;
 import com.his.inpatient.vo.InpatientRecordLogVO;
 import com.his.inpatient.vo.RecordQualityStatVO;
 import com.his.inpatient.vo.InpatOverdueDraftVO;
+import com.his.inpatient.vo.InpatMissingDischargeRecordVO;
 import com.his.inpatient.vo.InpatDraftOverduePayloadVO;
+import com.his.inpatient.vo.InpatDischargeMissingPayloadVO;
 import com.his.common.vo.CodeOptionVO;
 import com.his.spi.vo.WardVO;
 import com.his.spi.dto.SignCommandDTO;
@@ -38,6 +40,8 @@ import com.his.common.entity.CurrentUser;
 import com.his.common.support.EmpTitleCode;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.EmrSignatureFacadeService;
+import com.his.spi.service.QcMissingDischargeRecordFacadeService;
+import com.his.spi.dto.QcMissingDischargeRecordDTO;
 import com.his.spi.service.SysMessageService;
 import com.his.spi.service.SystemFacadeService;
 import com.his.common.utils.UserUtils;
@@ -47,6 +51,7 @@ import com.his.spi.vo.RoleBriefVO;
 import com.his.spi.vo.SignatureVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -96,6 +101,18 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
      * 超时草稿催办消息投递（窄端口，跨模块只发消息不碰对方表）
      */
     private final SysMessageService sysMessageService;
+    /**
+     * 病案时限缺陷登记（窄端口，实现在 his-ms-clinical）：出院记录整份缺失 → 落一张 F08 质控单。
+     * 质控单落库归质控域，住院侧只提供「谁、超时多久」这些事实。
+     */
+    private final QcMissingDischargeRecordFacadeService qcMissingDischargeRecordFacadeService;
+
+    /**
+     * 出院记录「应建而未建」回看窗口（天）。
+     * <p>只兜近期：首次上线若扫全库，历史存量会一次性变成几百条催办 + 几百张质控单。
+     */
+    @Value("${his.discharge.missing-record-lookback-days:7}")
+    private int missingRecordLookbackDays;
 
     // 保存（新增 / 修改）
 
@@ -615,6 +632,17 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
                 r.setSignedTime(sig.getSignedTime());
                 bizInpatientRecordMapper.updateById(r);
                 backfillDischargeRecord(r);
+                // 出院记录补齐签名 → 闭环「出院记录超时未建」催办。
+                // 判重键是入院ID（这份缺陷按住院记，不按文书记），与扫描侧的 bizId 一致。
+                if (Objects.equals(InpatientRecordTypeEnum.DISCHARGE_RECORD.getCode(), r.getRecordType())
+                        && r.getAdmissionId() != null) {
+                    try {
+                        sysMessageService.closeTodoByBiz(BizTypeEnum.INPAT_DISCHARGE_MISSING.getType(),
+                                r.getAdmissionId(), 1);
+                    } catch (Exception ex) {
+                        log.warn("[提交收尾] 关闭出院记录超时未建待办失败 admissionId={}", r.getAdmissionId(), ex);
+                    }
+                }
             }
             BizInpatientRecordLog row = actionLog(r, "提交");
             row.setUserId(empId);
@@ -1214,6 +1242,130 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
             log.info("[住院文书催办] 超时草稿候选 {} 份，本轮催办 {} 份", candidates.size(), reminded);
         }
         return reminded;
+    }
+
+    /**
+     * 出院记录「应建而未建」扫描：出院满 24 小时仍一份出院记录都没有 → 催主管医师补写并签名 + 落 F08 质控单。
+     *
+     * <p>只从病案首页捞人：这类病例没有任何文书行，文书表扫不到；首页每次住院必有一份，
+     * 患者/科室/离院方式都是现成快照 —— 这也是质控单挂首页的原因。
+     */
+    @Override
+    public int remindMissingDischargeRecords(int limit) {
+        int batch = Math.min(Math.max(limit, 1), 200);
+        int lookbackDays = Math.max(missingRecordLookbackDays, 1);
+        List<InpatMissingDischargeRecordVO> candidates =
+                bizInpatientRecordMapper.selectMissingDischargeRecordCandidates(batch, lookbackDays);
+        if (candidates.isEmpty()) {
+            return 0;
+        }
+        Map<Long, Boolean> clinicianCache = new HashMap<>();
+        Map<Long, EmployeeBriefVO> deptReceiverCache = new HashMap<>();
+        int reminded = 0;
+        for (InpatMissingDischargeRecordVO row : candidates) {
+            // 质控先落：收件人离岗、科室找不到接手人这些情况都可能让催办发不出去，
+            // 但「这份病案缺出院记录」是客观事实，不能因为没人可催就不登记缺陷。
+            reportMissingDischargeQc(row);
+
+            Long receiverId = row.getDoctorId();
+            String receiverName = row.getDoctorName();
+            if (!isActiveClinician(receiverId, clinicianCache)) {
+                EmployeeBriefVO fallback = resolveDeptClinician(row.getDeptId(), clinicianCache, deptReceiverCache);
+                if (fallback == null) {
+                    log.warn("[出院记录补录催办] 跳过：主管医师 {}（{}）不在临床岗位，科室 {} 也无可接手医生，admissionId={}",
+                            row.getDoctorId(), row.getDoctorName(), row.getDeptId(), row.getAdmissionId());
+                    continue;
+                }
+                receiverId = fallback.getId();
+                receiverName = fallback.getEmpName();
+            }
+            if (receiverId == null) {
+                continue;
+            }
+            // 24h 判重：患者一直没补写就每天催一次，不做永久判重
+            if (sysMessageService.sentWithinHours(BizTypeEnum.INPAT_DISCHARGE_MISSING.getType(),
+                    row.getAdmissionId(), receiverId, "urgent", 24)) {
+                continue;
+            }
+            long overdueHours = row.getOverdueHours() == null ? 24L : Math.max(row.getOverdueHours(), 24L);
+            String patientNameText = row.getPatientName() == null ? "未知" : row.getPatientName();
+            String content = String.format(
+                    "患者 %s（住院号 %s，科室 %s）已出院 %d 小时，该住院一份出院记录都没有建立，"
+                            + "超出「出院后 24 小时内完成」的规范时限（病案质控 MER-TL-03 / F08）。"
+                            + "请尽快在「出院记录」中书写并完成电子签名；本次已按病案时限缺陷登记质控单。",
+                    patientNameText,
+                    row.getAdmissionNo() == null ? "—" : row.getAdmissionNo(),
+                    row.getDeptName() == null ? "—" : row.getDeptName(),
+                    overdueHours);
+            InpatDischargeMissingPayloadVO payload = new InpatDischargeMissingPayloadVO();
+            payload.setPatientName(row.getPatientName());
+            payload.setAdmissionNo(row.getAdmissionNo());
+            payload.setDeptName(row.getDeptName());
+            payload.setDischargeTime(row.getDischargeTime() == null ? null : row.getDischargeTime().toString());
+            payload.setOverdueHours(overdueHours);
+            sysMessageService.sendSystemMessage(receiverId, receiverName,
+                    "出院记录超时未建：" + patientNameText, content,
+                    BizTypeEnum.INPAT_DISCHARGE_MISSING.getType(), row.getAdmissionId(),
+                    "urgent", JSONUtil.toJsonStr(payload), 0);
+            reminded++;
+        }
+        log.info("[出院记录补录催办] 应建未建候选 {} 份，本轮催办 {} 份", candidates.size(), reminded);
+        return reminded;
+    }
+
+    /**
+     * 出院记录整份缺失 → 病案质控登记（幂等由质控域保证，同一份首页只开一张单）。
+     */
+    private void reportMissingDischargeQc(InpatMissingDischargeRecordVO row) {
+        try {
+            QcMissingDischargeRecordDTO dto = new QcMissingDischargeRecordDTO();
+            dto.setAdmissionId(row.getAdmissionId());
+            dto.setAdmissionNo(row.getAdmissionNo());
+            dto.setSummaryId(row.getSummaryId());
+            dto.setPatientId(row.getPatientId());
+            dto.setPatientName(row.getPatientName());
+            dto.setDeptId(row.getDeptId());
+            dto.setDeptName(row.getDeptName());
+            dto.setDoctorId(row.getDoctorId());
+            dto.setDoctorName(row.getDoctorName());
+            dto.setDischargeTime(row.getDischargeTime());
+            dto.setOverdueHours(row.getOverdueHours());
+            qcMissingDischargeRecordFacadeService.reportMissingDischargeRecord(dto);
+        } catch (Exception ex) {
+            // 质控登记失败不阻断催办：催办是主链路，缺陷单下一轮扫描还会补
+            log.warn("[出院记录补录催办] 病案质控登记失败 admissionId={}：{}", row.getAdmissionId(), ex.getMessage());
+        }
+    }
+
+    /**
+     * 科室接手人：科室上级医师（副高及以上）→ 科室在职临床医生，一个都没有返回 null。
+     * 与 {@link #resolveFallbackReceiver} 共用同一份批内缓存，键都是科室ID，结果一致。
+     */
+    private EmployeeBriefVO resolveDeptClinician(Long deptId, Map<Long, Boolean> clinicianCache,
+                                                 Map<Long, EmployeeBriefVO> deptReceiverCache) {
+        if (deptId == null) {
+            return null;
+        }
+        if (deptReceiverCache.containsKey(deptId)) {
+            return deptReceiverCache.get(deptId);
+        }
+        EmployeeBriefVO receiver = null;
+        for (EmployeeBriefVO senior : systemFacadeService.listActiveEmployeesByTitles(deptId, EmpTitleCode.SENIOR)) {
+            if (isActiveClinician(senior.getId(), clinicianCache)) {
+                receiver = senior;
+                break;
+            }
+        }
+        if (receiver == null) {
+            for (EmployeeBriefVO employee : systemFacadeService.listActiveEmployeesByDept(deptId)) {
+                if (isActiveClinician(employee.getId(), clinicianCache)) {
+                    receiver = employee;
+                    break;
+                }
+            }
+        }
+        deptReceiverCache.put(deptId, receiver);
+        return receiver;
     }
 
     /**

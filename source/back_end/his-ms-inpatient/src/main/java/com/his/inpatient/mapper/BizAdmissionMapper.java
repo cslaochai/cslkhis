@@ -80,6 +80,36 @@ public interface BizAdmissionMapper extends BaseMapper<BizAdmission> {
     IPage<InpatientVO> selectInpatientPage(IPage<InpatientVO> page, @Param("q") InpatientPageQueryDTO query);
 
     /**
+     * 在院列表的总条数（与 {@link #selectInpatientPage} 同一套 WHERE，只保留关键字需要的患者联表）。
+     *
+     * <p>为什么要单独一条：分页数据查询带 7 个 LEFT JOIN 只为取展示字段（病区/床位/医生/诊断/费用汇总），
+     * MP 自动生成的 count 会把 7 个 JOIN 原样带上，实测 700ms，而只数入院表 50ms。
+     * 调用方用 {@code setSearchCount(false)} 关掉自动 count，改调本方法。
+     */
+    @Select("""
+            <script>
+            SELECT COUNT(*)
+            FROM biz_admission a
+            <if test="q.patientName != null and q.patientName != ''">
+              LEFT JOIN biz_patient p ON p.id = a.patient_id AND p.del_flag = 0
+            </if>
+            WHERE a.del_flag = 0
+              AND (#{q.admitStatus} IS NULL OR a.admit_status = #{q.admitStatus})
+              AND (#{q.deptId} IS NULL OR a.dept_id = #{q.deptId})
+              <if test="q.scopeDeptIds != null and q.scopeDeptIds.size() > 0">
+                AND a.dept_id IN
+                <foreach collection="q.scopeDeptIds" item="sd" open="(" separator="," close=")">#{sd}</foreach>
+              </if>
+              AND (#{q.wardId} IS NULL OR a.ward_id = #{q.wardId})
+              <if test="q.patientName != null and q.patientName != ''">
+                AND (p.patient_name LIKE CONCAT('%', #{q.patientName}, '%')
+                     OR a.admission_no LIKE CONCAT('%', #{q.patientName}, '%'))
+              </if>
+            </script>
+            """)
+    long countInpatient(@Param("q") InpatientPageQueryDTO query);
+
+    /**
      * 今日入院数（scopeDeptIds 非空时按科室数据权限集合收敛，M6）
      */
     @Select("""

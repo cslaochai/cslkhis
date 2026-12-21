@@ -38,8 +38,9 @@ public interface CssdService {
     IPage<CssdPackVO> myListPage(CssdPackMyPageQueryDTO q);
 
     /**
-     * 本科室近 N 天手术申请（回收申请选来源手术用），带该台手术的器械清点结果。
-     * 科室由当前岗位决定，不收外部入参——否则等于让任何护士挑任意科室的手术单。
+     * 当前员工/科室近 N 天手术申请（回收申请选来源手术用），带该台手术的器械清点结果。
+     * 口径 = 我参与的手术（洗手/巡回）或本科室申请的手术，员工与科室都由当前岗位决定，
+     * 不收外部入参——否则等于让任何护士挑任意科室的手术单。
      */
     List<OperationPackSourceVO> listOperationSources(int days);
 }

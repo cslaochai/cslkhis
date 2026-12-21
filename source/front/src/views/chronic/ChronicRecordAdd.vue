@@ -1,7 +1,8 @@
 <template>
-  <el-dialog v-model="visible" destroy-on-close title="慢病建档（建档即认定）" width="560px">
+  <el-dialog v-model="visible" destroy-on-close title="慢病建档" width="560px">
     <el-alert v-if="qualification && !qualification.qualified" :closable="false" :title="qualification.reason"
-              class="!mb-3" data-testid="chronic-form-noqual" show-icon type="error"/>
+              class="!mb-3" data-testid="chronic-form-noqual" description="不影响本次建档，建档后即纳入年度随访；只在首次为患者开长期处方时校验职称"
+              show-icon type="warning"/>
     <el-form label-width="110px">
       <el-form-item label="患者" required>
         <PatientSelect v-model="form.patientId" :selected-patient="patientEcho" data-testid="chronic-form-patient"
@@ -19,13 +20,15 @@
                   placeholder="选中病种自动回填，可手动补并发症描述"/>
       </el-form-item>
       <el-form-item label="备注">
-        <el-input v-model="form.remark" :rows="2" data-testid="chronic-form-remark" placeholder="诊断依据 / 认定材料说明"
+        <el-input v-model="form.remark" :rows="2" data-testid="chronic-form-remark" placeholder="诊断依据 / 随访材料说明"
                   type="textarea"/>
       </el-form-item>
     </el-form>
     <template #footer>
-      <el-button :disabled="!qualified" :loading="submitting" data-testid="chronic-form-save" type="primary"
-                 @click="onSubmit">保存并认定
+      <!-- 不禁用：资格不足不影响建档（规范只对「首次开长处方」要求中级职称），
+           该不该拦由后端按「该患者该病种是否已有有效档案」裁决，前端拦死反而让人看不到真实原因 -->
+      <el-button :loading="submitting" data-testid="chronic-form-save" type="primary"
+                 @click="onSubmit">保存建档
       </el-button>
       <el-button @click="visible = false">取消</el-button>
     </template>
@@ -37,7 +40,9 @@
  * 慢病建档弹框（自 ChronicRecordView 拆出，建档只有新增、无修改）
  *
  * 口径（服务端为准，前端不自判）：
- *  - 建档即认定：保存就是 confirmStatus=1，认定医生=当前登录医生、科室=当前科室。
+ *  - 建档 = 纳入年度随访管理（confirmStatus=1，建档医生=当前登录医生、科室=当前科室）。
+ *    依据《长期处方管理规范（试行）》：规范只规定「长期处方由谁开」，没有「建档由谁建」的职称限制，
+ *    慢病专员、公卫医师、护士都能建；职称闸在首次开长处方时由后端把。
  *  - 同患者同一慢病编码只允许一条有效档案 —— 重复建档会被服务端拒绝，前端不拦、不静默。
  *  - 慢病字典 his_chronic_disease 的 dict_value 就是 ICD-10 编码，选中即回填 code+name；
  *    该字典只在建档表单里用，按拆分规范由本组件自行加载。
@@ -67,10 +72,9 @@ onMounted(async () => {
 })
 
 // ---------- 认定资格（职称 + 本科室常规病种）----------
-// 服务端 upsert/review 各自复核；这里只决定「保存按钮能不能点」和「病种是否标注非本科室常规」。
+// 服务端 upsert/review 各自复核；这里只负责提示 + 病种是否标注非本科室常规，不拦按钮。
 // 拿不到资格（接口异常）时按「未限制」放行，不因一次网络抖动挡住建档。
 const qualification = ref(null)
-const qualified = computed(() => qualification.value?.qualified !== false)
 const regularSet = computed(() => new Set(qualification.value?.regularDiseaseCodes || []))
 const loadQualification = async () => {
   try {

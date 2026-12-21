@@ -6,7 +6,9 @@ import com.his.charge.entity.DrgSimResult;
 import com.his.charge.mapper.DrgSimMapper;
 import com.his.charge.vo.DrgSummaryRowVO;
 import com.his.common.enums.DrgSimStatusEnum;
+import com.his.common.constant.SystemConfigKeyConst;
 import com.his.common.util.TextUtil;
+import com.his.spi.service.SystemConfigFacadeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DuplicateKeyException;
@@ -50,6 +52,7 @@ public class DrgResultWriter {
     private final DrgGrouper grouper;
     private final DrgSchemeCache drgSchemeCache;
     private final DrgGroupDiagnosis drgGroupDiagnosis;
+    private final SystemConfigFacadeService sysConfigService;
 
     /**
      * 落库结果：{@code row} 非空即已写出；{@code skipReason} 只在跳过时非空。
@@ -109,11 +112,20 @@ public class DrgResultWriter {
         }
         BigDecimal actual = money(s.getActualAmount());
 
-        // 短码归一：3~5 位缩写码（I50.9 心力衰竭）在 6 位医保目录里查不到，会一律判「未命中任何 MDC」。
-        // 只在「同名标准码唯一」时替换，多个候选就照原码走（分组会给出编码口径的说明，不替临床猜亚目）。
+        // 入组事实必须是医保贯标码：官方 MDC/ADRG/DRG 集合按贯标码收录，拿临床码比必然判未入组。
+        // 顺序 = 首页诊断明细的 yb_code → 医保目录对照（sys_icd_mapping）→ 5 位以下短码归一 → 临床码
         String groupIcd = icd;
         String stdNote = null;
-        if (shortCode(icd)) {
+        String yb = TextUtil.trimToEmpty(s.getMainDiagnosisYbCode());
+        if (!TextUtil.hasText(yb) && !TextUtil.hasText(icdOverride)) {
+            yb = TextUtil.trimToEmpty(drgSimMapper.ybCodeOfDiagCode(icd));
+        }
+        if (TextUtil.hasText(yb) && !yb.equalsIgnoreCase(icd)) {
+            groupIcd = yb;
+            stdNote = "按医保贯标码 " + yb + " 入组（临床码 " + icd + "）";
+        } else if (shortCode(icd)) {
+            // 短码归一：3~5 位缩写码（I50.9 心力衰竭）在 6 位医保目录里查不到，会一律判「未命中任何 MDC」。
+            // 只在「同名标准码唯一」时替换，多个候选就照原码走（分组会给出编码口径的说明，不替临床猜亚目）。
             List<String> std = drgSimMapper.standardCodesOfShortCode(icd);
             if (std.size() == 1) {
                 groupIcd = std.get(0);
@@ -127,7 +139,9 @@ public class DrgResultWriter {
                 s.getGender(), s.getAge(), s.getAgeUnit(), s.getBirthWeight());
         DrgGrouper.GroupResult g = grouper.group(facts, v);
         boolean grouped = g.grouped();
-        BigDecimal pay = g.payStandard();
+        // 支付标准 = 权重 × 费率：组表 pay_standard 只是同一口径的快照，费率改了要立刻体现，
+        // 所以组表没落标准时按当前 drg.rate 现算；两者都没有就是 null，不拿 0 减实际费用冒充结余
+        BigDecimal pay = g.payStandard() != null ? g.payStandard() : payByRate(g.weight());
         // 支付标准未下发时盈亏算不出来，留 null，不拿 0 减实际费用冒充超支
         BigDecimal profit = grouped && pay != null ? money(pay.subtract(actual)) : null;
 
@@ -179,8 +193,41 @@ public class DrgResultWriter {
             }
         } else {
             drgSimMapper.updateById(r);
+            // 未入组 / 歧义组 / 无量价时这些列必须是 NULL：MP 默认 NOT_NULL 更新策略会跳过 null 字段，
+            // 上一轮的组名、权重、支付标准就留在行里，页面出现「0000 未入组却有支付标准、有结余」的假账。
+            // 显式 set 一次，把该清的全清掉（这里刻意用 update 而不是 updateById）。
+            drgSimMapper.update(null, new LambdaUpdateWrapper<DrgSimResult>()
+                    .eq(DrgSimResult::getId, r.getId())
+                    .set(DrgSimResult::getDrgCode, g.drgCode())
+                    .set(DrgSimResult::getDrgName, g.drgName())
+                    .set(DrgSimResult::getMdcCode, g.mdcCode())
+                    .set(DrgSimResult::getWeight, g.weight())
+                    .set(DrgSimResult::getPayStandard, pay)
+                    .set(DrgSimResult::getProfitAmount, profit));
         }
         return new Outcome(r, null);
+    }
+
+    /**
+     * 权重 × 当期费率（sys_config 的 drg.rate，元/权重）。
+     *
+     * <p>费率未配置或非法一律返回 null —— 结算金额宁可不显示，也不按零费率算出一个假的 0 元。
+     */
+    private BigDecimal payByRate(BigDecimal weight) {
+        if (weight == null) {
+            return null;
+        }
+        String raw = sysConfigService.getConfigValue(SystemConfigKeyConst.DRG_RATE, null);
+        if (!TextUtil.hasText(raw)) {
+            return null;
+        }
+        try {
+            BigDecimal rate = new BigDecimal(raw.trim());
+            return rate.signum() <= 0 ? null : money(weight.multiply(rate));
+        } catch (NumberFormatException e) {
+            log.warn("[DRG分组] 费率参数 drg.rate 不是合法数字：{}，本次不计算支付标准", raw);
+            return null;
+        }
     }
 
     /**

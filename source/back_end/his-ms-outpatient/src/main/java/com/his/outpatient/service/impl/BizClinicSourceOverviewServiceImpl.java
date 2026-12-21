@@ -44,8 +44,10 @@ public class BizClinicSourceOverviewServiceImpl extends ServiceImpl<BizClinicSou
         ScheduleOverviewVO vo = new ScheduleOverviewVO();
         vo.setBeginDate(begin);
         vo.setDays(WEEK_DAYS);
-        vo.setStaffTypeDays(toStaffTypeDays(staffScheduleService.listStaffTypeDayWorking(begin, end)));
-        vo.setUnitDays(toUnitDays(staffScheduleService.listUnitDayWorking(begin, end)));
+        // 两套在岗聚合共用一次扫描（原来 staffTypeDays / unitDays 各打一遍同一条聚合 SQL）
+        WeekWorkingVO weekWorking = staffScheduleService.weekWorking(begin, end);
+        vo.setStaffTypeDays(toStaffTypeDays(weekWorking.getStaffTypeDays()));
+        vo.setUnitDays(toUnitDays(weekWorking.getUnitDays()));
         vo.setClinicDays(bizScheduleMapper.summaryByDay(begin, end));
         vo.setShortfalls(toShortfalls(staffPlanRuleService.listShortfalls(begin, end)));
         vo.setDutyDays(dutyDays(begin));

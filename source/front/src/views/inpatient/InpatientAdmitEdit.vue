@@ -18,7 +18,7 @@
         <PatientSelect
             v-model="admitForm.patientId"
             :disabled="!!admitFromOrder"
-            placeholder="输入姓名 / 患者号 / 手机号 / 身份证号搜索"
+            placeholder="姓名开头 / 患者号 / 手机号 / 身份证号"
             @select="handlePatientSelectForAdmit"
         />
       </el-form-item>

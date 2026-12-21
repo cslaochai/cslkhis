@@ -288,9 +288,57 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
 
     /**
      * 患者检索的 WHERE 条件（不含排序与分页）：列表页与下拉两处共用，条件加在这里一处即可。
+     *
+     * <p>关键字走<b>任意位置匹配</b>（{@code %kw%}），只给列表页用：管理页是主动点「查询」，
+     * 要能按名字中间的字找人，秒级可以接受。
      */
     private LambdaQueryWrapper<BizPatient> buildPatientWrapper(PatientPageQueryDTO dto, List<Long> tagPatientIds,
                                                                List<Long> scopeDeptIds) {
+        LambdaQueryWrapper<BizPatient> wrapper = buildFilterWrapper(dto, tagPatientIds, scopeDeptIds);
+        // 综合关键字：姓名 / 患者号 / 手机号 / 身份证号四者 OR，必须整体括号包裹，
+        // 否则会把前面精确条件的 AND 关系吃掉（OR 优先级低于 AND）
+        if (TextUtil.hasText(dto.getKeyword())) {
+            // 首尾空格会让 LIKE 变成「空格开头的模式」，前缀检索直接空结果，先裁掉再拼
+            String kw = dto.getKeyword().trim();
+            wrapper.and(w -> w.like(BizPatient::getPatientName, kw)
+                    .or().like(BizPatient::getPatientNo, kw)
+                    .or().like(BizPatient::getPhone, kw)
+                    .or().like(BizPatient::getIdCard, kw));
+        }
+        return wrapper;
+    }
+
+    /**
+     * 下拉检索的 WHERE 条件：关键字只做<b>前缀匹配</b>（{@code kw%}）。
+     *
+     * <p>为什么下拉不能用 {@code %kw%}：前缀通配等于放弃索引，四列 OR 全表比一遍 —— 本库
+     * 29 万行 / 84MB，实测「无结果」要 9.4 秒（有结果时靠 LIMIT 提前停才快）。改成前缀后
+     * 命中 {@code idx_patient_name} / {@code uk_patient_no} / {@code idx_phone} / {@code idx_id_card}，
+     * 有结果与无结果都在毫秒级。
+     *
+     * <p>代价（已知并接受）：姓名中间字（「三」找「张三」）、手机尾号、身份证后几位搜不到，
+     * 输入必须从第一个字/位开始。够不够用取决于「按姓名开头、患者号、手机号、身份证号前缀找人」
+     * 这条主路径；要补中间字得另做拼音列或内存检索，不是改 LIKE 能解决的。
+     */
+    private LambdaQueryWrapper<BizPatient> buildPrefixWrapper(PatientPageQueryDTO dto, List<Long> tagPatientIds,
+                                                              List<Long> scopeDeptIds) {
+        LambdaQueryWrapper<BizPatient> wrapper = buildFilterWrapper(dto, tagPatientIds, scopeDeptIds);
+        if (TextUtil.hasText(dto.getKeyword())) {
+            // 首尾空格会让 LIKE 变成「空格开头的模式」，前缀检索直接空结果，先裁掉再拼
+            String kw = dto.getKeyword().trim();
+            wrapper.and(w -> w.likeRight(BizPatient::getPatientName, kw)
+                    .or().likeRight(BizPatient::getPatientNo, kw)
+                    .or().likeRight(BizPatient::getPhone, kw)
+                    .or().likeRight(BizPatient::getIdCard, kw));
+        }
+        return wrapper;
+    }
+
+    /**
+     * 检索的公共筛选条件（不含关键字）：标签、性别、状态、建档日期、档案视图科室收口。
+     */
+    private LambdaQueryWrapper<BizPatient> buildFilterWrapper(PatientPageQueryDTO dto, List<Long> tagPatientIds,
+                                                              List<Long> scopeDeptIds) {
         LambdaQueryWrapper<BizPatient> wrapper = new LambdaQueryWrapper<>();
         wrapper.like(TextUtil.hasText(dto.getPatientName()), BizPatient::getPatientName, dto.getPatientName())
                 .like(TextUtil.hasText(dto.getIdCard()), BizPatient::getIdCard, dto.getIdCard())
@@ -309,15 +357,6 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
         // 候选检索（工作站选患者）与全院角色不传集合，跨科检索身份，不收口。
         wrapper.in(scopeDeptIds != null && !scopeDeptIds.isEmpty(),
                 BizPatient::getLastVisitDept, scopeDeptIds);
-        // 综合关键字：姓名 / 患者号 / 手机号 / 身份证号四者 OR，必须整体括号包裹，
-        // 否则会把前面精确条件的 AND 关系吃掉（OR 优先级低于 AND）
-        if (TextUtil.hasText(dto.getKeyword())) {
-            String kw = dto.getKeyword();
-            wrapper.and(w -> w.like(BizPatient::getPatientName, kw)
-                    .or().like(BizPatient::getPatientNo, kw)
-                    .or().like(BizPatient::getPhone, kw)
-                    .or().like(BizPatient::getIdCard, kw));
-        }
         return wrapper;
     }
 
@@ -514,8 +553,12 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
     }
 
     /**
-     * 患者下拉候选：不查总数、置顶改分段取数。口径与 {@link #queryPatientPage} 逐条对齐
-     * （标签过滤、今日置顶与标注、脱敏、临床字段裁剪全走同一批方法），差别只有「怎么取」。
+     * 患者下拉候选：不查总数、置顶改分段取数、关键字只做前缀匹配。口径与 {@link #queryPatientPage}
+     * 逐条对齐（标签过滤、今日置顶与标注、脱敏、临床字段裁剪全走同一批方法），差别只有「怎么取」：
+     * ① 不算 total（下拉不需要页码，省掉整表 COUNT）；
+     * ② 今日置顶用三段取数代替 {@code ORDER BY CASE}（排序不能吃索引，每键一次全表扫）；
+     * ③ 关键字走 {@code kw%} 前缀（见 {@link #buildPrefixWrapper}），换毫秒级响应，
+     * 代价是姓名中间字、手机尾号搜不到 —— 由前端 placeholder 明示「从第一个字开始输入」。
      */
     @Override
     public List<PatientVO> selectListPage(PatientPageQueryDTO queryDTO) {
@@ -570,7 +613,8 @@ public class BizPatientServiceImpl extends ServiceImpl<BizPatientMapper, BizPati
         if (inIds != null && inIds.isEmpty()) {
             return;
         }
-        LambdaQueryWrapper<BizPatient> wrapper = buildPatientWrapper(queryDTO, tagPatientIds, scopeDeptIds);
+        // 下拉专用前缀检索：边打字边查，必须在毫秒级返回，不能出现「无结果也扫几秒」
+        LambdaQueryWrapper<BizPatient> wrapper = buildPrefixWrapper(queryDTO, tagPatientIds, scopeDeptIds);
         wrapper.in(inIds != null, BizPatient::getId, inIds == null ? List.of() : inIds)
                 .notIn(notInIds != null && !notInIds.isEmpty(), BizPatient::getId,
                         notInIds == null ? List.of() : notInIds)

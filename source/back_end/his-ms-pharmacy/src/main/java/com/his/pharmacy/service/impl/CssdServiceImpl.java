@@ -310,10 +310,10 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
     @Override
     public List<OperationPackSourceVO> listOperationSources(int days) {
         CurrentUser user = UserUtils.getCurrentUser();
-        if (user == null || user.getDeptId() == null) {
-            throw new BusinessException("当前岗位未绑定科室，无法查询来源手术");
+        if (user == null || (user.getEmployeeId() == null && user.getDeptId() == null)) {
+            throw new BusinessException("当前账号未绑定员工或科室，无法查询来源手术");
         }
-        return operationPackSourceFacadeService.listRecentByDept(user.getDeptId(), days);
+        return operationPackSourceFacadeService.listRecentByOperator(user.getEmployeeId(), user.getDeptId(), days);
     }
 
     public CssdPackVO getDetailById(Long packId) {

@@ -33,6 +33,8 @@
                        style="width: 130px" @change="() => { qcQuery.pageNum = 1; loadQcList() }">
               <el-option label="门诊病历" value="OUTPATIENT"/>
               <el-option label="住院文书" value="INPATIENT"/>
+              <!-- 病案首页：整份文书缺失这类病案级缺陷（出院记录一份都没建），由定时扫描登记，不可手工重跑 -->
+              <el-option label="病案首页" value="INPAT_SUMMARY"/>
             </el-select>
             <el-select v-model="qcQuery.qcType" clearable data-testid="p5-qc-f-type" placeholder="质控类型"
                        style="width: 150px" @change="() => { qcQuery.pageNum = 1; loadQcList() }">

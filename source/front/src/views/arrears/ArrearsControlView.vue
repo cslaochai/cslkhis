@@ -7,9 +7,8 @@
           <div class="flex items-center gap-2 mb-3">
             <span class="font-medium text-gray-700">管控策略</span>
             <el-tag v-if="policy.stopEnabled === 1" size="small" type="danger">停费管控已开启</el-tag>
-            <el-tag v-else size="small" type="info">停费管控关闭（欠费只提示不拦截）</el-tag>
+            <el-tag v-else size="small" type="info">停费管控关闭</el-tag>
             <el-tag v-if="policy.greenChannelExempt === 1" size="small" type="success">绿色通道免停费</el-tag>
-            <span class="text-gray-400 text-xs">与「系统管理 → 参数设置 → 收费 / 欠费」同一组参数</span>
           </div>
           <el-form inline label-width="90px">
             <el-form-item label="预警线(元)">
@@ -23,11 +22,9 @@
             </el-form-item>
             <el-form-item label="拦截类别">
               <el-input v-model="policy.stopClasses" class="!w-52" placeholder="2检查,3检验,4治疗"/>
-              <span class="text-gray-400 text-xs ml-2">药品/手术/输血永不拦截</span>
             </el-form-item>
             <el-form-item label="绿色通道">
               <el-switch v-model="policy.greenChannelExempt" :active-value="1" :inactive-value="0"/>
-              <span class="text-gray-400 text-xs ml-2">胸痛/卒中/创伤中心患者不停费、不催缴</span>
             </el-form-item>
             <el-form-item>
               <el-button v-perm="'charge:arrearsControl:add'" :loading="policySaving" type="primary" @click="savePolicy">
@@ -53,19 +50,39 @@
         <el-card class="table-card" shadow="never">
           <el-table v-loading="loading" :data="rows" :height="tableMaxHeight" data-fill-table stripe
                     data-testid="arrears-board-table">
-            <el-table-column label="住院号" prop="admissionNo" width="170"/>
-            <el-table-column label="患者" prop="patientName" width="200">
-              <template #default="{ row }">{{ row.patientName }}<span class="text-gray-400 ml-1">{{ row.patientNo }}</span>
+            <el-table-column label="住院号" prop="admissionNo" width="165"/>
+            <el-table-column label="患者" prop="patientName" width="190">
+              <template #default="{ row }">
+                <div class="flex items-center gap-2">
+                  <span>{{ row.patientName }}</span>
+                  <span class="text-gray-400 text-xs">{{ genderText(row.gender) }}{{ row.age != null ? ' ' + row.age + '岁' : '' }}</span>
+                </div>
+                <div class="text-gray-400 text-xs">{{ row.patientNo }}</div>
               </template>
             </el-table-column>
-            <el-table-column label="科室" prop="deptName" width="130">
-              <template #default="{ row }">{{ row.deptName || '' }}</template>
+            <el-table-column label="病区 / 床位" prop="wardName" width="150">
+              <template #default="{ row }">
+                <div>{{ row.wardName || '—' }}</div>
+                <div class="text-gray-400 text-xs">{{ row.bedNo ? row.bedNo + ' 床' : '' }}</div>
+              </template>
             </el-table-column>
-            <el-table-column label="诊断" min-width="160" prop="diagnosis" show-overflow-tooltip>
-              <template #default="{ row }">{{ row.diagnosis || '' }}</template>
+            <el-table-column label="科室" prop="deptName" width="120">
+              <template #default="{ row }">{{ row.deptName || '—' }}</template>
             </el-table-column>
-            <el-table-column label="入院时间" prop="admitTime" width="160">
-              <template #default="{ row }">{{ (row.admitTime || '').slice(0, 16).replace('T', ' ') }}</template>
+            <el-table-column label="主治医生" prop="doctorName" width="100">
+              <template #default="{ row }">{{ row.doctorName || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="费别" prop="insuranceType" width="120">
+              <template #default="{ row }">{{ row.insuranceType || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="诊断" min-width="150" prop="diagnosis" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.diagnosis || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="住院时间" prop="admitTime" width="165">
+              <template #default="{ row }">
+                <div>{{ (row.admitTime || '').slice(0, 16).replace('T', ' ') }}</div>
+                <div class="text-gray-400 text-xs">{{ row.inpatientDays != null ? '第 ' + row.inpatientDays + ' 天' : '' }}</div>
+              </template>
             </el-table-column>
             <el-table-column align="right" label="已发生费用" prop="chargedAmount" width="120">
               <template #default="{ row }">¥{{ fmt(row.chargedAmount) }}</template>
@@ -78,7 +95,7 @@
                 </span>
               </template>
             </el-table-column>
-            <el-table-column label="管控状态" width="140">
+            <el-table-column label="管控状态" width="130">
               <template #default="{ row }">
                 <el-tag v-if="row.greenChannel" size="small" type="success">{{ row.greenChannel }}·不停费</el-tag>
                 <el-tag v-else-if="policy.stopEnabled === 1 && Number(row.arrearsAmount) >= (policy.stopLine || Infinity)"
@@ -90,7 +107,7 @@
                 <el-tag v-else size="small" type="info">欠费提示</el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="120">
+            <el-table-column label="操作" width="110">
               <template #default="{ row }">
                 <OpCell :actions="boardActions(row)"/>
               </template>
@@ -273,6 +290,8 @@ const reset = () => {
   loadBoard();
 };
 const fmt = (v) => (v == null ? '0.00' : Number(v).toFixed(2));
+// 性别码值（1-男 2-女 9-未知），与 sys_patient.gender 注释一致
+const genderText = (code) => ({1: '男', 2: '女', 9: '未知'}[code] || '');
 
 // ---------------- 处置申请 ----------------
 const disposalLoading = ref(false);

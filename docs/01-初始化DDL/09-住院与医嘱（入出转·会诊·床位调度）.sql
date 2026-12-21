@@ -641,6 +641,7 @@ CREATE TABLE `biz_inpatient_order` (
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
   KEY `idx_io_admission` (`admission_id`,`order_status`),
+  KEY `idx_io_delflag_status` (`del_flag`,`order_status`),
   KEY `idx_io_group` (`order_group`),
   KEY `idx_io_no` (`order_no`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='住院医嘱主表';

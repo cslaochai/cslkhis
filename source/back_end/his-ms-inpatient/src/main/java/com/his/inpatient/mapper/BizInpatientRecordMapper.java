@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.inpatient.dto.InpatientRecordPageQueryDTO;
 import com.his.inpatient.entity.BizInpatientRecord;
+import com.his.inpatient.vo.InpatMissingDischargeRecordVO;
 import com.his.inpatient.vo.InpatOverdueDraftVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -102,5 +103,37 @@ public interface BizInpatientRecordMapper extends BaseMapper<BizInpatientRecord>
             LIMIT #{limit}
             """)
     List<InpatOverdueDraftVO> selectOverdueDraftCandidates(@Param("limit") int limit);
+
+    /**
+     * 「应建而未建」出院记录候选：已出院满 24 小时、该住院<b>一份</b>出院记录都没有（含草稿都没有）。
+     *
+     * <p>为什么不是按文书表扫：这类病例根本没有文书行可扫，只能从病案首页（每次住院必有一份）
+     * 反查。已建草稿但超时的走 {@link #selectOverdueDraftCandidates}，两条链路分工，不重复催同一件事。
+     *
+     * <p>回看窗口由调用方给（默认 7 天）：既兜得住漏写，也避免首次上线把历史存量一次性全捞出来刷屏。
+     * 死亡病例排除（对应的是死亡记录）。
+     */
+    @Select("""
+            SELECT s.admission_id AS admissionId, a.admission_no AS admissionNo, s.id AS summaryId,
+                   s.patient_id AS patientId, s.patient_name AS patientName,
+                   s.dept_id AS deptId, s.dept_name AS deptName,
+                   a.admit_doctor_id AS doctorId, e.emp_name AS doctorName,
+                   s.discharge_time AS dischargeTime,
+                   TIMESTAMPDIFF(HOUR, s.discharge_time, NOW()) AS overdueHours
+            FROM biz_inpatient_summary s
+            JOIN biz_admission a ON a.admission_id = s.admission_id AND a.del_flag = 0
+            LEFT JOIN sys_employee e ON e.id = a.admit_doctor_id
+            WHERE s.del_flag = 0
+              AND s.death_flag = 0
+              AND s.discharge_time IS NOT NULL
+              AND s.discharge_time <= DATE_SUB(NOW(), INTERVAL 24 HOUR)
+              AND s.discharge_time >= DATE_SUB(NOW(), INTERVAL #{lookbackDays} DAY)
+              AND NOT EXISTS (SELECT 1 FROM biz_inpatient_record r
+                              WHERE r.admission_id = s.admission_id AND r.record_type = 7 AND r.del_flag = 0)
+            ORDER BY s.discharge_time ASC
+            LIMIT #{limit}
+            """)
+    List<InpatMissingDischargeRecordVO> selectMissingDischargeRecordCandidates(@Param("limit") int limit,
+                                                                              @Param("lookbackDays") int lookbackDays);
 
 }

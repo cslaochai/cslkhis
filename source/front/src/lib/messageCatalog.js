@@ -233,6 +233,14 @@ const CATALOG = {
         severity: 'urgent', kind: 'task',
         owner: '书写医生', permissions: ['ipd:record:list'],
     },
+    // 接通发送方（InpatientRecordServiceImpl.remindMissingDischargeRecords，定时 InpatDischargeRecordMissingTrigger）：
+    // 出院满 24 小时、该住院一份出院记录都没有（不是草稿超时，那条走上一个码）
+    // → 催主管医师补写并签名 + 在病案质控落一张 F08 单；24h 判重，出院记录签名后闭环。
+    'inpat-discharge-missing': {
+        label: '出院记录超时未建', tagClass: 'bg-red-100 text-red-700',
+        severity: 'urgent', kind: 'task',
+        owner: '主管医师', permissions: ['ipd:record:list'],
+    },
     // 接通发送方（EmrHandoverServiceImpl.assign）：离岗/调离医生名下草稿移交上级医师或质控岗代补
     // → 待办投给承接人；代补提交后由结诊收尾闭环待办。经治医生不变，代补留痕。
     'emr-draft-handover': {

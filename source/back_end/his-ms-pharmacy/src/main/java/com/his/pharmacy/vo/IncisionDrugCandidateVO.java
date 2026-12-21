@@ -16,6 +16,12 @@ public class IncisionDrugCandidateVO {
     @JsonSerialize(using = ToStringSerializer.class)
     private Long orderId;
 
+    /**
+     * 入院ID（批量查询时用于归组，前端不展示）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long admissionId;
+
     /** 药品ID */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long drugId;

@@ -145,7 +145,7 @@ import {tagChipText} from '@/lib/patientTag'
 
 const props = defineProps({
   modelValue: {type: [String, Number], default: null},
-  placeholder: {type: String, default: '搜索患者：姓名、患者号、手机号、身份证号'},
+  placeholder: {type: String, default: '姓名开头 / 患者号 / 手机号 / 身份证号'},
   size: {type: String, default: 'default'},
   disabled: {type: Boolean, default: false},
   clearable: {type: Boolean, default: true},
@@ -156,8 +156,8 @@ const props = defineProps({
   selectedPatient: {type: Object, default: null},
   /**
    * 输入防抖窗口（毫秒）。打字期间每个按键都会调 remote-method，不去抖就是
-   * 「一敲一个 /patient/listPage」——该接口要按角色算今日就诊队列、回填标签与预约次数，
-   * 单次 100~300ms，连打三四个字就把后端压成排队，用户看到的是「越打越慢」。
+   * 「一敲一个 /patient/selectListPage」——该接口要按角色算今日就诊队列、回填标签与预约次数，
+   * 单次几十毫秒，连打三四个字也会把后端压成排队，用户看到的是「越打越慢」。
    * 350ms 是停顿即出结果的常用档位（再长会让扫患者号/身份证的人等一个明显的空档）。
    */
   debounce: {type: Number, default: 350},
@@ -220,7 +220,9 @@ const pending = ref(false)
 
 const noDataText = computed(() => {
   if (pending.value) return '正在匹配患者…'
-  return keyword.value ? '未找到匹配的患者' : '输入姓名 / 患者号 / 手机号 / 身份证号搜索'
+  // 后端只做前缀匹配（kw% 才吃得到 idx_patient_name / uk_patient_no 等索引）。
+  // 搜不到时必须点明「从第一个字开始」，否则输入名字中间的字会被当成「查无此人」。
+  return keyword.value ? '未找到，姓名请从第一个字输入（如「张」）' : '输入姓名开头 / 患者号 / 手机号 / 身份证号'
 })
 
 const runSearch = async (query) => {

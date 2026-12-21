@@ -32,7 +32,7 @@ public class BizQualityControlVO {
     private Long recordId;
 
     /**
-     * 质控对象来源（OUTPATIENT / INPATIENT）
+     * 质控对象来源（OUTPATIENT 门诊病历 / INPATIENT 住院文书 / INPAT_SUMMARY 病案首页）
      */
     private String recordSource;
 

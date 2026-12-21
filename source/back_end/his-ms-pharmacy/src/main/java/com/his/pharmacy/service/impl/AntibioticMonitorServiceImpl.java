@@ -39,7 +39,11 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * 抗菌药物使用监测与 I 类切口预防用药点评。
@@ -48,6 +52,10 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AntibioticMonitorServiceImpl implements AntibioticMonitorService {
     private static final int EXPORT_MAX = 5000;
+    /**
+     * 围手术期用药证据窗口：手术开始前后各 24 小时（与原逐台次查询的 SQL 窗口一致）
+     */
+    private static final long PERIOP_WINDOW_MINUTES = 24L * 60L;
     /**
      * 评审/专项整治常用阈值，只作提示不判定（写在 VO 里给前端对照）
      */
@@ -252,21 +260,51 @@ public class AntibioticMonitorServiceImpl implements AntibioticMonitorService {
     @Override
     public List<IncisionCandidateVO> incisionCandidates() {
         List<IncisionCandidateVO> list = antibioticStatMapper.selectIncisionCandidates(200);
-        for (IncisionCandidateVO vo : list) {
-            if (vo.getAdmissionId() != null && vo.getOperationTime() != null) {
-                List<IncisionDrugCandidateVO> drugs = antibioticStatMapper.selectPeriopAntibioticOrders(
-                        vo.getAdmissionId(), vo.getOperationTime());
-                for (IncisionDrugCandidateVO d : drugs) {
-                    d.setAntibioticLevelText(dictCacheService.getDicDataLabel(DictTypeConst.ANTIBIOTIC_LEVEL, d.getAntibioticLevel()));
-                    d.setMinutesFromIncision(d.getStartTime() == null ? null
-                            : java.time.Duration.between(vo.getOperationTime(), d.getStartTime()).toMinutes());
-                }
-                vo.setDrugCandidates(drugs);
-            } else {
-                vo.setDrugCandidates(Collections.emptyList());
+        // 逐台次查围手术期医嘱是 200 次多表 JOIN（实测 1.4 秒）：改成一次批量取，再按窗口裁剪
+        List<Long> admissionIds = list.stream().map(IncisionCandidateVO::getAdmissionId)
+                .filter(Objects::nonNull).distinct().toList();
+        Map<Long, List<IncisionDrugCandidateVO>> drugMap = new HashMap<>();
+        if (!admissionIds.isEmpty()) {
+            for (IncisionDrugCandidateVO drug : antibioticStatMapper.selectPeriopAntibioticOrdersBatch(admissionIds)) {
+                drugMap.computeIfAbsent(drug.getAdmissionId(), k -> new ArrayList<>()).add(drug);
             }
         }
+        for (IncisionCandidateVO vo : list) {
+            List<IncisionDrugCandidateVO> drugs = new ArrayList<>();
+            if (vo.getAdmissionId() != null && vo.getOperationTime() != null) {
+                // 窗口口径与原逐条查询一致：手术开始前后各 24 小时
+                for (IncisionDrugCandidateVO d : drugMap.getOrDefault(vo.getAdmissionId(), List.of())) {
+                    if (d.getStartTime() == null) {
+                        continue;
+                    }
+                    long minutes = java.time.Duration.between(vo.getOperationTime(), d.getStartTime()).toMinutes();
+                    if (Math.abs(minutes) > PERIOP_WINDOW_MINUTES) {
+                        continue;
+                    }
+                    IncisionDrugCandidateVO copy = copyDrug(d);
+                    copy.setMinutesFromIncision(minutes);
+                    drugs.add(copy);
+                }
+                drugs.sort(Comparator.comparing(IncisionDrugCandidateVO::getStartTime));
+            }
+            vo.setDrugCandidates(drugs);
+        }
         return list;
+    }
+
+    private IncisionDrugCandidateVO copyDrug(IncisionDrugCandidateVO src) {
+        IncisionDrugCandidateVO vo = new IncisionDrugCandidateVO();
+        vo.setOrderId(src.getOrderId());
+        vo.setDrugId(src.getDrugId());
+        vo.setDrugName(src.getDrugName());
+        vo.setItemName(src.getItemName());
+        vo.setAntibioticLevel(src.getAntibioticLevel());
+        vo.setAntibioticLevelText(dictCacheService.getDicDataLabel(DictTypeConst.ANTIBIOTIC_LEVEL, src.getAntibioticLevel()));
+        vo.setQuantity(src.getQuantity());
+        vo.setUnit(src.getUnit());
+        vo.setStartTime(src.getStartTime());
+        vo.setOrderStatus(src.getOrderStatus());
+        return vo;
     }
 
     @Override

@@ -19,7 +19,15 @@ public enum QcRecordSourceEnum {
     /**
      * 住院文书（住院病历文书）
      */
-    INPATIENT("INPATIENT", "住院文书", "biz_inpatient_record");
+    INPATIENT("INPATIENT", "住院文书", "biz_inpatient_record"),
+
+    /**
+     * 病案首页（整案质控）。
+     * <p>只在「应有而整份缺失」这类缺陷上用：出院记录一份都没建时没有任何文书主键可挂，
+     * 缺陷属于这次住院的整份病案，挂病案首页才是它真正的载体。
+     * 码值 16 字符以内（record_source 是 varchar(16)）。
+     */
+    INPAT_SUMMARY("INPAT_SUMMARY", "病案首页", "biz_inpatient_summary");
 
     private final String code;
 

@@ -42,6 +42,10 @@ public interface DrgSimMapper extends BaseMapper<DrgSimResult> {
             SELECT s.id AS summaryId, s.patient_name AS patientName,
                    s.admission_id AS admissionId, s.gender AS gender, s.age AS age, s.age_unit AS ageUnit,
                    s.main_diagnosis_code AS mainDiagnosisCode, s.main_diagnosis_name AS mainDiagnosisName,
+                   (SELECT d.yb_code FROM biz_inpatient_diagnosis d
+                     WHERE d.del_flag = 0 AND d.diag_type = 1 AND d.admission_id = s.admission_id
+                       AND d.yb_code IS NOT NULL AND d.yb_code <> ''
+                     ORDER BY d.seq_no, d.id LIMIT 1) AS mainDiagnosisYbCode,
                    s.is_surgery AS isSurgery, s.inpatient_days AS inpatientDays,
                    s.birth_weight AS birthWeight,
                    IFNULL(IFNULL(s.total_amount, (
@@ -285,12 +289,30 @@ public interface DrgSimMapper extends BaseMapper<DrgSimResult> {
 
     /**
      * 其他诊断编码列表（diag_type=2）
+     *
+     * <p>优先取医保贯标码：CC/MCC 目录按贯标码收录，拿临床码去比会把本该升档的病例判成不伴合并症。
+     * 该诊断还没贯标时退回临床码，至少不丢这一条事实。
      */
     @Select("""
-            SELECT icd_code FROM biz_inpatient_diagnosis
+            SELECT IFNULL(NULLIF(yb_code, ''), icd_code) FROM biz_inpatient_diagnosis
              WHERE del_flag = 0 AND diag_type = 2 AND admission_id = #{admissionId}
             """)
     List<String> selectOtherDiagCodes(@Param("admissionId") Long admissionId);
+
+    /**
+     * 临床诊断码 → 医保贯标码（sys_icd_mapping.src_kind=1）
+     *
+     * <p>大小写不敏感：医保 2.0 扩展位规范是小写 x，院内字典与历史映射里混着大写 X。
+     * 查不到返回 null，由调用方决定退回临床码还是判未入组，不在这里编造映射。
+     */
+    @Select("""
+            SELECT yb_code FROM sys_icd_mapping
+             WHERE del_flag = 0 AND src_kind = 1
+               AND UPPER(src_code) = UPPER(#{code})
+               AND yb_code IS NOT NULL AND yb_code <> ''
+             LIMIT 1
+            """)
+    String ybCodeOfDiagCode(@Param("code") String code);
 
     /**
      * 病案诊断明细（带名称与入院病情，喂医保 4101 用）

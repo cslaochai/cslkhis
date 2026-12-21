@@ -21,9 +21,11 @@ import com.his.platform.support.MessagePushService;
 import com.his.common.utils.UserUtils;
 import com.his.platform.vo.MessageTypeCountVO;
 import com.his.platform.vo.SysMessageVO;
+import com.his.spi.service.FlowTodoQueryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -42,8 +44,15 @@ import java.util.stream.Collectors;
 @Slf4j
 public class SysMessageServiceImpl extends ServiceImpl<SysMessageMapper, SysMessage> implements SysMessageService {
 
+    /**
+     * 处理流程待办的按钮权限码（sys_menu.permission，前端 hasPermission 用同一个字符串）。
+     * 没有它的人，待办页连流程行都不渲染，铃铛也不该把这些待办计进去。
+     */
+    private static final String FLOW_TASK_PERMISSION = "workflow:task:handle";
+
     private final MessagePushService messagePushService;
     private final RedisSequenceService redisSequenceService;
+    private final FlowTodoQueryService flowTodoQueryService;
 
     @Override
     public boolean sendSystemMessage(Long receiverId, String receiverName, String title, String content,
@@ -118,7 +127,48 @@ public class SysMessageServiceImpl extends ServiceImpl<SysMessageMapper, SysMess
 
     @Override
     public int countUnreadOfCurrentUser() {
-        return countUnread(currentReceiverId());
+        CurrentUser currentUser = UserUtils.getCurrentUser();
+        if (currentUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        // 顶栏铃铛口径 = 未读站内信（不含 flow-task 催办）+ 待我处理的流程待办。
+        // 流程待办落在 biz_flow_task、不落站内信，只数消息的话「只排了流程待办」的审批人
+        // 登录后待办页有单、铃铛恒为 0（实测财务科负责人 1 条欠费处置审批、未读消息 0 条）。
+        int badge = countUnreadOfBadge(currentReceiverId());
+        // 与统一待办页同一道门：页面上流程行要 workflow:task:handle 才渲染，
+        // 没这个权限的角色把待办计进铃铛，会变成「点了铃铛进去什么都没有」
+        if (hasFlowTaskPermission(currentUser)) {
+            badge += (int) flowTodoQueryService.countPendingTasks(
+                    currentUser.getUserId(), currentUser.getEmployeeId(), currentUser.getCurrentRole());
+        }
+        return badge;
+    }
+
+    /**
+     * 当前岗位能否处理流程待办（与前端 hasPermission('workflow:task:handle') 同一个权限码）。
+     */
+    private boolean hasFlowTaskPermission(CurrentUser currentUser) {
+        for (GrantedAuthority authority : currentUser.getAuthorities()) {
+            if (FLOW_TASK_PERMISSION.equals(authority.getAuthority())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 未读消息里参与铃铛计数的部分：排除 flow-task。
+     *
+     * <p>flow-task 是「某条待办卡了多久」的催办通知，那件事本身已经按 biz_flow_task 计进待办数，
+     * 两边都算会把同一件事变成 2。催办消息仍留在收件箱里（该响的提示音照响），只是不再重复计数。
+     */
+    private int countUnreadOfBadge(Long receiverId) {
+        LambdaQueryWrapper<SysMessage> wrapper = new LambdaQueryWrapper<SysMessage>()
+                .eq(SysMessage::getReceiverId, receiverId)
+                .eq(SysMessage::getSendStatus, 1)
+                .eq(SysMessage::getReadStatus, 0)
+                .ne(SysMessage::getBizType, BizTypeEnum.FLOW_TASK.getType());
+        return (int) this.count(wrapper);
     }
 
     @Override

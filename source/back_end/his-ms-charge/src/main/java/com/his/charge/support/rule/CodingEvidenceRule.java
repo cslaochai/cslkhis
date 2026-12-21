@@ -18,6 +18,7 @@ import org.springframework.util.CollectionUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
@@ -102,7 +103,7 @@ public class CodingEvidenceRule implements ComplianceRule {
                         .on(1, d.getId(), d.getIcdCode(), d.getIcdName()));
                 continue;
             }
-            if (!ctx.getEnabledIcdCodes().contains(d.getIcdCode())) {
+            if (!ctx.getEnabledIcdCodes().contains(codeKey(d.getIcdCode()))) {
                 findings.add(RuleFinding.hit(RuleCatalogEnum.A02,
                                 "诊断编码 " + d.getIcdCode() + " 不在本院启用的医保目录（共 "
                                         + ctx.getEnabledIcdCodes().size() + " 条）中")
@@ -366,5 +367,16 @@ public class CodingEvidenceRule implements ComplianceRule {
                     .append(TextUtil.nullToEmpty(r.getResultConclusion())).append(' ');
         }
         return sb.toString().trim();
+    }
+
+    /**
+     * 编码比对键：大小写与首尾空格不参与判断。
+     *
+     * <p>医保贯标码里的「未特指/部位」占位位按国家规范写小写 x（{@code D32.900x002}），
+     * 而院内临床字典沿用大写 X；直接 equals 会把同一条码判成两个码，
+     * A02 于是在报盘前把已贯标的诊断硬拦成「不在医保目录内」。
+     */
+    private static String codeKey(String code) {
+        return code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
     }
 }

@@ -146,12 +146,6 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
     private final AdmissionTeamBindFacadeService admissionTeamBindFacadeService;
 
     /**
-     * 出院记录门闩：默认开。出院前必须有已签名的出院记录（死亡病例为死亡记录）。
-     */
-    @Value("${his.discharge.require-record:false}")
-    private boolean requireDischargeRecord;
-
-    /**
      * 出院评估门闩：默认开。关掉只给老数据或抢救场景用，且出院备注必须留痕，不能静默放行。
      */
     @Value("${his.discharge.require-assessment:true}")
@@ -215,6 +209,13 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
             query.setScopeDeptIds(List.copyOf(deptScopeService.allowedDeptIds()));
         }
         Page<InpatientVO> page = new Page<>(query.getPageNum(), query.getPageSize());
+        // count 不走那 7 个只为展示字段服务的 LEFT JOIN：MP 自动 count 会把 JOIN 原样带上，实测 700ms；轻量 count 50ms
+        page.setSearchCount(false);
+        page.setTotal(bizAdmissionMapper.countInpatient(query));
+        if (page.getTotal() == 0) {
+            page.setRecords(new ArrayList<>());
+            return page;
+        }
         IPage<InpatientVO> result = bizAdmissionMapper.selectInpatientPage(page, query);
 
         LocalDateTime now = LocalDateTime.now();
@@ -993,10 +994,10 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
                     + (Objects.equals(conclusion, 1) ? "符合" : "不符合");
         }
 
-        // 出院记录：国家病案质控口径是「出院后 24 小时内完成」（MER-TL-03），
-        // 部分医院把「离院前完成」作为院内加严策略。默认按国家口径放行，由质控在 24 小时内追补；
-        // 开关 his.discharge.require-record=true 时恢复为离院前硬闸。
-        // 死亡病例对应死亡记录，同样按 24 小时口径。
+        // 出院记录：国家病案质控口径是「出院后 24 小时内完成」（MER-TL-03），出院当时没有强制闸。
+        // 出过一张已签的出院记录就挂上外键；一份都没有也允许出院，缺陷由
+        // InpatDischargeRecordMissingTrigger 在 24 小时后扫出来：催主管医师补写 + 落 F08 病案质控单。
+        // 死亡病例对应死亡记录，同一口径。
         String recordNote;
         Long dischargeRecordId = null;
         int requiredType = deathFlag == 1
@@ -1012,10 +1013,6 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         if (record != null) {
             dischargeRecordId = record.getId();
             recordNote = "出院记录：" + record.getRecordNo() + " 已签名";
-        } else if (requireDischargeRecord) {
-            throw new BusinessException(deathFlag == 1
-                    ? "该住院尚未完成死亡记录并签名，不能办理死亡出院"
-                    : "该住院尚未完成出院记录并签名，请先在「出院记录」中书写并签名后再办理出院");
         } else {
             recordNote = deathFlag == 1
                     ? "死亡记录：未完成，须于死亡后 24 小时内补录"

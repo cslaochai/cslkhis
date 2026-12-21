@@ -1799,8 +1799,9 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                 Integer longRxDays = null;
                 if (longRx) {
                     Integer days = prescriptionDTO.getLongPrescriptionDays();
-                    if (days == null || days < 1 || days > 90) {
-                        throw new BusinessException("长处方用药天数必须在 1~90 天之间");
+                    // 《长期处方管理规范（试行）》第十一条：处方量一般 4 周内，最长不超过 12 周（84 天）
+                    if (days == null || days < 1 || days > 84) {
+                        throw new BusinessException("长处方用药天数必须在 1~84 天之间（最长 12 周）");
                     }
                     longRxDays = days;
                     // 病种口径：本次诊断必须命中该患者已认定的慢病病种（不是「有任一档案就放行」）。

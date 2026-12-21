@@ -65,6 +65,10 @@ public enum BizTypeEnum {
     // inpat-draft-overdue：住院文书草稿超过规范时限（入院记录24h/首次病程8h/手术记录24h/出院记录24h/转入记录24h）
     // → 催书写医生补写提交（24h 判重，提交后闭环；规范时限无节假日顺延）。
     INPAT_DRAFT_OVERDUE("inpat-draft-overdue", "住院文书草稿超时"),
+    // inpat-discharge-missing：出院满 24 小时仍**一份出院记录都没有**（不是草稿超时——那条走 inpat-draft-overdue）
+    // → 催主管医师补写并签名，同一轮在病案质控落一张 F08 单。分码的理由：两者收件人相同但处置口径不同
+    // （一个是"把草稿交上去"，一个是"这患者压根没写"），混成一码会让收件箱里后一条把前一条顶掉。
+    INPAT_DISCHARGE_MISSING("inpat-discharge-missing", "出院记录超时未建"),
     // emr-draft-handover：医生离岗/调离后名下草稿移交上级或质控岗代补 → 待办投给承接人，代补提交后闭环。
     EMR_DRAFT_HANDOVER("emr-draft-handover", "病历草稿移交代补"),
     // emr-correction：已提交/归档病历的更正申请 → 科室初审、医务终审，批准后授权回写并全程留痕。

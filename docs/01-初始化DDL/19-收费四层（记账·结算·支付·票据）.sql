@@ -231,7 +231,8 @@ CREATE TABLE `biz_fee_record` (
   KEY `idx_fee_bookdate_type` (`book_date`,`item_type`,`amount`,`del_flag`),
   KEY `idx_fee_bookdate_main` (`book_date`,`dept_id`,`encounter_type`,`amount`,`del_flag`),
   KEY `idx_fee_dept_date` (`dept_id`,`book_date`,`amount`,`del_flag`),
-  KEY `idx_fee_pending` (`encounter_type`,`fee_status`,`del_flag`,`encounter_id`)
+  KEY `idx_fee_pending` (`encounter_type`,`fee_status`,`del_flag`,`encounter_id`),
+  KEY `idx_fee_arrears` (`encounter_type`,`del_flag`,`fee_status`,`encounter_id`,`amount`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='费用记账流水';
 
 -- ----------------------------

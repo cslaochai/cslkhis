@@ -19,6 +19,7 @@ import com.his.outpatient.vo.ErFixedRatioVO;
 import com.his.outpatient.vo.StaffTypeDayWorkingVO;
 import com.his.outpatient.vo.StaffWorkloadVO;
 import com.his.outpatient.vo.UnitDayWorkingVO;
+import com.his.outpatient.vo.WeekWorkingVO;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -151,6 +152,12 @@ public interface StaffScheduleService extends IService<BizSchedule> {
      * 岗位类别 × 日期的在岗人次（总览卡片）。
      */
     List<StaffTypeDayWorkingVO> listStaffTypeDayWorking(LocalDate begin, LocalDate end);
+
+    /**
+     * 一周在岗合计（总览页专用）：一次扫描同时算出「岗位类别 × 日」与「单元 × 日」两套聚合。
+     * 总览页原先分别调上两个方法，同一条聚合 SQL 被打两遍。
+     */
+    WeekWorkingVO weekWorking(LocalDate begin, LocalDate end);
 
     /**
      * 区间规则校验（全区岗位通用）：连续夜班 / 连续上班 / 单周工时 / 班次冲突 / 人力缺口与富余。

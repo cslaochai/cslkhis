@@ -11,31 +11,33 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 慢病认定的准入口径（职称 + 专科对口）。
+ * 长期处方开具的准入口径（职称 + 疾病相关专业）。
  *
- * <p>依据是真实医院的两条硬规则，不是产品自选：
+ * <p>依据《长期处方管理规范（试行）》（国卫办医发〔2021〕8 号）及其政策解读，不是产品自选：
  * <ol>
- *   <li><b>人</b>：认定与复审须由<b>主治（主管）医师及以上</b>完成（201/301/401）。
- *       医师、医士不得独立认定——医保飞行检查会查「认定医师资质」。</li>
- *   <li><b>科目</b>：只能认定本人科室<b>诊疗科目</b>范围内的病种（按《医疗机构诊疗科目名录》）。
- *       普通内科与全科可认定常见慢病，其余按专科对口。</li>
+ *   <li><b>首次</b>长期处方：二级以上医疗机构中<b>具有与疾病相关专业</b>的
+ *       <b>中级以上专业技术职务任职资格</b>的医师开具（基层机构同为主级以上）。</li>
+ *   <li><b>再次</b>开具：二级以上医疗机构疾病相关专业医师即可，<b>不再卡中级</b>。</li>
  * </ol>
  *
+ * <p>所以这里只服务于「首次长处方」这一关：{@code upsert/review}（建档、续档）是随访管理动作，
+ * 规范没有对建档设职称门槛，慢病专员、公卫医师、护士都能建。
+ *
  * <p>与 {@link com.his.common.support.EmpTitleCode#SENIOR} 的区别：SENIOR 是「上级医师」口径（副高起，
- * 用于病危审签），这里是「独立认定」口径（主治起），两者不能互相替代。
+ * 用于病危审签），这里是「中级起」口径，两者不能互相替代。
  *
  * <p>科目码统一按<b>去点</b>比较：{@code sys_department.subject_code} 存 {@code 0304}，
  * 科目名录存 {@code 03.04}，历史数据两种写法都有，比较前一律 {@link #normSubject}。
- * 科室未维护科目（空白）时<b>放行</b>——未配置不参与限制，否则整院建不了档。
+ * 科室未维护科目（空白）时<b>放行</b>——未配置不参与限制，否则整院开不出首张长处方。
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ChronicEnrollScope {
 
     /**
-     * 可独立完成慢病认定/复审的职称：201 主治（主管）医师 / 301 副主任医师 / 401 主任医师。
+     * 可开具「首次」长期处方的职称：201 主治（主管）医师 / 301 副主任医师 / 401 主任医师。
      * 药、护、技系列（2xx~5xx 非医师档）不在内。
      */
-    public static final Set<String> ENROLL_TITLES = Set.of("201", "301", "401");
+    public static final Set<String> PRESCRIBER_TITLES = Set.of("201", "301", "401");
 
     /**
      * 病种 → 允许的诊疗科目（去点格式）。
@@ -89,10 +91,10 @@ public final class ChronicEnrollScope {
     }
 
     /**
-     * 职称码是否达到独立认定门槛。
+     * 职称码是否达到「首次长期处方」门槛（中级及以上）。
      */
     public static boolean titleAllows(String titleCode) {
-        return TextUtil.hasText(titleCode) && ENROLL_TITLES.contains(titleCode.trim());
+        return TextUtil.hasText(titleCode) && PRESCRIBER_TITLES.contains(titleCode.trim());
     }
 
     /**
@@ -122,7 +124,7 @@ public final class ChronicEnrollScope {
     }
 
     /**
-     * 该科目可常规认定的病种清单（用于前端病种下拉标注「本科室常规」）。
+     * 该科目可常规开具长处方的病种清单（用于前端病种下拉标注「本科室常规」）。
      * 科目空白时返回全部病种——与 {@link #subjectAllows} 的放行口径保持一致。
      */
     public static List<String> diseasesOfSubject(String subjectCode) {

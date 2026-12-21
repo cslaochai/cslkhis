@@ -55,12 +55,13 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
             q.qc_result, q.error_count, q.error_detail, q.score, q.severity_max,
             q.qc_status, q.qc_by, q.qc_time, q.create_by, q.create_time,
             q.update_by, q.update_time, q.del_flag, q.remark,
-            COALESCE(m.record_no, r.record_no)         AS record_no,
+            COALESCE(m.record_no, r.record_no, a.admission_no) AS record_no,
             COALESCE(m.patient_no, r.patient_no)       AS patient_no,
-            COALESCE(m.patient_name, r.patient_name)   AS patient_name,
-            COALESCE(m.dept_name, r.dept_name)         AS dept_name,
+            COALESCE(m.patient_name, r.patient_name, s.patient_name) AS patient_name,
+            COALESCE(m.dept_name, r.dept_name, s.dept_name)     AS dept_name,
             COALESCE(m.doctor_name, r.doctor_name)     AS doctor_name,
-            r.record_type                              AS record_type,
+            -- 病案首页档没有文书类型列，这类单存在的唯一理由就是缺出院记录，固定标 7
+            CASE WHEN q.record_source = 'INPAT_SUMMARY' THEN 7 ELSE r.record_type END AS record_type,
             COALESCE(m.record_status, r.record_status) AS record_status
             """;
 
@@ -68,13 +69,18 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
      * 按记录来源决定 JOIN 哪张病历表 ——
      * 这正是新增 record_source 要解决的问题：以前 record_id 是个不知道 JOIN 谁的裸 ID。
      *
-     * <p>两个 LEFT JOIN 都带 {@code del_flag = 0}：病历被删了不该让质控单从列表里消失，
+     * <p>三个 LEFT JOIN 都带 {@code del_flag = 0}：病历被删了不该让质控单从列表里消失，
      * 只是它的病历号显示为空。
+     *
+     * <p>INPAT_SUMMARY 是「整份文书缺失」这类病案级缺陷（出院记录一份都没建，无文书主键可挂），
+     * 对象是病案首页：住院号从 biz_admission 取，姓名/科室直接读首页快照。
      */
     String QC_VO_JOINS = """
             FROM biz_quality_control q
             LEFT JOIN biz_medical_record   m ON q.record_source = 'OUTPATIENT' AND m.id = q.record_id AND m.del_flag = 0
             LEFT JOIN biz_inpatient_record r ON q.record_source = 'INPATIENT'  AND r.id = q.record_id AND r.del_flag = 0
+            LEFT JOIN biz_inpatient_summary s ON q.record_source = 'INPAT_SUMMARY' AND s.id = q.record_id AND s.del_flag = 0
+            LEFT JOIN biz_admission        a ON q.record_source = 'INPAT_SUMMARY' AND a.admission_id = s.admission_id
             """;
 
     /**
@@ -94,7 +100,10 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
                    WHERE m.del_flag = 0 AND m.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>
                   UNION ALL
                   SELECT 'INPATIENT' AS src, r.id AS rid FROM biz_inpatient_record r
-                   WHERE r.del_flag = 0 AND r.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>) sc
+                   WHERE r.del_flag = 0 AND r.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>
+                  UNION ALL
+                  SELECT 'INPAT_SUMMARY' AS src, s.id AS rid FROM biz_inpatient_summary s
+                   WHERE s.del_flag = 0 AND s.dept_id IN <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>) sc
               ON sc.rid = q.record_id AND sc.src = q.record_source
             """;
 
@@ -131,7 +140,11 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
                         SELECT r.id FROM biz_inpatient_record r
                         WHERE r.del_flag = 0
                           AND (r.record_no LIKE CONCAT('%', #{q.keyword}, '%')
-                               OR r.patient_name LIKE CONCAT('%', #{q.keyword}, '%')))))
+                               OR r.patient_name LIKE CONCAT('%', #{q.keyword}, '%'))))
+                   OR (q.record_source = 'INPAT_SUMMARY' AND q.record_id IN (
+                        SELECT s.id FROM biz_inpatient_summary s
+                        WHERE s.del_flag = 0
+                          AND s.patient_name LIKE CONCAT('%', #{q.keyword}, '%'))))
             """;
 
     /**

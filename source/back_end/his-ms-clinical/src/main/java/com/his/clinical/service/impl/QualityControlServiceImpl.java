@@ -173,9 +173,15 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
      * 质控单/问题明细本身无科室列：按 record_source + record_id 反查病历归属科室后校验
      */
     private void assertRecordDeptAccessible(String recordSource, Long recordId) {
-        if (QcRecordSourceEnum.fromCode(recordSource) == QcRecordSourceEnum.OUTPATIENT) {
+        QcRecordSourceEnum source = QcRecordSourceEnum.fromCode(recordSource);
+        if (source == QcRecordSourceEnum.OUTPATIENT) {
             BizMedicalRecord record = bizMedicalRecordMapper.selectById(recordId);
             deptScopeService.assertDeptAccessible(record == null ? null : record.getDeptId());
+            return;
+        }
+        // 病案首页质控单是「整份文书缺失」这类病案级缺陷（出院记录一份都没建），
+        // 主体是病案首页、不属任何科室文书；病案质控本身就是全院口径，这里不做科室归属校验。
+        if (source == QcRecordSourceEnum.INPAT_SUMMARY) {
             return;
         }
         InpatientRecordBriefVO record = patientFacadeService.getInpatientRecord(recordId);
@@ -853,6 +859,11 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
             }
             assertLoginDeptIfManual(triggerSource, record.getDeptId());
             return QcSnapshot.ofOutpatient(record);
+        }
+        // 病案首页质控单（整份文书缺失的时限缺陷）由系统登记，没有可重跑规则集的文书字段：
+        // 放进来重跑只会得到"文书不存在"，不如直接说清楚这张单不能重跑。
+        if (source == QcRecordSourceEnum.INPAT_SUMMARY) {
+            throw new BusinessException("病案首页质控单由系统按出院记录缺失自动生成，不支持重新执行质控");
         }
         InpatientRecordBriefVO record = patientFacadeService.getInpatientRecord(recordId);
         if (record == null) {

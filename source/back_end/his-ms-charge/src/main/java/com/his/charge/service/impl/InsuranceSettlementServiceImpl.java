@@ -232,9 +232,9 @@ public class InsuranceSettlementServiceImpl
         vo.setOperations(coding.getOperations());
         fillReportedSnapshot(vo, settlementId);
 
-        // 5.1 清单还没维护编码明细时，用病案首页把诊断/手术表填起来：临床码、入院病情、CC/MCC 都来自病案，
-        //     医保码按对照表解析；只回读报文段会把临床码列留空，页面上就剩一个光秃秃的医保码。
-        if (CollectionUtils.isEmpty(vo.getDiagnoses()) && bill != null && bill.getEncounterId() != null) {
+        // 5.1 清单明细与病案首页合并：清单已有行原样保留，病案首页的其他诊断/手术补在后面。
+        //     只回读清单会把 CC/MCC 与手术全丢掉（编码员常常只落了主诊断），只回读报文段又会把临床码列留空。
+        if (bill != null && bill.getEncounterId() != null) {
             fillFromCaseRecord(vo, bill.getEncounterId());
         }
 
@@ -345,7 +345,7 @@ public class InsuranceSettlementServiceImpl
                     row.setStdStateText("已报盘");
                 }
             }
-            vo.setDiagnoses(caseDiags);
+            vo.setDiagnoses(mergeDiagnoses(vo.getDiagnoses(), caseDiags));
         }
         List<SettlementOperationVO> caseOpers = drgSimMapper.selectCaseOperations(admissionId);
         if (!CollectionUtils.isEmpty(caseOpers)) {
@@ -364,7 +364,243 @@ public class InsuranceSettlementServiceImpl
                     row.setStdStateText("已报盘");
                 }
             }
-            vo.setOperations(caseOpers);
+            vo.setOperations(mergeOperations(vo.getOperations(), caseOpers));
+        }
+    }
+
+    /**
+     * 清单明细打头、病案首页补在后面（只补不覆盖）。
+     *
+     * <p>清单明细是编码员维护的结果，已经有行就原样保留；病案首页里清单没有的其他诊断按编码去重追加。
+     * 只有主诊断的清单在页面上看不出 CC/MCC —— DRG 分组与 4101 报盘靠的都是其他诊断。
+     * 同码行缺入院病情、CC/MCC 时从首页那一条补上，正是编码员要对的两列。
+     */
+    private List<SettlementDiagnosisVO> mergeDiagnoses(List<SettlementDiagnosisVO> coding,
+                                                       List<SettlementDiagnosisVO> caseRows) {
+        Map<String, SettlementDiagnosisVO> caseByCode = new java.util.LinkedHashMap<>();
+        for (SettlementDiagnosisVO row : caseRows) {
+            String key = diagKey(row.getIcdCode());
+            if (!key.isEmpty()) {
+                caseByCode.putIfAbsent(key, row);
+            }
+        }
+        List<SettlementDiagnosisVO> merged = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (SettlementDiagnosisVO row : coding == null ? List.<SettlementDiagnosisVO>of() : coding) {
+            String key = diagKey(row.getIcdCode());
+            SettlementDiagnosisVO fromCase = caseByCode.get(key);
+            if (fromCase != null) {
+                if (row.getAdmitCondition() == null) {
+                    row.setAdmitCondition(fromCase.getAdmitCondition());
+                }
+                if (!TextUtil.hasText(row.getCcLevel())) {
+                    row.setCcLevel(fromCase.getCcLevel());
+                }
+            }
+            if (!TextUtil.hasText(row.getCcLevel()) && TextUtil.hasText(row.getIcdCode())) {
+                // 目录判定兜住：首页那一列常年空着，但 CC/MCC 本来就是目录给的
+                row.setCcLevel(drgSimMapper.ccLevelOf(drgSchemeCache.getDefaultVersion(), row.getIcdCode()));
+            }
+            merged.add(row);
+            seen.add(key);
+        }
+        for (Map.Entry<String, SettlementDiagnosisVO> entry : caseByCode.entrySet()) {
+            if (seen.add(entry.getKey())) {
+                merged.add(entry.getValue());
+            }
+        }
+        // 主诊断恒排第一：合并顺序按「清单行打头」，清单没维护主诊断时首页那条会落到末尾，
+        // 页面上第一条变成 CC 其他诊断，看着就像报盘的主诊断错了
+        merged.sort((a, b) -> Integer.compare(
+                Objects.equals(1, a.getDiagType()) ? 0 : 1,
+                Objects.equals(1, b.getDiagType()) ? 0 : 1));
+        return merged;
+    }
+
+    /** 手术同理：清单已有行保留，病案首页里多出来的按编码追加。 */
+    private List<SettlementOperationVO> mergeOperations(List<SettlementOperationVO> coding,
+                                                       List<SettlementOperationVO> caseRows) {
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        List<SettlementOperationVO> merged = new ArrayList<>();
+        for (SettlementOperationVO row : coding == null ? List.<SettlementOperationVO>of() : coding) {
+            merged.add(row);
+            seen.add(diagKey(row.getOperCode()));
+        }
+        for (SettlementOperationVO row : caseRows) {
+            String key = diagKey(row.getOperCode());
+            if (!key.isEmpty() && seen.add(key)) {
+                merged.add(row);
+            }
+        }
+        return merged;
+    }
+
+    /** 编码归一比较键：去点、去空格、大写（I50.9 与 I50.900 不是同一串，别硬判等）。 */
+    private String diagKey(String code) {
+        return TextUtil.hasText(code) ? code.toUpperCase().replace(".", "").replace(" ", "").trim() : "";
+    }
+
+    /**
+     * 报盘前把病案首页的其他诊断/手术补进清单编码明细（落库，只补不覆盖）。
+     *
+     * <p>清单明细是编码员的工作对象，已有行一律不动（主诊断尤其不能拿首页覆盖）；病案首页里
+     * 清单还没有的其他诊断、手术操作按编码去重后插入，贯标码按对照表现解析。
+     * 不补的后果：4101 只报一条主诊断，医保端拿不到 CC/MCC，DRG 恒落基础组、医院少收钱还查不出原因。
+     */
+    private void ensureCodingFromCase(Long settlementId, Long admissionId) {
+        if (settlementId == null || admissionId == null) {
+            return;
+        }
+        List<SettlementDiagnosisVO> caseDiags = drgSimMapper.selectCaseDiagnoses(admissionId);
+        List<SettlementOperationVO> caseOpers = drgSimMapper.selectCaseOperations(admissionId);
+        if (CollectionUtils.isEmpty(caseDiags) && CollectionUtils.isEmpty(caseOpers)) {
+            return;
+        }
+        List<BizSettlementDiagnosis> existDiags = bizSettlementDiagnosisMapper.selectList(
+                new LambdaQueryWrapper<BizSettlementDiagnosis>()
+                        .eq(BizSettlementDiagnosis::getSettlementId, settlementId));
+        java.util.Set<String> diagCodes = new java.util.HashSet<>();
+        int seq = 0;
+        for (BizSettlementDiagnosis row : existDiags) {
+            diagCodes.add(diagKey(row.getIcdCode()));
+            seq = Math.max(seq, row.getSeqNo() == null ? 0 : row.getSeqNo());
+        }
+        // 清单主诊断与病案首页主诊断不一致时以首页为准：首页是编码的源头，清单只是它的报盘投影，
+        // 首页改了（临床改诊断 / 编码员重编）而清单不同步，报出去的主诊断就是过期的。
+        SettlementDiagnosisVO caseMainRow = caseDiags.stream()
+                .filter(d -> Objects.equals(1, d.getDiagType()) && TextUtil.hasText(d.getIcdCode()))
+                .findFirst().orElse(null);
+        if (caseMainRow != null) {
+            BizSettlementDiagnosis mainRow = existDiags.stream()
+                    .filter(d -> Objects.equals(1, d.getDiagType()))
+                    .findFirst().orElse(null);
+            if (mainRow != null && !diagKey(mainRow.getIcdCode()).equals(diagKey(caseMainRow.getIcdCode()))) {
+                log.warn("[医保结算] 清单 {} 主诊断 {} {} 与病案首页 {} {} 不一致，按首页同步",
+                        settlementId, mainRow.getIcdCode(), mainRow.getIcdName(),
+                        caseMainRow.getIcdCode(), caseMainRow.getIcdName());
+                String ybCode = icdStdCodeResolver.resolveCode(IcdCodeKindEnum.DIAGNOSIS.getCode(),
+                        caseMainRow.getIcdCode(), caseMainRow.getYbCode());
+                String ccLevel = TextUtil.hasText(caseMainRow.getCcLevel()) ? caseMainRow.getCcLevel()
+                        : drgSimMapper.ccLevelOf(drgSchemeCache.getDefaultVersion(), caseMainRow.getIcdCode());
+                bizSettlementDiagnosisMapper.update(null, new LambdaUpdateWrapper<BizSettlementDiagnosis>()
+                        .eq(BizSettlementDiagnosis::getId, mainRow.getId())
+                        .set(BizSettlementDiagnosis::getIcdCode, caseMainRow.getIcdCode())
+                        .set(BizSettlementDiagnosis::getIcdName, caseMainRow.getIcdName())
+                        .set(BizSettlementDiagnosis::getYbCode, ybCode)
+                        .set(BizSettlementDiagnosis::getCcLevel, ccLevel));
+                String oldKey = diagKey(mainRow.getIcdCode());
+                mainRow.setIcdCode(caseMainRow.getIcdCode());
+                mainRow.setIcdName(caseMainRow.getIcdName());
+                mainRow.setYbCode(ybCode);
+                // 去重集合跟着换码：旧码要放出来，否则首页里同名同码的其他诊断会被当成重复行跳过
+                diagCodes.remove(oldKey);
+                diagCodes.add(diagKey(caseMainRow.getIcdCode()));
+            }
+        }
+        int added = 0;
+        // 清单里已有的行不覆盖编码和名称（那是编码员的地盘），但「贯标码/CC 级别」空着要就地补齐：
+        // 这两列是报盘的必填口径，空着整单会被 A02/A09 拦在门口，而它们本来就该由对照表推导，不是人填的。
+        java.util.Map<String, SettlementDiagnosisVO> caseByCode = caseDiags.stream()
+                .filter(d -> TextUtil.hasText(d.getIcdCode()))
+                .collect(Collectors.toMap(d -> diagKey(d.getIcdCode()), d -> d, (a1, b1) -> a1));
+        int backfilled = 0;
+        for (BizSettlementDiagnosis row : existDiags) {
+            if (!TextUtil.hasText(row.getIcdCode()) || TextUtil.hasText(row.getYbCode())) {
+                continue;
+            }
+            SettlementDiagnosisVO src = caseByCode.get(diagKey(row.getIcdCode()));
+            String ybCode = icdStdCodeResolver.resolveCode(IcdCodeKindEnum.DIAGNOSIS.getCode(),
+                    row.getIcdCode(), src == null ? null : src.getYbCode());
+            if (!TextUtil.hasText(ybCode)) {
+                continue;
+            }
+            String ccLevel = TextUtil.hasText(row.getCcLevel()) ? row.getCcLevel()
+                    : (src != null && TextUtil.hasText(src.getCcLevel()) ? src.getCcLevel()
+                    : drgSimMapper.ccLevelOf(drgSchemeCache.getDefaultVersion(), row.getIcdCode()));
+            bizSettlementDiagnosisMapper.update(null, new LambdaUpdateWrapper<BizSettlementDiagnosis>()
+                    .eq(BizSettlementDiagnosis::getId, row.getId())
+                    .set(BizSettlementDiagnosis::getYbCode, ybCode)
+                    .set(BizSettlementDiagnosis::getCcLevel, ccLevel));
+            row.setYbCode(ybCode);
+            backfilled++;
+        }
+        // 清单主诊断一条都没有时，先把首页的主诊断补进来占第 1 条：
+        // 4101 的 diag_type=1 是医保端分组的入口，缺了整单被退，其他诊断报得再全也没用。
+        boolean hasMainRow = existDiags.stream().anyMatch(d -> Objects.equals(1, d.getDiagType()));
+        if (!hasMainRow) {
+            SettlementDiagnosisVO caseMain = caseDiags.stream()
+                    .filter(d -> Objects.equals(1, d.getDiagType()))
+                    .findFirst().orElse(null);
+            if (caseMain != null && TextUtil.hasText(caseMain.getIcdCode())) {
+                // 其他诊断的序号整体后移一位，主诊断恒为 1
+                bizSettlementDiagnosisMapper.update(null, new LambdaUpdateWrapper<BizSettlementDiagnosis>()
+                        .eq(BizSettlementDiagnosis::getSettlementId, settlementId)
+                        .setSql("seq_no = seq_no + 1"));
+                BizSettlementDiagnosis entity = new BizSettlementDiagnosis();
+                entity.setSettlementId(settlementId);
+                entity.setSeqNo(1);
+                entity.setDiagType(1);
+                entity.setIcdCode(caseMain.getIcdCode());
+                entity.setIcdName(caseMain.getIcdName());
+                entity.setAdmitCondition(caseMain.getAdmitCondition() == null ? 1 : caseMain.getAdmitCondition());
+                entity.setCcLevel(TextUtil.hasText(caseMain.getCcLevel()) ? caseMain.getCcLevel()
+                        : drgSimMapper.ccLevelOf(drgSchemeCache.getDefaultVersion(), caseMain.getIcdCode()));
+                entity.setYbCode(icdStdCodeResolver.resolveCode(
+                        IcdCodeKindEnum.DIAGNOSIS.getCode(), caseMain.getIcdCode(), caseMain.getYbCode()));
+                bizSettlementDiagnosisMapper.insert(entity);
+                diagCodes.add(diagKey(caseMain.getIcdCode()));
+                seq = Math.max(seq + 1, 1);
+                added++;
+            }
+        }
+        for (SettlementDiagnosisVO row : caseDiags) {
+            String code = TextUtil.trimToNull(row.getIcdCode());
+            // 主诊断以清单为准：编码员改过的主诊断不能被首页那条覆盖
+            if (code == null || Objects.equals(1, row.getDiagType()) || !diagCodes.add(diagKey(code))) {
+                continue;
+            }
+            BizSettlementDiagnosis entity = new BizSettlementDiagnosis();
+            entity.setSettlementId(settlementId);
+            entity.setSeqNo(++seq);
+            entity.setDiagType(row.getDiagType() == null ? 2 : row.getDiagType());
+            entity.setIcdCode(code);
+            entity.setIcdName(row.getIcdName());
+            entity.setAdmitCondition(row.getAdmitCondition());
+            entity.setCcLevel(TextUtil.hasText(row.getCcLevel()) ? row.getCcLevel()
+                    : drgSimMapper.ccLevelOf(drgSchemeCache.getDefaultVersion(), code));
+            entity.setYbCode(icdStdCodeResolver.resolveCode(IcdCodeKindEnum.DIAGNOSIS.getCode(), code, row.getYbCode()));
+            bizSettlementDiagnosisMapper.insert(entity);
+            added++;
+        }
+
+        List<BizSettlementOperation> existOpers = bizSettlementOperationMapper.selectList(
+                new LambdaQueryWrapper<BizSettlementOperation>()
+                        .eq(BizSettlementOperation::getSettlementId, settlementId));
+        java.util.Set<String> operCodes = new java.util.HashSet<>();
+        int operSeq = 0;
+        for (BizSettlementOperation row : existOpers) {
+            operCodes.add(diagKey(row.getOperCode()));
+            operSeq = Math.max(operSeq, row.getSeqNo() == null ? 0 : row.getSeqNo());
+        }
+        for (SettlementOperationVO row : caseOpers) {
+            String code = TextUtil.trimToNull(row.getOperCode());
+            if (code == null || !operCodes.add(diagKey(code))) {
+                continue;
+            }
+            BizSettlementOperation entity = new BizSettlementOperation();
+            entity.setSettlementId(settlementId);
+            entity.setSeqNo(++operSeq);
+            entity.setOperCode(code);
+            entity.setOperName(row.getOperName());
+            entity.setOperLevel(row.getOperLevel());
+            entity.setIsMain(row.getIsMain() == null ? 0 : row.getIsMain());
+            entity.setOperDate(row.getOperDate());
+            entity.setYbCode(icdStdCodeResolver.resolveCode(IcdCodeKindEnum.OPERATION.getCode(), code, row.getYbCode()));
+            bizSettlementOperationMapper.insert(entity);
+            added++;
+        }
+        if (added > 0 || backfilled > 0) {
+            log.info("医保结算清单 {} 从病案首页补齐编码明细：新增 {} 条、回填贯标码 {} 条", settlementId, added, backfilled);
         }
     }
 
@@ -646,6 +882,12 @@ public class InsuranceSettlementServiceImpl
         }
         List<BizSettlementBillItem> items = bizSettlementBillItemMapper.selectByBill(bill.getId());
 
+        // 报盘前把病案首页的其他诊断/手术补进清单明细：4101 的诊断段只从清单明细取，
+        // 编码员只落了主诊断时整单会退化成不带 CC/MCC 的基础组，医保端也就分不出 MCC。
+        // 必须先于合规审核：审核读的就是清单编码，补晚了这一轮审的还是缺手术/缺主诊断的旧数据，
+        // A07（有手术性费用但无手术编码）之类会当场误拦，而补进来的行反倒赶不上当轮审核。
+        ensureCodingFromCase(settlementId, bill.getEncounterId());
+
         // 上传前闸门：医保端在 4101 受理后即做清单质控、违规在结算时扣减，
         // 院内不先自查等于把可整改的错直接送进扣款环节。
         assertUploadableByCompliance(settlement);
@@ -684,27 +926,29 @@ public class InsuranceSettlementServiceImpl
      * ① 没审就传 —— 违规在结算时直接扣减，医院失去整改机会；
      * ② 高危命中未整改 —— 上传后必被清单质控拦下；
      * ③ 审核后改了码 —— 原审核结论已失效，必须重跑，否则改码即可绕过质控。
+     * ①②③ 的「需要一次审核」都就地补跑，{@link BusinessException} 只在补审失败或补审后仍命中高危时抛。
      */
     private void assertUploadableByCompliance(BizInsuranceSettlement settlement) {
         BizComplianceAudit audit = latestComplianceAudit(settlement.getId());
-        if (audit == null) {
-            // 首次报盘的存量清单不必先人工点一次按钮：当场补跑自查，把「忘审」变成「自动审」。
-            // 真实业务里这一步发生在出院预分组/编码提交环节，报盘只做最后兜底，所以卡住的是真问题、
-            // 不是流程顺序。补审失败（如无登录态触发）才退回提示人工审核，不掩盖原因。
+        // 「没审过」和「审完又改了码」是同一件事：现有结论对不上现在的编码，都得当场补跑一次自查。
+        // 真实业务里这一步发生在出院预分组/编码提交环节，报盘只做最后兜底，所以卡住的是真问题、
+        // 不是流程顺序；上游 ensureCodingFromCase 刚补的主诊断/其他诊断/手术本身就属「改了码」，
+        // 让操作员为系统自己的补码动作再手点一次审核，是把系统动作摊到人头上。
+        // 补审失败（如无登录态触发）才退回提示人工审核，不掩盖原因。
+        if (audit == null || codingChangedAfterAudit(settlement.getId(), audit)) {
+            String why = audit == null ? "尚无合规审核" : "编码明细在审核之后有改动";
             try {
                 complianceAuditService.audit(settlement.getId(), ComplianceAuditTypeEnum.SELF_CHECK.getCode());
             } catch (RuntimeException e) {
-                log.warn("[报盘闸门] 清单 {} 自动补跑合规审核失败：{}", settlement.getId(), e.getMessage());
+                log.warn("[报盘闸门] 清单 {} 自动补跑合规审核失败（{}）：{}", settlement.getId(), why, e.getMessage());
             }
             audit = latestComplianceAudit(settlement.getId());
             if (audit == null) {
                 throw new BusinessException("该清单尚未执行合规审核且自动补审未成功，请先在「医保结算清单 → 合规审核」完成自查后再报盘");
             }
-        }
-        LocalDateTime codingTouched = latestCodingTime(settlement.getId());
-        if (codingTouched != null && audit.getAuditTime() != null
-                && audit.getAuditTime().isBefore(codingTouched)) {
-            throw new BusinessException("编码明细在审核之后有改动，请重新执行合规审核后再报盘");
+            if (codingChangedAfterAudit(settlement.getId(), audit)) {
+                throw new BusinessException("编码明细在审核之后有改动，请重新执行合规审核后再报盘");
+            }
         }
         List<BizComplianceAuditItem> serious = bizComplianceAuditItemMapper.selectList(
                 new LambdaQueryWrapper<BizComplianceAuditItem>()
@@ -722,6 +966,13 @@ public class InsuranceSettlementServiceImpl
         throw new BusinessException("合规审核存在 " + serious.size()
                 + " 条高危命中，整改后重新审核再报盘：" + rules
                 + (serious.size() > 5 ? " 等" : ""));
+    }
+
+    /** 审核之后编码明细又被改过（改码即可绕过质控，原结论已失效） */
+    private boolean codingChangedAfterAudit(Long settlementId, BizComplianceAudit audit) {
+        LocalDateTime codingTouched = latestCodingTime(settlementId);
+        return codingTouched != null && audit.getAuditTime() != null
+                && audit.getAuditTime().isBefore(codingTouched);
     }
 
     /** 该清单最近一次合规审核记录 */
@@ -1209,27 +1460,38 @@ public class InsuranceSettlementServiceImpl
         }
         // 清单主诊断的贯标码：编码明细里的主诊断优先（已落库就用落库值，没落库按对照表现解析）
         String mainYbCode = loadMainDiagYbCode(s.getId());
-        if (diags.isEmpty() && TextUtil.hasText(s.getDiagnosisCode())) {
-            InsuranceUploadPayloadVO.Diag main = new InsuranceUploadPayloadVO.Diag();
-            main.setDiagType(1);
-            main.setDiagCode(mainYbCode);
-            main.setDiagName(TextUtil.hasText(s.getDiagnosisName()) ? s.getDiagnosisName() : s.getDiagnosis());
-            diags.add(main);
+        // 主诊断是医保端分组的入口（diag_type=1），缺了整单退：这里按「清单 → 病案首页 → 结算单」三级兜，
+        // 三级都取不到就拦下，绝不报一份只有其他诊断的 4101。
+        InsuranceUploadPayloadVO.Diag mainRow = diags.stream()
+                .filter(d -> Objects.equals(1, d.getDiagType()))
+                .findFirst().orElse(null);
+        if (mainRow == null && admissionId != null) {
+            SettlementDiagnosisVO caseMain = drgSimMapper.selectCaseDiagnoses(admissionId).stream()
+                    .filter(d -> Objects.equals(1, d.getDiagType()))
+                    .findFirst().orElse(null);
+            if (caseMain != null && TextUtil.hasText(caseMain.getIcdCode())) {
+                mainRow = new InsuranceUploadPayloadVO.Diag();
+                mainRow.setDiagType(1);
+                mainRow.setDiagCode(icdStdCodeResolver.resolveCode(
+                        IcdCodeKindEnum.DIAGNOSIS.getCode(), caseMain.getIcdCode(), caseMain.getYbCode()));
+                mainRow.setDiagName(TextUtil.hasText(caseMain.getYbName()) ? caseMain.getYbName() : caseMain.getIcdName());
+                mainRow.setAdmitCondition(caseMain.getAdmitCondition() == null ? 1 : caseMain.getAdmitCondition());
+            }
         }
-        // 病案明细里没标主诊断时，把清单主诊断补到首位（医保端按 diag_type=1 取主诊断，缺了分不了组）
-        boolean hasMain = diags.stream().anyMatch(d -> d.getDiagType() != null && d.getDiagType() == 1);
-        if (!hasMain && TextUtil.hasText(s.getDiagnosisCode())) {
-            InsuranceUploadPayloadVO.Diag main = new InsuranceUploadPayloadVO.Diag();
-            main.setDiagType(1);
-            main.setDiagCode(mainYbCode);
-            main.setDiagName(TextUtil.hasText(s.getDiagnosisName()) ? s.getDiagnosisName() : s.getDiagnosis());
-            diags.add(0, main);
+        if (mainRow == null && TextUtil.hasText(s.getDiagnosisCode())) {
+            mainRow = new InsuranceUploadPayloadVO.Diag();
+            mainRow.setDiagType(1);
+            mainRow.setDiagCode(mainYbCode);
+            mainRow.setDiagName(TextUtil.hasText(s.getDiagnosisName()) ? s.getDiagnosisName() : s.getDiagnosis());
         }
+        if (mainRow == null) {
+            throw new BusinessException("该清单没有主要诊断，报盘会被医保端退回：请先在病案首页或清单编码里补主诊断");
+        }
+        diags.remove(mainRow);
+        diags.add(0, mainRow);
         payload.setDiags(diags);
         // 报文头的主诊断码同步成贯标码：医保端校验头与明细一致，头是临床码会被判「主诊断不符」
-        if (TextUtil.hasText(mainYbCode)) {
-            visit.setDiagnosisCode(mainYbCode);
-        }
+        visit.setDiagnosisCode(mainRow.getDiagCode());
         // 上传前的口径闸门：4101 的编码位只认医保版贯标码
         assertAllCodesStd(diags, payload.getOpers());
         return toPrettyJson(payload);
@@ -1240,10 +1502,12 @@ public class InsuranceSettlementServiceImpl
         List<BizSettlementDiagnosis> rows = bizSettlementDiagnosisMapper.selectList(
                 new LambdaQueryWrapper<BizSettlementDiagnosis>()
                         .eq(BizSettlementDiagnosis::getSettlementId, settlementId));
+        // 只认 diag_type=1：清单里只有其他诊断时，拿第一条冒充主诊断会让上报头挂着一条 CC，
+        // 医保端按「主诊断与明细不符」退单，而且分组跟着错
         BizSettlementDiagnosis main = rows.stream()
                 .filter(d -> Objects.equals(1, d.getDiagType()))
                 .findFirst()
-                .orElse(rows.isEmpty() ? null : rows.get(0));
+                .orElse(null);
         if (main == null) {
             return null;
         }

@@ -35,6 +35,13 @@ public class DrgSummaryRowVO implements Serializable {
     private String mainDiagnosisName;
 
     /**
+     * 主要诊断的医保贯标码（首页诊断明细 diag_type=1 的 yb_code，未贯标为空）
+     *
+     * <p>官方分组集合按贯标码收录，入组必须优先用它；临床码只作兜底与展示
+     */
+    private String mainDiagnosisYbCode;
+
+    /**
      * 是否手术（0-否 1-是）：结果行快照，入组判定看手术编码本身
      */
     private Integer isSurgery;

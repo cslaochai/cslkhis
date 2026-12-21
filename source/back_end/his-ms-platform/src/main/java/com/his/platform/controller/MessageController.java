@@ -41,8 +41,8 @@ public class MessageController {
     }
 
     /**
-     * 当前登录者的未读消息条数。
-     * 用于顶栏铃铛徽标初值，以及实时推送断线后 5 秒轮询刷新。
+     * 当前登录者的铃铛角标数 = 未读站内信（不含 flow-task 催办）+ 待我处理的流程待办。
+     * 用于顶栏铃铛徽标初值，以及 5 秒轮询刷新（流程待办不落站内信，SSE 没有帧可推）。
      */
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "查询未读消息数量")
