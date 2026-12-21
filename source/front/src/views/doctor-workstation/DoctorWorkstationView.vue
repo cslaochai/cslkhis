@@ -761,10 +761,10 @@
                              data-testid="ws-longrx-switch" size="small"/>
                   <template v-if="prescriptionForm.isLongPrescription">
                     <label class="text-xs text-slate-600">天数<span class="text-red-500">*</span></label>
-                    <el-input-number v-model="prescriptionForm.longPrescriptionDays" :max="90" :min="1"
+                    <el-input-number v-model="prescriptionForm.longPrescriptionDays" :max="84" :min="1"
                                      controls-position="right" data-testid="ws-longrx-days" size="small"
                                      style="width: 100px"/>
-                    <span class="text-[10px] text-slate-400">1~90 天；数量须按规格够这些天，否则保存被退回</span>
+                    <span class="text-[10px] text-slate-400">1~84 天（最长 12 周）；数量须按规格够这些天，否则保存被退回</span>
                   </template>
                   <span v-else-if="chronicQualified" class="text-[10px] text-slate-400">
                       已认定：{{ chronicDiseaseText }}
@@ -3080,7 +3080,7 @@ const prescriptionForm = reactive({
   // 中药饮片方专属，挂在处方头（一张方一个剂数，不是每味药一个）
   doseCount: 7,
   decoctFlag: null,
-  // 慢病长处方（处方级）：患者有已认定慢病档案才允许开；天数 1~90
+  // 慢病长处方（处方级）：患者有对应病种的有效慢病档案才允许开；天数 1~84（12 周，规范上限）
   isLongPrescription: false,
   longPrescriptionDays: 28,
   details: [],
@@ -3223,7 +3223,7 @@ watch(() => prescriptionForm.doseCount, () => {
   loadInsuranceInfo();
 });
 // 长处方天数与明细疗程必须同源：医生只在处方头填一次天数，明细「天数」列跟着走并置灰。
-// 否则处方头 90 天、明细仍 7 天，发药/统计/审方各算一套，长处方等于只写了个标签（后端保存时同样会归一）。
+// 否则处方头 84 天、明细仍 7 天，发药/统计/审方各算一套，长处方等于只写了个标签（后端保存时同样会归一）。
 watch(() => [prescriptionForm.isLongPrescription, prescriptionForm.longPrescriptionDays], () => {
   if (!prescriptionForm.isLongPrescription || currentPrescriptionType.value === 3)
     return;

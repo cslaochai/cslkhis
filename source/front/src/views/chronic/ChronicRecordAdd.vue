@@ -71,7 +71,7 @@ onMounted(async () => {
   diseaseDict.value = await loadDictDataList(DICT_TYPE.CHRONIC_DISEASE)
 })
 
-// ---------- 认定资格（职称 + 本科室常规病种）----------
+// ---------- 长处方开具资质（职称 + 本科室常规病种）----------
 // 服务端 upsert/review 各自复核；这里只负责提示 + 病种是否标注非本科室常规，不拦按钮。
 // 拿不到资格（接口异常）时按「未限制」放行，不因一次网络抖动挡住建档。
 const qualification = ref(null)
@@ -81,7 +81,7 @@ const loadQualification = async () => {
     const res = await getEnrollQualification()
     qualification.value = res.data || null
   } catch (e) {
-    console.error('加载慢病认定资格失败', e)
+    console.error('加载长处方开具资质失败', e)
     qualification.value = null
   }
 }
@@ -137,7 +137,7 @@ const onSubmit = async () => {
       remark: form.remark?.trim() || undefined,
     })
     if (res.code === 200) {
-      ElMessage.success('建档已认定')
+      ElMessage.success('建档成功，已纳入年度随访')
       visible.value = false
       emit('saved')
     } 

@@ -91,6 +91,35 @@ public interface BizInpatientOrderExecMapper extends BaseMapper<BizInpatientOrde
     long countByOrderAndDate(@Param("orderId") Long orderId, @Param("planDate") java.time.LocalDate planDate);
 
     /**
+     * 补当天计划行的批量取数（一次问清「这批医嘱今天哪些已有计划行、各自已有多少执行行」）。
+     *
+     * <p>原实现逐条医嘱两次 count（200 条医嘱 = 400 次单行查询，实测 execPendingList 1.2 秒）；
+     * 批量后两次查询，逐条 count 只留兜底路径。
+     */
+    @Select("""
+            <script>
+            SELECT DISTINCT order_id FROM biz_inpatient_order_exec
+            WHERE del_flag = 0 AND plan_date = #{planDate} AND order_id IN
+            <foreach collection="orderIds" item="oid" open="(" separator="," close=")">#{oid}</foreach>
+            </script>
+            """)
+    java.util.List<Long> selectOrderIdsWithPlan(@Param("planDate") java.time.LocalDate planDate,
+                                               @Param("orderIds") java.util.List<Long> orderIds);
+
+    /**
+     * 这批医嘱各自的执行行总数（补计划时算 exec_seq = 已有条数 + 1）。
+     */
+    @Select("""
+            <script>
+            SELECT order_id AS orderId, COUNT(*) AS cnt FROM biz_inpatient_order_exec
+            WHERE del_flag = 0 AND order_id IN
+            <foreach collection="orderIds" item="oid" open="(" separator="," close=")">#{oid}</foreach>
+            GROUP BY order_id
+            </script>
+            """)
+    java.util.List<com.his.inpatient.vo.OrderExecCountVO> countSeqByOrders(@Param("orderIds") java.util.List<Long> orderIds);
+
+    /**
      * 今日已执行次数（护士站列表展示"今日已执行 N 次"）
      */
     @Select("""

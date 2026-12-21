@@ -400,9 +400,9 @@
                                    data-testid="emg-doc-longrx-switch" size="small"/>
                         <template v-if="rxDraft.isLongPrescription">
                           <span class="text-xs text-slate-500">天数</span>
-                          <el-input-number v-model="rxDraft.longPrescriptionDays" :min="1" :max="90" size="small"
+                          <el-input-number v-model="rxDraft.longPrescriptionDays" :min="1" :max="84" size="small"
                                            class="!w-24" data-testid="emg-doc-longrx-days"/>
-                          <span class="text-[10px] text-slate-400">1~90 天；数量须够这些天</span>
+                          <span class="text-[10px] text-slate-400">1~84 天（最长 12 周）；数量须够这些天</span>
                         </template>
                         <el-tooltip v-else-if="!chronicQualified" effect="dark"
                                     :content="longRxDiagnosisIsChronic
@@ -1490,7 +1490,7 @@ const currentRxType = ref(1);
 const rxLoaded = reactive([]); // 已从服务端加载的处方列表（三个类型各一张）；🔴 必须 reactive——普通数组 length=0/push 不触发 rxDetailCount computed，保存后 tab 计数与摘要条不更新
 const rxDraft = reactive({
   doseCount: 7, decoctFlag: null, details: [],
-  // 慢病长处方（处方级）：患者有已认定慢病档案才允许开；天数 1~90，服务端强校验
+  // 慢病长处方（处方级）：患者有对应病种的有效慢病档案才允许开；天数 1~84（12 周），服务端强校验
   isLongPrescription: false, longPrescriptionDays: 28
 });
 const drugResults = ref([]);
@@ -1500,7 +1500,7 @@ const rxErrors = ref([]);
 const rxDetailCount = computed(() => rxLoaded.reduce((s, p) => s + (p.details?.length || 0), 0));
 
 // 长处方天数与明细疗程必须同源：处方头填一次，明细「天数」跟着走并置灰。
-// 否则处方头 90 天、明细仍 7 天，发药/统计/审方各算一套，长处方等于只写了个标签（后端保存时同样归一）。
+// 否则处方头 84 天、明细仍 7 天，发药/统计/审方各算一套，长处方等于只写了个标签（后端保存时同样归一）。
 watch(() => [rxDraft.isLongPrescription, rxDraft.longPrescriptionDays], () => {
   if (!rxDraft.isLongPrescription || currentRxType.value === 3)
     return;

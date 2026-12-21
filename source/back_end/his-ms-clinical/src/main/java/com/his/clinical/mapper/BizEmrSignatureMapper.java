@@ -52,4 +52,29 @@ public interface BizEmrSignatureMapper extends BaseMapper<BizEmrSignature> {
 
     @Select("SELECT MAX(signed_time) FROM biz_emr_signature WHERE del_flag = 0")
     java.time.LocalDateTime selectLastSignedTime();
+
+    /**
+     * 签名看板的一次性聚合（总条数 / 有效 / 作废 / 待验签 / 验签失败 / 业务类型数）。
+     *
+     * <p>原实现 selectList 把全表签名行捞进 Java 再循环统计（实测 1.1~1.3s），这里改成一次扫表。
+     * 码值口径：sign_status=1 有效、verify_status 0 未校验 / 2 失败（SignStatusEnum / SignVerifyStatusEnum）。
+     */
+    @Select("""
+            SELECT COUNT(*) AS total,
+                   IFNULL(SUM(CASE WHEN sign_status = 1 THEN 1 ELSE 0 END), 0) AS valid,
+                   IFNULL(SUM(CASE WHEN sign_status <> 1 THEN 1 ELSE 0 END), 0) AS invalid,
+                   IFNULL(SUM(CASE WHEN sign_status = 1 AND verify_status = 0 THEN 1 ELSE 0 END), 0) AS unchecked,
+                   IFNULL(SUM(CASE WHEN sign_status = 1 AND verify_status = 2 THEN 1 ELSE 0 END), 0) AS failed,
+                   COUNT(DISTINCT biz_type) AS bizTypeCount
+            FROM biz_emr_signature
+            WHERE del_flag = 0
+            """)
+    com.his.clinical.vo.SignatureSummaryCountVO selectSummaryCount();
+
+    /**
+     * 看板「已签业务类型」清单（去重后通常 ≤9 条，用于拼业务类型名）。
+     */
+    @Select("SELECT DISTINCT biz_type FROM biz_emr_signature WHERE del_flag = 0 AND biz_type IS NOT NULL "
+            + "ORDER BY biz_type")
+    java.util.List<Integer> selectDistinctBizTypes();
 }
