@@ -426,12 +426,17 @@ public enum XxxEnum {
 
 ## 8. 鉴权与敏感数据
 
-- **登录名（`sys_user.user_name`）= 姓名全拼，重名顺延 `base1`/`base2`**：唯一出处在
-  `his-ms-platform/.../utils/PinyinNameUtil#toUserNameBase`（pinyin4j，姓氏多音字纠正曾/单/解/仇/区/查/朴/覃/缪/尉…，`ü`→`v`，只留
-  `[a-z0-9]`，截 16 位给后缀留位）＋ `SysUserServiceImpl#uniqueUserName`（base 被占则 +1/+2…）。登录名前端只读、由后端生成。
-  **造数与铺底禁止再按工号拼**（历史按工号生成过 791 个 `e90001` 式账号，已在 596 号增量 SQL 全量改为拼音，19 个同音撞车加序号：
-  何秀英 `hexiuying` / 贺秀英 `hexiuying1`、江惠兰 `jianghuilan` / 姜惠兰 `jianghuilan1`）。改名前快照表 `sys_user_name_bak_20261221`；
+- **登录名（`sys_user.user_name`）= 姓名全拼，全库不带数字后缀**：唯一出处在
+  `his-ms-platform/.../utils/PinyinNameUtil#toUserNameBase`（pinyin4j，姓氏多音字纠正曾/单/解/仇/区/查/朴/覃/缪/尉…，名字多音字纠正
+  瞿 qu / 柏 bai / 晟 cheng，`ü`→`v`，只留 `[a-z0-9]`，截 16 位给后缀留位）＋ `SysUserServiceImpl#uniqueUserName`（base 已被占时
+  按 +1/+2 兜底，仅防止运行期 500，不是造数方案）。登录名前端只读、由后端生成。
+  **造数与铺底禁止再按工号拼，也禁止用 `名字1`/`名字2` 区分同音员工**：同音撞车（2435 账号里 19 组，如 何/贺秀英、江/姜惠兰、
+  黎/李志远）一律**改其中一人的姓名**（同姓换名，取「拼音 base 全库唯一、性别倾向匹配」的名字），账号随姓名全拼走。
+  历史按工号生成过 791 个 `e90001` 式账号，596 号增量 SQL 一次性改为拼音并顺带改掉 21 个姓名（19 同音 + 3 单字名改双字 +
+  2 个 `药师-` 前缀脏名），幂等重放 0 行。快照表 `sys_user_name_bak_20261221`（791）、`sys_user_name_rename2_bak_20261221`（19）、
+  `sys_employee_name_fix3_bak_20261221`（5）；
   `sys_login_log`/`sys_audit_log` 里的旧登录名是审计留档，不跟着改。
+  验收口径：全库 `toUserNameBase(real_name) == user_name`（唯一豁免 `admin`），同音分组数 = 账号数。
 
 ### 8.1 权限
 
