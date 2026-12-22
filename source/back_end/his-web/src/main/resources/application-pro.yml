@@ -47,6 +47,9 @@ his:
     master-secret: ${HIS_SIGN_SECRET:}
     # 换发窗口（天）：有效证书距到期不足该天数即允许直接办新证，旧证保留到自然到期（不强制吊销）
     renew-window-days: ${HIS_SIGN_RENEW_WINDOW_DAYS:90}
+    # 签名 PIN 统一口令：生产必须关闭（统一口令等于任何人都能代签）。默认 false，且不提供固定值。
+    pin-locked: ${HIS_SIGN_PIN_LOCKED:false}
+    pin-fixed-value: ${HIS_SIGN_PIN_FIXED_VALUE:}
     # CA 在线申请：接入 csssl 对外 RA API。App ID / 接入密钥由 csssl 建租户时颁发，HIS 按 app-id 反查租户。
     # 私钥在 HIS 本地生成并用上面 master-secret 加密保管，只把公钥送 CA —— 与 CA 的 SSL_MASTER_KEY 是两回事。
     ca:

@@ -101,6 +101,12 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
      */
     private static final String PERM_CERT_EDIT = "sign:cert:edit";
 
+    /**
+     * 系统管理员角色编码（sys_role.role_code）：证书吊销后的双向待办按权限码圈人时排除超管，
+     * 重新签发归信息科、核实备案归医务科，超管两边都不是。
+     */
+    private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
+
     private final SysSignCertMapper sysSignCertMapper;
 
     private final SysEmployeeMapper sysEmployeeMapper;
@@ -1069,8 +1075,8 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
                                      String operatorName, String reason) {
         try {
             boolean business = revokeType == SignCertRevokeTypeEnum.BUSINESS;
-            List<Long> empIds = sysUserMapper.selectEmployeeIdsByPermission(
-                    business ? PERM_CERT_EDIT : PERM_CERT_REVOKE);
+            List<Long> empIds = sysUserMapper.selectEmployeeIdsByPermissionExcludingRole(
+                    business ? PERM_CERT_EDIT : PERM_CERT_REVOKE, SYSTEM_ADMIN_ROLE_CODE);
             if (empIds == null || empIds.isEmpty()) {
                 log.warn("证书吊销通知无接收人 permission={} certNo={}",
                         business ? PERM_CERT_EDIT : PERM_CERT_REVOKE, cert.getCertNo());
@@ -1398,6 +1404,26 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
      */
     private void assertPinConfirmed(SysSignCert cert, String pin) {
         int ttlMinutes = effectivePinTtlMinutes();
+        // 仿真/演示环境锁定统一口令：比配置里的固定值，不看证书行里的哈希。
+        // 历史造数留下的 600 多张证书哈希互不相同（当初写进去的值已无从考证），
+        // 在这里统一收口后，任意医生账号输同一个口令都能签，不用逐张重置。
+        if (signProperties.isPinLocked()) {
+            String fixed = signProperties.getPinFixedValue();
+            if (!TextUtil.hasText(fixed)) {
+                throw new BusinessException("签名 PIN 已设为统一口令，但未配置统一口令值，请联系信息科");
+            }
+            if (TextUtil.hasText(pin) && fixed.equals(pin)) {
+                signPinSessionCache.renew(cert.getEmpId(), cert.getId(), ttlMinutes);
+                return;
+            }
+            if (!TextUtil.hasText(pin) && ttlMinutes > 0
+                    && signPinSessionCache.isActive(cert.getEmpId(), cert.getId())) {
+                signPinSessionCache.renew(cert.getEmpId(), cert.getId(), ttlMinutes);
+                return;
+            }
+            log.warn("签名 PIN 校验失败（统一口令模式）certNo={} empId={}", cert.getCertNo(), cert.getEmpId());
+            throw new BusinessException("签名 PIN 错误，无法完成签名");
+        }
         if (TextUtil.hasText(pin)) {
             if (SignConst.INITIAL_SIGN_PIN.equals(pin)) {
                 // 初始口令是全网已知的过渡值，拿它签等于没有二次确认；先拒再判哈希，不 renew 窗口
@@ -1428,6 +1454,10 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
      * 这张证书的 PIN 哈希是否还是建号下发的初始口令（口令从未被本人换过）。
      */
     private boolean isInitialPin(SysSignCert cert) {
+        if (signProperties.isPinLocked()) {
+            // 统一口令模式下不谈「初始口令」：库里存的是造数值，界面也不该冒出「请先改口令」
+            return false;
+        }
         return TextUtil.hasText(cert.getPinHash())
                 && signPinUtil.verify(SignConst.INITIAL_SIGN_PIN, cert.getPinSalt(),
                 cert.getPinIterations() == null ? signPinUtil.defaultIterations() : cert.getPinIterations(),
@@ -1443,6 +1473,10 @@ public class SignCertServiceImpl extends ServiceImpl<SysSignCertMapper, SysSignC
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void changeOwnPin(SignPinChangeDTO dto) {
+        if (signProperties.isPinLocked()) {
+            // 统一口令模式下不允许改：一改就与全场其他人不一致，演示时又得回头重置
+            throw new BusinessException("本环境签名 PIN 已固定为统一口令，不支持修改");
+        }
         CurrentUser current = UserUtils.getCurrentUser();
         Long empId = current == null ? null : current.getEmployeeId();
         if (empId == null) {

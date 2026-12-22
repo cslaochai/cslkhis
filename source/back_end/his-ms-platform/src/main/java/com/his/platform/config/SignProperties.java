@@ -44,6 +44,20 @@ public class SignProperties {
     private boolean autoIssueCert;
 
     /**
+     * 签名 PIN 是否固定为统一口令（仅仿真/演示环境，true 即锁定）。
+     *
+     * <p>锁定后：① 本人改口令入口一律拒绝（口令是全场统一的，改了就与其他人不一致，演示时又要找人重置）；
+     * ② 签名校验直接比 {@link #pinFixedValue}，不再比证书行里的 PBKDF2 哈希 —— 于是历史造数留下的一堆
+     * 互不相同的哈希也不影响任何一张证能签。生产环境必须为 false：统一口令等于任何人都能代签。
+     */
+    private boolean pinLocked;
+
+    /**
+     * 锁定时全库统一的签名 PIN 明文（仅演示环境；仍只在内存里比对，不落库、不进日志）。
+     */
+    private String pinFixedValue;
+
+    /**
      * 默认时间来源（可被系统参数的 sign.time_source 覆盖），1-本机时钟
      */
     private int timeSource;
