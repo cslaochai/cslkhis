@@ -13,7 +13,7 @@
         <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-6">
             <p class="font-medium text-slate-900">签名人</p>
-            <p>姓名：{{ text(detail.signerName) }}<span v-if="detail.signerTitle"> · {{ detail.signerTitle }}</span>
+            <p>姓名：{{ text(detail.signerName) }}<span v-if="detail.signerTitleText || detail.signerTitle"> · {{ detail.signerTitleText || detail.signerTitle }}</span>
             </p>
             <p>科室：{{ text(detail.signerDeptName) }}</p>
             <p>证书：{{ text(detail.certNo) }}</p>

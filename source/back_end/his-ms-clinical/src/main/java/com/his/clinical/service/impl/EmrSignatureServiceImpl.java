@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.his.common.constant.DictTypeConst;
 import com.his.common.enums.*;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.DateFormats;
@@ -15,6 +16,7 @@ import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.spi.dto.SignCommandDTO;
+import com.his.spi.service.DictCacheService;
 import com.his.spi.service.SignCertFacadeService;
 import com.his.spi.vo.SignCertBriefVO;
 import com.his.spi.vo.SignCertCountVO;
@@ -62,6 +64,8 @@ public class EmrSignatureServiceImpl extends ServiceImpl<BizEmrSignatureMapper, 
     private final BizEmrSignatureMapper bizEmrSignatureMapper;
 
     private final SignCertFacadeService signCertFacadeService;
+
+    private final DictCacheService dictCacheService;
 
     private final SignatureStoreService signatureStoreService;
 
@@ -811,6 +815,11 @@ public class EmrSignatureServiceImpl extends ServiceImpl<BizEmrSignatureMapper, 
         vo.setSignerName(s.getSignerName());
         vo.setSignerDeptName(s.getSignerDeptName());
         vo.setSignerTitle(s.getSignerTitle());
+        // 职称库里存的是字典码（如 201），签名证据要给医生看，翻译成「主治医师」；
+        // 码值原样留在 signerTitle，审计与对账仍按码值
+        vo.setSignerTitleText(TextUtil.hasText(s.getSignerTitle())
+                ? dictCacheService.getDicDataLabel(DictTypeConst.HOSPITAL_TITLE, s.getSignerTitle())
+                : null);
         vo.setCertId(s.getCertId());
         vo.setCertNo(s.getCertNo());
         vo.setDigestAlgo(s.getDigestAlgo());

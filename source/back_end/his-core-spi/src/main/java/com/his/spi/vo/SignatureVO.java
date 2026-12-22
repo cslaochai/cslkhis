@@ -92,6 +92,11 @@ public class SignatureVO {
     private String signerTitle;
 
     /**
+     * 签名人职称文案（字典 sys_hospital_title 翻译）：界面展示用，审计仍以 {@link #signerTitle} 码值为准
+     */
+    private String signerTitleText;
+
+    /**
      * 所用证书ID
      */
     @JsonSerialize(using = ToStringSerializer.class)

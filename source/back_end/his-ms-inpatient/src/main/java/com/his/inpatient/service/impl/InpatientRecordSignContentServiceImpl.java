@@ -2,6 +2,7 @@ package com.his.inpatient.service.impl;
 
 
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.his.common.enums.ObjectSignStatusEnum;
 import com.his.common.enums.RecordStatusEnum;
 import com.his.common.enums.SignBizTypeEnum;
 import com.his.common.enums.SignSceneEnum;
@@ -100,6 +101,22 @@ public class InpatientRecordSignContentServiceImpl extends ServiceImpl<BizInpati
         if (r == null) {
             return "病历文书不存在或已被删除，无法签名";
         }
+        // 上级审签是同一份文书上的**第二个签名人**：与书写医师签名共用 bizId，但锚点各一根
+        // （sign_id / senior_sign_id）。按 sign_status 判"已签名不能重复签"会把合法的第二人复签整片拦死。
+        if (SignSceneEnum.RECORD_SENIOR_REVIEW == scene) {
+            if (!Objects.equals(ObjectSignStatusEnum.SIGNED.getCode(), r.getSignStatus())) {
+                return "文书 " + r.getRecordNo() + " 尚无书写医师签名，上级审签无从复核；"
+                        + "请先由书写医师提交完成签名";
+            }
+            if (Objects.equals(ObjectSignStatusEnum.SIGNED.getCode(), r.getSeniorSignStatus())) {
+                return "文书 " + r.getRecordNo() + " 已由 " + r.getSeniorDoctorName() + " 完成上级审签，不能重复审签";
+            }
+            if (Objects.equals(RecordStatusEnum.ARCHIVED.getCode(), r.getRecordStatus())) {
+                return "文书 " + r.getRecordNo() + " 已归档，不支持审签：归档后补审签会让审签时刻晚于归档时刻，"
+                        + "形成时间线自相矛盾的证据";
+            }
+            return null;
+        }
         if (Objects.equals(1, r.getSignStatus())) {
             return "文书 " + r.getRecordNo() + " 已签名（签名即锁定），不能重复签名；"
                     + "如需修改内容，请先在「签名验签」作废该签名（作废会留痕并解除锁定）";
@@ -119,6 +136,15 @@ public class InpatientRecordSignContentServiceImpl extends ServiceImpl<BizInpati
     public void applySignAnchor(Long bizId, SignSceneEnum scene, Long signId, LocalDateTime signedTime) {
         BizInpatientRecord r = new BizInpatientRecord();
         r.setId(bizId);
+        // 上级审签写自己那根锚点：绝不覆盖书写签名的 sign_id / signed_time
+        // （覆盖了等于把书写时刻抹成审签时刻，时间线直接失真）
+        if (SignSceneEnum.RECORD_SENIOR_REVIEW == scene) {
+            r.setSeniorSignStatus(ObjectSignStatusEnum.SIGNED.getCode());
+            r.setSeniorSignId(signId);
+            r.setSeniorSignedTime(signedTime == null ? null : TimeUtil.toSeconds(signedTime));
+            bizInpatientRecordMapper.updateById(r);
+            return;
+        }
         r.setSignStatus(1);
         r.setSignId(signId);
         r.setSignedTime(signedTime == null ? null : TimeUtil.toSeconds(signedTime));
@@ -128,7 +154,18 @@ public class InpatientRecordSignContentServiceImpl extends ServiceImpl<BizInpati
     @Override
     public void revokeSignAnchor(Long bizId, Long signId) {
         BizInpatientRecord r = bizInpatientRecordMapper.selectById(bizId);
-        if (r == null || !Objects.equals(signId, r.getSignId())) {
+        if (r == null) {
+            return;
+        }
+        // 作废的是上级审签那条：只失效 senior 锚点，不动书写签名
+        if (Objects.equals(signId, r.getSeniorSignId())) {
+            BizInpatientRecord seniorPatch = new BizInpatientRecord();
+            seniorPatch.setId(bizId);
+            seniorPatch.setSeniorSignStatus(ObjectSignStatusEnum.INVALIDATED.getCode());
+            bizInpatientRecordMapper.updateById(seniorPatch);
+            return;
+        }
+        if (!Objects.equals(signId, r.getSignId())) {
             // 锚点指向的不是被作废的那条签名：不动它（说明后来又签过一次，不能误伤新签名）
             return;
         }
