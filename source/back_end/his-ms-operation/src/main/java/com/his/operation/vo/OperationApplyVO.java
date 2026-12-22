@@ -346,9 +346,16 @@ public class OperationApplyVO implements Serializable {
     private LocalDateTime confirmTime;
 
     /**
-     * 可否审批（待审批/科主任已通过 且 未结束）
+     * 可否「科主任」审批：当前岗位是科主任 + 申请科室在本人数据范围内 + 待审批
+     * （科主任只审本科室，一级通过后一~三级即具备定版条件）
      */
-    private Boolean canApprove;
+    private Boolean canDeptApprove;
+
+    /**
+     * 可否「医务科」审批：当前岗位是医务科 + （四级手术 或 科主任已通过）
+     * （医务科不替科主任审一~三级，只做二级闸）
+     */
+    private Boolean canMedicalApprove;
 
     /**
      * 可否定版（已占位）

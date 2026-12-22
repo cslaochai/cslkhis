@@ -47,14 +47,19 @@ export function getEmergencyDutySelectList(deptId) {
   return request.get('/emergency/dutySelectList', { params: { deptId } })
 }
 
-/** 待交班清单：本科室未闭环中「无人指派」+「挂我名下」的行 */
-export function getEmergencyHandoverPendingList(deptId) {
-  return request.get('/emergency/handoverPendingList', { params: { deptId } })
+/** 待交班清单：本科室未闭环中「无人指派」+「挂我名下」的行；deptWide=true 取全科（班次交班用） */
+export function getEmergencyHandoverPendingList(deptId, deptWide) {
+  return request.get('/emergency/handoverPendingList', { params: { deptId, deptWide } })
 }
 
-/** 接班人候选（在岗优先） */
-export function getEmergencyHandoverTakeList(deptId) {
-  return request.get('/emergency/handoverTakeList', { params: { deptId } })
+/** 交班本次口径：班次交班/班内过户、依据哪一班、接班人候选、降级原因 */
+export function getEmergencyHandoverSubmitContext(deptId) {
+  return request.get('/emergency/handoverSubmitContext', { params: { deptId } })
+}
+
+/** 班次交接对账：近 N 天该有班次交班单而没有的班次 */
+export function getEmergencyHandoverMissedList(days, deptId) {
+  return request.get('/emergency/handoverMissedList', { params: { days, deptId } })
 }
 
 /** 提交交班：items 必须逐条点名覆盖清单，漏一条后端整体拒绝 */

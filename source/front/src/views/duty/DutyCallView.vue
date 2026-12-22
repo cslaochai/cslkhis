@@ -101,7 +101,7 @@
               <span v-else class="text-gray-700">{{ Math.ceil(row.remainSeconds / 60) }} 分钟</span>
             </template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="190">
+          <el-table-column fixed="right" label="操作" width="230">
             <template #default="{ row }">
               <el-button
                   v-if="row.canArrive"

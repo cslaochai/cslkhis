@@ -74,7 +74,7 @@
       <el-table-column align="right" label="成本价" width="80">
         <template #default="{ row }">{{ formatMoney(row.costPrice) }}</template>
       </el-table-column>
-      <el-table-column align="center" label="操作" width="70">
+      <el-table-column align="center" label="操作" width="80">
         <template #default="{ row }">
           <el-button :icon="Plus" data-testid="sreturn-pick-btn" link type="primary" @click="pickBatch(row)">加入
           </el-button>
@@ -109,7 +109,7 @@
           <el-input v-model="row.remark" maxlength="200" placeholder="可空" size="small"/>
         </template>
       </el-table-column>
-      <el-table-column align="center" label="操作" width="70">
+      <el-table-column align="center" label="操作" width="80">
         <template #default="{ row }">
           <el-button :icon="Delete" link type="danger" @click="dropItem(row.stockId)">移除</el-button>
         </template>

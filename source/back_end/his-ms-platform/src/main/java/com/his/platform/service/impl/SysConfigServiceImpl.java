@@ -154,9 +154,10 @@ public class SysConfigServiceImpl extends ServiceImpl<SysConfigMapper, SysConfig
         String reason = upsertDTO.getReason();
         setConfigValue(SystemConfigKeyConst.INPATIENT_LEAVE_MAX_HOURS, "住院请假时长上限",
                 String.valueOf(upsertDTO.getLeaveMaxHours()), reason);
-        setConfigValue(SystemConfigKeyConst.DUTY_COORD_BED_WAIT_HOURS, "等床催总值班时限",
+        // 只判「等多久算超时」；提醒频率固定 24 小时（ESCALATE_REPEAT_HOURS），不跟本参数联动
+        setConfigValue(SystemConfigKeyConst.DUTY_COORD_BED_WAIT_HOURS, "等床超时提醒阈值",
                 String.valueOf(upsertDTO.getBedWaitHours()), reason);
-        setConfigValue(SystemConfigKeyConst.DUTY_COORD_REFERRAL_PENDING_HOURS, "转诊待确认催总值班时限",
+        setConfigValue(SystemConfigKeyConst.DUTY_COORD_REFERRAL_PENDING_HOURS, "转诊待确认超时提醒阈值",
                 String.valueOf(upsertDTO.getReferralPendingHours()), reason);
         setConfigValue(SystemConfigKeyConst.BED_WAIT_MAX_DAYS, "床位最长可等待天数",
                 String.valueOf(upsertDTO.getBedWaitMaxDays()), reason);

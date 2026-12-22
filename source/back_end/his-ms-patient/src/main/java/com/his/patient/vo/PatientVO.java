@@ -207,6 +207,14 @@ public class PatientVO {
      */
     private Integer status;
     /**
+     * 死亡标志：0-否 1-是（挂号/预约/入院据此拦截，前端据此打「已死亡」标）
+     */
+    private Integer deathFlag;
+    /**
+     * 死亡时间
+     */
+    private LocalDateTime deathDate;
+    /**
      * 患者标签（含标签名称与颜色，供前端直接渲染彩色标签）
      *
      * <p>列表接口批量查询后回填，单条查询接口同样返回；无标签时为空数组而非 null。

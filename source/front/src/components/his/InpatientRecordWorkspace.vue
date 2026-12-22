@@ -135,7 +135,7 @@
               <div class="text-xs text-slate-400">{{ fmtTime(row.recordTime) }}</div>
             </template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="240">
+          <el-table-column fixed="right" label="操作" width="260">
             <template #default="{ row }">
               <el-button :icon="Edit" v-if="row.canEdit" v-perm="'ipd:record:edit'" link type="primary"
                          @click="openEdit(row)">编辑

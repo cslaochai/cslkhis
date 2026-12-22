@@ -80,14 +80,17 @@ public class ReferralController {
     }
 
     /**
-     * 转诊待确认超时催总值班的手工补跑（定时任务 {@code ReferralDutyEscalateTrigger} 每 30 分钟一轮）。
-     * 挂 {@code inpatient:referral:edit}：只有管转诊闭环的人该主动"喊总值班"。
+     * 转诊待确认超时催办的手工补跑（定时任务 {@code ReferralDutyEscalateTrigger} 每 30 分钟一轮）。
+     * 收件人按办公时间分流：办公时间医务科转诊协调岗，非办公时间当日总值班代接。
+     * 挂 {@code inpatient:referral:edit}：只有管转诊闭环的人该主动去催。
+     *
+     * <p>URL 沿用历史名 {@code escalatePendingToDuty}（对外契约不动），语义已从「催总值班」改为「催转诊协调人」。
      */
     @PreAuthorize("hasAuthority('inpatient:referral:edit')")
-    @Operation(summary = "转诊待确认超时催总值班（手工补跑，返回本轮发出的待办条数）")
+    @Operation(summary = "转诊待确认超时催办（手工补跑，返回本轮发出的待办条数）")
     @PostMapping("/escalatePendingToDuty")
     public Result<String> escalatePendingToDuty() {
-        return Result.success("已向当日总值班催办", String.valueOf(referralService.escalatePendingToDuty()));
+        return Result.success("已催办转诊协调人", String.valueOf(referralService.escalatePending()));
     }
 
     /**

@@ -56,6 +56,10 @@ public enum BizTypeEnum {
     // bizId 是回收申请批次号（纯数字 yyyyMMdd+6 位流水），同一批多只包共用一条待办；
     // 该批次每只包都完成回收确认后由 CssdServiceImpl 闭环，缺件未收则保持待处理。
     CSSD_RECYCLE("cssd-recycle", "器械包待回收"),
+    // cssd-sign：供应室灭菌合格发放 → 投「待签收」待办给包归属科室的在岗人员，谁当班谁签。
+    // bizId 取器械包条码的数字段（CSSD20261222004 → 20261222004，11 位，避开雪花 id 的 JS 精度坑）；
+    // 签收后由 CssdServiceImpl 按同一 bizId 闭环，包没签就一直挂着——这正是「东西到门口没人接」该被催的地方。
+    CSSD_SIGN("cssd-sign", "器械包待签收"),
 
     /* ---------- 病历域 ---------- */
     EMR_ARCHIVE("emr-arch", "病历归档超期"),

@@ -5,7 +5,9 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.constant.DictTypeConst;
+import com.his.common.constant.ReferralCoordRoleConst;
 import com.his.common.constant.SystemConfigKeyConst;
+import com.his.common.enums.MessageHandleStatusEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
@@ -26,12 +28,14 @@ import com.his.spi.service.RedisSequenceService;
 import com.his.spi.service.SysMessageService;
 import com.his.common.utils.UserUtils;
 import com.his.spi.vo.DutyOfficerBriefVO;
+import com.his.spi.vo.EmployeeBriefVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,18 +49,44 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ReferralServiceImpl extends ServiceImpl<BizReferralMapper, BizReferral> implements ReferralService {
 
-    private final RedisSequenceService redisSequenceService;
-
     /**
-     * 待确认多久就找总值班（系统参数：duty.coord.referral_pending_hours，缺失/非法回落 2 小时）
+     * 待确认多久算超时（系统参数：duty.coord.referral_pending_hours，缺失/非法回落 2 小时）
      */
     private static final int DUTY_REFERRAL_HOURS_FALLBACK = 2;
+
+    /**
+     * 同一张单对同一个人两次催办的最小间隔（小时）。
+     *
+     * <p>与上面的「超时阈值」是两件事：阈值判「多久没确认算超时」，间隔判「多久提醒一次」。
+     * 过去两者共用一个 2 小时参数，钉死的单子一天能催 8 轮 —— 收件人只会把待办当噪音。
+     */
+    private static final int ESCALATE_REPEAT_HOURS = 24;
+
+    /**
+     * 办公时间起点（含）：此刻到 {@link #OFFICE_END_HOUR} 之间由医务科转诊协调岗承接
+     */
+    private static final int OFFICE_START_HOUR = 8;
+
+    /**
+     * 办公时间终点（不含）：此后到次日 08:00 属非办公时间，由当日行政总值班代接
+     */
+    private static final int OFFICE_END_HOUR = 18;
+
+    /** 医务科承接时的交办说明 */
+    private static final String NOTE_COORDINATOR = "请医务科转诊协调岗落实：上转确认上级医院接诊科室与转运安排，"
+            + "下转确认基层机构接收；落实后到「双向转诊」办理确认接收。";
+
+    /** 总值班代接时的交办说明：代接不等于改归属，次日必须回交 */
+    private static final String NOTE_DUTY_PROXY = "【非办公时间代接】请当日总值班先联系转入方确认接收并安排转运，记录结果；"
+            + "次日 08:00 前把未办结的单回交医务科转诊协调岗继续跟进（总值班不代表转诊归属）。";
+
+    private final RedisSequenceService redisSequenceService;
 
     private final BizReferralMapper bizReferralMapper;
 
     private final DictCacheService dictCacheService;
     /**
-     * 全院当天谁负责：转诊挂住没人接时的兜底收口人（sql/169）
+     * 当日行政总值班：只在非办公时间代接转诊协调（办公时间归医务科，见 ReferralCoordRoleConst）
      */
     private final DutyRosterFacadeService dutyRosterService;
     private final SysMessageService sysMessageService;
@@ -104,8 +134,8 @@ public class ReferralServiceImpl extends ServiceImpl<BizReferralMapper, BizRefer
         r.setRemark(dto.getRemark());
         r.setCreateBy(operatorUser.getRealName());
         bizReferralMapper.insert(r);
-        // 转诊是跨院动作，协调人是总值班而不是开单科室：登记即让他知道，别等患者家属来问
-        notifyDutyOnCreate(r);
+        // 转诊是跨院动作，协调归医务科（办公时间）／总值班（非办公时间代接）：登记即让他知道，别等患者家属来问
+        notifyCoordinatorOnCreate(r);
         return toVo(r, loadDeptNames());
     }
 
@@ -154,6 +184,8 @@ public class ReferralServiceImpl extends ServiceImpl<BizReferralMapper, BizRefer
         r.setUpdateBy(operatorUser.getRealName());
         r.setUpdateTime(r.getAuditTime());
         bizReferralMapper.updateById(r);
+        // 确认接收 = 协调动作已落地，协调待办随之收口（不关就是「单子已确认、待办还在催」，与急诊升级同口径）
+        closeCoordTodos(r.getReferralId(), MessageHandleStatusEnum.PROCESSED.getCode());
         return toVo(r, loadDeptNames());
     }
 
@@ -174,6 +206,7 @@ public class ReferralServiceImpl extends ServiceImpl<BizReferralMapper, BizRefer
         r.setUpdateBy(operatorUser.getRealName());
         r.setUpdateTime(r.getFinishTime());
         bizReferralMapper.updateById(r);
+        closeCoordTodos(r.getReferralId(), MessageHandleStatusEnum.PROCESSED.getCode());
         return toVo(r, loadDeptNames());
     }
 
@@ -196,30 +229,42 @@ public class ReferralServiceImpl extends ServiceImpl<BizReferralMapper, BizRefer
         r.setUpdateBy(operatorUser.getRealName());
         r.setUpdateTime(TimeUtil.nowSeconds());
         bizReferralMapper.updateById(r);
+        // 取消是终态：退回开单科室后没人再需要这条待办，按「已关闭」而不是「已处理」留痕
+        closeCoordTodos(r.getReferralId(), MessageHandleStatusEnum.CLOSED.getCode());
         return toVo(r, loadDeptNames());
     }
 
-    // 总值班协调（sql/169）：转诊是**跨院**动作，落点是医院外的机构，
-    // 任何一个科室都联系不动外院 —— 只有总值班（医务科/院办值班）能拍板联系与安排转运。
+    /**
+     * 转诊单状态推进即收口全院协调待办。
+     *
+     * <p>此前 audit/finish/cancel 三处都没有收口：单子 2026-09-28 登记、12-15 已确认，
+     * 12-12 那批催办待办到今天还挂在收件人待办里（全库 duty-coord 未处理峰值 215 条）。
+     * 急诊升级、值班呼叫、病案归档都做了这一动作，转诊漏了整整一层。
+     */
+    private void closeCoordTodos(Long referralId, int targetStatus) {
+        sysMessageService.closeTodoByBiz(BizTypeEnum.DUTY_COORD.getType(), referralId, targetStatus);
+    }
 
     /**
-     * 转诊单登记即通知当日总值班协调。
+     * 转诊登记即通知转诊协调人：办公时间发医务科转诊协调岗，非办公时间发当日总值班代接。
      *
      * <p>为什么不只靠患者/开单医生自己联系：上转要联系上级医院的接诊科室并安排转运车辆，
      * 下转要联系社区卫生中心确认接收 —— 这两件事都不在开单医生的能力范围内，
      * 过去全靠打电话，打没打、谁接的，事后无从查证。落在待办里，链条才完整。
+     *
+     * <p>为什么不再直接发总值班：行政总值班按职能科室滚动排班，轮到信息科、保卫科就是信息科、
+     * 保卫科接单（2026-12-12 信息科管理员一天收到 16 条转诊协调待办，全部来自 9 月挂住的 4 张老单）。
+     * 国卫办医政发〔2024〕21 号要求转诊由固定职能部门承接，总值班只在非办公时间代表院长处理事务。
      */
-    private void notifyDutyOnCreate(BizReferral r) {
-        DutyOfficerBriefVO duty = dutyRosterService.current();
-        if (duty == null || duty.getEmployeeId() == null) {
-            log.warn("[双向转诊] {} 已登记但当日总值班未排班，转诊协调无人接手", r.getReferralNo());
+    private void notifyCoordinatorOnCreate(BizReferral r) {
+        List<CoordReceiver> receivers = resolveReceivers();
+        if (receivers.isEmpty()) {
+            log.warn("[双向转诊] {} 已登记但医务科未设转诊协调岗、当日总值班也未排班，转诊协调无人接手", r.getReferralNo());
             return;
         }
         String dirText = r.getDirection() != null && r.getDirection() == ReferralDirectionEnum.DOWN.getCode() ? "下转" : "上转";
         String title = "转诊协调（" + dirText + "）：" + r.getReferralNo();
-        String content = String.format(
-                "转诊单 %s（%s，转入 %s）已登记，请总值班协调：%s。"
-                        + "患者诊断：%s；联系电话：%s。上转请确认上级医院接诊科室与转运安排，下转请确认基层机构接收。",
+        String base = String.format("转诊单 %s（%s，转入 %s）已登记，请协调：%s。患者诊断：%s；联系电话：%s。",
                 r.getReferralNo(), dirText,
                 TextUtil.hasText(r.getToHospital()) ? r.getToHospital() : "院内",
                 r.getReason(),
@@ -231,20 +276,27 @@ public class ReferralServiceImpl extends ServiceImpl<BizReferralMapper, BizRefer
         payload.setToHospital(r.getToHospital());
         payload.setDiagnosis(r.getDiagnosis());
         payload.setContactPhone(r.getContactPhone());
-        sysMessageService.sendSystemMessage(duty.getEmployeeId(), duty.getEmployeeName(), title, content,
-                BizTypeEnum.DUTY_COORD.getType(), r.getReferralId(),
-                "warning", cn.hutool.json.JSONUtil.toJsonStr(payload), 0);
+        String payloadJson = cn.hutool.json.JSONUtil.toJsonStr(payload);
+        for (CoordReceiver receiver : receivers) {
+            sysMessageService.sendSystemMessage(receiver.employeeId(), receiver.employeeName(), title,
+                    base + (receiver.dutyProxy() ? NOTE_DUTY_PROXY : NOTE_COORDINATOR),
+                    BizTypeEnum.DUTY_COORD.getType(), r.getReferralId(),
+                    "warning", payloadJson, 0);
+        }
     }
 
     /**
-     * 待确认超时 → 催当日总值班（定时 + 手工补跑）。
+     * 待确认超时 → 催转诊协调人（定时 + 手工补跑）。
      *
-     * <p>判重按时间窗（默认 2 小时一次）而不是「一人一次」：转诊单挂住没人确认，
-     * 催一次就永久静默等于放弃这个患者；按阈值反复催，直到被确认（1）或取消（3）为止。
+     * <p>两个时间参数各管一件事：「超时阈值」判多久没确认算超时（duty.coord.referral_pending_hours，默认 2 小时），
+     * 「重发间隔」判同一张单对同一个人多久提醒一次（{@link #ESCALATE_REPEAT_HOURS}，24 小时）。
+     * 过去两者共用一个 2 小时参数，一张 9 月挂住的单在 12-12 一天被催 8 轮、每轮 4 条 —— 收件人只会当噪音。
+     *
+     * <p>催到被确认（1）、完成（2）或取消（3）为止不静默：单子还挂着就要有人知道。
      *
      * @return 本轮发出的待办条数
      */
-    public int escalatePendingToDuty() {
+    public int escalatePending() {
         int hours = dutyReferralHours();
         LocalDateTime deadLine = LocalDateTime.now().minusHours(hours);
         List<BizReferral> pending = bizReferralMapper.selectList(new LambdaQueryWrapper<BizReferral>()
@@ -254,45 +306,105 @@ public class ReferralServiceImpl extends ServiceImpl<BizReferralMapper, BizRefer
         if (pending.isEmpty()) {
             return 0;
         }
-        DutyOfficerBriefVO duty = dutyRosterService.current();
-        if (duty == null || duty.getEmployeeId() == null) {
-            log.warn("[双向转诊] {} 条转诊单待确认已超过 {} 小时，但当日总值班未排班，无法催办", pending.size(), hours);
+        List<CoordReceiver> receivers = resolveReceivers();
+        if (receivers.isEmpty()) {
+            log.warn("[双向转诊] {} 条转诊单待确认已超过 {} 小时，但医务科未设转诊协调岗、当日总值班也未排班，无法催办",
+                    pending.size(), hours);
             return 0;
         }
         int sent = 0;
         for (BizReferral r : pending) {
-            try {
-                if (sentWithinHours(r.getReferralId(), duty.getEmployeeId(), hours)) {
-                    continue;
+            long waited = r.getReferralTime() == null ? 0
+                    : java.time.Duration.between(r.getReferralTime(), LocalDateTime.now()).toHours();
+            String dirText = r.getDirection() != null && r.getDirection() == ReferralDirectionEnum.DOWN.getCode() ? "下转" : "上转";
+            String title = "转诊待确认超时：" + r.getReferralNo() + "（" + dirText + "，已挂 " + waited + " 小时）";
+            String base = String.format("转诊单 %s（%s，转入 %s）登记后 %d 小时仍为「待确认」（超时阈值 %d 小时）。"
+                            + "请推进：联系转入方确认接收，或说明无法转诊的原因并退回开单科室。",
+                    r.getReferralNo(), dirText,
+                    TextUtil.hasText(r.getToHospital()) ? r.getToHospital() : "院内",
+                    waited, hours);
+            ReferralEscalatePayloadVO payload = new ReferralEscalatePayloadVO();
+            payload.setReferralNo(r.getReferralNo());
+            payload.setDirection(dirText);
+            payload.setToHospital(r.getToHospital());
+            payload.setWaitedHours(waited);
+            String payloadJson = cn.hutool.json.JSONUtil.toJsonStr(payload);
+            for (CoordReceiver receiver : receivers) {
+                try {
+                    if (sentWithinHours(r.getReferralId(), receiver.employeeId(), ESCALATE_REPEAT_HOURS)) {
+                        continue;
+                    }
+                    if (sysMessageService.sendSystemMessage(receiver.employeeId(), receiver.employeeName(), title,
+                            base + (receiver.dutyProxy() ? NOTE_DUTY_PROXY : NOTE_COORDINATOR),
+                            BizTypeEnum.DUTY_COORD.getType(), r.getReferralId(),
+                            "urgent", payloadJson, 0)) {
+                        sent++;
+                    }
+                } catch (Exception ex) {
+                    log.error("[双向转诊] {} 催办失败（收件人 {}）：{}", r.getReferralNo(), receiver.employeeName(), ex.getMessage(), ex);
                 }
-                long waited = r.getReferralTime() == null ? 0
-                        : java.time.Duration.between(r.getReferralTime(), LocalDateTime.now()).toHours();
-                String dirText = r.getDirection() != null && r.getDirection() == ReferralDirectionEnum.DOWN.getCode() ? "下转" : "上转";
-                String title = "转诊待确认超时：" + r.getReferralNo() + "（" + dirText + "，已挂 " + waited + " 小时）";
-                String content = String.format(
-                        "转诊单 %s（%s，转入 %s）登记后 %d 小时仍为「待确认」（阈值 %d 小时）。"
-                                + "请总值班推进：联系转入方确认接收，或说明无法转诊的原因并退回开单科室。",
-                        r.getReferralNo(), dirText,
-                        TextUtil.hasText(r.getToHospital()) ? r.getToHospital() : "院内",
-                        waited, hours);
-                ReferralEscalatePayloadVO payload = new ReferralEscalatePayloadVO();
-                payload.setReferralNo(r.getReferralNo());
-                payload.setDirection(dirText);
-                payload.setToHospital(r.getToHospital());
-                payload.setWaitedHours(waited);
-                if (sysMessageService.sendSystemMessage(duty.getEmployeeId(), duty.getEmployeeName(), title, content,
-                        BizTypeEnum.DUTY_COORD.getType(), r.getReferralId(),
-                        "urgent", cn.hutool.json.JSONUtil.toJsonStr(payload), 0)) {
-                    sent++;
-                }
-            } catch (Exception ex) {
-                log.error("[双向转诊] {} 催办失败：{}", r.getReferralNo(), ex.getMessage(), ex);
             }
         }
         if (sent > 0) {
-            log.warn("[双向转诊] 本次向总值班发出 {} 条待确认超时待办（阈值 {} 小时）", sent, hours);
+            log.warn("[双向转诊] 本次发出 {} 条待确认超时待办（超时阈值 {} 小时，重发间隔 {} 小时）", sent, hours, ESCALATE_REPEAT_HOURS);
         }
         return sent;
+    }
+
+    /**
+     * 本轮转诊协调待办该发给谁。
+     *
+     * <p>办公时间（08:00–18:00，与全院总值班白/夜班分界一致）归医务科转诊协调岗；
+     * 其余时段由当日行政总值班代接，正文写明次日回交。两者都取不到人时返回空，由调用方告警。
+     */
+    private List<CoordReceiver> resolveReceivers() {
+        if (inOfficeHours()) {
+            List<CoordReceiver> coordinators = coordinatorReceivers();
+            if (!coordinators.isEmpty()) {
+                return coordinators;
+            }
+        }
+        DutyOfficerBriefVO duty = dutyRosterService.current();
+        if (duty != null && duty.getEmployeeId() != null) {
+            return List.of(new CoordReceiver(duty.getEmployeeId(), duty.getEmployeeName(), true));
+        }
+        // 总值班没排班：宁可回落到医务科（次日补办），也别让单子悬空没人接
+        return coordinatorReceivers();
+    }
+
+    /**
+     * 医务科转诊协调岗：{@link ReferralCoordRoleConst#COORDINATOR_ROLES} 里所有在岗人员都发。
+     *
+     * <p>不按角色优先级二选一：转诊协调是同一件事，谁先办谁闭环，办完 closeTodoByBiz 会把
+     * 其他人的同名待办一起收口，不会留下「两个人各挂一条」。
+     */
+    private List<CoordReceiver> coordinatorReceivers() {
+        List<CoordReceiver> receivers = new ArrayList<>();
+        try {
+            for (String roleCode : ReferralCoordRoleConst.COORDINATOR_ROLES) {
+                List<EmployeeBriefVO> employees = systemFacadeService.listActiveEmployeesByPost(null, null, roleCode);
+                if (employees == null) {
+                    continue;
+                }
+                for (EmployeeBriefVO employee : employees) {
+                    boolean exists = receivers.stream().anyMatch(x -> Objects.equals(x.employeeId(), employee.getId()));
+                    if (!exists && employee.getId() != null) {
+                        receivers.add(new CoordReceiver(employee.getId(), employee.getEmpName(), false));
+                    }
+                }
+            }
+        } catch (Exception ex) {
+            log.error("[双向转诊] 医务科转诊协调岗取人失败：{}", ex.getMessage(), ex);
+        }
+        return receivers;
+    }
+
+    /**
+     * 是否办公时间（08:00–18:00）：与全院总值班的白班/夜班分界同口径，不另立一套时段
+     */
+    private boolean inOfficeHours() {
+        int hour = LocalDateTime.now().getHour();
+        return hour >= OFFICE_START_HOUR && hour < OFFICE_END_HOUR;
     }
 
     private boolean sentWithinHours(Long referralId, Long receiverId, int hours) {
@@ -304,6 +416,16 @@ public class ReferralServiceImpl extends ServiceImpl<BizReferralMapper, BizRefer
             log.error("[双向转诊] 判重查询失败，本轮跳过 referralId={}：{}", referralId, ex.getMessage());
             return true;
         }
+    }
+
+    /**
+     * 转诊协调待办收件人
+     *
+     * @param employeeId   收件员工ID
+     * @param employeeName 收件人姓名
+     * @param dutyProxy    true = 非办公时间由总值班代接（正文要写明次日回交医务科）
+     */
+    private record CoordReceiver(Long employeeId, String employeeName, boolean dutyProxy) {
     }
 
     private int dutyReferralHours() {

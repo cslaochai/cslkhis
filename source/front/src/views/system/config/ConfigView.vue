@@ -110,10 +110,12 @@
             <el-form-item label="住院请假时长上限（小时）" prop="leaveMaxHours">
               <el-input-number v-model="inpatientConfig.leaveMaxHours" :min="1" :max="100000" controls-position="right"/>
             </el-form-item>
-            <el-form-item label="待床等待预警时长（小时）" prop="bedWaitHours">
+            <!-- 与转诊同一个口径：只判「等多久算超时」，提醒频率固定 24 小时（BedCenterServiceImpl） -->
+            <el-form-item label="等床超时提醒阈值（小时）" prop="bedWaitHours">
               <el-input-number v-model="inpatientConfig.bedWaitHours" :min="0" :max="100000" controls-position="right"/>
             </el-form-item>
-            <el-form-item label="转诊待处理预警时长（小时）" prop="referralPendingHours">
+            <!-- 这是「多久没确认算超时」的阈值，不是提醒频率：同一张单对同一人 24 小时只提醒一次（service 内固定） -->
+            <el-form-item label="转诊待确认超时阈值（小时）" prop="referralPendingHours">
               <el-input-number v-model="inpatientConfig.referralPendingHours" :min="0" :max="100000"
                                controls-position="right"/>
             </el-form-item>
@@ -169,20 +171,16 @@
             <el-form-item label="欠费预警线（元）" prop="warnLine">
               <el-input-number v-model="arrearsConfig.warnLine" :min="0" :precision="2" :step="100"
                                controls-position="right"/>
-              <div class="form-tip">欠费达到该值才发欠费提醒（站内信 + 告警）；未达线只在账务概览提示，不催缴</div>
             </el-form-item>
             <el-form-item label="欠费停费线（元）" prop="stopLine">
               <el-input-number v-model="arrearsConfig.stopLine" :min="0" :precision="2" :step="100"
                                controls-position="right"/>
-              <div class="form-tip">欠费达到该值且开启停费管控时，拦截检查 / 检验 / 治疗类新开医嘱</div>
             </el-form-item>
             <el-form-item label="停费管控">
               <el-switch v-model="arrearsConfig.stopEnabled" :active-value="1" :inactive-value="0"/>
-              <div class="form-tip">关闭时欠费只提示不拦截；药品 / 手术 / 输血任何时候都不拦</div>
             </el-form-item>
             <el-form-item label="绿色通道免停费">
               <el-switch v-model="arrearsConfig.greenChannelExempt" :active-value="1" :inactive-value="0"/>
-              <div class="form-tip">开启时，急诊胸痛 / 卒中 / 创伤中心转入的患者住院期间达线也不停费、不催缴（出院结算一并结清）</div>
             </el-form-item>
             <el-form-item>
               <el-button v-perm="'system:config:add'" :icon="Check" :loading="saving" type="primary"
@@ -368,8 +366,8 @@ const inpatientConfig = ref({
 })
 const inpatientRules = {
   leaveMaxHours: [{required: true, message: '请输入住院请假时长上限', trigger: 'blur'}],
-  bedWaitHours: [{required: true, message: '请输入待床等待预警时长', trigger: 'blur'}],
-  referralPendingHours: [{required: true, message: '请输入转诊待处理预警时长', trigger: 'blur'}],
+  bedWaitHours: [{required: true, message: '请输入等床超时提醒阈值', trigger: 'blur'}],
+  referralPendingHours: [{required: true, message: '请输入转诊待确认超时阈值', trigger: 'blur'}],
   bedWaitMaxDays: [{required: true, message: '请输入床位最长可等待天数', trigger: 'blur'}],
   admissionOrderValidDays: [{required: true, message: '请输入住院证有效期', trigger: 'blur'}],
 }

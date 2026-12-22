@@ -116,6 +116,8 @@
               <template #default="{ row }">{{ row.executorName || '' }}<span
                   class="text-gray-400 text-xs"> {{ fmtTime(row.executeTime) }}</span></template>
             </el-table-column>
+            <!-- 操作列只放按钮：不能打卡的原因（「处置单 xxx 尚未缴费，请先到收费窗口…」）是整句，
+                 塞进 210px 的单元格只会被裁成半截，改为挂在「打卡」按钮的 tooltip 上（后端原话，页面不自造文案） -->
             <el-table-column fixed="right" label="操作" width="210">
               <template #default="{ row }">
                 <el-tooltip :content="row.canExecute ? '打卡执行（费用在开单时已记账，这里只核销）' : (row.cannotExecuteReason || '')"
@@ -132,10 +134,6 @@
                 <el-button :icon="EditPen" v-if="row.canRetryCharge" v-perm="'opd:treatmentStation:edit'" data-testid="btn-retry" link type="danger"
                            @click="doRetryCharge(row)">补记
                 </el-button>
-                <span v-if="!row.canExecute && Number(row.execStatus) === EXEC.PENDING"
-                      class="text-xs text-red-500 ml-1" data-testid="board-block-reason">{{
-                    row.cannotExecuteReason
-                  }}</span>
               </template>
             </el-table-column>
           </el-table>
@@ -216,6 +214,8 @@
                 </el-tag>
               </template>
             </el-table-column>
+            <!-- 操作列最多 3 个动作：在办单给「详情/重排/取消」，已取消的废单给「详情/删除」。
+                 两套动作互斥，所以永远到不了第 4 个、「更多」不会出现，210px 也不裁字 -->
             <el-table-column fixed="right" label="操作" width="210">
               <template #default="{ row }">
                 <OpCell :actions="opActions(row)"/>
@@ -291,7 +291,7 @@
               <template #default="{ row }">{{ row.executorName || '' }}<span
                   class="text-gray-400 text-xs"> {{ fmtTime(row.executeTime) }}</span></template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="110">
+            <el-table-column fixed="right" label="操作" width="150">
               <template #default="{ row }">
                 <el-button :icon="VideoPlay" v-if="row.canExecute" v-perm="'opd:treatmentStation:edit'" link type="primary"
                            @click="openExecute(row)">打卡
@@ -634,13 +634,27 @@ onMounted(() => {
   loadLedger();
 });
 
-// 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
-const opActions = (row) => [
-  {label: '详情', icon: View, type: 'primary', testid: 'btn-apply-detail', on: () => openDetail(row)},
-  {label: '重排', icon: RefreshRight, type: 'warning', show: (!Number(row.doneTimes) && Number(row.applyStatus) !== 2 && Number(row.payStatus) !== 1) && (hasPerm('opd:treatmentStation:edit')), testid: 'btn-apply-reschedule', on: () => openApplyReschedule(row)},
-  {label: '取消', icon: CircleClose, type: 'danger', show: (Number(row.applyStatus) !== 2 && Number(row.payStatus) !== 1) && (hasPerm('opd:treatmentStation:delete')), testid: 'btn-apply-cancel', on: () => doApplyCancel(row)},
-  {label: '删除', icon: Delete, show: (!Number(row.doneTimes) && Number(row.payStatus) !== 1) && hasPerm('opd:treatmentStation:delete'), testid: 'btn-apply-delete', on: () => doApplyDelete(row)},
-];
+/**
+ * 操作列动作：按行给，同一行最多 3 个 —— 在办单「详情/重排/取消」，已取消的废单「详情/删除」。
+ *
+ * 为什么删除不再跟取消并列：两者原来同时出现就是第 4 个动作，OpCell 会把第 4 个收进「更多」，
+ * 210px 的操作列放不下「详情 重排 取消 更多」，被裁成只剩图标（「取消」「更多」的字都看不见）。
+ * 口径上也该分开：在办的单是医嘱，护理只能「取消」留痕（原因必填、账一并红冲）；
+ * 物理删除只留给已取消的废单做清理，这样列表不会堆一屏作废单。
+ */
+const opActions = (row) => {
+  const cancelled = Number(row.applyStatus) === 2;
+  const unpaid = Number(row.payStatus) !== 1;
+  const noneDone = !Number(row.doneTimes);
+  const canWrite = hasPerm('opd:treatmentStation:edit');
+  const canVoid = hasPerm('opd:treatmentStation:delete');
+  return [
+    {key: 'detail', label: '详情', icon: View, type: 'primary', testid: 'btn-apply-detail', on: () => openDetail(row)},
+    {key: 'reschedule', label: '重排', icon: RefreshRight, type: 'warning', testid: 'btn-apply-reschedule', show: noneDone && !cancelled && unpaid && canWrite, on: () => openApplyReschedule(row)},
+    {key: 'cancel', label: '取消', icon: CircleClose, type: 'danger', testid: 'btn-apply-cancel', show: !cancelled && unpaid && canVoid, on: () => doApplyCancel(row)},
+    {key: 'delete', label: '删除', icon: Delete, testid: 'btn-apply-delete', show: cancelled && noneDone && unpaid && canVoid, on: () => doApplyDelete(row)},
+  ];
+};
 </script>
 
 <style scoped>

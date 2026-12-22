@@ -46,10 +46,12 @@ public interface ReferralService {
     ReferralVO cancel(ReferralDTO.Cancel dto);
 
     /**
-     * 超时催办：把待确认超时的转诊单批量生成当日总值班待办，返回本轮发出的条数。
-     * 由定时任务每 30 分钟扫描一轮，转诊岗也可手工补跑。
+     * 超时催办：把待确认超时的转诊单生成转诊协调待办，返回本轮发出的条数。
+     *
+     * <p>收件人不再固定为当日总值班：办公时间发医务科转诊协调岗，非办公时间由总值班代接。
+     * 同一张单对同一人 24 小时内只催一次。由定时任务每 30 分钟扫描一轮，转诊岗也可手工补跑。
      *
      * @return 本轮发出的待办条数
      */
-    int escalatePendingToDuty();
+    int escalatePending();
 }

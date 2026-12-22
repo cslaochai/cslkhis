@@ -69,7 +69,7 @@
         </template>
       </el-table-column>
       <el-table-column prop="reason" label="建议依据" min-width="200" show-overflow-tooltip />
-      <el-table-column label="操作" width="76" align="center">
+      <el-table-column label="操作" width="80" align="center">
         <template #default="{ row }">
           <el-button :icon="CircleCheck"
               v-perm="'ipd:surgery:schedule'"

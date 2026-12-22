@@ -101,7 +101,7 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="130">
+        <el-table-column fixed="right" label="操作" width="140">
           <template #default="{ row }">
             <el-button v-if="Number(row.confirmStatus) === 1" v-perm="'opd:chronicRecord:add'"
                        :data-testid="`chronic-review-${row.recordNo}`" :icon="RefreshRight" link type="primary"

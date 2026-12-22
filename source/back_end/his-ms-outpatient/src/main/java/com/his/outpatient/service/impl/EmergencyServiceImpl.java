@@ -57,11 +57,13 @@ import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -106,6 +108,23 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
 
     // 无人可发待办时的兜底接收人（用户名或员工ID）的 key 收口在 SystemConfigConstKey.EMERGENCY_WAIT_FALLBACK_RECEIVER
 
+    /**
+     * 系统管理员角色编码（sys_role.role_code）。超管为应急处置持有业务权限码，
+     * 但它不是临床处置岗：兜底接收人一旦解析成它，待办只会在信息科收件箱里堆着——
+     * 那边连「办结」所需的 portal:messages:edit 都没有，点了就是 403。
+     */
+    private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
+
+    /**
+     * 班次交班窗口：班次结束前 60 分钟起可提交（抢救没完也得先把责任过掉，不等到 16:00 整点）
+     */
+    private static final int SHIFT_HANDOVER_LEAD_MINUTES = 60;
+
+    /**
+     * 班次交班宽限：交完最后一个病人再点提交，别在 16:00 整点卡死
+     */
+    private static final int SHIFT_HANDOVER_GRACE_MINUTES = 30;
+
     private final QueueMapper queueMapper;
 
     private final EmergencyReevalMapper emergencyReevalMapper;
@@ -126,6 +145,12 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
     private final EmergencyHandoverMapper emergencyHandoverMapper;
 
     private final EmergencyHandoverItemMapper emergencyHandoverItemMapper;
+
+    /**
+     * 岗位排班（同模块直连）：缺班对账要按「这一班排了谁」反推，端口只提供"此刻谁在岗"，
+     * 拿不到「近 N 天排过哪些班」，因此在模块内直接读排班事实表。
+     */
+    private final BizScheduleMapper bizScheduleMapper;
 
     private final RedisSequenceService redisSequenceService;
 
@@ -1430,6 +1455,10 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
      * 兜底接收人，配置值可以是用户名，也可以直接是员工ID。
      * 读不到/解析不出来一律返回 null —— 兜底逻辑本身不能再有静默失败，
      * 返回 null 由调用方按「这条没发出去」处理（下一轮再试），不发假的成功。
+     *
+     * <p><b>解析出来的兜底人不得是系统管理员</b>：这条链的目的是「急诊台没人接时还有人知道」，
+     * 而超管不是临床处置岗——它在收件箱里既处理不了复评、也点不了办结（缺 portal:messages:edit），
+     * 待办只会一直挂着。参数被填成 admin 时按「本轮不发」处理并告警，绝不把临床待办转嫁给信息科。
      */
     private Receiver fallbackReceiver() {
         try {
@@ -1438,16 +1467,26 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
                 return null;
             }
             raw = raw.trim();
+            Long employeeId;
+            String name = "兜底接收人";
             UserBriefVO user = systemFacadeService.findUserByName(raw);
             if (user != null) {
                 if (user.getEmpId() == null) {
                     log.warn("[急诊候诊] 兜底接收人 {} 没有关联员工档案，无法接收站内信", raw);
                     return null;
                 }
-                String name = TextUtil.hasText(user.getRealName()) ? user.getRealName() : user.getUserName();
-                return new Receiver(user.getEmpId(), name);
+                employeeId = user.getEmpId();
+                name = TextUtil.hasText(user.getRealName()) ? user.getRealName() : user.getUserName();
+            } else {
+                employeeId = Long.parseLong(raw);
             }
-            return new Receiver(Long.parseLong(raw), "兜底接收人");
+            if (systemFacadeService.hasRoleCode(employeeId, SYSTEM_ADMIN_ROLE_CODE)) {
+                log.warn("[急诊候诊] 兜底接收人 {} 是系统管理员账号，不是临床处置岗，本轮不发；"
+                                + "请把 {} 改成急诊台负责人（留空则由当日总值班接住）",
+                        raw, SystemConfigKeyConst.EMERGENCY_WAIT_FALLBACK_RECEIVER);
+                return null;
+            }
+            return new Receiver(employeeId, name);
         } catch (Exception ex) {
             log.warn("[急诊候诊] 读取兜底接收人配置 {} 失败：{}", SystemConfigKeyConst.EMERGENCY_WAIT_FALLBACK_RECEIVER, ex.getMessage());
             return null;
@@ -1472,21 +1511,26 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
                 .in(Emergency::getEmergencyStatus,
                         EmergencyStatusEnum.WAITING.getCode(),
                         EmergencyStatusEnum.TREATING.getCode(),
-                        EmergencyStatusEnum.OBSERVATION.getCode())
-                .and(w -> w.isNull(Emergency::getDoctorId).or().eq(Emergency::getDoctorId, fromEmpId))
-                // 无主的排最前：它是交班要解决的第一件事；同类里等得最久的排前
-                .last("ORDER BY (doctor_id IS NULL) DESC, admission_time ASC");
+                        EmergencyStatusEnum.OBSERVATION.getCode());
+        // fromEmpId 为 null = 科室级口径（班次交班要交代全科，含别人名下的），不过滤医生
+        if (fromEmpId != null) {
+            wrapper.and(w -> w.isNull(Emergency::getDoctorId).or().eq(Emergency::getDoctorId, fromEmpId));
+        }
+        // 无主的排最前：它是交班要解决的第一件事；同类里等得最久的排前
+        wrapper.last("ORDER BY (doctor_id IS NULL) DESC, admission_time ASC");
         return wrapper;
     }
 
     // 留观时限（sql/153）：读时算两档，不落列
 
     @Override
-    public List<EmergencyHandoverPendingVO> handoverPendingList(Long deptId) {
+    public List<EmergencyHandoverPendingVO> handoverPendingList(Long deptId, Boolean deptWide) {
         Long fromEmpId = requireCurrentEmployee();
         Long scopeDeptId = resolveHandoverDeptId(deptId);
         deptScopeService.assertDeptAccessible(scopeDeptId);
-        return this.list(handoverScope(scopeDeptId, fromEmpId)).stream()
+        // deptWide=true 只给班次交班用：那一张单交代的是全科病人，清单若仍按「我名下」出，
+        // 弹框里看到的和后台要校验的就不是同一批人，提交必被「还有 N 条未点名」打回。
+        return this.list(handoverScope(scopeDeptId, Boolean.TRUE.equals(deptWide) ? null : fromEmpId)).stream()
                 .map(this::toPendingVO)
                 .collect(Collectors.toList());
     }
@@ -1529,39 +1573,194 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         return vo;
     }
 
+    /**
+     * 交班弹框的「本次口径」：类型、依据的班次、收尾窗口、可选的接班人、以及降级原因。
+     *
+     * <p>与 {@link #submitHandover} 共用 {@link #decideHandoverMode} 与两个候选人取数方法，
+     * 所以「弹框说的」和「提交认的」不会各说一套（这类双份口径漂移过一次：下拉里全是本科室员工，
+     * 提交时才被「接班人不在岗」打回）。
+     */
     @Override
-    public List<EmergencyTakeCandidateVO> handoverTakeList(Long deptId) {
+    public EmergencyHandoverContextVO handoverSubmitContext(Long deptId) {
         Long fromEmpId = requireCurrentEmployee();
         Long scopeDeptId = resolveHandoverDeptId(deptId);
         deptScopeService.assertDeptAccessible(scopeDeptId);
-        // 先取本科室在职员工，再把"此刻在岗"的标记出来并排前面
-        LinkedHashMap<Long, EmployeeBriefVO> employees = new LinkedHashMap<>();
-        systemFacadeService.listActiveEmployeesByDept(scopeDeptId)
-                .forEach(emp -> employees.putIfAbsent(emp.getId(), emp));
-        Set<Long> onDutyIds = new LinkedHashSet<>();
-        for (ErDuty schedule : onDutyErSchedules(scopeDeptId)) {
-            Long doctorId = schedule.getDoctorId();
-            // 排班医生未必挂本科室（跨科支援），下拉里要有他，否则"在岗"是假信息
-            employees.computeIfAbsent(doctorId, id -> systemFacadeService.findEmployee(id));
-            onDutyIds.add(doctorId);
+        DeptBriefVO dept = systemFacadeService.findDepartment(scopeDeptId);
+        EmployeeBriefVO self = systemFacadeService.findEmployee(fromEmpId);
+        LocalDateTime now = LocalDateTime.now();
+        ShiftSlot slot = resolveShift(scopeDeptId, fromEmpId, now);
+        HandoverMode mode = decideHandoverMode(scopeDeptId, slot, now);
+        boolean shiftType = mode.type() == EmergencyHandoverTypeEnum.SHIFT;
+
+        EmergencyHandoverContextVO vo = new EmergencyHandoverContextVO();
+        vo.setDeptId(scopeDeptId);
+        vo.setDeptName(dept == null ? null : dept.getDeptName());
+        vo.setHandoverType(mode.type().getCode());
+        vo.setHandoverTypeText(mode.type().getLabel());
+        vo.setDeptWide(shiftType);
+        if (mode.slot() != null) {
+            vo.setShiftId(mode.slot().shiftId());
+            vo.setShiftName(mode.slot().name());
+            vo.setScheduleDate(mode.slot().scheduleDate());
+            vo.setShiftBegin(mode.slot().begin());
+            vo.setShiftEnd(mode.slot().finish());
+            vo.setWindowBegin(mode.slot().finish().minusMinutes(SHIFT_HANDOVER_LEAD_MINUTES));
+            vo.setWindowEnd(mode.slot().finish().plusMinutes(SHIFT_HANDOVER_GRACE_MINUTES));
         }
-        return employees.entrySet().stream()
-                .filter(e -> e.getKey() != null && e.getValue() != null)
-                .filter(e -> !e.getKey().equals(fromEmpId))
-                .sorted(Comparator
-                        .comparing((Map.Entry<Long, EmployeeBriefVO> e) -> !onDutyIds.contains(e.getKey()))
-                        .thenComparing(e -> e.getValue().getEmpName() == null ? "" : e.getValue().getEmpName()))
-                .map(e -> toCandidate(e.getValue(), onDutyIds.contains(e.getKey()) ? "当前在岗" : "本科室"))
-                .collect(Collectors.toList());
+
+        List<StaffScheduleBriefVO> pool = shiftType
+                ? nextShiftDoctors(scopeDeptId, mode.slot())
+                : dutyRosterFacadeService.listOnDutyStaff(now, 1, scopeDeptId, StaffTypeEnum.DOCTOR.getCode());
+        String sourceText = shiftType ? "下一班在岗" : "当前在岗";
+        LinkedHashMap<Long, EmergencyTakeCandidateVO> candidates = new LinkedHashMap<>();
+        for (StaffScheduleBriefVO row : pool) {
+            if (row.getEmployeeId() == null || Objects.equals(row.getEmployeeId(), fromEmpId)) {
+                continue;
+            }
+            EmergencyTakeCandidateVO candidate = new EmergencyTakeCandidateVO();
+            candidate.setEmpId(row.getEmployeeId());
+            candidate.setEmpName(row.getEmployeeName());
+            candidate.setDeptName(dept == null ? null : dept.getDeptName());
+            candidate.setSourceText(sourceText);
+            candidates.putIfAbsent(row.getEmployeeId(), candidate);
+        }
+        vo.setTakerCandidates(new ArrayList<>(candidates.values()));
+
+        String who = self == null ? "你" : self.getEmpName();
+        if (shiftType) {
+            vo.setHint("班次交班：" + shiftWindowText(mode.slot()) + " 收尾，交的是全科未闭环患者；"
+                    + "接班人须为下一班（" + shortTime(mode.slot().finish()) + " 起）在岗医生，本班次只交一次。");
+        } else {
+            String reason = mode.fallbackReason() == null ? "" : mode.fallbackReason();
+            vo.setHint("班内过户：" + who + " 此刻的责任交接，只交" + who + "名下与无人负责的患者；"
+                    + "接班人须此刻在岗。" + (reason.isEmpty() ? "" : "（" + reason + "）"));
+        }
+        return vo;
     }
 
-    private EmergencyTakeCandidateVO toCandidate(EmployeeBriefVO emp, String sourceText) {
-        EmergencyTakeCandidateVO vo = new EmergencyTakeCandidateVO();
-        vo.setEmpId(emp.getId());
-        vo.setEmpName(emp.getEmpName());
-        vo.setDeptName(emp.getDeptName());
-        vo.setSourceText(sourceText);
+    /**
+     * 近 N 天「该有班次交班单而没有」的班次清单。
+     *
+     * <p>缺班在库里没有任何痕迹（没有人点交班就不会有行），只能靠排班反推：
+     * 该班排在岗医生 &gt; 0 人 ∧ 已过班次收尾窗口 ∧ 该班次没有 type=0 的单 ⇒ 缺班。
+     * 排班为 0 人的班次（门诊班次挂在急诊科室名下这类）直接跳过，不制造假缺班。
+     */
+    @Override
+    public List<EmergencyHandoverMissedVO> handoverMissedList(Integer days, Long deptId) {
+        List<Long> scopeDeptIds = missedScopeDeptIds(deptId);
+        if (scopeDeptIds.isEmpty()) {
+            return List.of();
+        }
+        int span = days == null || days < 1 ? 7 : Math.min(days, 31);
+        LocalDate today = LocalDate.now();
+        LocalDate from = today.minusDays(span - 1L);
+        LocalDateTime now = LocalDateTime.now();
+
+        List<BizSchedule> schedules = bizScheduleMapper.selectList(new LambdaQueryWrapper<BizSchedule>()
+                .eq(BizSchedule::getOrgType, 1)
+                .in(BizSchedule::getOrgId, scopeDeptIds)
+                .eq(BizSchedule::getStaffType, StaffTypeEnum.DOCTOR.getCode())
+                .eq(BizSchedule::getDutyStatus, StaffDutyStatusEnum.WORK.getCode())
+                // 只用生效的排班（已发布/已变更），与 onDutyAt 同一口径
+                .in(BizSchedule::getPublishStatus,
+                        PublishStatusEnum.PUBLISHED.getCode(), PublishStatusEnum.CHANGED.getCode())
+                .between(BizSchedule::getScheduleDate, from, today)
+                .isNotNull(BizSchedule::getShiftId)
+                .orderByAsc(BizSchedule::getScheduleDate));
+        if (schedules.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, EmergencyHandover> handed = emergencyHandoverMapper.selectList(
+                        new LambdaQueryWrapper<EmergencyHandover>()
+                                .in(EmergencyHandover::getDeptId, scopeDeptIds)
+                                .eq(EmergencyHandover::getHandoverType, EmergencyHandoverTypeEnum.SHIFT.getCode())
+                                .between(EmergencyHandover::getScheduleDate, from, today))
+                .stream()
+                .collect(Collectors.toMap(
+                        h -> shiftKey(h.getDeptId(), h.getShiftId(), h.getScheduleDate()), h -> h, (a, b) -> a));
+
+        Map<String, List<BizSchedule>> groups = new LinkedHashMap<>();
+        for (BizSchedule row : schedules) {
+            if (row.getEmployeeId() == null) {
+                continue;
+            }
+            groups.computeIfAbsent(shiftKey(row.getOrgId(), row.getShiftId(), row.getScheduleDate()),
+                    k -> new ArrayList<>()).add(row);
+        }
+
+        List<EmergencyHandoverMissedVO> result = new ArrayList<>();
+        Map<Long, String> deptNameCache = new HashMap<>();
+        for (Map.Entry<String, List<BizSchedule>> entry : groups.entrySet()) {
+            BizSchedule head = entry.getValue().get(0);
+            LocalTime start = ShiftCoverUtil.parseShiftTime(head.getStartTime());
+            LocalTime end = ShiftCoverUtil.parseShiftTime(head.getEndTime());
+            if (start == null || end == null) {
+                continue;
+            }
+            LocalDate day = head.getScheduleDate();
+            LocalDateTime finish = end.isAfter(start) ? day.atTime(end) : day.plusDays(1).atTime(end);
+            // 还没开放交班的班次不算缺：今天 16:00 的白班，11:00 就报缺班是噪声
+            if (now.isBefore(finish.minusMinutes(SHIFT_HANDOVER_LEAD_MINUTES))) {
+                continue;
+            }
+            long onDuty = entry.getValue().stream().map(BizSchedule::getEmployeeId).distinct().count();
+            if (onDuty == 0) {
+                continue;
+            }
+            String deptName = deptNameCache.computeIfAbsent(head.getOrgId(), id -> {
+                DeptBriefVO d = systemFacadeService.findDepartment(id);
+                return d == null ? null : d.getDeptName();
+            });
+            result.add(toMissedRow(head, deptName, (int) onDuty, handed.get(entry.getKey())));
+        }
+        result.sort(Comparator.comparing(EmergencyHandoverMissedVO::getScheduleDate)
+                .thenComparing(EmergencyHandoverMissedVO::getStartTime).reversed());
+        return result;
+    }
+
+    /**
+     * 缺班对账的科室范围。
+     *
+     * <p>不传科室时不能取「读者本人的科室」：台账的读者是科主任/医务科/质控，
+     * 他们挂在临床或职能科室，按本人科室算出来的缺班列表永远是空的（实测：医务科视角 0 条，
+     * 而急诊医学科同期有 9 个班次没做班次交班）。缺班范围取「交班台账里出现过的科室」＝有急诊交班业务的科室。
+     */
+    private List<Long> missedScopeDeptIds(Long deptId) {
+        if (deptId != null) {
+            deptScopeService.assertDeptAccessible(deptId);
+            return List.of(deptId);
+        }
+        LinkedHashSet<Long> ids = new LinkedHashSet<>(emergencyHandoverMapper.selectHandoverDeptIds());
+        var user = UserUtils.getCurrentUser();
+        if (user != null && user.getDeptId() != null) {
+            ids.add(user.getDeptId());
+        }
+        return new ArrayList<>(ids);
+    }
+
+    private EmergencyHandoverMissedVO toMissedRow(BizSchedule head, String deptName, int onDuty,
+                                                  EmergencyHandover handover) {
+        EmergencyHandoverMissedVO vo = new EmergencyHandoverMissedVO();
+        vo.setDeptId(head.getOrgId());
+        vo.setDeptName(deptName);
+        vo.setScheduleDate(head.getScheduleDate());
+        vo.setShiftId(head.getShiftId());
+        vo.setShiftName(clinicSourceFacadeService.findShiftName(head.getShiftId()));
+        vo.setStartTime(head.getStartTime());
+        vo.setEndTime(head.getEndTime());
+        vo.setOnDutyCount(onDuty);
+        vo.setSubmitted(handover != null);
+        if (handover != null) {
+            vo.setHandoverNo(handover.getHandoverNo());
+            vo.setFromEmpName(handover.getFromEmpName());
+            vo.setPeriodEnd(handover.getPeriodEnd());
+        }
         return vo;
+    }
+
+    private static String shiftKey(Long deptId, Long shiftId, LocalDate day) {
+        return deptId + "-" + shiftId + "-" + day;
     }
 
     @Override
@@ -1585,15 +1784,31 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         }
         EmployeeBriefVO takeEmp = requireActiveEmployee(submitDTO.getTakeEmpId(), "接班人");
 
-        LinkedHashMap<Long, Emergency> scope = this.list(handoverScope(deptId, fromEmpId)).stream()
+        LocalDateTime now = LocalDateTime.now();
+        ShiftSlot slot = resolveShift(deptId, fromEmpId, now);
+        // 类型不让前端传：同一个人 15:30 提交是班次交班，17:59 补点就是班内过户。
+        // 判据全在服务端（是否处在本班收尾窗口 + 本班是否已交 + 下一班有没有在岗医生）。
+        HandoverMode mode = decideHandoverMode(deptId, slot, now);
+        // 班次交班是科室级的：覆盖全科未闭环（含别人名下的），否则「本班这一张」只交代了一半病人
+        LinkedHashMap<Long, Emergency> scope = this.list(
+                        handoverScope(deptId, mode.type() == EmergencyHandoverTypeEnum.SHIFT ? null : fromEmpId))
+                .stream()
                 .collect(Collectors.toMap(Emergency::getId, e -> e, (a, b) -> a, LinkedHashMap::new));
-        LinkedHashMap<Long, EmergencyHandoverItemDTO> submitted = matchHandoverItems(submitDTO.getItems(), scope);
+        List<EmergencyHandoverItemDTO> items = submitDTO.getItems() == null ? List.of() : submitDTO.getItems();
+        // 业务规则（§4.3 第三类）：班次交班可以交空班——交班本是每班必签的制度记录，
+        // 那一班确实没有未闭环患者时记「本班无未闭环患者」，否则每班都永远算缺班、缺班对账永远在报警。
+        // 班内过户是给病人过户，没有病人就没有要交的东西，不能凭空造一条。
+        if (items.isEmpty() && mode.type() == EmergencyHandoverTypeEnum.TRANSFER) {
+            throw new BusinessException("班内过户没有需要移交的未闭环患者，无需交班；"
+                    + "班次交班（本班收尾）才可以交空班");
+        }
+        LinkedHashMap<Long, EmergencyHandoverItemDTO> submitted = matchHandoverItems(items, scope);
 
         // 接续责任人：明细没单独指定就归整单接班人
         LinkedHashMap<Long, EmployeeBriefVO> takers = new LinkedHashMap<>();
         takers.put(takeEmp.getId(), takeEmp);
         LinkedHashMap<Long, Long> takeOf = new LinkedHashMap<>();
-        for (EmergencyHandoverItemDTO item : submitDTO.getItems()) {
+        for (EmergencyHandoverItemDTO item : items) {
             Long takeId = item.getTakeDoctorId() == null ? takeEmp.getId() : item.getTakeDoctorId();
             if (takeId.equals(fromEmpId)) {
                 throw new BusinessException("接续责任人不能是交出人本人：" + scope.get(item.getEmergencyId()).getPatientName());
@@ -1602,7 +1817,12 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
             takeOf.put(item.getEmergencyId(), takeId);
         }
 
-        LocalDateTime now = LocalDateTime.now();
+        if (mode.type() == EmergencyHandoverTypeEnum.SHIFT) {
+            assertTakerIsNextShift(deptId, mode.slot(), takeEmp);
+        } else {
+            assertTakerOnDutyNow(deptId, takeEmp, now);
+        }
+
         EmergencyHandover handover = new EmergencyHandover();
         handover.setHandoverNo(generateHandoverNo());
         handover.setDeptId(deptId);
@@ -1611,10 +1831,14 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         handover.setFromEmpName(fromEmpName);
         handover.setTakeEmpId(takeEmp.getId());
         handover.setTakeEmpName(takeEmp.getEmpName());
-        handover.setShiftName(currentShiftName(deptId, fromEmpId));
-        // 滚动区间：从我上一次交班那一刻到现在（首次取当日 00:00），与班结单同一口径
-        LocalDateTime lastEnd = emergencyHandoverMapper.selectLastPeriodEnd(fromEmpId, deptId);
-        handover.setPeriodBegin(lastEnd == null ? TimeUtil.dayStart(now.toLocalDate()) : lastEnd);
+        handover.setHandoverType(mode.type().getCode());
+        handover.setShiftId(mode.slot() == null ? null : mode.slot().shiftId());
+        handover.setScheduleDate(mode.slot() == null ? null : mode.slot().scheduleDate());
+        handover.setShiftName(mode.slot() == null ? null : mode.slot().name());
+        // 班次交班的时段就是这一整班（08:00~16:00），个人过户才按「上一段责任终点 ~ 此刻」接续
+        handover.setPeriodBegin(mode.type() == EmergencyHandoverTypeEnum.SHIFT
+                ? mode.slot().begin()
+                : handoverPeriodBegin(fromEmpId, deptId, mode.slot(), now));
         handover.setPeriodEnd(now);
         handover.setRemark(cutText(submitDTO.getRemark(), 500));
         handover.setPendingCount(scope.size());
@@ -1625,7 +1849,14 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
                 .filter(e -> Objects.equals(e.getEmergencyStatus(), EmergencyStatusEnum.OBSERVATION.getCode())).count());
         handover.setObsOverLimitCount((int) scope.values().stream()
                 .filter(e -> obsLevelOf(e) >= 2).count());
-        emergencyHandoverMapper.insert(handover);
+        try {
+            emergencyHandoverMapper.insert(handover);
+        } catch (DuplicateKeyException dup) {
+            // 「一班一张」的最终裁判是库里的 uk_shift_handover：两人同时判出班次交班时，
+            // 后到的那张必撞唯一键，转成业务提示而不是 500。
+            throw new BusinessException("本班次（" + shiftWindowText(mode.slot())
+                    + "）的班次交班已被他人提交，请改按班内过户重新提交");
+        }
 
         for (Emergency emergency : scope.values()) {
             EmergencyHandoverItemDTO item = submitted.get(emergency.getId());
@@ -1729,6 +1960,11 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         handover.setTakeEmpName(taker.getEmpName());
         // 系统开单没有「交出人当班排班」，班次名留空，不编造
         handover.setShiftName(null);
+        // 自动承接按班内过户记账：它是多来源拼单（from_emp_id 可能是 0 = 上一班多人），
+        // 不满足「一科一班一张」的口径，写进班次交班会让台账把「没人交班」记成「已交」。
+        handover.setHandoverType(EmergencyHandoverTypeEnum.TRANSFER.getCode());
+        handover.setShiftId(null);
+        handover.setScheduleDate(null);
         LocalDateTime lastEnd = singleFrom ? emergencyHandoverMapper.selectLastPeriodEnd(fromEmpId, deptId) : null;
         handover.setPeriodBegin(lastEnd == null ? TimeUtil.dayStart(now.toLocalDate()) : lastEnd);
         handover.setPeriodEnd(now);
@@ -1930,6 +2166,7 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         LambdaQueryWrapper<EmergencyHandover> wrapper = new LambdaQueryWrapper<>();
         List<Long> scoped = deptScopeService.scopedDeptIds(queryDTO.getDeptId());
         wrapper.in(scoped != null, EmergencyHandover::getDeptId, scoped)
+                .eq(queryDTO.getHandoverType() != null, EmergencyHandover::getHandoverType, queryDTO.getHandoverType())
                 .and(TextUtil.hasText(queryDTO.getKeyword()), w -> w
                         .like(EmergencyHandover::getHandoverNo, queryDTO.getKeyword())
                         .or().like(EmergencyHandover::getFromEmpName, queryDTO.getKeyword())
@@ -1943,9 +2180,19 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         Page<EmergencyHandover> page = emergencyHandoverMapper.selectPage(
                 new Page<>(queryDTO.getPageNum(), queryDTO.getPageSize()), wrapper);
         List<EmergencyHandoverVO> records = page.getRecords() == null ? List.of()
-                : page.getRecords().stream().map(h -> BeanUtil.copyProperties(h, EmergencyHandoverVO.class))
+                : page.getRecords().stream().map(this::toHandoverVO)
                 .collect(Collectors.toList());
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
+    }
+
+    /**
+     * 台账行出参：类型文案由枚举出。
+     * 历史行（sql/636 之前）handover_type 一律回填 1，不会被当成「班次交班」混进节拍。
+     */
+    private EmergencyHandoverVO toHandoverVO(EmergencyHandover handover) {
+        EmergencyHandoverVO vo = BeanUtil.copyProperties(handover, EmergencyHandoverVO.class);
+        vo.setHandoverTypeText(EmergencyHandoverTypeEnum.getLabel(handover.getHandoverType()));
+        return vo;
     }
 
     @Override
@@ -1956,7 +2203,7 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         }
         deptScopeService.assertDeptAccessible(handover.getDeptId());
         EmergencyHandoverDetailVO detail = new EmergencyHandoverDetailVO();
-        detail.setHandover(BeanUtil.copyProperties(handover, EmergencyHandoverVO.class));
+        detail.setHandover(toHandoverVO(handover));
         detail.setItems(emergencyHandoverItemMapper.selectList(new LambdaQueryWrapper<EmergencyHandoverItem>()
                         .eq(EmergencyHandoverItem::getHandoverId, id)
                         .orderByAsc(EmergencyHandoverItem::getId))
@@ -2261,6 +2508,14 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         List<Long> alreadySent = sysMessageService.receiverIdsOfBiz(BizTypeEnum.EMERGENCY_REEVAL.getType(), emergency.getId());
         receivers.removeAll(alreadySent);
         if (receivers.isEmpty()) {
+            // 阶梯第二级：分诊台当班护理催过还没复评 → 交**当日总值班**。复评是临床判断，
+            // 不能因为护理排班为空就整条链断在「公司员工里找一个能收信的人」上。
+            DutyOfficerVO officer = dutyRosterService.current();
+            if (officer != null && officer.getEmployeeId() != null && !alreadySent.contains(officer.getEmployeeId())) {
+                receivers.add(officer.getEmployeeId());
+            }
+        }
+        if (receivers.isEmpty()) {
             Receiver fallback = fallbackReceiver();
             if (fallback != null && !alreadySent.contains(fallback.employeeId())) {
                 receivers.add(fallback.employeeId());
@@ -2460,23 +2715,177 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
     }
 
     /**
-     * 交出人此刻所在班次名（台账上"白班交的班"要能看出来）；查不到就留空，不编。
+     * 交出人此刻所在班次（班次名 + 该班次的开始时刻）；查不到返回 null，不编。
      *
-     * <p>先在该科室此刻在岗名单里定位交出人所在班次，再按班次ID经号源端口取班次名；
-     * 不在岗或查不到班次名时返回 null，交班台账班次名留空。
+     * <p>起点取「班次开始」而不是「此刻」：台账上的本班时段要能被下一个班接上
+     * （白班 08:00–16:00 → 前夜 16:00–00:00 → 后夜 00:00–08:00），
+     * 取此刻只会得到一串互不相接的时间点。跨零点班按排班日期还原起点，
+     * 次日零点后补点的那次交班仍归前一天的那一班。
      */
-    private String currentShiftName(Long deptId, Long empId) {
+    private ShiftSlot resolveShift(Long deptId, Long empId, LocalDateTime at) {
         if (empId == null) {
             return null;
         }
-        List<com.his.spi.vo.StaffScheduleBriefVO> rows = dutyRosterFacadeService.listOnDutyStaff(
-                LocalDateTime.now(), 1, deptId, null);
-        for (com.his.spi.vo.StaffScheduleBriefVO row : rows) {
-            if (Objects.equals(row.getEmployeeId(), empId) && row.getShiftId() != null) {
-                return clinicSourceFacadeService.findShiftName(row.getShiftId());
+        List<StaffScheduleBriefVO> rows = dutyRosterFacadeService.listOnDutyStaff(at, 1, deptId, null);
+        for (StaffScheduleBriefVO row : rows) {
+            if (!Objects.equals(row.getEmployeeId(), empId)) {
+                continue;
             }
+            LocalTime start = ShiftCoverUtil.parseShiftTime(row.getStartTime());
+            LocalTime end = ShiftCoverUtil.parseShiftTime(row.getEndTime());
+            if (start == null || end == null) {
+                // 没有起止时刻就判不出班次边界，宁可不判，也不拿"此刻"冒充班次
+                return null;
+            }
+            String shiftName = row.getShiftId() == null
+                    ? null : clinicSourceFacadeService.findShiftName(row.getShiftId());
+            LocalDate day = row.getScheduleDate() == null ? at.toLocalDate() : row.getScheduleDate();
+            // 结束早于开始 = 跨零点，落到次日；急诊前夜班 16:00–00:00 的 00:00 是第二天
+            LocalDateTime finish = end.isAfter(start) ? day.atTime(end) : day.plusDays(1).atTime(end);
+            return new ShiftSlot(row.getShiftId(), shiftName, day, day.atTime(start), finish);
         }
         return null;
+    }
+
+    /**
+     * 本次交班该记成「班次交班」还是「班内过户」—— 唯一判定口。
+     *
+     * <p>四个条件全中才算班次交班，缺一个就降级为过户，并把降级原因带出来（弹框与台账都要能解释）：
+     * <ol>
+     *   <li>交出人此刻在岗，能算出本班起止（不在岗 = 事后补点，只能记过户）；</li>
+     *   <li>此刻落在本班收尾窗口 [结束-60 分, 结束+30 分] 内（提前一小时开始收，别卡死在 16:00 整）；</li>
+     *   <li>本班次还没有班次交班单（一班一张，库层 uk_shift_handover 兜底）；</li>
+     *   <li>下一班确有在岗医生可接（没人可接就只能是班内互助）。</li>
+     * </ol>
+     * 降级而不是硬拒：急诊到点病人不断，硬卡会把「交不出去」变成「拖着不交」，
+     * 责任链反而断在最后一个班次边界上。
+     */
+    private HandoverMode decideHandoverMode(Long deptId, ShiftSlot slot, LocalDateTime now) {
+        if (slot == null) {
+            return new HandoverMode(EmergencyHandoverTypeEnum.TRANSFER, null, "此刻不在岗，按班内过户记账");
+        }
+        LocalDateTime open = slot.finish().minusMinutes(SHIFT_HANDOVER_LEAD_MINUTES);
+        LocalDateTime close = slot.finish().plusMinutes(SHIFT_HANDOVER_GRACE_MINUTES);
+        if (now.isBefore(open) || now.isAfter(close)) {
+            return new HandoverMode(EmergencyHandoverTypeEnum.TRANSFER, slot,
+                    "不在班次收尾窗口（" + shortTime(open) + "–" + shortTime(close) + "）内，按班内过户记账");
+        }
+        EmergencyHandover existed = handoverOfShift(deptId, slot);
+        if (existed != null) {
+            return new HandoverMode(EmergencyHandoverTypeEnum.TRANSFER, slot,
+                    "本班次交班已由 " + existed.getFromEmpName() + " 于 " + shortTime(existed.getPeriodEnd())
+                            + " 提交（" + existed.getHandoverNo() + "），本次按班内过户记账");
+        }
+        List<StaffScheduleBriefVO> next = nextShiftDoctors(deptId, slot);
+        if (next.isEmpty()) {
+            return new HandoverMode(EmergencyHandoverTypeEnum.TRANSFER, slot,
+                    "下一班（" + shortTime(slot.finish()) + " 起）未排在岗医生，无法做班次交班，按班内过户记账");
+        }
+        return new HandoverMode(EmergencyHandoverTypeEnum.SHIFT, slot, null);
+    }
+
+    /** 下一班（= 本班结束时刻起在岗）的医生；空列表表示排班没排人，调用方按降级处理。 */
+    private List<StaffScheduleBriefVO> nextShiftDoctors(Long deptId, ShiftSlot slot) {
+        if (slot == null) {
+            return List.of();
+        }
+        return dutyRosterFacadeService.listOnDutyStaff(slot.finish(), 1, deptId, StaffTypeEnum.DOCTOR.getCode());
+    }
+
+    /** 班次交班的接班人必须是下一班在岗医生：交给同班同事那是班内互助，不是班次交接。 */
+    private void assertTakerIsNextShift(Long deptId, ShiftSlot slot, EmployeeBriefVO takeEmp) {
+        List<StaffScheduleBriefVO> next = nextShiftDoctors(deptId, slot);
+        boolean hit = next.stream().anyMatch(r -> Objects.equals(r.getEmployeeId(), takeEmp.getId()));
+        if (hit) {
+            return;
+        }
+        String names = nameList(next);
+        throw new BusinessException("班次交班的接班人必须是下一班（" + shortTime(slot.finish()) + " 起）在岗医生；"
+                + takeEmp.getEmpName() + " 不在该班排班内"
+                + (names.isEmpty() ? "" : "，下一班在岗：" + names));
+    }
+
+    /** 班内过户的接班人必须此刻在岗：把病人塞给已下班的人，等于换了个名字的空档。 */
+    private void assertTakerOnDutyNow(Long deptId, EmployeeBriefVO takeEmp, LocalDateTime now) {
+        List<StaffScheduleBriefVO> onDuty = dutyRosterFacadeService
+                .listOnDutyStaff(now, 1, deptId, StaffTypeEnum.DOCTOR.getCode());
+        if (onDuty.stream().anyMatch(r -> Objects.equals(r.getEmployeeId(), takeEmp.getId()))) {
+            return;
+        }
+        String names = nameList(onDuty);
+        throw new BusinessException("班内过户只能交给此刻在岗的医生；" + takeEmp.getEmpName() + " 此刻不在岗"
+                + (names.isEmpty() ? "，本科室此刻也没有在岗排班医生" : "，当前在岗：" + names));
+    }
+
+    private String nameList(List<StaffScheduleBriefVO> rows) {
+        return rows.stream().map(StaffScheduleBriefVO::getEmployeeName)
+                .filter(TextUtil::hasText).distinct().collect(Collectors.joining("、"));
+    }
+
+    /** 本班次已生成的班次交班单（一班一张；无则 null）。 */
+    private EmergencyHandover handoverOfShift(Long deptId, ShiftSlot slot) {
+        if (slot == null || slot.shiftId() == null || slot.scheduleDate() == null) {
+            return null;
+        }
+        List<EmergencyHandover> rows = emergencyHandoverMapper.selectList(new LambdaQueryWrapper<EmergencyHandover>()
+                .eq(EmergencyHandover::getDeptId, deptId)
+                .eq(EmergencyHandover::getShiftId, slot.shiftId())
+                .eq(EmergencyHandover::getScheduleDate, slot.scheduleDate())
+                .eq(EmergencyHandover::getHandoverType, EmergencyHandoverTypeEnum.SHIFT.getCode())
+                .orderByAsc(EmergencyHandover::getId));
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
+    /** 「08:00–16:00（12-21）」这类给人看的班次窗口文案。 */
+    private String shiftWindowText(ShiftSlot slot) {
+        if (slot == null) {
+            return "无班次";
+        }
+        return shortTime(slot.begin()) + "–" + shortTime(slot.finish())
+                + "（" + slot.scheduleDate().format(SHIFT_DAY_FORMAT) + "）";
+    }
+
+    private static final DateTimeFormatter SHIFT_DAY_FORMAT = DateTimeFormatter.ofPattern("MM-dd");
+
+    private static String shortTime(LocalDateTime at) {
+        return at == null ? "" : at.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"));
+    }
+
+    /**
+     * 本班时段起点 = max(我上一次交出的时刻, 我上一次接手的时刻, 本班班次的开始时刻)。
+     *
+     * <p>只认「上次交出」会把漏交的那几天整段算进这一班（实测 12-17 09:55 交过、
+     * 下一次 12-21 10:06 才交，台账写成「本班 12-17 09:55 ~ 12-21 10:06」）；
+     * 只认「班次开始」又会把同一班里的第二次交班记成与首班同起点（看起来像重复交接）。
+     * 三者取较晚者：班内连续交班首尾相接，跨班次时以班次边界为准，已下班补点交班时
+     * 退回本人上一次接手的时刻。
+     */
+    private LocalDateTime handoverPeriodBegin(Long fromEmpId, Long deptId, ShiftSlot slot, LocalDateTime now) {
+        LocalDateTime begin = emergencyHandoverMapper.selectLastPeriodEnd(fromEmpId, deptId);
+        begin = laterOf(begin, emergencyHandoverMapper.selectLastTakeEnd(fromEmpId, deptId));
+        begin = laterOf(begin, slot == null ? null : slot.begin());
+        return begin == null ? TimeUtil.dayStart(now.toLocalDate()) : begin;
+    }
+
+    private static LocalDateTime laterOf(LocalDateTime a, LocalDateTime b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return a.isAfter(b) ? a : b;
+    }
+
+    /** 交出人此刻所在班次：班次ID/名 + 排班日 + 起止（起止任一查不到即为 null）。 */
+    private record ShiftSlot(Long shiftId, String name, LocalDate scheduleDate,
+                             LocalDateTime begin, LocalDateTime finish) {
+    }
+
+    /**
+     * 一次提交的交班口径：类型 + 判出该类型所依据的班次 + 降级原因（未降级为 null）。
+     */
+    private record HandoverMode(EmergencyHandoverTypeEnum type, ShiftSlot slot, String fallbackReason) {
     }
 
     /**

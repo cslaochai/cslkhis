@@ -41,9 +41,13 @@ public class PatientController {
     /**
      * 按姓名、患者号、手机号或身份证号分页检索患者主档，并带出标签与今日就诊信息。
      * 用于患者管理页的查询卡，以及各业务页选患者组件的候选列表；列表出参已脱敏。
+     *
+     * <p>鉴权只认 {@code patient:list}（菜单 701 患者管理）：这是「全院患者台账浏览」入口，
+     * 按行业口径只给建档与检索岗（前台导诊/收费/药房/体检前台/管理员）。护士按护理单元收口，
+     * 不拿这张全院台账；她们要选患者走 {@code /selectListPage}（对登录岗开放，各业务页共用）。
      */
     @Operation(summary = "分页查询患者列表")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasAuthority('patient:list')")
     @PostMapping("/listPage")
     public Result<PageResult<PatientVO>> listPage(@Valid @RequestBody PatientPageQueryDTO queryDTO) {
         return Result.success(bizPatientService.queryPatientPage(queryDTO));

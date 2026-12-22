@@ -1,21 +1,18 @@
 <template>
-  <el-dialog v-model="visible" destroy-on-close title="登记处置单" width="720px">
-    <div class="grid grid-cols-3 gap-3">
-      <div>
-        <div class="mb-1 text-xs text-gray-500">患者</div>
+  <el-dialog v-model="visible" destroy-on-close title="登记处置单" width="660px">
+    <el-form label-width="92px" label-position="left" size="default">
+      <el-form-item label="患者" required>
         <PatientSelect v-model="form.patientId" data-testid="open-patient" size="default"
                        @clear="form.registOptions = []; form.registId = null" @select="onPatientSelect"/>
-      </div>
-      <div class="col-span-2">
-        <div class="mb-1 text-xs text-gray-500">本次就诊（挂号单，决定费用归属科室与接诊医生）</div>
+      </el-form-item>
+      <el-form-item label="本次就诊" required>
         <el-select v-model="form.registId" :disabled="!form.patientId" :fit-input-width="false" data-testid="open-regist"
                    filterable placeholder="选择就诊" style="width: 100%">
           <el-option v-for="r in form.registOptions" :key="r.id"
                      :label="`${r.visitDate} ${r.deptName} ${r.doctorName}（${r.registNo}）`" :value="r.id"/>
         </el-select>
-      </div>
-      <div class="col-span-2">
-        <div class="mb-1 text-xs text-gray-500">治疗项目（仅治疗室项目，单价取价表快照）</div>
+      </el-form-item>
+      <el-form-item label="治疗项目" required>
         <el-select v-model="form.treatmentItemId" :fit-input-width="false" :loading="itemLoading" data-testid="open-item"
                    filterable placeholder="选择项目" style="width: 100%">
           <el-option v-for="i in itemOptions" :key="i.itemId"
@@ -23,42 +20,54 @@
                      :value="i.itemId"/>
         </el-select>
         <div v-if="selectedItem && selectedItem.catalogType === 0" data-testid="open-self-pay-tip"
-             class="mt-1 text-xs text-red-500">该项目未纳入医保目录，本次费用患者自费
+             class="text-xs text-red-500">该项目未纳入医保目录，本次费用患者自费
         </div>
-      </div>
-      <div>
-        <div class="mb-1 text-xs text-gray-500">疗程开始日期</div>
-        <span data-testid="open-start" style="display: contents">
-          <el-date-picker v-model="form.startDate" style="width: 100%" type="date" value-format="YYYY-MM-DD"/>
-        </span>
-      </div>
-      <div>
-        <div class="mb-1 text-xs text-gray-500">总次数</div>
-        <el-input-number v-model="form.totalTimes" :max="60" :min="1" controls-position="right"
-                         data-testid="open-times" style="width: 100%"/>
-      </div>
-      <div>
-        <div class="mb-1 text-xs text-gray-500">间隔天数（1=每日一次）</div>
-        <el-input-number v-model="form.intervalDays" :max="30" :min="1" controls-position="right"
-                         style="width: 100%"/>
-      </div>
-      <div>
-        <div class="mb-1 text-xs text-gray-500">处置部位（护士按部位执行）</div>
-        <el-input v-model="form.bodyPart" data-testid="open-body-part" maxlength="100"
-                  placeholder="如：左小腿外侧、腹壁切口"/>
-      </div>
-      <div>
-        <div class="mb-1 text-xs text-gray-500">临床诊断</div>
-        <el-input v-model="form.diagnosis" data-testid="open-diagnosis" maxlength="200"
-                  placeholder="如：术后切口感染"/>
-      </div>
-      <div>
-        <div class="mb-1 text-xs text-gray-500">备注</div>
-        <el-input v-model="form.remark" data-testid="open-remark" maxlength="200"
-                  placeholder="如：隔日换药"/>
-      </div>
-    </div>
-    <div class="mt-3 flex items-center gap-3 border-t border-gray-100 pt-3">
+      </el-form-item>
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="开始日期" required>
+            <span data-testid="open-start" style="display: contents">
+              <el-date-picker v-model="form.startDate" style="width: 100%" type="date" value-format="YYYY-MM-DD"/>
+            </span>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="间隔天数">
+            <el-input-number v-model="form.intervalDays" :max="30" :min="1" controls-position="right"
+                             style="width: 100%"/>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="总次数" required>
+            <el-input-number v-model="form.totalTimes" :max="60" :min="1" controls-position="right"
+                             data-testid="open-times" style="width: 100%"/>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="处置部位" required>
+            <el-input v-model="form.bodyPart" data-testid="open-body-part" maxlength="100"
+                      placeholder="如：左小腿外侧"/>
+          </el-form-item>
+        </el-col>
+      </el-row>
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="临床诊断">
+            <el-input v-model="form.diagnosis" data-testid="open-diagnosis" maxlength="200"
+                      placeholder="如：术后切口感染"/>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="备注">
+            <el-input v-model="form.remark" data-testid="open-remark" maxlength="200"
+                      placeholder="如：隔日换药"/>
+          </el-form-item>
+        </el-col>
+      </el-row>
+    </el-form>
+    <div class="mt-2 flex items-center gap-3 border-t border-gray-100 pt-3">
       <span class="text-sm text-gray-600" data-testid="open-plan">
         待缴费 {{ money(planAmount) }}（{{ form.totalTimes }} 次 × {{ money(priceOf(form.treatmentItemId)) }}）
       </span>

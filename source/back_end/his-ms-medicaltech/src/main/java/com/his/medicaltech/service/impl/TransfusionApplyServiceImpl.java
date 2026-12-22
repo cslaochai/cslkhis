@@ -79,6 +79,14 @@ public class TransfusionApplyServiceImpl extends ServiceImpl<BizTransfusionApply
                 ? AUDIT_MASS_PERM : AUDIT_PERM;
     }
 
+    /**
+     * 当前登录人职称码（sys_employee.title）。列表按一次查询逐行复用，不逐行打员工表。
+     */
+    private String viewerTitle() {
+        CurrentUser user = UserUtils.getCurrentUser();
+        return user == null ? null : bizTransfusionApproveMapper.selectEmpTitle(user.getEmployeeId());
+    }
+
     private final BizTransfusionApplyMapper bizTransfusionApplyMapper;
 
     private final BizTransfusionBagMapper bizTransfusionBagMapper;
@@ -153,7 +161,8 @@ public class TransfusionApplyServiceImpl extends ServiceImpl<BizTransfusionApply
                 new Page<>(query.getPageNum(), query.getPageSize()), query,
                 deptScopeService.scopedDeptIds(query.getApplyDeptId()));
         // 列表不逐行查血袋（N+1），只算进度；血袋明细在详情接口给
-        page.getRecords().forEach(vo -> decorate(vo, false));
+        String viewerTitleCode = viewerTitle();
+        page.getRecords().forEach(vo -> decorate(vo, false, viewerTitleCode));
         return page;
     }
 
@@ -164,7 +173,7 @@ public class TransfusionApplyServiceImpl extends ServiceImpl<BizTransfusionApply
             throw new BusinessException("输血申请单不存在");
         }
         deptScopeService.assertDeptAccessible(vo.getApplyDeptId());
-        decorate(vo, true);
+        decorate(vo, true, viewerTitle());
         vo.setApproveRecords(approveListByApply(applyId));
         return vo;
     }
@@ -172,7 +181,8 @@ public class TransfusionApplyServiceImpl extends ServiceImpl<BizTransfusionApply
     @Override
     public List<TransfusionApplyVO> listByAdmission(Long admissionId) {
         List<TransfusionApplyVO> list = bizTransfusionApplyMapper.selectByAdmission(admissionId);
-        list.forEach(vo -> decorate(vo, false));
+        String viewerTitleCode = viewerTitle();
+        list.forEach(vo -> decorate(vo, false, viewerTitleCode));
         return list;
     }
 
@@ -411,11 +421,17 @@ public class TransfusionApplyServiceImpl extends ServiceImpl<BizTransfusionApply
             throw new BusinessException("本次备血量属「" + TransfusionApproveLevelEnum.getLabelOrUnknown(level)
                     + "」核准签发，当前岗位无该级审批权（≥1600ml 报医务部门批准，<1600ml 由上级医师/科主任核准）");
         }
-
-        LocalDateTime now = TimeUtil.nowSeconds();
         Long approverId = operatorUser.getEmployeeId();
         // 职称快照：审批那一刻的职称定格（事后升职称不改历史记录）
         String approverTitle = bizTransfusionApproveMapper.selectEmpTitle(approverId);
+        // 一级核准人必须是上级医师（主治及以上医师职称）：法规写的是「上级医师核准」，不是「有审批码的人核准」
+        if (TransfusionApproveLevelEnum.SENIOR_DOCTOR.getCode().equals(level)
+                && !TransfusionRules.isSuperiorDoctorTitle(approverTitle)) {
+            throw new BusinessException("本次备血量 <800ml，须由上级医师（主治及以上医师职称）核准；"
+                    + "当前账号未登记到该职称，请由本组上级医师签发");
+        }
+
+        LocalDateTime now = TimeUtil.nowSeconds();
         boolean makeup = Objects.equals(TransfusionApproveStatusEnum.MAKEUP_PENDING.getCode(), status);
 
         BizTransfusionApprove record = new BizTransfusionApprove();
@@ -1060,8 +1076,9 @@ public class TransfusionApplyServiceImpl extends ServiceImpl<BizTransfusionApply
 
     /**
      * @param withBags 是否加载血袋明细（详情接口 true、列表 false —— 列表逐行查血袋就是 N+1）
+     * @param viewerTitle 当前登录人职称码（列表一次查出逐行复用；一级核准人要按职称判，见 {@link TransfusionRules#isSuperiorDoctorTitle}）
      */
-    private void decorate(TransfusionApplyVO vo, boolean withBags) {
+    private void decorate(TransfusionApplyVO vo, boolean withBags, String viewerTitle) {
         vo.setTransfusionStatusText(TransfusionStatusEnum.getLabel(vo.getTransfusionStatus()));
         vo.setCrossmatchStatusText(TransfusionCrossmatchStatusEnum.getLabel(vo.getCrossmatchStatus()));
         vo.setBloodComponentText(BloodComponentEnum.getLabel(vo.getBloodComponent()));
@@ -1101,7 +1118,11 @@ public class TransfusionApplyServiceImpl extends ServiceImpl<BizTransfusionApply
                 && (Objects.equals(TransfusionApproveStatusEnum.PENDING.getCode(), vo.getApproveStatus())
                 || Objects.equals(TransfusionApproveStatusEnum.MAKEUP_PENDING.getCode(), vo.getApproveStatus()));
         // 级别与岗位对上才给「审批」：3 级只有医务科（auditMass），1/2 级只有上级医师/科主任（audit）
-        vo.setCanApprove(approvable && hasAuthority(approvePermOf(vo.getApproveLevel())));
+        // 1 级另卡职称（须主治及以上医师）：按钮先消失比点完才报错干净，后端 approve() 同样校验
+        vo.setCanApprove(approvable
+                && hasAuthority(approvePermOf(vo.getApproveLevel()))
+                && (!TransfusionApproveLevelEnum.SENIOR_DOCTOR.getCode().equals(vo.getApproveLevel())
+                    || TransfusionRules.isSuperiorDoctorTitle(viewerTitle)));
         vo.setCanIssue(crossmatched
                 && Objects.equals(TransfusionCrossmatchStatusEnum.ALL_MATCHED.getCode(), vo.getCrossmatchStatus()));
         vo.setCanStart(issued);

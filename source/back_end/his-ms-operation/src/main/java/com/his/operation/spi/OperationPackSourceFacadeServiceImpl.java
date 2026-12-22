@@ -100,6 +100,8 @@ public class OperationPackSourceFacadeServiceImpl implements OperationPackSource
         vo.setApplyDeptId(a.getApplyDeptId());
         vo.setApplyDeptName(a.getApplyDeptName());
         vo.setOperationRoom(a.getOperationRoom());
+        vo.setScrubNurseId(a.getScrubNurseId());
+        vo.setCirculatingNurseId(a.getCirculatingNurseId());
         vo.setOperationStatus(a.getOperationStatus());
         vo.setPlannedStartTime(a.getPlannedStartTime() == null ? null : a.getPlannedStartTime().format(DT));
         if (c != null) {

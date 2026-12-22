@@ -132,7 +132,7 @@
                   <el-tag :type="waitStatusTag(row.waitStatus)" size="small">{{ row.waitStatusText }}</el-tag>
                 </template>
               </el-table-column>
-              <el-table-column fixed="right" label="操作" width="230">
+              <el-table-column fixed="right" label="操作" width="260">
                 <template #default="{ row }">
                   <OpCell :actions="opActions(row)"/>
                 </template>

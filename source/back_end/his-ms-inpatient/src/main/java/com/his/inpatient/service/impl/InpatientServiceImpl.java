@@ -44,6 +44,7 @@ import com.his.common.enums.BedTypeEnum;
 import com.his.common.enums.DischargeWayEnum;
 import com.his.common.enums.PrintBizTypeEnum;
 import com.his.common.enums.SummaryStatusEnum;
+import com.his.common.enums.YesOrNoEnum;
 import com.his.spi.dto.PrintRecordSaveDTO;
 import com.his.spi.service.PrintRecordFacadeService;
 import com.his.spi.service.PatientFacadeService;
@@ -55,6 +56,7 @@ import com.his.inpatient.service.DeathCertificateService;
 import com.his.inpatient.service.DischargeAssessmentService;
 import com.his.inpatient.service.BedTeamService;
 import com.his.inpatient.service.InpatientService;
+import com.his.inpatient.service.PatientDeathStatusService;
 import com.his.inpatient.support.SummaryOperationSeq;
 import com.his.inpatient.support.InpatientTransferConst;
 import com.his.inpatient.support.BedScopeOptions;
@@ -130,6 +132,11 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
 
     private final SysMessageService sysMessageService;
     private final DeathCertificateService deathCertificateService;
+
+    /**
+     * 死亡事实 → 患者主索引（死亡离院时立即打标，不必等证明签发）
+     */
+    private final PatientDeathStatusService patientDeathStatusService;
 
     /**
      * DRG 入组窄端口：首页保存后重跑入组（已出院才生效，见端口 javadoc）
@@ -438,6 +445,12 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         PatientMasterVO patient = patientFacadeService.getPatient(dto.getPatientId());
         if (patient == null) {
             throw new BusinessException("患者不存在");
+        }
+        // 已死亡患者不得再收治入院：判据是主索引死亡标志，与挂号同一口径
+        if (Objects.equals(YesOrNoEnum.YES.getCode(), patient.getDeathFlag())) {
+            throw new BusinessException("患者「" + patient.getPatientName() + "」已登记死亡"
+                    + (patient.getDeathDate() == null ? "" : "（" + patient.getDeathDate().toLocalDate() + "）")
+                    + "，不能办理入院");
         }
         if (bizAdmissionMapper.countInHospitalByPatient(dto.getPatientId()) > 0) {
             throw new BusinessException("该患者已有在院记录，不能重复办理入院");
@@ -1049,6 +1062,12 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         admission.setAdmitStatus(AdmitStatusEnum.DISCHARGED.getCode());
         admission.setDischargeTime(dischargeTime);
         bizAdmissionMapper.updateById(admission);
+
+        // 死亡离院 = 死亡事实成立：当场在主索引打死亡标志，后续挂号/预约/入院一律拦在这里，
+        // 不等家属回来开证明（证明签发与否是文书流程，不能决定人还能不能被挂号）。
+        if (deathFlag == 1) {
+            patientDeathStatusService.markDeceased(admission.getPatientId(), dischargeTime);
+        }
 
         // 交接单可能先于出院办理（护士站提前清点物品），出院时刻在这里补齐
         bizDischargeHandoverMapper.update(null, new LambdaUpdateWrapper<BizDischargeHandover>()

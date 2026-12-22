@@ -267,10 +267,12 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         if (doctorId == null || date == null) {
             return 0;
         }
-        return list(lambdaQuery()
+        // 链式 wrapper 不是 AbstractWrapper，塞进 list(wrapper) 会被注入 SQL 的 ew.sqlFirst 判空炸掉，必须走链式终结方法 list()
+        return lambdaQuery()
                 .eq(BizClinicSource::getDoctorId, doctorId)
                 .eq(BizClinicSource::getScheduleDate, date)
-                .ne(excludeId != null, BizClinicSource::getId, excludeId))
+                .ne(excludeId != null, BizClinicSource::getId, excludeId)
+                .list()
                 .stream()
                 .mapToInt(s -> NumUtil.orZero(s.getTotalSource()))
                 .sum();

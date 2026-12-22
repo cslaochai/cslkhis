@@ -75,7 +75,7 @@
             <el-table-column label="纳入 ICD 前缀" prop="icd10Prefix" width="140"/>
             <el-table-column label="已纳入" prop="caseCount" width="100"/>
             <el-table-column label="备注" min-width="200" prop="remark" show-overflow-tooltip/>
-            <el-table-column fixed="right" label="操作" width="200">
+            <el-table-column fixed="right" label="操作" width="230">
               <template #default="{ row }">
                 <el-button :icon="Edit" v-perm="'qc:singleDisease:add'" data-testid="sd-disease-edit" link type="primary"
                            @click.stop="openDiseaseDlg(row)">编辑

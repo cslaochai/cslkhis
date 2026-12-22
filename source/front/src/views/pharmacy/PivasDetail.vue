@@ -46,7 +46,7 @@
         <el-table-column label="核对人" prop="verifierName" width="90">
           <template #default="{ row }">{{ row.verifierName || '' }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="210">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <el-button link v-if="canAudit(row.status)" v-perm="'pharmacy:pivas:edit'" :icon="CircleCheck" :loading="actLoading"
                        data-testid="pivas-audit-pass-btn" type="success" @click="onAuditPass(row)">审方通过

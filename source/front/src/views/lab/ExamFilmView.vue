@@ -107,7 +107,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="240">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <OpCell :actions="opActions(row)"/>
           </template>
@@ -187,7 +187,7 @@
           <template #default="{ row }">¥{{ money(row.unitPrice) }}</template>
         </el-table-column>
         <el-table-column label="单位" prop="unit" width="60"/>
-        <el-table-column fixed="right" label="操作" width="140">
+        <el-table-column fixed="right" label="操作" width="180">
           <template #default="{ row }">
             <el-button :icon="Edit" v-perm="'medtech:examFilm:add'" link type="primary"
                        @click="openSpecEdit(row)">改价/编辑

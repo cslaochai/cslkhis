@@ -40,7 +40,7 @@
         </template>
       </el-table-column>
       <el-table-column label="备注" min-width="140" prop="remark"/>
-      <el-table-column fixed="right" label="操作" width="110">
+      <el-table-column fixed="right" label="操作" width="140">
         <template #default="{ row }">
           <el-button v-perm="'org:clinicRoom:add'" link size="small" type="primary" @click="handleEdit(row)">编辑</el-button>
           <el-button v-perm="'org:clinicRoom:delete'" link size="small" type="danger" @click="handleDelete(row)">

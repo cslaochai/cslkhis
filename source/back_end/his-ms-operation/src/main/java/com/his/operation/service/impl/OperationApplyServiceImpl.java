@@ -120,18 +120,6 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     /** 待排期超时作废的原因文案。 */
     private static final String ABANDON_CANCEL_REASON = "超 48 小时未排台，自动作废（临床已无需手术或患者已出院）";
 
-    /**
-     * 审批层级（1-科主任 2-医务科）
-     */
-    private static final int APPROVAL_LEVEL_DEPT = 1;
-    private static final int APPROVAL_LEVEL_MEDICAL = 2;
-
-    /**
-     * 审批结果（1-通过 2-驳回）
-     */
-    private static final int APPROVE_RESULT_PASS = 1;
-    private static final int APPROVE_RESULT_REJECT = 2;
-
     private final BizOperationApplyMapper bizOperationApplyMapper;
 
     private final PatientFacadeService patientFacadeService;
@@ -165,6 +153,31 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
      * 清点登记权限码（手术室护士角色持有）：排台未指派洗手/巡回护士时，按此权限找清点待办的兜底收件人。
      */
     private static final String COUNT_EDIT_PERMISSION = "ipd:operationCount:edit";
+
+    /**
+     * 科主任级审批码：一~三级手术由科主任核准即终审（《医疗机构手术分级管理办法》第十七条，科室手术分级管理工作小组评估）。
+     */
+    private static final String DEPT_APPROVE_PERMISSION = "ipd:surgery:approveDept";
+
+    /**
+     * 医务科级审批码：只有四级手术才需要医务管理部门复核，且必须科主任先过（同办法第十七条「科室评估 → 医务管理部门复核」的顺序）。
+     */
+    private static final String MEDICAL_APPROVE_PERMISSION = "ipd:surgery:approve";
+
+    /**
+     * 当前登录人是否持有某权限码（多角色账号的授权集合已是并集，见 CurrentUser#getAuthorities）
+     */
+    private static boolean hasAuthority(String code) {
+        CurrentUser user = UserUtils.getCurrentUser();
+        return user != null && user.getAuthorities().stream()
+                .anyMatch(authority -> code.equals(authority.getAuthority()));
+    }
+
+    /**
+     * 系统管理员角色编码（sys_role.role_code）。超管为应急处置持有业务权限码（sql/412），
+     * 按权限码圈清点待办收件人时必须按角色排除，否则每台手术的清点待办都会在信息科收件箱里多一条。
+     */
+    private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
 
     /**
      * 手术间单日运营窗口分钟数（08:00~18:00 = 600 分钟；利用率口径常量，如需按院方上下班配置改为读字典）。
@@ -221,7 +234,8 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         query.setPlannedDateTo(normalizeTo(query.getPlannedDateTo()));
         IPage<OperationApplyVO> page = bizOperationApplyMapper.selectApplyPage(
                 new Page<>(query.getPageNum(), query.getPageSize()), query, deptScopeService.scopedDeptIds(query.getApplyDeptId()));
-        page.getRecords().forEach(this::decorate);
+        ApprovalGate gate = approvalGate();
+        page.getRecords().forEach(vo -> decorate(vo, gate));
         return page;
     }
 
@@ -236,7 +250,7 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
             throw new BusinessException("手术申请单不存在");
         }
         deptScopeService.assertDeptAccessible(vo.getApplyDeptId());
-        decorate(vo);
+        decorate(vo, approvalGate());
         return vo;
     }
 
@@ -257,6 +271,9 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         if (mine.isEmpty()) {
             return mine;
         }
+        // 姓名以 id 查回的实时值为准：历史台次的 name 快照与 id 有对不上的（造数直插遗留），
+        // 直接渲染快照会出现「我是洗手，却写着别人在洗手」
+        Map<Long, String> names = employeeNames(mine);
         // 接台提示：同手术间当天全部台次在内存里排（一天一间 5~8 台，比窗口函数可解释）
         Map<String, List<OperationMyCaseVO>> byRoom = bizOperationApplyMapper.selectRoomDayCases(dayStart, dayEnd)
                 .stream()
@@ -264,7 +281,7 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                 .collect(Collectors.groupingBy(OperationMyCaseVO::getOperationRoom));
 
         for (OperationMyCaseVO vo : mine) {
-            decorateMine(vo, employeeId);
+            decorateMine(vo, employeeId, names);
             List<OperationMyCaseVO> room = TextUtil.hasText(vo.getOperationRoom()) ? byRoom.get(vo.getOperationRoom()) : null;
             if (room == null || room.size() < 2) {
                 continue;
@@ -277,13 +294,37 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                 }
             }
             if (idx > 0) {
-                vo.setPrevHandoverText(handoverText("接上一台", room.get(idx - 1)));
+                vo.setPrevHandoverText(handoverText("接上一台", room.get(idx - 1), names));
             }
             if (idx >= 0 && idx < room.size() - 1) {
-                vo.setNextHandoverText(handoverText("交给下一台", room.get(idx + 1)));
+                vo.setNextHandoverText(handoverText("交给下一台", room.get(idx + 1), names));
             }
         }
         return mine;
+    }
+
+    /**
+     * 本次台次涉及的员工 id → 实时姓名（一张 IN 查完，查不到的不放进 map，由调用方回落快照）
+     */
+    private Map<Long, String> employeeNames(List<OperationMyCaseVO> cases) {
+        Set<Long> ids = new HashSet<>();
+        for (OperationMyCaseVO vo : cases) {
+            for (Long id : new Long[]{vo.getSurgeonId(), vo.getAnesthetistId(), vo.getCirculatingNurseId(), vo.getScrubNurseId()}) {
+                if (id != null) {
+                    ids.add(id);
+                }
+            }
+        }
+        if (ids.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, String> names = new HashMap<>(ids.size());
+        for (EmployeeBriefVO e : bizOperationApplyMapper.selectEmployeeNames(new ArrayList<>(ids))) {
+            if (e.getId() != null && TextUtil.hasText(e.getEmpName())) {
+                names.put(e.getId(), e.getEmpName());
+            }
+        }
+        return names;
     }
 
     /**
@@ -304,18 +345,43 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     /**
      * 接台条：只说清「谁」——同一台次里巡回与洗手是接班时要找的人。
      */
-    private static String handoverText(String label, OperationMyCaseVO adjacent) {
+    private static String handoverText(String label, OperationMyCaseVO adjacent, Map<Long, String> names) {
         String time = adjacent.getPlannedStartTime() == null ? ""
                 : adjacent.getPlannedStartTime().format(DateFormats.TIME_MINUTE);
         return label + " " + time + " " + TextUtil.blankToDefault(adjacent.getPatientName(), "")
-                + "：巡 " + TextUtil.blankToDefault(adjacent.getCirculatingNurseName(), "未定")
-                + " · 洗 " + TextUtil.blankToDefault(adjacent.getScrubNurseName(), "未定");
+                + "：巡 " + nameOf(adjacent.getCirculatingNurseId(), adjacent.getCirculatingNurseName(), names)
+                + " · 洗 " + nameOf(adjacent.getScrubNurseId(), adjacent.getScrubNurseName(), names);
+    }
+
+    private static String nameOf(Long id, String snapshot, Map<Long, String> names) {
+        String live = id == null ? null : names.get(id);
+        return TextUtil.blankToDefault(live != null ? live : snapshot, "未定");
+    }
+
+    /** 主刀/麻醉：没有「未定」这个概念（必须有），查不到就空串 */
+    private static String nameOfOrSnapshot(Long id, String snapshot, Map<Long, String> names) {
+        String live = id == null ? null : names.get(id);
+        return live != null ? live : TextUtil.trimToEmpty(snapshot);
+    }
+
+    /** 巡回/洗手：可能没排，null 让前端渲染「未定」 */
+    private static String nameOfOrNull(Long id, String snapshot, Map<Long, String> names) {
+        String live = id == null ? null : names.get(id);
+        if (live != null) {
+            return live;
+        }
+        return TextUtil.hasText(snapshot) ? snapshot : null;
     }
 
     /**
      * 我的台次的文本装填 + 我在这一台的身份（一人可能同时是助手又被顶去巡回）。
      */
-    private void decorateMine(OperationMyCaseVO vo, Long employeeId) {
+    private void decorateMine(OperationMyCaseVO vo, Long employeeId, Map<Long, String> names) {
+        vo.setSurgeonName(nameOfOrSnapshot(vo.getSurgeonId(), vo.getSurgeonName(), names));
+        vo.setAnesthetistName(nameOfOrSnapshot(vo.getAnesthetistId(), vo.getAnesthetistName(), names));
+        vo.setCirculatingNurseName(nameOfOrNull(vo.getCirculatingNurseId(), vo.getCirculatingNurseName(), names));
+        vo.setScrubNurseName(nameOfOrNull(vo.getScrubNurseId(), vo.getScrubNurseName(), names));
+
         vo.setOperationStatusText(OperationApplyStatusEnum.getLabel(vo.getOperationStatus()));
         vo.setOperationLevelText(dictCacheService.getDicDataLabel(DictTypeConst.OPERATION_LEVEL, vo.getOperationLevel()));
         vo.setAnesthesiaTypeText(OperationAnesthesiaMethodEnum.getLabel(vo.getAnesthesiaType()));
@@ -375,7 +441,8 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
             deptScopeService.assertDeptAccessible(admission.getDeptId());
         }
         List<OperationApplyVO> list = bizOperationApplyMapper.selectByAdmission(admissionId);
-        list.forEach(this::decorate);
+        ApprovalGate gate = approvalGate();
+        list.forEach(vo -> decorate(vo, gate));
         return list;
     }
 
@@ -728,8 +795,9 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         List<Long> deptIds = deptScopeService.scopedDeptIds(null);
         List<OperationApplyVO> scheduled = bizOperationApplyMapper.selectScheduledBetween(from, to, deptIds);
         List<OperationApplyVO> pending = bizOperationApplyMapper.selectUnscheduled(deptIds);
-        scheduled.forEach(this::decorate);
-        pending.forEach(this::decorate);
+        ApprovalGate gate = approvalGate();
+        scheduled.forEach(vo -> decorate(vo, gate));
+        pending.forEach(vo -> decorate(vo, gate));
 
         // 三方核查轮数：只在这张表里批量回填一次（列表接口不查，避免 N+1）
         Map<Long, Long> phaseCounts = phaseCountsOf(scheduled, pending);
@@ -919,7 +987,7 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         entity.setIsMain(isMain);
         // 审批与排台阶段：新单从「待审批 + 未排台」起；修改内容等于换了术式/级别，审批结论作废重新走
         entity.setApprovalStatus(OperationApprovalStatusEnum.PENDING.getCode());
-        entity.setApprovalLevel(APPROVAL_LEVEL_DEPT);
+        entity.setApprovalLevel(OperationApprovalLevelEnum.DEPT.getCode());
         entity.setApproverId(null);
         entity.setApproverName(null);
         entity.setApprovalTime(null);
@@ -1169,16 +1237,36 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         if (Objects.equals(OperationApprovalStatusEnum.APPROVED.getCode(), status)) {
             throw new BusinessException("手术单 " + entity.getApplyNo() + " 医务科已通过，无需重复审批");
         }
-        boolean deptLevel = Objects.equals(APPROVAL_LEVEL_DEPT, dto.getApprovalLevel());
+        boolean deptLevel = Objects.equals(OperationApprovalLevelEnum.DEPT.getCode(), dto.getApprovalLevel());
         if (deptLevel) {
+            // 一级审批码只授科主任（613）：「能进审批动作」与「能签这一级」是两个码，
+            // 医务科若用默认层级提交就等于替科主任签字，两級审批塌成一道
+            if (!hasAuthority(DEPT_APPROVE_PERMISSION)) {
+                throw new BusinessException("「科主任审批」需科主任岗位（本科室手术的分级授权与终审）");
+            }
             // 科主任只审本科室：范围收口靠岗位数据权限，不靠前端隐藏
             deptScopeService.assertDeptAccessible(entity.getApplyDeptId());
             if (Objects.equals(OperationApprovalStatusEnum.DEPT_APPROVED.getCode(), status)) {
                 throw new BusinessException("手术单 " + entity.getApplyNo()
                         + " 科主任已通过，下一步是医务科审批（四级手术）或直接定版（一~三级）");
             }
+        } else {
+            // 二级闸只签四级：一~三级科主任核准即终审，医务科复核的责任对象只有四级手术
+            if (!hasAuthority(MEDICAL_APPROVE_PERMISSION)) {
+                throw new BusinessException("「医务科审批」需医务科岗位（全院四级手术复核）");
+            }
+            if (!isMedicalLevelRequired(entity.getOperationLevel())) {
+                throw new BusinessException("手术单 " + entity.getApplyNo() + " 是"
+                        + TextUtil.blankToDefault(
+                                dictCacheService.getDicDataLabel(DictTypeConst.OPERATION_LEVEL, entity.getOperationLevel()), "未定级")
+                        + "手术，科主任核准即终审；医务科只复核四级手术");
+            }
+            // 顺序不能倒：四级手术先科室手术分级管理工作小组（科主任）评估，再医务管理部门复核
+            if (!Objects.equals(OperationApprovalStatusEnum.DEPT_APPROVED.getCode(), status)) {
+                throw new BusinessException("手术单 " + entity.getApplyNo() + " 四级手术须先由科主任核准，再由医务科复核");
+            }
         }
-        boolean pass = Objects.equals(APPROVE_RESULT_PASS, dto.getApproveResult());
+        boolean pass = Objects.equals(OperationApproveResultEnum.PASS.getCode(), dto.getApproveResult());
         String opinion = dto.getOpinion() == null ? null : dto.getOpinion().trim();
         if (!pass && !TextUtil.hasText(opinion)) {
             throw new BusinessException("驳回必须填写审批意见，否则申请人不知道要改什么");
@@ -1394,6 +1482,24 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         return operationLevel != null && operationLevel >= 4;
     }
 
+    /**
+     * 当前登录人的手术审批口径：岗位 + 可审科室。
+     *
+     * <p>列表里算一次、逐行复用 —— 每行调一次数据权限会按行数打库（一页 200 行 = 200 次科室展开）。
+     * 非审批岗的集合留空，行上两个 canXxxApprove 直接为 false。
+     */
+    private record ApprovalGate(boolean deptApprover, boolean medicalApprover, Set<Long> deptIds) {
+    }
+
+    private ApprovalGate approvalGate() {
+        // 按授权码判而不是按当前角色名：一个账号可能多岗位，权限集合已是并集
+        boolean deptApprover = hasAuthority(DEPT_APPROVE_PERMISSION);
+        boolean medicalApprover = hasAuthority(MEDICAL_APPROVE_PERMISSION);
+        // 医务科是全院数据范围（data_scope=1），不需要逐科室比对；只有科主任要按本科室收口
+        Set<Long> deptIds = deptApprover ? deptScopeService.allowedDeptIds() : Set.of();
+        return new ApprovalGate(deptApprover, medicalApprover, deptIds);
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void preopCheck(OperationPreopCheckDTO dto) {
@@ -1474,7 +1580,8 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                 receivers.put(entity.getCirculatingNurseId(), entity.getCirculatingNurseName());
             }
             if (receivers.isEmpty()) {
-                for (EmployeeBriefVO emp : systemFacadeService.listEmployeesByPermission(COUNT_EDIT_PERMISSION)) {
+                for (EmployeeBriefVO emp : systemFacadeService.listEmployeesByPermissionExcludingRole(
+                        COUNT_EDIT_PERMISSION, SYSTEM_ADMIN_ROLE_CODE)) {
                     if (emp.getId() != null) {
                         receivers.put(emp.getId(), emp.getEmpName());
                     }
@@ -1847,7 +1954,7 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         return basis.length() > 490 ? basis.substring(0, 490) + "…" : basis;
     }
 
-    private void decorate(OperationApplyVO vo) {
+    private void decorate(OperationApplyVO vo, ApprovalGate gate) {
         vo.setOperationStatusText(OperationApplyStatusEnum.getLabel(vo.getOperationStatus()));
         vo.setOperationLevelText(dictCacheService.getDicDataLabel(DictTypeConst.OPERATION_LEVEL, vo.getOperationLevel()));
         vo.setIncisionLevelText(dictCacheService.getDicDataLabel(DictTypeConst.INCISION_LEVEL, vo.getIncisionLevel()));
@@ -1880,7 +1987,16 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         boolean approvalOpen = (Objects.equals(OperationApprovalStatusEnum.PENDING.getCode(), approval)
                 || Objects.equals(OperationApprovalStatusEnum.DEPT_APPROVED.getCode(), approval))
                 && !finished && !cancelled;
-        vo.setCanApprove(approvalOpen);
+        // 两级审批按岗位分闸：权限码只说明「能签哪一级」，谁批哪一步由阶段 + 手术级别定
+        vo.setCanDeptApprove(approvalOpen
+                && gate.deptApprover()
+                && Objects.equals(OperationApprovalStatusEnum.PENDING.getCode(), approval)
+                && gate.deptIds().contains(vo.getApplyDeptId()));
+        // 医务科只在「四级 + 科主任已核准」这一格出现：一~三级科主任核准即终审，顺序不能倒
+        vo.setCanMedicalApprove(approvalOpen
+                && gate.medicalApprover()
+                && isMedicalLevelRequired(vo.getOperationLevel())
+                && Objects.equals(OperationApprovalStatusEnum.DEPT_APPROVED.getCode(), approval));
         vo.setCanConfirm(Objects.equals(OperationScheduleStageEnum.OCCUPIED.getCode(), stage) && scheduled);
         // 驳回的单不许再占台，按钮权限也要收口
         if (Objects.equals(OperationApprovalStatusEnum.REJECTED.getCode(), approval)) {

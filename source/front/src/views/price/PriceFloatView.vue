@@ -81,7 +81,7 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column fixed="right" label="操作" width="150">
+      <el-table-column fixed="right" label="操作" width="200">
         <template #default="{ row }">
           <el-button :icon="CircleCheck" v-if="row.status === 0" v-perm="'finance:price:edit'" link type="primary"
                      @click="handleSubmit(row)">提交

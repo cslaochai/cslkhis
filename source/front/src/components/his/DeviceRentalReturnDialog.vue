@@ -28,7 +28,7 @@
       <el-table-column label="预计归还" width="116">
         <template #default="{ row }">{{ fmt(row.expectReturnTime) }}</template>
       </el-table-column>
-      <el-table-column align="center" label="操作" width="70">
+      <el-table-column align="center" label="操作" width="80">
         <template #default="{ row }">
           <el-button :loading="busyId === row.id" link type="primary" @click="doReturn(row)">归还</el-button>
         </template>

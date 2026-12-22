@@ -271,7 +271,7 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="130">
+          <el-table-column fixed="right" label="操作" width="140">
             <template #default="{ row }">
               <el-button :icon="View" link type="primary" @click="openDayDetail(row)">详情</el-button>
               <el-button

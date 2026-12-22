@@ -170,7 +170,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column align="center" fixed="right" label="操作" width="190">
+        <el-table-column align="center" fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <OpCell :actions="opActions(row)"/>
           </template>

@@ -69,6 +69,13 @@ public class CriticalValueServiceImpl extends ServiceImpl<BizCriticalValueMapper
 
     private static final long CONFIG_CACHE_TTL_MS = 300_000L;
 
+    /**
+     * 系统管理员角色编码（sys_role.role_code）：危急值兜底接收人不得是超管。
+     * 超管只是系统维护岗，它收不到就等于危急值没通知出去；宁可留痕「未通知」，
+     * 也不能把一条 urgent 消息扔进一个没人处置的收件箱。
+     */
+    private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
+
     private final SysMessageService sysMessageService;
 
     private final SystemFacadeService systemFacadeService;
@@ -216,8 +223,8 @@ public class CriticalValueServiceImpl extends ServiceImpl<BizCriticalValueMapper
         if (receiverId == null) {
             Receiver fallback = fallbackReceiver();
             if (fallback == null) {
-                markRemark(entity, "未发送站内信：检验单无开单医生，且未配置兜底接收人（"
-                        + SystemConfigKeyConst.LAB_CRITICAL_VALUE_FALLBACK_RECEIVER + "）");
+                markRemark(entity, "未发送站内信：检验单无开单医生，且未配置有效的兜底接收人（"
+                        + SystemConfigKeyConst.LAB_CRITICAL_VALUE_FALLBACK_RECEIVER + "，系统管理员账号不接受危急值）");
                 return;
             }
             receiverId = fallback.employeeId();
@@ -265,6 +272,10 @@ public class CriticalValueServiceImpl extends ServiceImpl<BizCriticalValueMapper
      * <p>
      * 读配置失败/没配/解析不出来一律返回 {@code null}，由调用方按「没通知出去」留痕 ——
      * 兜底逻辑本身不能再有静默失败。
+     * <p>
+     * <b>兜底人不得是系统管理员</b>：这条兜底只在「检验单没有开单医生」时用上，
+     * 配成超管看着像有接收人，实际是一条 urgent 消息掉进没人处置的收件箱。
+     * 命中超管按未配置处理，让调用方把「未通知出去」如实写进备注。
      */
     private Receiver fallbackReceiver() {
         try {
@@ -273,17 +284,27 @@ public class CriticalValueServiceImpl extends ServiceImpl<BizCriticalValueMapper
                 return null;
             }
             raw = raw.trim();
+            Long employeeId;
+            String name = "兜底接收人";
             UserBriefVO user = systemFacadeService.findUserByName(raw);
             if (user != null) {
                 if (user.getEmpId() == null) {
                     log.warn("[危急值] 兜底接收人 {} 没有关联员工档案，无法接收站内信", raw);
                     return null;
                 }
-                String name = TextUtil.hasText(user.getRealName()) ? user.getRealName() : user.getUserName();
-                return new Receiver(user.getEmpId(), name);
+                employeeId = user.getEmpId();
+                name = TextUtil.hasText(user.getRealName()) ? user.getRealName() : user.getUserName();
+            } else {
+                // 兼容直接填员工ID
+                employeeId = Long.parseLong(raw);
             }
-            // 兼容直接填员工ID
-            return new Receiver(Long.parseLong(raw), "兜底接收人");
+            if (systemFacadeService.hasRoleCode(employeeId, SYSTEM_ADMIN_ROLE_CODE)) {
+                log.warn("[危急值] 兜底接收人 {} 是系统管理员账号，不能作为危急值接收人；"
+                        + "请把 {} 改成检验科/医务科值班人员", raw,
+                        SystemConfigKeyConst.LAB_CRITICAL_VALUE_FALLBACK_RECEIVER);
+                return null;
+            }
+            return new Receiver(employeeId, name);
         } catch (Exception ex) {
             log.warn("[危急值] 读取兜底接收人配置 {} 失败：{}", SystemConfigKeyConst.LAB_CRITICAL_VALUE_FALLBACK_RECEIVER, ex.getMessage());
             return null;

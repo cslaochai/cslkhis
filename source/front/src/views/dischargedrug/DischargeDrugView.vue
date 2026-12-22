@@ -59,7 +59,7 @@
           <template #default="{ row }">{{ row.dispenseName || '' }}</template>
         </el-table-column>
         <el-table-column label="开单人" prop="createBy" width="100"/>
-        <el-table-column fixed="right" label="操作" width="170">
+        <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
             <template v-if="row.dispenseStatus === 1">
               <el-button :icon="Edit" v-perm="'inpatient:dischargeDrug:edit'" link type="primary"

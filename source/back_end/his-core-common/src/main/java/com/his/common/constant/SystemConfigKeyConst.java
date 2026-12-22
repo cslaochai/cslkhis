@@ -64,12 +64,12 @@ public interface SystemConfigKeyConst {
     public static final String INPATIENT_LEAVE_MAX_HOURS = "inpatient.leave.max_hours";
 
     /**
-     * 床位协调：待床等待预警时长（小时）。
+     * 床位协调：等床多久没安排算超时（小时），超时才催办；重发间隔另算（service 内 24 小时）。
      */
     public static final String DUTY_COORD_BED_WAIT_HOURS = "duty.coord.bed_wait_hours";
 
     /**
-     * 床位协调：转院/转诊待处理预警时长（小时）。
+     * 床位协调：转诊单待确认多久算超时（小时），超时才发催办；重发间隔另算（service 内 24 小时）。
      */
     public static final String DUTY_COORD_REFERRAL_PENDING_HOURS = "duty.coord.referral_pending_hours";
 

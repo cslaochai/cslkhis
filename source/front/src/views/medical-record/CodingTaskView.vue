@@ -92,7 +92,7 @@
             <span v-if="Number(row.returnCount) > 0" class="ml-1 text-xs text-red-500">退{{ row.returnCount }}次</span>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="230">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <OpCell :actions="opActions(row)"/>
           </template>

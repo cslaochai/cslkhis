@@ -80,7 +80,7 @@
         </el-table-column>
         <el-table-column label="生成人" prop="operatorName" width="90"/>
         <el-table-column label="生成时间" prop="generateTime" width="150"/>
-        <el-table-column fixed="right" label="操作" width="210">
+        <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="openPreview(row)">报文预览</el-button>
             <el-button v-if="row.status === 0" v-perm="'report:statReport:submit'" :icon="Promotion" link type="success"

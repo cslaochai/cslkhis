@@ -81,6 +81,8 @@ CREATE TABLE `biz_patient` (
   `first_visit_doctor_name` varchar(50) COMMENT '首次接诊医生名',
   `photo` varchar(200) COMMENT '患者照片',
   `status` tinyint COMMENT '状态（0-停用 1-启用）',
+  `death_flag` tinyint NOT NULL DEFAULT '0' COMMENT '死亡标志（0-否 1-是）',
+  `death_date` datetime COMMENT '死亡时间',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
   `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
   `update_by` varchar(64) NOT NULL COMMENT '更新人',

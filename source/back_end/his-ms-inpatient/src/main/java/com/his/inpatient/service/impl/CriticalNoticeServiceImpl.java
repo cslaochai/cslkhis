@@ -61,6 +61,13 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
      * 否则收件箱里的「处理」按钮一开就是 403。与 Controller @PreAuthorize 同码。
      */
     private static final String PERM_NOTICE_EDIT = "ipd:criticalNotice:edit";
+
+    /**
+     * 系统管理员角色编码（sys_role.role_code）：上级审签待办按权限码圈人时排除超管。
+     * 现在的过滤条件已经要求「本科室 + 主治及以上」，超管本来不会命中；
+     * 这里再按角色排除一次，是防它日后被挂到某个临床科室上又开始收审签待办。
+     */
+    private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
     private final RedisSequenceService redisSequenceService;
 
     private final DeptScopeService deptScopeService;
@@ -429,7 +436,8 @@ public class CriticalNoticeServiceImpl extends ServiceImpl<BizCriticalNoticeMapp
      */
     private void notifySeniorReview(BizCriticalNotice notice) {
         try {
-            List<EmployeeBriefVO> receivers = systemFacadeService.listEmployeesByPermission(PERM_NOTICE_EDIT).stream()
+            List<EmployeeBriefVO> receivers = systemFacadeService.listEmployeesByPermissionExcludingRole(
+                    PERM_NOTICE_EDIT, SYSTEM_ADMIN_ROLE_CODE).stream()
                     .filter(e -> e.getId() != null)
                     .filter(e -> !Objects.equals(e.getId(), notice.getDoctorId()))
                     .filter(e -> Objects.equals(e.getDeptId(), notice.getDeptId()))

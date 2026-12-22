@@ -7,6 +7,7 @@ import com.his.operation.entity.BizOperationApply;
 import com.his.operation.vo.OperationApplyVO;
 import com.his.operation.vo.OperationMyCaseVO;
 import com.his.operation.vo.RoomUtilizationStatVO;
+import com.his.spi.vo.EmployeeBriefVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -343,4 +344,17 @@ public interface BizOperationApplyMapper extends BaseMapper<BizOperationApply> {
      */
     @Select("SELECT emp_name FROM sys_employee WHERE id = #{empId} AND del_flag = 0")
     String selectEmployeeName(@Param("empId") Long empId);
+
+    /**
+     * 批量员工姓名：历史台次的 name 快照与 id 可能对不上（造数直插遗留），
+     * 我的台次展示以 id 查回的实时姓名为准，查不到才回落快照。
+     */
+    @Select("""
+            <script>
+            SELECT id, emp_name FROM sys_employee
+            WHERE del_flag = 0 AND id IN
+            <foreach collection="ids" item="i" open="(" separator="," close=")">#{i}</foreach>
+            </script>
+            """)
+    List<EmployeeBriefVO> selectEmployeeNames(@Param("ids") List<Long> ids);
 }

@@ -366,6 +366,13 @@ public class AppointServiceImpl extends ServiceImpl<AppointInfoMapper, AppointIn
         if (bizPatient == null) {
             throw new BusinessException("患者信息为空，请检查后重试");
         }
+        // 已死亡患者一律不得再挂号/预约：判据是主索引死亡标志（死亡离院、证明签发、死亡登记确认三处回写），
+        // 不看死亡证明本身——证明只是文书，作废文书不会让人复活，也不能成为"还能挂"的理由。
+        if (Objects.equals(YesOrNoEnum.YES.getCode(), bizPatient.getDeathFlag())) {
+            throw new BusinessException("患者「" + bizPatient.getPatientName() + "」已登记死亡"
+                    + (bizPatient.getDeathDate() == null ? "" : "（" + bizPatient.getDeathDate().toLocalDate() + "）")
+                    + "，不能再挂号或预约；如系误标，请到死亡登记按实际更正");
+        }
 
         AppointInfo appointInfo = new AppointInfo();
         appointInfo.setPatientId(upsertDTO.getPatientId());

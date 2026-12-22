@@ -276,6 +276,10 @@ CREATE TABLE `biz_emergency_handover` (
   `take_emp_id` bigint NOT NULL DEFAULT '0' COMMENT '接班人员工ID',
   `take_emp_name` varchar(50) NOT NULL COMMENT '接班人姓名',
   `shift_name` varchar(32) COMMENT '班次名',
+  `handover_type` tinyint NOT NULL DEFAULT '1' COMMENT '交班类型（0-班次交班 1-班内过户）',
+  `shift_id` bigint DEFAULT NULL COMMENT '班次ID（按交出人排班取，查不到为空）',
+  `schedule_date` date DEFAULT NULL COMMENT '班次所属排班日期（跨零点班归起班日）',
+  `shift_handover_key` varchar(64) GENERATED ALWAYS AS (CASE WHEN `handover_type` = 0 AND `shift_id` IS NOT NULL AND `schedule_date` IS NOT NULL THEN CONCAT(`dept_id`, '-', `shift_id`, '-', `schedule_date`) END) STORED COMMENT '班次交班唯一键（科室-班次-排班日；过户行为 NULL 不参与判重）',
   `period_begin` datetime NOT NULL DEFAULT (now()) COMMENT '本班区间起',
   `period_end` datetime NOT NULL DEFAULT (now()) COMMENT '本班区间止',
   `pending_count` int NOT NULL DEFAULT '0' COMMENT '本次移交未闭环人数（定格）',
@@ -293,7 +297,9 @@ CREATE TABLE `biz_emergency_handover` (
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_handover_no` (`handover_no`),
+  UNIQUE KEY `uk_shift_handover` (`shift_handover_key`),
   KEY `idx_ho_dept_time` (`dept_id`,`period_end`),
+  KEY `idx_ho_shift` (`dept_id`,`shift_id`,`schedule_date`),
   KEY `idx_ho_from` (`from_emp_id`,`period_end`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='急诊交班单';
 

@@ -17,7 +17,7 @@
         </el-table-column>
         <el-table-column label="结果" prop="maintainResultText" width="70"/>
         <el-table-column label="维保人" prop="handlerName" width="90"/>
-        <el-table-column label="操作" width="70">
+        <el-table-column label="操作" width="80">
           <template #default="{ row }">
             <el-button :icon="Delete" v-perm="'asset:equipment:delete'" link type="danger" @click="delMaintain(row)">
               删除
@@ -43,7 +43,7 @@
         <el-table-column label="检定机构" min-width="130" prop="agency" show-overflow-tooltip>
           <template #default="{ row }">{{ row.agency || '' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="70">
+        <el-table-column label="操作" width="80">
           <template #default="{ row }">
             <el-button :icon="Delete" v-perm="'asset:equipment:delete'" link type="danger" @click="delMetering(row)">
               删除

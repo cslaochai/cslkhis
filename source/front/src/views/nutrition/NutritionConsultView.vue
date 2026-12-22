@@ -130,7 +130,7 @@
             <div class="muted">{{ row.recordNo ? '病历 ' + row.recordNo : '' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="240" fixed="right">
+        <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
             <OpCell :actions="opActions(row)"/>
           </template>

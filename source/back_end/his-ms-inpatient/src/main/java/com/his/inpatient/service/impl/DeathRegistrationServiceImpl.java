@@ -14,6 +14,7 @@ import com.his.common.enums.DeathRegisterStatusEnum;
 import com.his.common.enums.DeathTypeEnum;
 import com.his.inpatient.mapper.BizDeathRegistrationMapper;
 import com.his.inpatient.service.DeathRegistrationService;
+import com.his.inpatient.service.PatientDeathStatusService;
 import com.his.inpatient.vo.DeathRegisterVO;
 import com.his.common.entity.CurrentUser;
 import com.his.spi.service.DeptScopeService;
@@ -40,6 +41,7 @@ public class DeathRegistrationServiceImpl extends ServiceImpl<BizDeathRegistrati
     private final BizDeathRegistrationMapper bizDeathRegistrationMapper;
     private final RedisSequenceService redisSequenceService;
     private final DeptScopeService deptScopeService;
+    private final PatientDeathStatusService patientDeathStatusService;
 
     /**
      * 前端没选证明时自动挂该住院当前有效证明；选了别张证明必须属于本次住院
@@ -84,7 +86,7 @@ public class DeathRegistrationServiceImpl extends ServiceImpl<BizDeathRegistrati
     @Override
     public PageResult<DeathRegisterVO.Row> listPage(DeathRegistrationDTO.PageQuery query) {
         Page<DeathRegisterVO.Row> page = new Page<>(query.getPageNum(), query.getPageSize());
-        List<Long> deptIds = deptScopeService.scopedDeptIds(null);
+        List<Long> deptIds = scopeDeptIds();
         List<DeathRegisterVO.Row> records = bizDeathRegistrationMapper.selectRegisterPage(page, TextUtil.trimToNull(query.getKeyword()),
                 query.getRegisterStatus(), query.getDeathType(), query.getPoliceFlag(), query.getDisputeFlag(),
                 TimeUtil.dayStart(query.getStartDate()), TimeUtil.dayEnd(query.getEndDate()), deptIds);
@@ -117,7 +119,15 @@ public class DeathRegistrationServiceImpl extends ServiceImpl<BizDeathRegistrati
     @Override
     public List<DeathRegisterVO.Base> admissionCandidates(String keyword, Integer limit) {
         int size = limit == null || limit <= 0 || limit > 200 ? 50 : limit;
-        return bizDeathRegistrationMapper.selectDeathAdmissions(TextUtil.trimToNull(keyword), size, deptScopeService.scopedDeptIds(null));
+        return bizDeathRegistrationMapper.selectDeathAdmissions(TextUtil.trimToNull(keyword), size, scopeDeptIds());
+    }
+
+    /**
+     * 数据范围收口：仅受限岗位返回科室集合，全院岗位返回 null（不做 IN 过滤）。
+     * 全院岗位若传「全部科室 ID」，住院科室字段为历史脏值（dept_id 指向已删科室）的死者会被静默过滤掉。
+     */
+    private List<Long> scopeDeptIds() {
+        return deptScopeService.isScoped() ? deptScopeService.scopedDeptIds(null) : null;
     }
 
     @Override
@@ -213,6 +223,8 @@ public class DeathRegistrationServiceImpl extends ServiceImpl<BizDeathRegistrati
         register.setRegistrarName(operatorUser.getRealName());
         register.setRegisterTime(TimeUtil.nowSeconds());
         upsert(register);
+        // 登记确认同样是死亡事实：主索引打标，窗口再挂号即被拦
+        patientDeathStatusService.markDeceased(register.getPatientId(), register.getDeathTime());
     }
 
     @Override
@@ -227,6 +239,8 @@ public class DeathRegistrationServiceImpl extends ServiceImpl<BizDeathRegistrati
         register.setVoidReason(TextUtil.cut(dto.getReason().trim(), DESC_MAX));
         register.setVoidTime(TimeUtil.nowSeconds());
         upsert(register);
+        // 登记作废不等于人没死：仅当死亡离院/已开具证明/已确认登记全部不存在时才撤标
+        patientDeathStatusService.refreshByEvidence(register.getPatientId());
     }
 
     private BizDeathRegistration requireRegister(Long id) {

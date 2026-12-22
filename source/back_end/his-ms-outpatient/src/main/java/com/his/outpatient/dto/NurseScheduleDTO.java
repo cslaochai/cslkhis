@@ -222,6 +222,21 @@ public class NurseScheduleDTO {
          * 状态（1-上班 2-休息 3-请假 4-培训 5-停班）
          */
         private Integer scheduleStatus;
+        /**
+         * 护士员工ID：只给「我的排班」用。
+         *
+         * <p>持有 {@code nursing:schedule:self} 而没有 {@code nursing:schedule:list} 的岗位（护士本人），
+         * 服务端强制把它覆盖成当前登录人的 employeeId，传别的值无效；
+         * 持有管理码的岗位不读本字段（台账仍按科室范围取全量）。
+         */
+        private Long employeeId;
+        /**
+         * 只看本人：true 时服务端强制 employeeId = 当前登录人，忽略科室范围。
+         *
+         * <p>「我的排班」页固定传 true。兼着护士长的护士（权限并集里带 {@code nursing:schedule:list}）
+         * 在那一页也只该看到自己的班，不能因为兼岗就把本病区 8 个人的周表铺满。
+         */
+        private Boolean selfOnly;
     }
 
     /**

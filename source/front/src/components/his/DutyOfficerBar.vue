@@ -13,7 +13,7 @@
           </el-tag>
         </template>
         <span class="duty-hint">
-          急诊候诊/留观超时升级、床位跨科调配、双向转诊协调，本科室无人响应时由总值班兜底协调
+          急诊候诊/留观超时升级、床位跨科调配、非办公时间双向转诊协调，本科室无人响应时由总值班兜底协调
           （{{ duty.dutyDate }} {{ duty.startTime }}~{{ duty.endTime }}）
         </span>
       </el-alert>

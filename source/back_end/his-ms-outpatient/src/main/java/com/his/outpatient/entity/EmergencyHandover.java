@@ -9,6 +9,7 @@ import com.his.common.base.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 
@@ -57,6 +58,23 @@ public class EmergencyHandover extends BaseEntity {
      * 班次名（交出人当日该科室在岗排班的班次名；查不到为空，不编造）
      */
     private String shiftName;
+
+    /**
+     * 交班类型（0-班次交班 1-班内过户），见 EmergencyHandoverTypeEnum。
+     * 由提交时刻落在班次收尾窗口内还是随时刻定，不由前端传。
+     */
+    private Integer handoverType;
+
+    /**
+     * 班次ID（按交出人排班取；查不到为空）
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long shiftId;
+
+    /**
+     * 班次所属排班日期（跨零点班归起班日）
+     */
+    private LocalDate scheduleDate;
 
     /**
      * 本班区间起（不含）

@@ -72,6 +72,12 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
     private final UserIdentityCache userIdentityCache;
     private final SignCertService signCertService;
 
+    /**
+     * 系统管理员角色编码（sys_role.role_code）：离职备案待办按权限码圈人时排除超管，
+     * 否则每条离职都会给信息科管理员多推一条「请医务科备案」。
+     */
+    private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
+
     @Override
     public PageResult<EmployeeVO> listPage(EmployeeQueryDTO queryDTO) {
         LambdaQueryWrapper<SysEmployee> wrapper = new LambdaQueryWrapper<>();
@@ -416,7 +422,8 @@ public class SysEmployeeServiceImpl extends ServiceImpl<SysEmployeeMapper, SysEm
     private void notifyLeave(SysEmployee emp, EmploymentStatusEnum target, LocalDate leaveDate,
                              String reason, SignCertVO cert) {
         try {
-            List<Long> empIds = sysUserMapper.selectEmployeeIdsByPermission("sign:cert:revoke");
+            List<Long> empIds = sysUserMapper.selectEmployeeIdsByPermissionExcludingRole(
+                    "sign:cert:revoke", SYSTEM_ADMIN_ROLE_CODE);
             if (empIds == null || empIds.isEmpty()) {
                 log.warn("离职备案通知无接收人 permission=sign:cert:revoke empId={}", emp.getId());
                 return;

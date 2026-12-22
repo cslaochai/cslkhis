@@ -131,7 +131,7 @@
                 <el-table-column label="处理" width="90">
                   <template #default="{ row }">{{ handleText(row.handleStatus) }}</template>
                 </el-table-column>
-                <el-table-column fixed="right" label="操作" width="130">
+                <el-table-column fixed="right" label="操作" width="140">
                   <template #default="{ row }">
                     <el-button :icon="Tools" v-if="Number(row.status) === 3 && Number(row.handleStatus) === 1"
                                v-perm="'medtech:lisQc:edit'" link type="warning" @click="openHandle(row)">

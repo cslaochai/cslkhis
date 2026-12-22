@@ -55,6 +55,12 @@ public class SignQualReviewServiceImpl extends ServiceImpl<BizSignQualReviewMapp
      */
     private static final String PERM_CERT_EDIT = "sign:cert:edit";
 
+    /**
+     * 系统管理员角色编码（sys_role.role_code）：签名资格复核/办证待办按权限码圈人时排除超管，
+     * 这两件事的处置岗是医务科与信息科，不是系统管理员。
+     */
+    private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
+
     private final SysRoleMapper sysRoleMapper;
     private final SignCertService signCertService;
     private final SysMessageService sysMessageService;
@@ -213,7 +219,8 @@ public class SignQualReviewServiceImpl extends ServiceImpl<BizSignQualReviewMapp
      */
     private void notifyReview(BizSignQualReview review) {
         try {
-            List<Long> empIds = sysUserMapper.selectEmployeeIdsByPermission(PERM_REVIEW);
+            List<Long> empIds = sysUserMapper.selectEmployeeIdsByPermissionExcludingRole(
+                    PERM_REVIEW, SYSTEM_ADMIN_ROLE_CODE);
             if (empIds == null || empIds.isEmpty()) {
                 log.warn("签名资格复核单无接收人 permission={} empId={}", PERM_REVIEW, review.getEmployeeId());
                 return;
@@ -237,7 +244,8 @@ public class SignQualReviewServiceImpl extends ServiceImpl<BizSignQualReviewMapp
      */
     private void notifyIssueCert(Long employeeId, String empName, String from, String to) {
         try {
-            List<Long> empIds = sysUserMapper.selectEmployeeIdsByPermission(PERM_CERT_EDIT);
+            List<Long> empIds = sysUserMapper.selectEmployeeIdsByPermissionExcludingRole(
+                    PERM_CERT_EDIT, SYSTEM_ADMIN_ROLE_CODE);
             if (empIds == null || empIds.isEmpty()) {
                 log.warn("签名证书办理通知无接收人 permission={} empId={}", PERM_CERT_EDIT, employeeId);
                 return;

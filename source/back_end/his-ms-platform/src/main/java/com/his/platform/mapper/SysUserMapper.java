@@ -16,13 +16,20 @@ import java.util.List;
 public interface SysUserMapper extends BaseMapper<SysUser> {
 
     /**
-     * 通过员工ID查询角色（院内用户）
+     * 通过员工ID查询角色（院内用户）。
+     *
+     * <p>排序决定「登录后默认落在哪个岗位」（{@code AuthServiceImpl.determineCurrentRole} 取第一个），
+     * 所以主岗必须排最前：一人兼两岗时（护士长兼门诊输液室护士、护士长兼门诊治疗室护士），
+     * 若按 sort_order 排，病区护士长（sort_order 更小）会顶掉本人的业务主岗，
+     * 登录后拿着护士长角色的权限去开输液站页面 → 403，人站在输液室里却打不开自己科室的台子。
+     *
+     * <p>{@code MAX(ur.is_primary)}：同一角色可能挂在多个科室行上，任一行标主岗即视为主岗。
      */
     @Select("SELECT r.role_code FROM sys_role r " +
             "INNER JOIN sys_employee_post ur ON r.id = ur.role_id " +
             "WHERE ur.employee_id = #{employeeId} AND r.del_flag = 0 " +
             "GROUP BY r.role_code " +
-            "ORDER BY MIN(r.sort_order), MIN(r.id)")
+            "ORDER BY MAX(ur.is_primary) DESC, MIN(r.sort_order), MIN(r.id)")
     List<String> selectRolesByEmployeeId(@Param("employeeId") Long employeeId);
 
     /**

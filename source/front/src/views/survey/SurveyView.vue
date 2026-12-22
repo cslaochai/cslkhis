@@ -1,55 +1,26 @@
 <template>
   <div class="survey-page">
-    <!-- 看板 -->
-    <el-card v-loading="statLoading" class="stat-card" shadow="never">
-      <div class="stat-row">
-        <div class="stat-item">
-          <span class="stat-label">发放总数</span>
-          <span class="stat-value">{{ stat?.dispatchTotal ?? 0 }}</span>
+    <!-- 看板：主 KPI（发放→回收→评分）+ 次 KPI（各环节存量） -->
+    <el-card v-loading="statLoading" class="kpi-card" shadow="never">
+      <div class="kpi-main">
+        <div v-for="k in kpiMain" :key="k.key" class="kpi">
+          <div class="kpi-label">{{ k.label }}</div>
+          <div class="kpi-value">
+            <span :class="['kpi-num', k.tone ? 'tone-' + k.tone : '']">{{ k.value }}</span>
+            <span class="kpi-unit">{{ k.unit }}</span>
+          </div>
+          <div v-if="k.bar !== null" class="kpi-bar">
+            <i :class="['kpi-bar-fill', k.tone ? 'tone-' + k.tone : '']"
+               :style="{width: clampPct(k.bar) + '%'}"/>
+          </div>
+          <div v-else class="kpi-bar is-empty"></div>
+          <div class="kpi-sub">{{ k.sub }}</div>
         </div>
-        <div class="stat-item">
-          <span class="stat-label">已回收</span>
-          <span class="stat-value ok">{{ stat?.recycledCount ?? 0 }}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">回收率</span>
-          <span class="stat-value">{{ stat?.recycleRate ?? 0 }}%</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">待推送</span>
-          <span class="stat-value">{{ stat?.pendingPushCount ?? 0 }}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">已推送待回收</span>
-          <span class="stat-value warn">{{ stat?.waitingCount ?? 0 }}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">已过期</span>
-          <span class="stat-value danger">{{ stat?.overdueCount ?? 0 }}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">已拒答</span>
-          <span class="stat-value">{{ stat?.refusedCount ?? 0 }}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">有效答卷</span>
-          <span class="stat-value">{{ stat?.answerTotal ?? 0 }}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">平均百分制</span>
-          <span class="stat-value">{{ stat?.avgScore100 ?? 0 }}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">满意率</span>
-          <span class="stat-value ok">{{ stat?.satisfiedRate ?? 0 }}%</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">NPS 净推荐值</span>
-          <span class="stat-value">{{ stat?.nps ?? 0 }}</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">低分数 / 已转投诉</span>
-          <span class="stat-value danger">{{ stat?.lowScoreCount ?? 0 }} / {{ stat?.disputedCount ?? 0 }}</span>
+      </div>
+      <div class="kpi-sub-row">
+        <div v-for="k in kpiSub" :key="k.key" class="kpi-s">
+          <span class="kpi-s-label">{{ k.label }}</span>
+          <span :class="['kpi-s-value', k.isRisk && Number(k.value) > 0 ? 'tone-danger' : '']">{{ k.value }}</span>
         </div>
       </div>
     </el-card>
@@ -86,54 +57,92 @@
             </div>
           </div>
 
-          <div class="two-col">
-            <div>
-              <div class="block-title">维度短板（按均分升序，最差在最上）</div>
-              <el-table v-loading="statLoading" :data="stat?.byDimension || []" border size="small" stripe>
-                <el-table-column label="评价维度" prop="name" width="120"/>
-                <el-table-column label="均分（5 级）" min-width="180">
+          <div class="board">
+            <div class="board-col">
+              <section class="panel">
+                <header class="panel-head">
+                  <span class="panel-title">维度得分（5 分制）</span>
+                  <span class="panel-hint">差值对比全院均分 {{ stat?.avgScore ?? '—' }}，最弱在上</span>
+                </header>
+                <el-table v-loading="statLoading" :data="stat?.byDimension || []" size="small">
+                  <el-table-column label="评价维度" prop="name" width="110"/>
+                  <el-table-column label="均分" min-width="220">
+                    <template #default="{ row }">
+                      <div class="score-cell">
+                        <div class="score-track">
+                          <i :class="['score-fill', dimTone(row.avgScore)]"
+                             :style="{width: clampPct(Number(row.avgScore) * 20) + '%'}"/>
+                        </div>
+                        <span class="score-num">{{ row.avgScore }}</span>
+                        <span :class="['score-delta', deltaOf(row.avgScore) >= 0 ? 'up' : 'down']">
+                          {{ deltaText(row.avgScore) }}
+                        </span>
+                      </div>
+                    </template>
+                  </el-table-column>
+                  <el-table-column align="right" label="作答数" prop="count" width="76"/>
+                </el-table>
+              </section>
+
+              <section class="panel">
+                <header class="panel-head">
+                  <span class="panel-title">回收渠道</span>
+                  <span class="panel-hint">发放数 / 回收率</span>
+                </header>
+                <div v-if="(stat?.byChannel || []).length" class="chan-list">
+                  <div v-for="c in stat.byChannel" :key="c.key" class="chan-row">
+                    <span class="chan-name">{{ c.name }}</span>
+                    <span class="chan-count">{{ c.count }} 份</span>
+                    <div class="chan-track">
+                      <i :style="{width: clampPct(c.rate) + '%'}"/>
+                    </div>
+                    <span class="chan-rate">{{ c.rate ?? '—' }}%</span>
+                  </div>
+                </div>
+                <div v-else class="panel-empty">暂无渠道数据</div>
+              </section>
+            </div>
+
+            <section class="panel">
+              <header class="panel-head">
+                <span class="panel-title">科室短板 TOP10</span>
+                <span class="panel-hint">百分制，由低到高</span>
+              </header>
+              <el-table v-loading="statLoading" :data="stat?.byDeptBottom || []" size="small">
+                <el-table-column label="科室" min-width="120" prop="name"/>
+                <el-table-column label="百分制" min-width="190">
                   <template #default="{ row }">
-                    <div class="bar-wrap">
-                      <div :class="{ bad: Number(row.avgScore) <= 2 }" :style="{ width: barWidth(row.avgScore * 20) }"
-                           class="bar"/>
-                      <span class="bar-text">{{ row.avgScore }}</span>
+                    <div class="score-cell">
+                      <div class="score-track">
+                        <i :class="['score-fill', scoreTone(row.avgScore)]"
+                           :style="{width: clampPct(row.avgScore) + '%'}"/>
+                      </div>
+                      <span class="score-num">{{ row.avgScore }}</span>
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column align="right" label="作答数" prop="count" width="90"/>
+                <el-table-column align="right" label="答卷数" prop="count" width="76"/>
               </el-table>
-            </div>
-            <div>
-              <div class="block-title">科室短板（百分制由低到高，TOP10）</div>
-              <el-table v-loading="statLoading" :data="stat?.byDeptBottom || []" border size="small" stripe>
-                <el-table-column label="科室" min-width="140" prop="name"/>
-                <el-table-column align="right" label="百分制" prop="avgScore" width="90">
-                  <template #default="{ row }">
-                    <el-tag :type="scoreTag(row.avgScore)" size="small">{{ row.avgScore }}</el-tag>
-                  </template>
-                </el-table-column>
-                <el-table-column align="right" label="答卷数" prop="count" width="90"/>
-              </el-table>
-              <div class="block-title mt-4">回收渠道分布</div>
-              <el-table v-loading="statLoading" :data="stat?.byChannel || []" border size="small" stripe>
-                <el-table-column label="渠道" min-width="140" prop="name"/>
-                <el-table-column align="right" label="发放数" prop="count" width="90"/>
-                <el-table-column align="right" label="回收率" prop="rate" width="90">
-                  <template #default="{ row }">{{ row.rate }}%</template>
-                </el-table-column>
-              </el-table>
-            </div>
+            </section>
           </div>
 
-          <div class="block-title mt-4">按日回收</div>
-          <el-table v-loading="statLoading" :data="stat?.byDay || []" border max-height="260" size="small" stripe>
-            <el-table-column label="日期" min-width="160" prop="name"/>
-            <el-table-column align="right" label="发放数" min-width="110" prop="count"/>
-            <el-table-column align="right" label="均分" min-width="110" prop="avgScore"/>
-            <el-table-column align="right" label="回收率" min-width="110" prop="rate">
-              <template #default="{ row }">{{ row.rate }}%</template>
-            </el-table-column>
-          </el-table>
+          <section class="panel mt-4">
+            <header class="panel-head">
+              <span class="panel-title">按日答卷</span>
+              <span class="panel-hint">近 30 天，柱高为答卷数，柱下为「答卷数 / 百分制均分」</span>
+            </header>
+            <div v-if="(stat?.byDay || []).length" class="day-chart">
+              <div v-for="d in stat.byDay" :key="d.name" class="day-col"
+                   :title="`${d.name}　答卷 ${d.count} 份　均分 ${d.avgScore ?? '—'}`">
+                <div class="day-bar-wrap">
+                  <i :class="['day-bar', scoreTone(d.avgScore)]" :style="{height: dayBarH(d.count) + '%'}"/>
+                </div>
+                <span class="day-count">{{ d.count }}<em>/ {{ d.avgScore ?? '—' }}</em></span>
+                <span class="day-date">{{ String(d.name).slice(5) }}</span>
+              </div>
+            </div>
+            <div v-else class="panel-empty">所选区间没有答卷</div>
+          </section>
         </el-tab-pane>
 
         <!-- ============ 发放与回收 ============ -->
@@ -204,7 +213,7 @@
             <el-table-column label="截止时间" width="145">
               <template #default="{ row }">{{ fmtTime(row.expireTime) }}</template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="240">
+            <el-table-column fixed="right" label="操作" width="260">
               <template #default="{ row }">
                 <OpCell :actions="opActions(row)"/>
               </template>
@@ -285,7 +294,7 @@
                 <el-tag v-if="row.disputeCaseId" class="ml-1" size="small" type="danger">已转投诉</el-tag>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="110">
+            <el-table-column fixed="right" label="操作" width="140">
               <template #default="{ row }">
                 <el-button :icon="View" link type="primary" @click.stop="openAnswer(row)">详情</el-button>
                 <el-button :icon="CircleClose" v-if="row.canVoid" v-perm="'qc:survey:edit'" link type="danger"
@@ -422,7 +431,7 @@
  *
  * 日期入参一律 `YYYY-MM-DD`（后端按日边界补 23:59:59），不传 ISO T 分隔。
  */
-import {onMounted, reactive, ref} from 'vue';
+import {computed, onMounted, reactive, ref} from 'vue';
 import {ElMessage} from 'element-plus';
 import {Plus, Refresh, Search, Delete, CircleClose, CircleCheck, Edit, View, CloseBold, Bell, EditPen} from '@element-plus/icons-vue'
 import {
@@ -527,11 +536,77 @@ const loadStat = async () => {
   }
 };
 /** 维度短板条：宽度按该维度得分占满量程比例，只是视觉，数字仍以文本为准 */
-const barWidth = (v) => {
-  const n = Number(v);
-  if (Number.isNaN(n) || n <= 0)
-    return '2%';
-  return `${Math.min(100, Math.max(2, n))}%`;
+const clampPct = (v) => Math.max(0, Math.min(100, Number(v) || 0));
+const rateTone = (v) => {
+  const n = Number(v) || 0;
+  return n >= 85 ? 'ok' : n >= 70 ? 'primary' : 'warn';
+};
+const satTone = (v) => {
+  const n = Number(v) || 0;
+  return n >= 90 ? 'ok' : n >= 80 ? 'primary' : 'warn';
+};
+const npsTone = (v) => {
+  const n = Number(v) || 0;
+  return n >= 50 ? 'ok' : n >= 0 ? 'primary' : 'danger';
+};
+/** 维度条按 5 分制取色：低于 3 分（不及格线 60 分）标红，3~4 分标橙 */
+const dimTone = (v) => {
+  const n = Number(v) || 0;
+  return n < 3 ? 'is-danger' : n < 4 ? 'is-warn' : 'is-ok';
+};
+/** 百分制条：60 以下红，60~80 橙，80 以上主色 */
+const scoreTone = (v) => {
+  const n = Number(v) || 0;
+  return n < 60 ? 'is-danger' : n < 80 ? 'is-warn' : 'is-ok';
+};
+const deltaOf = (v) => +(Number(v) - Number(stat.value?.avgScore ?? 0)).toFixed(2);
+const deltaText = (v) => {
+  const d = deltaOf(v);
+  if (!Number.isFinite(d) || d === 0)
+    return '持平';
+  return (d > 0 ? '+' : '') + d.toFixed(2);
+};
+/** 主 KPI：发放 → 回收 → 评分，五项横向铺开，各带副文案说明构成 */
+const kpiMain = computed(() => {
+  const s = stat.value || {};
+  return [
+    {key: 'total', label: '发放总数', value: s.dispatchTotal ?? 0, unit: '份', bar: null, tone: '', sub: `待推送 ${s.pendingPushCount ?? 0} 份`},
+    {
+      key: 'rate', label: '回收率', value: s.recycleRate ?? 0, unit: '%', bar: s.recycleRate, tone: rateTone(s.recycleRate),
+      sub: `已回收 ${s.recycledCount ?? 0} 份 · 待回收 ${s.waitingCount ?? 0} 份`
+    },
+    {
+      key: 'avg', label: '平均百分制', value: s.avgScore100 ?? 0, unit: '分', bar: null, tone: '',
+      sub: `有效答卷 ${s.answerTotal ?? 0} 份 · 作废 ${s.voidCount ?? 0} 份`
+    },
+    {
+      key: 'sat', label: '满意率', value: s.satisfiedRate ?? 0, unit: '%', bar: s.satisfiedRate, tone: satTone(s.satisfiedRate),
+      sub: `5 分制均分 ${s.avgScore ?? 0}`
+    },
+    {
+      key: 'nps', label: 'NPS 净推荐值', value: s.nps ?? 0, unit: '', bar: (Number(s.nps) || 0) / 2 + 50, tone: npsTone(s.nps),
+      sub: '推荐者占比 − 贬损者占比'
+    },
+  ];
+});
+/** 次 KPI：按发放 → 回收 → 评分 → 风险的链路顺序排，风险项非零才标红 */
+const kpiSub = computed(() => {
+  const s = stat.value || {};
+  return [
+    {key: 'recycled', label: '已回收', value: s.recycledCount ?? 0},
+    {key: 'pending', label: '待推送', value: s.pendingPushCount ?? 0},
+    {key: 'waiting', label: '已推送待回收', value: s.waitingCount ?? 0},
+    {key: 'overdue', label: '已过期', value: s.overdueCount ?? 0, isRisk: true},
+    {key: 'refused', label: '已拒答', value: s.refusedCount ?? 0},
+    {key: 'answers', label: '有效答卷', value: s.answerTotal ?? 0},
+    {key: 'low', label: '低分答卷', value: s.lowScoreCount ?? 0, isRisk: true},
+    {key: 'disputed', label: '已转投诉', value: s.disputedCount ?? 0, isRisk: true},
+  ];
+});
+/** 按日柱高：相对区间内最大答卷数，最低留 4% 让空日也可见 */
+const dayBarH = (v) => {
+  const max = Math.max(...(stat.value?.byDay || []).map((d) => Number(d.count) || 0), 1);
+  return Math.max(4, Math.round((Number(v) || 0) / max * 100));
 };
 // ---------------- 发放与回收 ----------------
 const dpLoading = ref(false);
@@ -794,47 +869,405 @@ const opActions = (row) => [
   gap: 12px;
 }
 
-.stat-card :deep(.el-card__body) {
-  padding: 14px 16px;
+/* ================= KPI ================= */
+.kpi-card :deep(.el-card__body) {
+  padding: 0;
 }
 
-.stat-row {
-  display: flex;
-  gap: 26px;
-  flex-wrap: wrap;
+.kpi-main {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
-.stat-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.kpi {
+  min-width: 0;
+  padding: 14px 18px 12px;
+  border-right: 1px solid #f0f2f5;
 }
 
-.stat-label {
+.kpi:last-child {
+  border-right: 0;
+}
+
+.kpi-label {
   font-size: 12px;
-  color: #909399;
+  color: #8a919f;
 }
 
-.stat-value {
-  font-size: 20px;
+.kpi-value {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  margin-top: 7px;
+}
+
+.kpi-num {
+  font-size: 26px;
   font-weight: 600;
-  color: #303133;
+  line-height: 1;
+  color: #1f2733;
+  font-variant-numeric: tabular-nums;
 }
 
-.stat-value.warn {
+.kpi-unit {
+  font-size: 12px;
+  color: #8a919f;
+}
+
+.kpi-num.tone-ok {
+  color: #0e9488;
+}
+
+.kpi-num.tone-primary {
+  color: #1269b5;
+}
+
+.kpi-num.tone-warn {
   color: #e6a23c;
 }
 
-.stat-value.ok {
-  color: #67c23a;
+.kpi-num.tone-danger {
+  color: #e05a4f;
 }
 
-.stat-value.danger {
-  color: #f56c6c;
+.kpi-bar {
+  height: 3px;
+  margin-top: 9px;
+  border-radius: 2px;
+  background: #eef1f5;
+  overflow: hidden;
 }
 
-.stat-foot {
-  margin-top: 10px;
+.kpi-bar.is-empty {
+  background: transparent;
+}
+
+.kpi-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #9aa6b5;
+  transition: width .3s;
+}
+
+.kpi-bar-fill.tone-ok {
+  background: #0e9488;
+}
+
+.kpi-bar-fill.tone-primary {
+  background: #1269b5;
+}
+
+.kpi-bar-fill.tone-warn {
+  background: #e6a23c;
+}
+
+.kpi-bar-fill.tone-danger {
+  background: #e05a4f;
+}
+
+.kpi-sub {
+  margin-top: 7px;
+  font-size: 12px;
+  color: #a8b0bd;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kpi-sub-row {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  padding: 9px 18px;
+  border-top: 1px solid #f0f2f5;
+  background: #fafbfc;
+}
+
+.kpi-s {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 14px;
+  border-right: 1px dashed #e9edf2;
+}
+
+.kpi-s:first-child {
+  padding-left: 0;
+}
+
+.kpi-s:last-child {
+  border-right: 0;
+}
+
+.kpi-s-label {
+  font-size: 12px;
+  color: #8a919f;
+  white-space: nowrap;
+}
+
+.kpi-s-value {
+  font-size: 16px;
+  font-weight: 600;
+  color: #2c3542;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-s-value.tone-danger {
+  color: #e05a4f;
+}
+
+/* 窄屏（<1500）：次 KPI 折成两行四列，避免标签与数字挤在一起 */
+@media (max-width: 1500px) {
+  .kpi-sub-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 8px;
+  }
+
+  .kpi-s:nth-child(4n) {
+    border-right: 0;
+  }
+}
+
+/* ================= 面板 ================= */
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.board-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.panel {
+  min-width: 0;
+  padding: 12px 14px 4px;
+  border: 1px solid #eef0f3;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #2c3542;
+}
+
+.panel-title::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 12px;
+  margin-right: 8px;
+  border-radius: 2px;
+  background: #1269b5;
+  vertical-align: -1px;
+}
+
+.panel-hint {
+  font-size: 12px;
+  color: #a8b0bd;
+  white-space: nowrap;
+}
+
+.panel-empty {
+  padding: 22px 0;
+  font-size: 12px;
+  color: #a8b0bd;
+  text-align: center;
+}
+
+/* 面板内表格：不画竖线，表头沿用全局蓝调主题 */
+.panel :deep(.el-table .cell) {
+  padding: 0 8px;
+}
+
+/* ================= 分值条 ================= */
+.score-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.score-track {
+  position: relative;
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: #f1f4f8;
+  overflow: hidden;
+}
+
+.score-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: 3px;
+  background: #1269b5;
+  transition: width .3s;
+}
+
+.score-fill.is-ok {
+  background: #1269b5;
+}
+
+.score-fill.is-warn {
+  background: #e6a23c;
+}
+
+.score-fill.is-danger {
+  background: #e05a4f;
+}
+
+.score-num {
+  width: 44px;
+  font-size: 13px;
+  color: #2c3542;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-delta {
+  width: 48px;
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-delta.up {
+  color: #0e9488;
+}
+
+.score-delta.down {
+  color: #e05a4f;
+}
+
+/* ================= 渠道 ================= */
+.chan-list {
+  padding-bottom: 8px;
+}
+
+.chan-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 0;
+  font-size: 13px;
+  color: #2c3542;
+}
+
+.chan-name {
+  width: 96px;
+  flex: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chan-count {
+  width: 62px;
+  flex: none;
+  color: #8a919f;
+  font-variant-numeric: tabular-nums;
+}
+
+.chan-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 3px;
+  background: #f1f4f8;
+  overflow: hidden;
+}
+
+.chan-track i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: #1269b5;
+}
+
+.chan-rate {
+  width: 52px;
+  flex: none;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ================= 按日柱状 ================= */
+.day-chart {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  height: 170px;
+  padding: 2px 2px 8px;
+  overflow-x: auto;
+}
+
+.day-col {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 34px;
+  max-width: 96px;
+}
+
+.day-bar-wrap {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+.day-bar {
+  display: block;
+  width: 100%;
+  max-width: 44px;
+  border-radius: 2px 2px 0 0;
+  background: #1269b5;
+}
+
+.day-bar.is-warn {
+  background: #e6a23c;
+}
+
+.day-bar.is-danger {
+  background: #e05a4f;
+}
+
+.day-count {
+  font-size: 11px;
+  color: #2c3542;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.day-count em {
+  margin-left: 3px;
+  font-style: normal;
+  color: #a8b0bd;
+}
+
+.day-date {
+  font-size: 11px;
+  color: #a8b0bd;
+  white-space: nowrap;
 }
 
 .pager {
@@ -842,43 +1275,4 @@ const opActions = (row) => [
   justify-content: flex-end;
   margin-top: 12px;
 }
-
-.two-col {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 20px;
-}
-
-.block-title {
-  font-weight: 600;
-  color: #303133;
-  margin-bottom: 8px;
-}
-
-.bar-wrap {
-  position: relative;
-  height: 16px;
-  background: #f1f5f9;
-  border-radius: 3px;
-}
-
-.bar {
-  height: 100%;
-  background: #1269b5;
-  border-radius: 3px;
-}
-
-.bar.bad {
-  background: #f56c6c;
-}
-
-.bar-text {
-  position: absolute;
-  right: 6px;
-  top: 0;
-  font-size: 12px;
-  line-height: 16px;
-  color: #303133;
-}
-
 </style>

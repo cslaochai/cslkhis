@@ -44,7 +44,7 @@
         </el-table-column>
         <el-table-column label="版本" prop="version" width="80"/>
         <el-table-column label="更新时间" prop="updateTime" width="170"/>
-        <el-table-column fixed="right" label="操作" width="230">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <OpCell :actions="opActions(row)"/>
           </template>

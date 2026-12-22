@@ -64,6 +64,14 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
      */
     private static final int DUTY_BED_WAIT_HOURS_FALLBACK = 24;
 
+    /**
+     * 同一张等床单对同一个人两次催办的最小间隔（小时）。
+     *
+     * <p>与上面的「超时阈值」是两件事：阈值判「等多久算超时」，间隔判「多久提醒一次」。
+     * 过去两者共用 duty.coord.bed_wait_hours，把阈值调小到 2 小时就等于每 2 小时刷一遍收件箱。
+     */
+    private static final int ESCALATE_REPEAT_HOURS = 24;
+
     private final PatientFacadeService patientFacadeService;
     private final RedisSequenceService redisSequenceService;
 
@@ -403,6 +411,9 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
         alloc.setRemark(dto.getRemark());
         bedCenterMapper.insert(alloc);
 
+        // 有床了：等床超时催办到此为止，收件箱里那条「已等 N 小时」不必再挂着
+        closeWaitCoordTodos(wait.getId(), MessageHandleStatusEnum.PROCESSED.getCode());
+
         log.info("床位安排成功 waitNo={} patient={} bed={}{} 归属科室={} 使用科室={} 类型={}",
                 wait.getWaitNo(), wait.getPatientName(), deptName, bed.getBedNo(),
                 deptName, wait.getApplyDeptName(), cross ? "跨科调配" : "本科室预留");
@@ -451,9 +462,11 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
     /**
      * 等床超时 → 催当日总值班（定时 + 手工补跑）。
      *
-     * <p>判重：同一条等床记录对同一收件人只催一次（{@code receiverIdsOfBiz}）。
-     * 所以 1 小时一轮的扫描绝大多数轮次影响 0 条，不会把收件箱刷满；
-     * 真正的闭环动作是「安排床位」或「取消排队」，做完了这条就不再被扫到。
+     * <p>两个时间参数各管一件事：「超时阈值」判等多久算超时（duty.coord.bed_wait_hours，默认 24 小时），
+     * 「重发间隔」判同一张单对同一个人多久提醒一次（{@link #ESCALATE_REPEAT_HOURS}，固定 24 小时）。
+     *
+     * <p>闭环靠状态推进收口：安排床位/办理入院/取消排队三处会把这条催办关掉
+     * （见 {@link #closeWaitCoordTodos}），不再出现「人早收治了、待办还在喊已等 1800 小时」。
      */
     @Override
     public int escalateWaitToDuty() {
@@ -474,10 +487,9 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
         int sent = 0;
         for (BizBedWait wait : overdue) {
             try {
-                // 时间窗判重而不是「一人一次」：等床这事儿只要没安排就会一直挂着，
-                // 永久判重等于催过一次之后再无人过问；按阈值重催（默认 24 小时一次）
-                // 才能保证队列里的人不会被忘掉，又不至于把收件箱刷爆。
-                if (sentWithinHours(BizTypeEnum.DUTY_COORD.getType(), wait.getId(), duty.getEmployeeId(), hours)) {
+                // 按「重发间隔」判重，不按「超时阈值」：阈值是判定线，调小是为了早发现，
+                // 不该顺带把提醒频率也调密。没安排就一直挂着，24 小时提醒一次够用。
+                if (sentWithinHours(BizTypeEnum.DUTY_COORD.getType(), wait.getId(), duty.getEmployeeId(), ESCALATE_REPEAT_HOURS)) {
                     continue;
                 }
                 long waited = wait.getRegisterTime() == null ? 0
@@ -528,6 +540,27 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
             // 按"已发过"处理更安全，下一轮再试。
             log.error("[等床协调] 判重查询失败，本轮跳过 bizId={}：{}", bizId, ex.getMessage());
             return true;
+        }
+    }
+
+    /**
+     * 等床这条催办的收口：排队记录不再是「等床中」，催办就没有存在理由。
+     *
+     * <p>只关 bizId = 等床单 ID 的那条。跨科调配协调的 bizId 是<b>调配单</b> ID，
+     * 它管的是「这张床借给别的科室之后护理归谁」，跟患者是否收治无关，不能顺手关掉。
+     *
+     * <p>收口失败不影响业务单据推进（SysMessageService 内部只记日志）：床位该安排的还是安排。
+     *
+     * @param targetStatus 安排/收治走 {@code PROCESSED}（事办成了），取消走 {@code CLOSED}（事不办了）
+     */
+    private void closeWaitCoordTodos(Long waitId, int targetStatus) {
+        if (waitId == null) {
+            return;
+        }
+        try {
+            sysMessageService.closeTodoByBiz(BizTypeEnum.DUTY_COORD.getType(), waitId, targetStatus);
+        } catch (Exception ex) {
+            log.error("[等床协调] 收口待办失败 waitId={}：{}", waitId, ex.getMessage(), ex);
         }
     }
 
@@ -584,6 +617,8 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
         upd.setCancelReason(dto.getReason());
         upd.setCancelTime(TimeUtil.nowSeconds());
         bizBedWaitMapper.updateById(upd);
+        // 人不来了：催办按「不办了」收口，而不是记成已处理
+        closeWaitCoordTodos(wait.getId(), MessageHandleStatusEnum.CLOSED.getCode());
         log.info("床位排队取消 waitNo={} waitId={} 原因={}", wait.getWaitNo(), wait.getId(), dto.getReason());
     }
 
@@ -635,6 +670,8 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
                 .set(BizBedAllocate::getAdmissionId, admissionId);
         bedCenterMapper.update(null, allocUpd);
 
+        // 已收治：床位这条线走完了
+        closeWaitCoordTodos(wait.getId(), MessageHandleStatusEnum.PROCESSED.getCode());
         log.info("床位中心收治成功 waitNo={} waitId={} admissionId={} patient={}",
                 wait.getWaitNo(), wait.getId(), admissionId, wait.getPatientName());
         return String.valueOf(admissionId);
@@ -949,6 +986,8 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
         upd.setCancelReason(reason);
         upd.setCancelTime(TimeUtil.nowSeconds());
         bizBedWaitMapper.updateById(upd);
+        // 住院证作废 → 队列退出，催办同样不该再挂着
+        closeWaitCoordTodos(wait.getId(), MessageHandleStatusEnum.CLOSED.getCode());
         log.info("住院证作废联动退出队列 waitNo={} waitId={} 原因={}", wait.getWaitNo(), wait.getId(), reason);
     }
 
@@ -979,6 +1018,7 @@ public class BedCenterServiceImpl extends ServiceImpl<BizBedWaitMapper, BizBedWa
                     .set(BizBedAllocate::getAllocStatus, BedAllocateStatusEnum.ADMITTED.getCode())
                     .set(BizBedAllocate::getAdmissionId, admissionId);
             bedCenterMapper.update(null, allocUpd);
+            closeWaitCoordTodos(w.getId(), MessageHandleStatusEnum.PROCESSED.getCode());
         }
         log.info("入院回填队列：patientId={} 收治={} 条，admissionId={}", patientId, rows.size(), admissionId);
     }

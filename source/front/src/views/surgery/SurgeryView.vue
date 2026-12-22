@@ -909,7 +909,8 @@ onMounted(async () => {
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
 const opActions = (row) => [
   {label: '详情', icon: View, show: hasPerm('ipd:surgery:detail'), testid: 'p4-op-detail', on: () => openDetail(row)},
-  {label: '审核', icon: CircleCheck, type: 'primary', show: (row.canApprove) && (hasPerm('ipd:surgery:approve')), testid: 'p4-op-approve', on: () => openApprove(row)},
+  // canDeptApprove / canMedicalApprove 已是后端按「两级各自的码 + 阶段 + 级别」算好的真值，前端不再叠 hasPerm
+  {label: '审核', icon: CircleCheck, type: 'primary', show: row.canDeptApprove === true || row.canMedicalApprove === true, testid: 'p4-op-approve', on: () => openApprove(row)},
   {label: '定版', icon: Lock, type: 'success', show: (row.canConfirm) && (hasPerm('ipd:surgery:confirm')), testid: 'p4-op-confirm', on: () => handleConfirm(row)},
   {label: row.operationStatus === 0 ? '排台' : '改期', icon: row.operationStatus === 0 ? Calendar : Calendar, type: 'primary', show: (row.canSchedule) && (hasPerm('ipd:surgery:schedule')), testid: 'p4-op-schedule', on: () => openSchedule(row)},
   {label: '术前核对', icon: CircleCheck, show: (row.canPreopCheck) && hasPerm('ipd:surgery:preopCheck'), testid: 'p4-op-preopcheck', on: () => openPreopCheck(row)},

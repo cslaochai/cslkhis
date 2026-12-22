@@ -110,7 +110,7 @@
           </template>
         </el-table-column>
         <el-table-column align="center" label="计算时间" prop="settleTime" width="130"/>
-        <el-table-column fixed="right" label="操作" width="90">
+        <el-table-column fixed="right" label="操作" width="110">
           <template #default="{ row }">
             <el-button :icon="ChatLineSquare" v-if="row.calcStatus === 1 && row.source !== 2" v-perm="'medpay:settle:calc'" link type="primary" @click="openAppeal(row)">特例单议
             </el-button>
@@ -165,7 +165,7 @@
           </template>
         </el-table-column>
         <el-table-column label="审核意见" min-width="120" prop="reviewRemark" show-overflow-tooltip/>
-        <el-table-column fixed="right" label="操作" width="150">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <el-button :icon="CircleCheck" v-if="row.status === 1" v-perm="'medpay:settle:calc'" link type="primary" @click="submitAppeal(row)">提交</el-button>
             <el-button :icon="CircleClose" v-if="row.status === 1" v-perm="'medpay:settle:calc'" link type="warning" @click="withdrawAppeal(row)">撤回</el-button>

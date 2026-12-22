@@ -74,7 +74,7 @@
         <el-table-column label="备注" min-width="120" prop="remark" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || '' }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="130">
+        <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click.stop="openDetail(row)">详情</el-button>
             <!-- 待审核期间价格与明细锁定，不摆编辑入口（后端同口径拦截） -->

@@ -41,6 +41,14 @@ public class OperationPackSourceVO {
     /** 手术间 */
     private String operationRoom;
 
+    /** 洗手护士ID（本人是这台手术的洗手护士即可挂单送交，不必是申请科室的人） */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long scrubNurseId;
+
+    /** 巡回护士ID */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long circulatingNurseId;
+
     /** 手术状态码（OperationApplyStatusEnum） */
     private Integer operationStatus;
 

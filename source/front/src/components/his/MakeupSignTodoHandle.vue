@@ -25,10 +25,6 @@
                 show-word-limit type="textarea"/>
       <el-button :loading="submitting" type="primary" @click="doMakeup">补签</el-button>
     </div>
-    <p v-else-if="loaded" class="rounded border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
-      这份病历不在你的待补签清单里（补签只能由签名人本人完成，不能代办）。待办可以办结，签名仍需本人补。
-    </p>
-
     <div class="flex items-center gap-3 border-t pt-3">
       <el-button v-if="message.handleStatus === 0" v-perm="'portal:messages:edit'" :loading="closing"
                  plain type="primary" @click="closeTodo">
@@ -55,7 +51,6 @@ const props = defineProps({
 const emit = defineEmits(['processed']);
 
 const loading = ref(false);
-const loaded = ref(false);
 const submitting = ref(false);
 const closing = ref(false);
 const pinVisible = ref(false);
@@ -65,14 +60,12 @@ const reason = ref('');
 
 const load = async () => {
   loading.value = true;
-  loaded.value = false;
   target.value = null;
   try {
     const res = await getMyPendingSigns();
     const list = Array.isArray(res.data) ? res.data : (res.data?.records || []);
     const bizId = String(props.message?.bizId ?? '');
     target.value = list.find((r) => String(r.bizId) === bizId) || null;
-    loaded.value = true;
   } catch (e) {
     console.error('加载待补签清单失败', e);
   } finally {

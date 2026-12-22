@@ -188,7 +188,7 @@
               <div v-if="row.verifyTime" class="mt-0.5 text-xs text-slate-400">{{ row.verifyTime }}</div>
             </template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="150">
+          <el-table-column fixed="right" label="操作" width="200">
             <template #default="{ row }">
               <el-button :icon="View" :data-testid="`p5-sign-open-${row.signNo}`" link type="primary"
                          @click.stop="openDetail(row)">详情

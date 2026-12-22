@@ -80,7 +80,7 @@
         <el-table-column label="签到时间" prop="signInTime" width="160"/>
         <el-table-column align="center" label="叫号次数" prop="callCount" width="90"/>
         <el-table-column label="发药时间" prop="dispenseTime" width="160"/>
-        <el-table-column fixed="right" label="操作" width="220">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <template v-if="row.queueStatus === 1">
               <el-button :icon="DArrowRight" v-perm="'pharmacy:dispensing:edit'" link type="primary" @click="handleSkip(row)">过号</el-button>

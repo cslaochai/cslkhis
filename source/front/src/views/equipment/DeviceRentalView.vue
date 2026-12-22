@@ -124,7 +124,7 @@
             <el-table-column label="申请时间" width="128">
               <template #default="{row}"><span class="text-[12px]">{{ shortTime(row.createTime) }}</span></template>
             </el-table-column>
-            <el-table-column label="操作" width="230" fixed="right">
+            <el-table-column label="操作" width="260" fixed="right">
               <template #default="{row}">
                 <!-- 审批动作已收口到「统一待办」；这里只给待审批单留补发入口（历史单/补发） -->
                 <OpCell :actions="opActions(row)"/>

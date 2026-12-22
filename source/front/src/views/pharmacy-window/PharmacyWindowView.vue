@@ -99,7 +99,7 @@
         </el-table-column>
         <el-table-column label="发药药师" prop="pharmacistName" width="100"/>
         <el-table-column label="发药时间" prop="dispensingTime" width="160"/>
-        <el-table-column fixed="right" label="操作" width="250">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click.stop="viewDetail(row)">详情</el-button>
             <template v-if="row.dispensingStatus === 1">

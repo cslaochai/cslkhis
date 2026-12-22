@@ -40,7 +40,7 @@
         <el-table-column label="核对人" prop="checkerName" width="90">
           <template #default="{ row }">{{ row.checkerName || '' }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="170">
+        <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
             <el-button link v-if="canDispense(row.status)" v-perm="'pharmacy:wardDispense:edit'" :icon="Van" :loading="actLoading"
                        data-testid="wd-dispense-btn" type="primary" @click="onDispense(row)">配药

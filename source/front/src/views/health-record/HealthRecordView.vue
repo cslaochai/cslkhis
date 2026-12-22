@@ -109,7 +109,7 @@
                 </template>
               </template>
             </el-table-column>
-            <el-table-column align="center" fixed="right" label="操作" width="130">
+            <el-table-column align="center" fixed="right" label="操作" width="140">
               <template #default="{ row }">
                 <el-button v-perm="'patient:profile:edit'" :icon="Edit" link type="primary"
                            @click="openEdit(g.key, row)">编辑

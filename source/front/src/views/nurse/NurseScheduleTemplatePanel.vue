@@ -103,7 +103,7 @@
               </template>
             </el-table-column>
             <el-table-column label="创建人" prop="creatorName" width="100"/>
-            <el-table-column label="操作" width="220" align="center" fixed="right">
+            <el-table-column label="操作" width="260" align="center" fixed="right">
               <template #default="{ row }">
                 <OpCell :actions="opActions(row)"/>
               </template>

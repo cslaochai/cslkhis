@@ -36,8 +36,8 @@ const run = (a) => {
 <template>
   <span class="op-cell">
     <el-button
-        v-for="a in inline"
-        :key="a.key"
+        v-for="(a, i) in inline"
+        :key="a.key ?? ('inline-' + i)"
         :icon="a.icon"
         :type="a.type || 'primary'"
         :disabled="a.disabled"
@@ -56,7 +56,7 @@ const run = (a) => {
         <el-dropdown-menu>
           <el-dropdown-item
               v-for="(a, i) in more"
-              :key="a.key"
+              :key="a.key ?? ('more-' + i)"
               :divided="i === 0"
               :disabled="a.disabled"
               :icon="a.icon"

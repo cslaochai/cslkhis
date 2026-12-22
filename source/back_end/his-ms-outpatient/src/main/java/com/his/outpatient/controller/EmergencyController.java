@@ -126,18 +126,29 @@ public class EmergencyController {
         return Result.success("留观超时限催办完成", emergencyService.escalateObservation());
     }
 
-    @Operation(summary = "待交班清单（本科室未闭环中「无人指派」+「挂我名下」的行，交班弹框数据源）")
+    @Operation(summary = "待交班清单（本科室未闭环中「无人指派」+「挂我名下」的行，交班弹框数据源；deptWide=true 取全科）")
     @GetMapping("/handoverPendingList")
     @PreAuthorize("hasAnyAuthority('opd:emergency:list', 'opd:emergencyDoctor:list')")
-    public Result<List<EmergencyHandoverPendingVO>> handoverPendingList(@RequestParam(required = false) Long deptId) {
-        return Result.success(emergencyService.handoverPendingList(deptId));
+    public Result<List<EmergencyHandoverPendingVO>> handoverPendingList(
+            @RequestParam(required = false) Long deptId,
+            @RequestParam(required = false) Boolean deptWide) {
+        return Result.success(emergencyService.handoverPendingList(deptId, deptWide));
     }
 
-    @Operation(summary = "接班人候选（当前在岗优先，其次本科室在职员工；参照数据不猜权限）")
-    @GetMapping("/handoverTakeList")
-    @PreAuthorize("isAuthenticated()")
-    public Result<List<EmergencyTakeCandidateVO>> handoverTakeList(@RequestParam(required = false) Long deptId) {
-        return Result.success(emergencyService.handoverTakeList(deptId));
+    @Operation(summary = "交班本次口径（班次交班/班内过户、依据班次、接班人候选、降级原因）")
+    @GetMapping("/handoverSubmitContext")
+    @PreAuthorize("hasAuthority('opd:emergency:handover')")
+    public Result<EmergencyHandoverContextVO> handoverSubmitContext(@RequestParam(required = false) Long deptId) {
+        return Result.success(emergencyService.handoverSubmitContext(deptId));
+    }
+
+    @Operation(summary = "班次交接对账（近 N 天该有班次交班单而没有的班次）")
+    @GetMapping("/handoverMissedList")
+    @PreAuthorize("hasAnyAuthority('opd:emergency:list', 'opd:emergency:handoverLedger:list')")
+    public Result<List<EmergencyHandoverMissedVO>> handoverMissedList(
+            @RequestParam(required = false) Integer days,
+            @RequestParam(required = false) Long deptId) {
+        return Result.success(emergencyService.handoverMissedList(days, deptId));
     }
 
     @Operation(summary = "提交交班（逐条点名，漏一条即拒绝；返回交班单ID，雪花按字符串出参）")

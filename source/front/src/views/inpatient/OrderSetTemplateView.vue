@@ -70,7 +70,7 @@
         <el-table-column align="center" label="明细条数" prop="itemCount" width="90"/>
         <el-table-column label="适用场景" min-width="180" prop="remark" show-overflow-tooltip/>
         <el-table-column label="更新时间" prop="updateTime" width="160"/>
-        <el-table-column fixed="right" label="操作" width="180">
+        <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
             <el-button :icon="View" data-testid="orderset-view" link type="primary" @click="openView(row)">
               明细

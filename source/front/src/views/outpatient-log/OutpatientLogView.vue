@@ -120,7 +120,7 @@
         <el-table-column label="病历号" width="150">
           <template #default="{ row }"><span class="font-mono text-slate-500">{{ row.recordNo }}</span></template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="150">
+        <el-table-column fixed="right" label="操作" width="160">
           <template #default="{ row }">
             <el-button link type="primary" :icon="View" @click="openDetail(row)">病历</el-button>
             <el-button link v-if="row.reportable && !row.reported" :icon="Position" type="primary"

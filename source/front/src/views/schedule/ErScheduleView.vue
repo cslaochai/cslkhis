@@ -129,7 +129,8 @@
             <span v-else class="text-xs text-slate-300">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="220">
+        <!-- 操作列按「详情/改期/停诊/删除」四个动作的单行实测需求配宽（246px + 余量），别让 flex-wrap 真的折行 -->
+        <el-table-column label="操作" width="260">
           <template #default="{ row }">
             <div class="flex flex-wrap items-center gap-1" @click.stop>
               <el-button :icon="b.icon" v-for="b in rowActions(row)" :key="b.text" :type="b.type" link

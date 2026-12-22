@@ -85,6 +85,7 @@
               {{ insuranceLabel(p) }}
             </span>
               <span v-if="p.status === 0" class="ps-chip ps-chip-off">已停用</span>
+              <span v-if="p.deathFlag === 1" class="ps-chip ps-chip-death">已死亡</span>
             </div>
 
             <!-- 第二行：标签 + 过敏 -->

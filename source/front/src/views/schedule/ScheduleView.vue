@@ -473,7 +473,7 @@
                   <el-tag :type="statusColors[row.status]" size="small">{{ statusMap[row.status] || '' }}</el-tag>
                 </template>
               </el-table-column>
-              <el-table-column class-name="tpl-op-col" fixed="right" label="操作" width="180">
+              <el-table-column class-name="tpl-op-col" fixed="right" label="操作" width="260">
                 <template #default="{ row }">
                   <OpCell :actions="opActions(row)"/>
 </template>

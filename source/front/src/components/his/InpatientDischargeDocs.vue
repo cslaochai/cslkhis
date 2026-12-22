@@ -53,7 +53,7 @@
         <el-table-column label="已打印" width="72" align="center">
           <template #default="{row}">{{ row.printCount || 0 }} 次</template>
         </el-table-column>
-        <el-table-column label="操作" width="130" fixed="right">
+        <el-table-column label="操作" width="140" fixed="right">
           <template #default="{row}">
             <el-button :icon="Printer" v-if="row.certStatus === 1" link type="primary" @click="printCert(row)">
               打印

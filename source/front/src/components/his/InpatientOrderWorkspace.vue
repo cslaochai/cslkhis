@@ -352,7 +352,7 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="150">
+            <el-table-column fixed="right" label="操作" width="260">
               <template #default="{ row }">
                 <!-- 校对是护士岗位动作（ipd:nurse:edit），医生站不出现：
                      医生自己开、自己校 = 双签形同虚设，且 verify 落库会把医生姓名写进校对护士列。 -->
@@ -741,7 +741,7 @@
                 <span class="text-sm text-slate-700">{{ row.suggestions || '' }}</span>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="100">
+            <el-table-column fixed="right" label="操作" width="110">
               <template #default="{ row }">
                 <el-button :icon="View" :data-testid="`p1-lab-detail-${row.id}`" link type="primary"
                            @click="openLabDetail(row)">
@@ -812,7 +812,7 @@
                 <span class="text-sm text-slate-700">{{ row.resultConclusion || '' }}</span>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="100">
+            <el-table-column fixed="right" label="操作" width="110">
               <template #default="{ row }">
                 <el-button :icon="View" :data-testid="`p1-ins-detail-${row.id}`" link type="primary"
                            @click="openInsDetail(row)">

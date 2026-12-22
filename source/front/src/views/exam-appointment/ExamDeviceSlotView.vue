@@ -69,7 +69,7 @@
             <el-tag :type="deviceStatusTag(row.status)" size="small">{{ row.statusText }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="200">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <OpCell :actions="opActions(row)"/>
           </template>
@@ -154,7 +154,7 @@
                              placeholder="留空取字典" size="small" style="width: 130px"/>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="70">
+        <el-table-column label="操作" width="80">
           <template #default="{ $index }">
             <el-button :icon="Delete" v-perm="'medtech:examAppoint:delete'" link type="danger"
                        @click="removeItem($index)">移除
@@ -214,6 +214,8 @@ import {deviceStatusTag, SLOT_STATUS, slotCellState} from '@/lib/examAppointment
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import OpCell from '@/components/his/OpCell.vue';
+// 时段设备编辑弹框拆到同级组件，模板用了就必须 import，漏了会静默不渲染（点「编辑」没反应）
+import ExamDeviceSlotEdit from '@/views/exam-appointment/ExamDeviceSlotEdit.vue';
 
 import {hasPerm} from '@/lib/perm';
 

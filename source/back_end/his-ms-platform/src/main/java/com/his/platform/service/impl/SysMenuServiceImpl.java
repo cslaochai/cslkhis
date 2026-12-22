@@ -34,8 +34,14 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
     private final RolePermissionCache rolePermissionCache;
     private final UserIdentityCache userIdentityCache;
 
-    /** 门户目录 id：其下为登录即见的固定入口区（工作台 / 统一待办 / 急诊值班） */
-    private static final Long PORTAL_ROOT_ID = 100L;
+    /**
+     * 门户目录下「不按角色授权、登录即见」的固定入口（菜单 id）。
+     * 只有这三个：工作台 101 / 统一待办 29654 / 急诊值班表 29605。
+     * 门户下其余菜单仍严格按 sys_role_menu 判定 —— 例如「我的排班」9210000000000015001
+     * 是护士本人的班次（nursing:schedule:self），曾被旧逻辑「门户下的子菜单全补给每个人」
+     * 摊给了所有角色：医务科管理员侧栏出现「我的排班」，点进去接口 403。
+     */
+    private static final Set<Long> PORTAL_ALWAYS_ENTRY_IDS = Set.of(101L, 29654L, 29605L);
 
     @Override
     public List<MenuVO> tree() {
@@ -68,12 +74,13 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
 
     /**
      * 门户入口区（工作台 / 统一待办 / 急诊值班）不按角色授权过滤：这几项是登录后第一眼要用的入口，
-     * 角色没被授就整片看不见等于「登进来没门」。只补 is_visible=1 且 status=1 的行，
-     * 被隐藏（如 102 消息中心）或停用的菜单不会被这条通路复活；其余菜单仍严格按 sys_role_menu 判定。
+     * 角色没被授就整片看不见等于「登进来没门」。只补 PORTAL_ALWAYS_ENTRY_IDS 白名单里的行，
+     * 且必须 is_visible=1、status=1（被隐藏的如 102 消息中心不会被复活）；
+     * 门户下其余菜单（如「我的排班」）以及门户外的菜单一律仍按 sys_role_menu 判定。
      */
     private List<SysMenu> mergeWithPortalEntries(List<SysMenu> granted) {
         List<SysMenu> portal = lambdaQuery()
-                .and(w -> w.eq(SysMenu::getId, PORTAL_ROOT_ID).or().eq(SysMenu::getParentId, PORTAL_ROOT_ID))
+                .in(SysMenu::getId, PORTAL_ALWAYS_ENTRY_IDS)
                 .eq(SysMenu::getIsVisible, 1)
                 .eq(SysMenu::getStatus, 1)
                 .list();

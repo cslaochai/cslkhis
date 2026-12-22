@@ -1,6 +1,7 @@
 package com.his.patient.spi;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.his.common.entity.CurrentUser;
 import com.his.common.enums.UserTypeEnum;
 import com.his.common.enums.YesOrNoEnum;
@@ -38,6 +39,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -230,6 +232,43 @@ public class PatientFacadeServiceImpl implements PatientFacadeService {
         if (needUpdate) {
             bizPatientMapper.updateById(patient);
         }
+    }
+
+    // ---------- 死亡事实 ----------
+
+    @Override
+    public void markDeceased(Long patientId, LocalDateTime deathTime) {
+        BizPatient patient = patientId == null ? null : bizPatientMapper.selectById(patientId);
+        if (patient == null) {
+            return;
+        }
+        boolean changed = !Objects.equals(YesOrNoEnum.YES.getCode(), patient.getDeathFlag());
+        // 死亡时间以最早证据为准：后补的签发/登记不推翻先落的那一刻
+        if (deathTime != null && (patient.getDeathDate() == null || deathTime.isBefore(patient.getDeathDate()))) {
+            patient.setDeathDate(deathTime);
+            changed = true;
+        }
+        if (!changed) {
+            return;
+        }
+        patient.setDeathFlag(YesOrNoEnum.YES.getCode());
+        bizPatientMapper.updateById(patient);
+        log.info("[患者主档] 标记死亡 patientId={} deathDate={}", patientId, patient.getDeathDate());
+    }
+
+    @Override
+    public void clearDeceased(Long patientId) {
+        BizPatient patient = patientId == null ? null : bizPatientMapper.selectById(patientId);
+        if (patient == null || !Objects.equals(YesOrNoEnum.YES.getCode(), patient.getDeathFlag())) {
+            return;
+        }
+        // death_date 要落成 NULL：updateById 会跳过 null 字段，只能显式 set
+        BizPatient patch = new BizPatient();
+        patch.setDeathFlag(YesOrNoEnum.NO.getCode());
+        bizPatientMapper.update(patch, new LambdaUpdateWrapper<BizPatient>()
+                .eq(BizPatient::getId, patientId)
+                .set(BizPatient::getDeathDate, null));
+        log.info("[患者主档] 撤销死亡标志 patientId={}", patientId);
     }
 
     // ---------- EMPI ----------

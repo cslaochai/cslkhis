@@ -92,7 +92,7 @@
                 <el-tag :type="row.isEnabled ? 'success' : 'warning'" size="small">{{ row.isEnabled ? '启用' : '停用' }}</el-tag>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="180" align="center">
+            <el-table-column fixed="right" label="操作" width="200" align="center">
               <template #default="{ row }">
                 <el-button :icon="View" link type="primary" @click.stop="openSemanticDetail(row)">详情</el-button>
                 <el-button :icon="Edit" link type="primary" @click.stop="openSemanticEdit(row)">编辑</el-button>

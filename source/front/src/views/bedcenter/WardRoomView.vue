@@ -89,7 +89,7 @@
           </template>
         </el-table-column>
         <el-table-column align="center" label="排序" prop="sortNo" width="70"/>
-        <el-table-column align="center" label="操作" width="180">
+        <el-table-column align="center" label="操作" width="200">
           <template #default="{ row }">
             <el-button :icon="Plus" v-perm="'ipd:bedRoom:edit'" link size="small" type="primary"
                        @click.stop="openBedCreate(row)">

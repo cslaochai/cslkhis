@@ -29,7 +29,7 @@
           <template #default="{ row }">{{ row.anticoagDose || '' }}</template>
         </el-table-column>
         <el-table-column label="开立人" prop="doctorName" width="90"/>
-        <el-table-column fixed="right" label="操作" width="130">
+        <el-table-column fixed="right" label="操作" width="140">
           <template #default="{ row }">
             <el-button :icon="Edit" v-if="row.status === 1" v-perm="'medtech:dialysis:add'" data-testid="hd-pre-edit-btn" link
                        type="primary" @click="openPreEdit(row)">编辑

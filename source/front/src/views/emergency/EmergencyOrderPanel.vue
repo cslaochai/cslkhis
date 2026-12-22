@@ -124,7 +124,7 @@
             <template #default="{row}"><span class="text-xs">{{ row.handleMeasure || '' }}</span></template>
           </el-table-column>
           <!-- 就地闭环：急诊病人不能为了点一下"接收"跳去别的页面，处置措施同样在此留痕 -->
-          <el-table-column fixed="right" label="操作" width="104" align="center">
+          <el-table-column fixed="right" label="操作" width="140" align="center">
             <template #default="{row}">
               <el-button v-if="row.status === 1" v-perm="'medtech:criticalValue:edit'" :loading="receiving"
                          data-testid="emg-critical-receive" link size="small" type="primary"

@@ -319,7 +319,7 @@
               </span>
             </template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="150">
+          <el-table-column fixed="right" label="操作" width="200">
             <template #default="{ row }">
               <el-button :icon="View" link type="primary" @click="openTraceDetail(row)">详情</el-button>
               <el-button :icon="CircleClose" v-if="row.status === 1 && row.chargeStatus !== 1" v-perm="'asset:supplies:edit'" link

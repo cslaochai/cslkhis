@@ -280,7 +280,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="130">
+        <el-table-column fixed="right" label="操作" width="170">
           <template #default="{ row }">
             <el-button v-if="row.mappingId" data-testid="icdmap-ledger-detail" link type="primary"
                        @click="openMapDetail(row)">详情

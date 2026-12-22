@@ -161,7 +161,7 @@
             <span v-else class="text-slate-400">未回写</span>
           </template>
         </el-table-column>
-        <el-table-column align="center" fixed="right" label="操作" width="190">
+        <el-table-column align="center" fixed="right" label="操作" width="200">
           <template #default="{ row }">
             <el-button :icon="CircleCheck"
                 v-if="row.canAccept"

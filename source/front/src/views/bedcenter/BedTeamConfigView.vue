@@ -45,7 +45,7 @@
             <el-table-column label="夜班" min-width="100">
               <template #default="{ row }">{{ row.nightNurseName || '—' }}</template>
             </el-table-column>
-            <el-table-column align="center" label="操作" width="150">
+            <el-table-column align="center" label="操作" width="170">
               <template #default="{ row }">
                 <el-button :icon="User" v-perm="'ipd:bedTeam:edit'" link type="primary" @click="openNurse(row)">
                   指定护士
@@ -78,7 +78,7 @@
               </template>
             </el-table-column>
             <el-table-column label="备注" min-width="160" prop="remark" show-overflow-tooltip/>
-            <el-table-column align="center" label="操作" width="130">
+            <el-table-column align="center" label="操作" width="140">
               <template #default="{ row }">
                 <el-button :icon="Edit" v-perm="'ipd:bedTeam:edit'" link type="primary" @click="openGroupEdit(row)">
                   编辑

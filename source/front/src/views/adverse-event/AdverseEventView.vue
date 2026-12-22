@@ -122,7 +122,7 @@
         <el-table-column label="上报时间" width="165">
           <template #default="{ row }">{{ (row.reportTime || '').replace('T', ' ') }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="215">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <OpCell :actions="opActions(row)"/>
           </template>

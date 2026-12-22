@@ -52,7 +52,7 @@
             <el-table-column label="发布人" prop="publishBy" width="110">
               <template #default="{ row }">{{ row.publishBy || '' }}</template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="220">
+            <el-table-column fixed="right" label="操作" width="260">
               <template #default="{ row }">
                 <OpCell :actions="opActions(row)"/>
               </template>
@@ -273,7 +273,7 @@
               <el-table-column label="原因说明" min-width="220" prop="reason" show-overflow-tooltip/>
               <el-table-column label="登记人" prop="recorderName" width="100"/>
               <el-table-column label="登记时间" prop="recordTime" width="160"/>
-              <el-table-column fixed="right" label="操作" width="90">
+              <el-table-column fixed="right" label="操作" width="110">
                 <template #default="{ row }">
                   <el-button link size="small" type="primary" @click="openNeEdit(row)">修改原因</el-button>
                 </template>

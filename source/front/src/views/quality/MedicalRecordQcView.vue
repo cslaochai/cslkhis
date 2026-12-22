@@ -146,7 +146,7 @@
                   <div class="text-xs text-slate-400">{{ fmtTime(row.qcTime) }}</div>
                 </template>
               </el-table-column>
-              <el-table-column fixed="right" label="操作" width="130">
+              <el-table-column fixed="right" label="操作" width="160">
                 <template #default="{ row }">
                   <el-button :icon="View" :data-testid="`p5-qc-open-${row.qcNo}`" link type="primary"
                              @click.stop="openDetail(row)">明细
@@ -341,7 +341,7 @@
                         class="text-xs text-slate-400">从未质控</span>
                 </template>
               </el-table-column>
-              <el-table-column fixed="right" label="操作" width="100">
+              <el-table-column fixed="right" label="操作" width="110">
                 <template #default="{ row }">
                   <el-button :icon="CircleCheck" v-perm="'qc:recordQc:add'" :data-testid="`p5-qc-run-${row.recordNo}`" :loading="qcRunning"
                              link type="primary"

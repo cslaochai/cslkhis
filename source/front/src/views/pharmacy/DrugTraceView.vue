@@ -81,7 +81,7 @@
           </el-table-column>
           <el-table-column label="患者" prop="patientName" width="100"/>
           <el-table-column label="采集时间" prop="scanTime" width="160"/>
-          <el-table-column fixed="right" label="操作" width="150">
+          <el-table-column fixed="right" label="操作" width="200">
             <template #default="{ row }">
               <el-button :icon="View" data-testid="btn-detail" link type="primary" @click.stop="openDetail(row)">详情</el-button>
               <el-button :icon="CircleClose"

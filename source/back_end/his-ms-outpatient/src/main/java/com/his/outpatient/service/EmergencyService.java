@@ -81,15 +81,25 @@ public interface EmergencyService extends IService<Emergency> {
      * 待交班清单（实时）：本科室里「此刻该我负责的」+「无人指派的」未闭环急诊。
      * 交班弹框的数据源，也是 {@link #submitHandover} 完整性校验的同一口径。
      *
-     * @param deptId 交班科室，null = 当前登录岗位所在科室
+     * @param deptId   交班科室，null = 当前登录岗位所在科室
+     * @param deptWide true = 科室级口径（班次交班那张单交代全科未闭环，含别人名下的）
      */
-    List<EmergencyHandoverPendingVO> handoverPendingList(Long deptId);
+    List<EmergencyHandoverPendingVO> handoverPendingList(Long deptId, Boolean deptWide);
 
     /**
-     * 接班人候选：该科室此刻在岗的排班医生（标「当前在岗」）∪ 该科室在职员工（标「本科室」）。
-     * 只给在岗的人会导致下班前 10 分钟交班时下拉是空的（下一班往往还没排上号）。
+     * 交班弹框的「本次口径」：班次交班还是班内过户、依据哪一班、接班人只能从谁里选、以及降级原因。
+     * 只用于提前说清，不作为校验依据（提交时服务端按同一套判据重算）。
      */
-    List<EmergencyTakeCandidateVO> handoverTakeList(Long deptId);
+    EmergencyHandoverContextVO handoverSubmitContext(Long deptId);
+
+    /**
+     * 近 N 天班次交接对账：该有班次交班单而没有的班次。
+     * 缺班在库里没有痕迹，只能靠排班反推（该班在岗 &gt; 0 ∧ 已过收尾窗口 ∧ 无 type=0 单）。
+     *
+     * @param days   回看天数（默认 7，最大 31）
+     * @param deptId 科室，null = 当前登录岗位所在科室
+     */
+    List<EmergencyHandoverMissedVO> handoverMissedList(Integer days, Long deptId);
 
     /**
      * 提交交班：明细必须逐条点名覆盖当前清单（漏一条即拒绝），

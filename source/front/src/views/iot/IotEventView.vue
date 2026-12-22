@@ -75,7 +75,7 @@
         <el-table-column label="处理时间" width="185">
           <template #default="{ row }"><span class="whitespace-nowrap tabular-nums">{{ row.handleTime ? fmtTs(row.handleTime) : '' }}</span></template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="150">
+        <el-table-column fixed="right" label="操作" width="160">
           <template #default="{ row }">
             <template v-if="row.handledFlag === 0">
               <el-button :icon="CircleCheck" link type="primary" @click="openHandle(row, 1)">已处理</el-button>

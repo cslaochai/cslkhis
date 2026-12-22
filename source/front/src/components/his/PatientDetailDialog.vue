@@ -51,6 +51,11 @@
               <span v-if="isMergedArchive" class="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
                 已并入主档 {{ freeText(cdrPatient.masterNo) }}
               </span>
+              <span v-if="headPatient.deathFlag === 1"
+                    class="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-600"
+                    :title="headPatient.deathDate ? '死亡时间 ' + headPatient.deathDate : '已登记死亡'">
+                已死亡{{ headPatient.deathDate ? ' · ' + String(headPatient.deathDate).replace('T', ' ').slice(0, 16) : '' }}
+              </span>
             </div>
             <!-- 手机号 / 身份证由**后端**出参时就打码（getDetailById 走 maskDetailSensitiveFields，
                  列表 VO 走 maskListSensitiveFields），这里只渲染 xxxMasked 字段。
@@ -835,7 +840,7 @@ const basicGroups = computed(() => {
         {label: '累计消费', value: moneyText(d.totalExpense)},
         {label: '就诊次数', value: d.visitCount === null || d.visitCount === undefined ? '' : `${d.visitCount} 次`},
         {label: '最近就诊', value: freeText(d.lastVisitTime)},
-        {label: '档案状态', value: patientStatusText(d.status)},
+        {label: '档案状态', value: patientStatusText(d.status) + (d.deathFlag === 1 ? '（已死亡）' : '')},
       ],
     },
     {

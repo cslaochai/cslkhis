@@ -61,7 +61,7 @@
           <template #default="{ row }">{{ fmtTime(row.reportTime) }}</template>
         </el-table-column>
         <el-table-column label="审核人" prop="auditBy" width="100"/>
-        <el-table-column fixed="right" label="操作" width="230">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <el-button :data-testid="`ph-view-${row.reportNo}`" :icon="View" link type="primary"
                        @click.stop="openDetail(row)">详情

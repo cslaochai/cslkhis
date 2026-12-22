@@ -75,7 +75,7 @@
                 <span v-else>{{ row.deviceCount }} 台</span>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="100">
+            <el-table-column fixed="right" label="操作" width="110">
               <template #default="{ row }">
                 <el-button :icon="Calendar" v-perm="'medtech:examAppoint:add'" :disabled="!Number(row.deviceCount)" data-testid="btn-book" link
                            type="primary" @click="openBook(row)">占号预约
@@ -151,7 +151,7 @@
                   fmtTime(row.bookTime)
                 }}</span></template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="230">
+            <el-table-column fixed="right" label="操作" width="260">
               <template #default="{ row }">
                 <OpCell :actions="opActions(row)"/>
               </template>

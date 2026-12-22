@@ -628,7 +628,7 @@
         <el-table-column label="最近评估" width="150">
           <template #default="{ row }">{{ fmt(row.lastAssessTime) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="90">
+        <el-table-column label="操作" width="100">
           <template #default="{ row }">
             <el-button :icon="EditPen" link type="primary" @click="goAssess(row)">去评估</el-button>
           </template>

@@ -31,7 +31,7 @@
           <span class="text-xs text-slate-500">{{ row.createTime || '' }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="170" fixed="right">
+      <el-table-column label="操作" width="190" fixed="right">
         <template #default="{ row }">
           <el-button :icon="Lock" :loading="actingId === String(row.id)" link type="primary"
                      @click="keep(row)">保留证书

@@ -2,15 +2,20 @@
   <!-- 交班清零：清单由后端按「本科室未闭环 ∧（无人认领 ∨ 挂我名下）」出题，
        逐条点名写去向才能提交 —— 漏一条就等于把这个人留在上一个班的名单里没人管。 -->
   <el-dialog v-model="visible" destroy-on-close title="急诊交班清零" width="1140px">
-    <div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-700">
-      逐条都写去向才能提交，漏一条提交不了；移交后责任医生立即变更，台账只增不改。
+    <div class="mb-3 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs leading-relaxed"
+         :class="hoContext?.deptWide ? 'border-sky-200 bg-sky-50 text-sky-800' : 'border-amber-200 bg-amber-50 text-amber-700'">
+      <el-tag v-if="hoContext" :type="hoContext.deptWide ? 'primary' : 'warning'" effect="dark" size="small"
+              data-testid="emg-ho-type">{{ hoContext.handoverTypeText }}</el-tag>
+      <span data-testid="emg-ho-hint">
+        {{ hoContext?.hint || '逐条都写去向才能提交，漏一条提交不了；移交后责任医生立即变更，台账只增不改。' }}
+      </span>
     </div>
 
     <div class="mb-3 grid grid-cols-2 gap-4">
       <el-form :model="hoForm" label-position="left">
-        <el-form-item label="接班人（已按本班排班带出，换人再改）" required>
+        <el-form-item :label="hoContext?.deptWide ? '接班人（下一班在岗）' : '接班人（此刻在岗）'" required>
           <el-select v-model="hoForm.takeEmpId" class="!w-full" data-testid="emg-ho-taker"
-                     filterable placeholder="本班无排班医生，需手工指定">
+                     filterable :placeholder="takers.length ? '请选择接班人' : '此刻无在岗医生，无法交班'">
             <el-option v-for="t in takers" :key="t.empId" :label="staffOptionLabel(t.empName, t.deptName)" :value="t.empId">
               <span>{{ t.empName }}</span>
               <span class="float-right text-xs text-slate-400">{{ t.deptName }} · {{ t.sourceText }}</span>
@@ -103,10 +108,15 @@
 
     <template #footer>
       <span class="mr-4 text-xs text-slate-500" data-testid="emg-ho-count">
-        共 {{ hoPending.length }} 条（其中待派单 {{ hoPoolCount }} 条）<template v-if="hoMissing > 0">
-          · <span class="font-medium text-red-600">未点名 {{ hoMissing }} 条</span></template>
+        <template v-if="hoPending.length > 0">
+          共 {{ hoPending.length }} 条（其中待派单 {{ hoPoolCount }} 条）<template v-if="hoMissing > 0">
+            · <span class="font-medium text-red-600">未点名 {{ hoMissing }} 条</span></template>
+        </template>
+        <template v-else-if="hoContext?.deptWide">本班无未闭环患者，可交空班（交班本每班必签）</template>
+        <template v-else>当前无需要过户的患者</template>
       </span>
-      <el-button :disabled="hoPending.length === 0 || hoMissing > 0" :loading="hoSubmitting" data-testid="emg-ho-submit"
+      <el-button :disabled="hoMissing > 0 || !hoForm.takeEmpId || (hoPending.length === 0 && !hoContext?.deptWide)"
+                 :loading="hoSubmitting" data-testid="emg-ho-submit"
                  type="warning" @click="submitHandover">
         确认交班
       </el-button>
@@ -119,11 +129,13 @@
 // 交班的定义是「我名下不再有未闭环的患者」，所以清单必须逐条点名：
 // 后端按「本科室未闭环 ∧（无人指派 ∨ 挂我名下）」出题，少一条就整体拒绝。
 // 前端不自己数"还剩几条"，清单永远来自接口，避免两边各算一套。
+// 交班分两口径（sql/636）：班次交班（班次边界、科室级、接班人为下一班）与班内过户（随时、本人、接班人在岗），
+// 由 /handoverSubmitContext 一次问清类型与候选人——前端不自己判"现在算不算班次交班"。
 import {computed, ref, watch} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   getEmergencyHandoverPendingList,
-  getEmergencyHandoverTakeList,
+  getEmergencyHandoverSubmitContext,
   saveEmergencyHandover
 } from '@/api/emergency';
 import {staffOptionLabel} from '@/lib/staffLabel';
@@ -143,6 +155,7 @@ const hoLoading = ref(false);
 const hoSubmitting = ref(false);
 const hoPending = ref([]);
 const takers = ref([]);
+const hoContext = ref(null);
 // key = emergencyId（雪花 ID 一律当字符串用，Number() 会丢精度）
 const hoRows = ref({});
 const hoForm = ref({takeEmpId: null, remark: ''});
@@ -176,13 +189,16 @@ const hoTimeText = (row) => {
 const loadHandoverPending = async () => {
   hoLoading.value = true;
   try {
-    const [pendingRes, takerRes] = await Promise.all([
-      getEmergencyHandoverPendingList(),
-      getEmergencyHandoverTakeList(),
+    // 先问口径再拉清单：班次交班那张单交代的是全科病人，清单也跟着换成全科，
+    // 否则弹框里只看到"我名下"，提交时被「还有 N 条未点名」打回。
+    const ctx = (await getEmergencyHandoverSubmitContext()).data || null;
+    hoContext.value = ctx;
+    const [pendingRes] = await Promise.all([
+      getEmergencyHandoverPendingList(undefined, ctx?.deptWide ? true : undefined),
     ]);
     hoPending.value = pendingRes.data || [];
-    takers.value = (takerRes.data || []).map((t) => ({...t, empId: String(t.empId)}));
-    // 接班人是排班定的，不是现场挑的：默认带出第一位（在岗优先），只有换班/跨科支援才需要改
+    takers.value = (ctx?.takerCandidates || []).map((t) => ({...t, empId: String(t.empId)}));
+    // 接班人是排班定的，不是现场挑的：默认带出第一位，只有换班/跨科支援才需要改
     hoForm.value.takeEmpId = takers.value[0]?.empId ?? null;
     // 每次重开都重新逐行建账：残留上一班的交代等于把没交接的人算成交接了
     hoRows.value = {};
@@ -218,8 +234,11 @@ const submitHandover = async () => {
   if (hoMissing.value > 0)
     return ElMessage.warning(`还有 ${hoMissing.value} 条未填写去向交代`);
   const take = takers.value.find((t) => t.empId === hoForm.value.takeEmpId);
+  const what = hoPending.value.length > 0
+    ? `把 ${hoPending.value.length} 名未闭环患者移交给 ${take?.empName || '接班人'}`
+    : `按「${hoContext.value?.handoverTypeText || '交班'}」记一笔空班（本班无未闭环患者），接手人 ${take?.empName || '接班人'}`;
   try {
-    await ElMessageBox.confirm(`确认把 ${hoPending.value.length} 名未闭环患者移交给 ${take?.empName || '接班人'}？移交后这些患者的责任医生即刻变更，台账不可修改。`, '交班确认', {
+    await ElMessageBox.confirm(`确认以「${hoContext.value?.handoverTypeText || '交班'}」${what}？移交后责任医生即刻变更，台账不可修改。`, '交班确认', {
       confirmButtonText: '确认交班',
       cancelButtonText: '取消',
       type: 'warning'

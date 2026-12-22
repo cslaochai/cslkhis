@@ -12,7 +12,7 @@
           @change="load"
       />
       <span class="text-xs text-slate-500">共 {{ rows.length }} 台</span>
-      <span class="text-xs text-slate-400">主刀 / 助手 / 麻醉 / 巡回 / 洗手，五类身份自动匹配，不用选人</span>
+      <span class="text-xs text-slate-400">五类身份自动匹配</span>
       <div class="ml-auto">
         <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
       </div>
@@ -63,11 +63,19 @@
           <span> · 洗 {{ c.scrubNurseName || '未定' }}</span>
         </div>
 
-        <!-- 第五行：接台 + 术前核对 -->
-        <div v-if="c.prevHandoverText || c.nextHandoverText || c.preopCheckItemsText" class="mt-2 flex flex-wrap gap-x-6 gap-y-1 border-t border-slate-100 pt-2 text-xs">
-          <span v-if="c.prevHandoverText" class="text-slate-600">{{ c.prevHandoverText }}</span>
-          <span v-if="c.nextHandoverText" class="text-slate-600">{{ c.nextHandoverText }}</span>
-          <span v-if="c.preopCheckItemsText" class="text-slate-500">术前核对：{{ c.preopCheckItemsText }}</span>
+        <!-- 第五行：接台（上下两台各一行，不挤成一句话） -->
+        <div
+            v-if="c.prevHandoverText || c.nextHandoverText"
+            class="mt-2 space-y-0.5 border-t border-slate-100 pt-2 text-xs text-slate-600"
+        >
+          <div v-if="c.prevHandoverText">{{ c.prevHandoverText }}</div>
+          <div v-if="c.nextHandoverText">{{ c.nextHandoverText }}</div>
+        </div>
+
+        <!-- 第六行：术前核对只给「已核几项」，逐项清单在核对弹框里 -->
+        <div v-if="checkedCount(c) !== null" class="mt-1 text-xs"
+             :class="checkedCount(c) === 0 ? 'text-amber-600' : 'text-slate-500'">
+          术前核对：{{ checkedCount(c) === 0 ? '未核' : '已核 ' + checkedCount(c) + ' 项' }}
         </div>
       </div>
     </div>
@@ -94,6 +102,13 @@ function statusType(code) {
   if (code === 4) return 'info'
   if (code === 2) return 'primary'
   return 'warning'
+}
+
+// preop_check_items 是逗号分隔的核对项码值；空 = 还没核，返回 null 让整行不渲染
+function checkedCount(c) {
+  const raw = (c.preopCheckItems || '').trim()
+  if (!raw) return null
+  return raw.split(',').filter(s => s.trim()).length
 }
 
 async function load() {

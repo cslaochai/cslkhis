@@ -67,7 +67,7 @@
             </el-table-column>
             <el-table-column label="审批人" prop="approverName" width="90"/>
             <el-table-column label="授权依据" min-width="160" prop="authBasis" show-overflow-tooltip/>
-            <el-table-column fixed="right" label="操作" width="240">
+            <el-table-column fixed="right" label="操作" width="260">
               <template #default="{ row }">
                 <OpCell :actions="opActions(row)"/>
               </template>

@@ -65,6 +65,22 @@ export function shortQueueNo(queueNo) {
 }
 
 /**
+ * 时段展示拆成两行：起止都带完整日期「yyyy-MM-dd HH:mm」，止点行前缀箭头。
+ * 不用一整串「yyyy-MM-dd HH:mm:ss ~ yyyy-MM-dd HH:mm:ss」—— 41 个字符放进
+ * 台账 200px 的列只会被列宽切掉，读者看到的就是"被隐藏的时间"。
+ * 止点也保留年月日：跨日（前夜班 16:00–00:00、后夜班 00:00–08:00）时
+ * 只留时分会让「→ 00:00」分不清是哪一天的交出。
+ */
+export function periodEnds(begin, end) {
+    const b = String(begin ?? '').slice(0, 16);
+    const e = String(end ?? '').slice(0, 16);
+    if (!b && !e) return {begin: '—', end: ''};
+    if (!b) return {begin: '', end: e};
+    if (!e) return {begin: b, end: ''};
+    return {begin: b, end: e};
+}
+
+/**
  * 字典码值 → 文案（兼容 dictValue/value、dictLabel/label 两种形状）。
  * 命中不了就渲染「未知(n)」，**不回落成第一个选项或任何看似合法的值** ——
  * 回落会把"码值没录对"洗成"某个正常状态"（patient_type / emp_type 都踩过这个坑）。

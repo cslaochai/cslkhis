@@ -82,9 +82,15 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="姓名" min-width="110">
+        <el-table-column label="姓名" min-width="130">
           <template #default="{ row }">
-            <span class="font-medium text-slate-800">{{ row.patientName }}</span>
+            <div class="flex items-center gap-1.5">
+              <span class="font-medium text-slate-800">{{ row.patientName }}</span>
+              <!-- 查看语境只给灰字：红底留给「选人」那一处，列表里飘红块反而没人看 -->
+              <span v-if="row.deathFlag === 1"
+                    class="shrink-0 text-xs text-slate-400"
+                    :title="row.deathDate ? '死亡时间 ' + fmtDateTime(row.deathDate) : '已登记死亡'">已死亡</span>
+            </div>
           </template>
         </el-table-column>
         <el-table-column label="性别/年龄" min-width="120">
@@ -140,7 +146,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column align="right" fixed="right" label="操作" width="220">
+        <el-table-column align="right" fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <OpCell :actions="opActions(row)"/>
           </template>

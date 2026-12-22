@@ -77,6 +77,12 @@ public class SysPermApplyServiceImpl extends ServiceImpl<SysPermApplyMapper, Sys
      */
     private static final String PERM_APPROVE = "system:permApply:approve";
 
+    /**
+     * 系统管理员角色编码（sys_role.role_code）。超管为应急处置持有业务权限码（sql/412），
+     * 按权限码圈审批待办时按角色排除，否则每条权限申请都会在信息科管理员收件箱里多一条。
+     */
+    private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
+
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("yyyyMMdd");
 
     private final SysPermApplyMapper permApplyMapper;
@@ -196,7 +202,8 @@ public class SysPermApplyServiceImpl extends ServiceImpl<SysPermApplyMapper, Sys
 
         String payload = "{\"employeeName\":\"" + employee.getEmpName() + "\",\"roleName\":\""
                 + role.getRoleName() + "\",\"validUntil\":\"" + dto.getValidUntil() + "\"}";
-        List<Long> approvers = sysUserMapper.selectEmployeeIdsByPermission(PERM_APPROVE);
+        List<Long> approvers = sysUserMapper.selectEmployeeIdsByPermissionExcludingRole(
+                PERM_APPROVE, SYSTEM_ADMIN_ROLE_CODE);
         for (Long approverId : approvers) {
             if (Objects.equals(approverId, user.getEmployeeId())) {
                 continue;

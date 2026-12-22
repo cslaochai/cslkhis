@@ -65,7 +65,7 @@
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column align="center" label="操作" width="70">
+      <el-table-column align="center" label="操作" width="80">
         <template #default="{ $index }">
           <el-button :icon="Delete" v-perm="'ipd:surgery:add'" :disabled="!editable" link type="danger"
                      @click="removeRow($index)">删除

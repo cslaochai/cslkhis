@@ -58,11 +58,14 @@ public class IvInfusionFacadeServiceImpl implements IvInfusionFacadeService {
         String kw = (keyword == null || keyword.trim().isEmpty()) ? null : keyword.trim();
 
         // 先按缴费处方收窄患者范围（处方是本表宿主，条件都能落到 SQL）
+        // 按缴费时间倒序：输液站是「刚缴完药费的人马上来打」，护士台必须最新缴费的在最前面。
+        // 正序会把历史已缴未接单的旧处方顶到头部，占满 LIMIT 窗口，今天刚开的处方连队列都进不去
+        // —— 现象就是「患者明明交了钱，输液站却查不到这个人」。
         var headQuery = Wrappers.lambdaQuery(BizPrescription.class)
                 .eq(BizPrescription::getPaymentStatus, 1)
                 .in(BizPrescription::getPrescriptionStatus, IV_PRESCRIPTION_STATUS)
                 .ge(BizPrescription::getVisitDate, LocalDate.now().minusDays(1))
-                .orderByAsc(BizPrescription::getPayTime)
+                .orderByDesc(BizPrescription::getPayTime)
                 .last("LIMIT " + (size * 3));
         if (kw != null) {
             headQuery.and(w -> w.like(BizPrescription::getPatientName, kw)

@@ -17,6 +17,7 @@ import com.his.pharmacy.mapper.AntibioticEmployeeMapper;
 import com.his.pharmacy.mapper.BizAntibioticAliasMapper;
 import com.his.pharmacy.mapper.BizAntibioticAuthMapper;
 import com.his.pharmacy.service.AntibioticService;
+import com.his.pharmacy.support.AntibioticAuthRules;
 import com.his.pharmacy.vo.*;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.DictCacheService;
@@ -199,6 +200,11 @@ public class AntibioticServiceImpl extends ServiceImpl<BizAntibioticAliasMapper,
         if (doctor == null) {
             throw new BusinessException("医师不存在（请从医师下拉里选择在职医师）");
         }
+        // 新增授权必过职称闸（办法第二十四条）。存量历史授权（如职称记录缺失时期立的）只在 613 里统一停用，
+        // 这里不在修改分支拦，否则连「补备注 / 停用」都点不动，脏数据反而清不掉
+        if (dto.getId() == null) {
+            assertTitleAllowsLevel(doctor.getTitle(), dto.getAuthLevel());
+        }
 
         BizAntibioticAuth auth;
         if (dto.getId() != null) {
@@ -248,6 +254,25 @@ public class AntibioticServiceImpl extends ServiceImpl<BizAntibioticAliasMapper,
     }
 
     // 开方闸
+
+    /**
+     * 职称 → 可授级别的硬校验（办法第二十四条）。
+     * <p>只判「能不能授到这个级别」，不判医院有没有开过培训考核——那张证明走 {@code authBasis} 字段留档。
+     */
+    private void assertTitleAllowsLevel(String titleCode, Integer authLevel) {
+        String titleText = TextUtil.blankToDefault(
+                dictCacheService.getDicDataLabel(DictTypeConst.HOSPITAL_TITLE, titleCode), "未登记职称");
+        int maxLevel = AntibioticAuthRules.maxLevelOfTitle(titleCode);
+        if (maxLevel <= AntibioticAuthRules.NO_AUTH) {
+            throw new BusinessException("「" + titleText + "」不属于可授予抗菌药物处方权的医师职称"
+                    + "（须医师、主治（主管）医师、副主任医师、主任医师）");
+        }
+        if (authLevel == null || authLevel > maxLevel) {
+            throw new BusinessException("「" + titleText + "」最高只能授予"
+                    + dictCacheService.getDicDataLabel(DictTypeConst.ANTIBIOTIC_LEVEL, maxLevel)
+                    + "；越级授权须该医师先取得相应职称（办法第二十四条）");
+        }
+    }
 
     @Override
     public AntibioticAuthCheckVO checkAuthority(Long doctorId, List<Long> drugIds) {

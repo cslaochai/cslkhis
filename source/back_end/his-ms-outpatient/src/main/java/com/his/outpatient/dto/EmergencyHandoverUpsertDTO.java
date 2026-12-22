@@ -1,7 +1,6 @@
 package com.his.outpatient.dto;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
@@ -32,10 +31,13 @@ public class EmergencyHandoverUpsertDTO {
     private String remark;
 
     /**
-     * 逐条点名的明细：必须完整覆盖本科室当前「该我负责 + 无人负责」的未闭环急诊，
+     * 逐条点名的明细：班内过户必须完整覆盖本科室当前「该我负责 + 无人负责」的未闭环急诊，
      * 漏一条服务端直接拒绝（清零的含义就在这里）。
+     *
+     * <p>班次交班允许空单：交班本是每班必签的制度记录，那一班确实没有未闭环患者时
+     * 记「本班无未闭环患者」，否则每班都永远算缺班。空不空由服务端按交班类型判，
+     * 前端传不了类型，所以不能在这里用 {@code @NotEmpty} 一刀切。
      */
     @Valid
-    @NotEmpty(message = "待交班清单不能为空")
     private List<EmergencyHandoverItemDTO> items;
 }

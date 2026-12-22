@@ -106,6 +106,26 @@ public final class TransfusionRules {
                 && Integer.valueOf(1).equals(isEmergency);
     }
 
+    /**
+     * 一级核准人（&lt;800ml 的「上级医师」）职称下限：主治（主管）医师（码 201）。
+     *
+     * <p>《医疗机构临床用血管理办法》第二十条写的是「上级医师核准」，上级是相对申请人而言的临床职称关系，
+     * 不是「谁手上正好有审批码」。药师、护师、技师的副主任档以及科员档都不是医师职称，不能替临床签字。
+     * 职称码取字典 {@code sys_hospital_title}：201 主治（主管）医师 / 301 副主任医师 / 401 主任医师。
+     *
+     * <p>只卡下限不卡「必须高于申请人」：造数里存在技师、药师开输血申请的历史单，
+     * 按「高于申请人」会把这些单永久锁死；下限口径与法规同义，且任何合规的上级医师都满足。
+     */
+    public static boolean isSuperiorDoctorTitle(String titleCode) {
+        if (titleCode == null) {
+            return false;
+        }
+        return switch (titleCode.trim()) {
+            case "201", "301", "401" -> true;
+            default -> false;
+        };
+    }
+
     // 二、相容性规则（本类最要紧的一段）
 
     /**

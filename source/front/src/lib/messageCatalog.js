@@ -93,6 +93,15 @@ const CATALOG = {
         severity: 'warning', kind: 'task',
         owner: '供应室', permissions: ['asset:cssd:edit'],
     },
+    // 接通发送方（CssdServiceImpl.advance 发放节点）：灭菌合格发放并下送 → 投「待签收」给包归属科室里
+    // 既在岗、又持 asset:cssd:apply 的人（页面「签收」按钮同一个码，按钮与待办同源）。
+    // 一个包一条（bizId = 条码数字段），签收后 closeTodoByBiz 闭环；不签就一直是待处理 ——
+    // 器械到门口没人接，正是该被催的地方。
+    'cssd-sign': {
+        label: '器械包待签收', tagClass: 'bg-teal-100 text-teal-700',
+        severity: 'warning', kind: 'task',
+        owner: '申领科室护士', permissions: ['asset:cssd:apply'],
+    },
     // 接通发送方（EmergencyServiceImpl.escalateOverdue）：急诊候诊超过该分诊级别的应接诊时限
     // → 催办给派单医生；无人认领的发当班医生/科室主任；严重超时两路一起发。
     // 闭环动作是「接诊」（status 离开候诊即不再被扫到），不是在收件箱点已读 → 待办型，
@@ -133,15 +142,20 @@ const CATALOG = {
         severity: 'urgent', kind: 'task',
         owner: '医生 / 急诊科主任', permissions: ['portal:messages:view'],
     },
-    // 接通发送方（sql/169）：发给「当日总值班」的全院协调待办，三个触发点 ——
-    // ① EmergencyServiceImpl 候诊/留观升级阶梯走完仍没人接 ② BedCenterServiceImpl 跨科调配
-    // ③ ReferralService 转诊登记与待确认超时。收件人是 DutyRosterService.current() 解析出的那个人，
-    // 一天一换、含临时换班 —— 不是科室，也不是写死的兜底账号。
+    // 接通发送方（sql/169、sql629）：全院协调待办，三个触发点 ——
+    // ① EmergencyServiceImpl 候诊/留观升级阶梯走完仍没人接（收件人仍是当日总值班）
+    // ② BedCenterServiceImpl 跨科调配 / 等床超时（收件人仍是当日总值班：借床与收治的协调本来就是
+    //    值班院长的活）。等床超时已改为「超时阈值判超时、24 小时判重发间隔」两个参数分开，
+    //    并在安排床位/办理入院/取消排队时收口 —— sql630 清的就是只发不收留下的僵尸待办。
+    // ③ ReferralService 转诊登记与待确认超时 —— 收件人已改为「办公时间：医务科转诊协调岗
+    //    （角色 10036/10045 在职员工，可能多人）；非办公时间 18:00–次日 08:00：当日总值班代接」。
+    //    转诊归属是医务科（国卫办医政发〔2024〕21 号要求转诊由固定职能部门承接），总值班按职能科室
+    //    滚动排班，轮到信息科就是信息科接单 —— 2026-12-12 信息科管理员一天收 16 条转诊待办即此因。
     // 跨科调配/转诊登记是 warning（通知要协调），等床与转诊超时是 urgent（已挂住必须处置）。
     'duty-coord': {
         label: '全院协调', tagClass: 'bg-purple-100 text-purple-700',
         severity: 'warning', kind: 'task',
-        owner: '总值班', permissions: ['portal:messages:view'],
+        owner: '当日总值班 / 医务科转诊协调岗', permissions: ['portal:messages:view'],
     },
     // 接通发送方（DutyCallServiceImpl.call，sql/297）：临床二/三线听班呼叫。
     // 收件人是当班听班医生（排班上、点位 attend_mode=2），不是岗位、不是全科室 ——
@@ -438,6 +452,7 @@ const PAYLOAD_FIELD_LABELS = {
     noticeTypeText: '通知类别',
     doctorName: '告知医师',
     summaryId: '病案首页ID',
+    packNo: '器械包条码',
 }
 
 /** payload 是 JSON 字符串（SysMessageVO.payload 为 String），脏数据不能把详情表打断 */
@@ -582,6 +597,7 @@ const PAYLOAD_KEYS = [
     ['arrears', '欠费'],
     ['noticeNo', '通知单号'],
     ['noticeTypeText', '类别'],
+    ['packNo', '条码'],
 ]
 
 /**

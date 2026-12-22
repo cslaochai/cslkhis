@@ -132,7 +132,7 @@
               <template #default="{ row }">{{ row.testValue != null ? row.testValue : '' }}</template>
             </el-table-column>
             <el-table-column label="流转状态" prop="statusText" width="90"/>
-            <el-table-column fixed="right" label="操作" width="150">
+            <el-table-column fixed="right" label="操作" width="210">
               <template #default="{ row }">
                 <el-button :icon="Edit" v-perm="'medtech:lisEqa:edit'" link type="primary" @click="openTest(row)">
                   录结果
@@ -235,7 +235,7 @@
             <el-table-column label="整改" width="110">
               <template #default="{ row }">{{ row.handleStatusText }}</template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="130">
+            <el-table-column fixed="right" label="操作" width="140">
               <template #default="{ row }">
                 <el-button :icon="EditPen" v-if="Number(row.resultStatus) === 3 && Number(row.handleStatus) === 1"
                            v-perm="'medtech:lisEqa:edit'" link type="warning" @click="openFix(row)">整改

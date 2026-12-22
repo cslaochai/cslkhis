@@ -11,7 +11,21 @@
       <span v-if="recordNo" class="text-slate-400">{{ recordNo }}</span>
     </div>
 
-    <el-form :disabled="signed" label-width="110px">
+    <!-- 上级审签：书写医师签名后由主治医师及以上复核；不阻塞打印与结算，归档前完成即可 -->
+    <div v-if="signed && !archived"
+         class="mb-3 flex items-center gap-2 rounded-lg px-3 py-2 text-xs"
+         :class="seniorSigned ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">
+      <span class="font-medium">{{ seniorSigned ? '上级医师已审签' : '待上级医师审签' }}</span>
+      <span v-if="seniorSigned">{{ detail?.seniorDoctorName }} · {{ detail?.seniorReviewTime }}</span>
+      <span v-else>须由主治医师及以上职称的上级医师复核签名（病案归档前完成）</span>
+      <span class="flex-1"></span>
+      <el-button v-if="!seniorSigned" v-perm="'ipd:record:edit'" :loading="reviewing"
+                 size="small" type="primary" @click="doSeniorReview">
+        提交上级审签
+      </el-button>
+    </div>
+
+    <el-form :disabled="signed" label-width="140px">
       <div class="grid grid-cols-2 gap-x-4">
         <el-form-item label="记录时间">
           <el-date-picker v-model="form.recordTime" class="!w-full" placeholder="留空取当前时间"
@@ -31,7 +45,7 @@
         <div class="flex w-full items-center gap-2">
           <IcdDiagnosisSelect v-model:model-value="d.icdCode" v-model:name="d.icdName" class="flex-1"
                               placeholder="其他诊断（可留空）"/>
-          <el-button :icon="Delete" text type="danger" @click="otherDiags.splice(i, 1)"/>
+          <el-button v-if="!signed" :icon="Delete" text type="danger" @click="otherDiags.splice(i, 1)"/>
         </div>
       </el-form-item>
       <el-form-item v-if="!signed" label=" ">
@@ -56,20 +70,6 @@
                   type="textarea"/>
       </el-form-item>
     </el-form>
-
-    <!-- 上级审签：书写医师签名后由主治医师及以上复核；不阻塞打印与结算，归档前完成即可 -->
-    <div v-if="signed && !archived"
-         class="mb-3 flex items-center gap-2 rounded-lg px-3 py-2 text-xs"
-         :class="seniorSigned ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">
-      <span class="font-medium">{{ seniorSigned ? '上级医师已审签' : '待上级医师审签' }}</span>
-      <span v-if="seniorSigned">{{ detail?.seniorDoctorName }} · {{ detail?.seniorReviewTime }}</span>
-      <span v-else>须由主治医师及以上职称的上级医师复核签名（病案归档前完成）</span>
-      <span class="flex-1"></span>
-      <el-button v-if="!seniorSigned" v-perm="'ipd:record:edit'" :loading="reviewing"
-                 size="small" type="primary" @click="doSeniorReview">
-        提交上级审签
-      </el-button>
-    </div>
 
     <div class="flex justify-end gap-2">
       <el-button :disabled="signed" :loading="saving" @click="saveDraft">保存草稿</el-button>
@@ -245,7 +245,7 @@ const saveDraft = async () => {
     const res = await saveInpatientRecord(payload())
     detail.value = res.data
     fill(res.data || {})
-    ElMessage.success('出院记录已保存（未签名，不能办出院）')
+    ElMessage.success('出院记录已保存为草稿（须经书写医师签名后生效）')
     emit('changed')
     return res.data
   } catch (e) {

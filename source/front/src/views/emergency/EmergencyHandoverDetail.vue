@@ -17,12 +17,14 @@
             <p class="text-slate-400">科室 / 班次</p>
             <p class="font-medium text-slate-800">{{ hoDetail.handover.deptName }}
               {{ hoDetail.handover.shiftName || '' }}</p>
+            <p class="text-slate-500">{{ hoDetail.handover.handoverTypeText || '' }}</p>
           </div>
           <div>
             <p class="text-slate-400">本班时段</p>
-            <p class="font-medium text-slate-800">{{ hoDetail.handover.periodBegin }} ~ {{
-                hoDetail.handover.periodEnd
-              }}</p>
+            <p class="font-medium text-slate-800 whitespace-nowrap">
+              {{ periodEnds(hoDetail.handover.periodBegin, hoDetail.handover.periodEnd).begin }}</p>
+            <p class="text-slate-500 whitespace-nowrap">
+              → {{ periodEnds(hoDetail.handover.periodBegin, hoDetail.handover.periodEnd).end }}</p>
           </div>
           <div v-if="hoDetail.handover.remark" class="col-span-4">
             <p class="text-slate-400">整班备注</p>
@@ -75,6 +77,7 @@
 import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {getEmergencyHandoverDetail} from '@/api/emergency';
+import {periodEnds} from '@/lib/utils';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

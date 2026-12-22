@@ -193,6 +193,14 @@ public class BizPatient extends BaseEntity {
      */
     private Integer status;
     /**
+     * 死亡标志（0-否 1-是）：挂号/预约/入院一律以此拦截，不用文书表判断
+     */
+    private Integer deathFlag;
+    /**
+     * 死亡时间（死亡离院、证明签发、死亡登记确认时回写，取最早证据时点）
+     */
+    private LocalDateTime deathDate;
+    /**
      * 逻辑删除标志（0 未删除 1 已删除）
      */
     @TableLogic

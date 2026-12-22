@@ -104,7 +104,7 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="220">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <el-button :icon="Document" link type="primary" @click="openRecordPage(row)">门诊病案首页
             </el-button>

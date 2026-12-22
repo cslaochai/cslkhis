@@ -74,7 +74,7 @@
         </el-table-column>
         <el-table-column label="申请人" prop="createBy" width="100"/>
         <el-table-column label="申请时间" prop="createTime" width="170"/>
-        <el-table-column fixed="right" label="操作" width="210">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <el-button link type="primary" @click="handleDetail(row)">详情</el-button>
             <el-button

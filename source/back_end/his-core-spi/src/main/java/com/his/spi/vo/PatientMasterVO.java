@@ -3,6 +3,7 @@ package com.his.spi.vo;
 import lombok.Data;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 /**
  * 患者主档（读侧契约）。
@@ -56,6 +57,12 @@ public class PatientMasterVO {
 
     /** 医保卡号 */
     private String medicalInsuranceNo;
+
+    /** 死亡标志（0-否 1-是）：挂号、预约、入院据此拦截 */
+    private Integer deathFlag;
+
+    /** 死亡时间 */
+    private LocalDateTime deathDate;
 
     /** 删除标志（0-正常 1-已删除） */
     private Integer delFlag;

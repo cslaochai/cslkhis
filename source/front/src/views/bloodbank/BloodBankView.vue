@@ -101,7 +101,7 @@
               </template>
             </el-table-column>
             <el-table-column label="申请单号" prop="applyNo" show-overflow-tooltip width="110"/>
-            <el-table-column fixed="right" label="操作" width="230">
+            <el-table-column fixed="right" label="操作" width="260">
               <template #default="{ row }">
                 <OpCell :actions="opActions(row)"/>
 </template>
@@ -167,7 +167,7 @@
             </el-table-column>
             <el-table-column label="配血人" prop="operator" width="90"/>
             <el-table-column label="复核人" prop="verifier" width="90"/>
-            <el-table-column fixed="right" label="操作" width="140">
+            <el-table-column fixed="right" label="操作" width="230">
               <template #default="{ row }">
                 <el-button :icon="VideoPlay" v-if="Number(row.status) === 1" v-perm="'medtech:bloodBank:edit'" link
                            type="primary" @click="openCmExecute(row)">执行配血

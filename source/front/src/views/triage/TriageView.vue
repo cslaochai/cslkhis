@@ -251,7 +251,7 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="150">
+          <el-table-column fixed="right" label="操作" width="230">
             <template #default="{ row }">
               <el-button v-perm="'opd:triage:edit'" :icon="DArrowRight" v-if="row.queueStatus === 2" link type="warning"
                          @click.stop="handleOverdue(row)">过号

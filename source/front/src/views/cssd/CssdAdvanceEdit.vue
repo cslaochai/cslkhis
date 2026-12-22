@@ -93,7 +93,9 @@ watch(visible, (open) => {
   if (!open) return;
   const row = props.row || {};
   Object.assign(form, {
-    packId: Number(row.id), packNo: row.packNo, nextNodeName: NEXT_NODE[row.status] || '',
+    // id 是 19 位雪花，出参为字符串；这里绝不能 Number() —— JS 只有 53 位精度，
+    // 转数字末位就被改写，后端报「器械包不存在（id=2135332355022307300）」。
+    packId: row.id, packNo: row.packNo, nextNodeName: NEXT_NODE[row.status] || '',
     operatorName: '', sterilizerNo: '', batchNo: '', result: 1, remark: '',
   });
   if (form.nextNodeName.startsWith('灭菌')) loadSterilizers();

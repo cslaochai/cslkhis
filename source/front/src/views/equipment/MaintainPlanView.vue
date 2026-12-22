@@ -150,7 +150,7 @@
             <el-tag :type="orderTagType(row.status)" effect="plain" size="small">{{ row.statusText }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="120" fixed="right">
+        <el-table-column label="操作" width="140" fixed="right">
           <template #default="{ row }">
             <template v-if="row.status === 2">
               <el-button v-perm="'asset:equipment:order:finish'" link type="primary" @click.stop="openFinish(row)">

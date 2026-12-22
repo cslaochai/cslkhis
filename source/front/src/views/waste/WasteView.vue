@@ -71,7 +71,7 @@
         <el-table-column label="处置公司" min-width="140" prop="disposalCompany" show-overflow-tooltip>
           <template #default="{ row }">{{ row.disposalCompany || '' }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="160">
+        <el-table-column fixed="right" label="操作" width="230">
           <template #default="{ row }">
             <el-button :icon="Switch" v-if="row.status === 1" v-perm="'asset:waste:edit'" link type="primary"
                        @click="openHandover(row)">交接

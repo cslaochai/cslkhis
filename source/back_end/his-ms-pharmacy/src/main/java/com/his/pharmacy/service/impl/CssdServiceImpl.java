@@ -46,6 +46,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * CSSD 消毒供应追溯服务。
@@ -57,6 +59,15 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
 
     /** 供应室岗位能力码：回收确认与流转都挂在这个码上，待办也投给它的持权人 */
     private static final String CSSD_EDIT_PERMISSION = "asset:cssd:edit";
+
+    /**
+     * 系统管理员角色编码（sys_role.role_code）。超管为应急处置持有业务权限码（sql/412），
+     * 但它不是供应室岗位，按权限码圈回收待办时必须按角色排除，否则每条回收申请都会多推一条给信息科。
+     */
+    private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
+
+    /** 签收能力码：谁能点「签收」谁才收待签收待办，收件人与按钮同源，不另立一套口径 */
+    private static final String CSSD_APPLY_PERMISSION = "asset:cssd:apply";
 
     private final DictCacheService dictCacheService;
 
@@ -147,6 +158,11 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
             bizCssdPackMapper.updateById(p);
         }
         insertTrace(p, target, dto.getRemark(), p.getSterilizerNo(), p.getBatchNo(), result, operator);
+        // 发放完成才推：包已经出无菌区下送，科室得知道「东西到门口了、该谁签」
+        // （清洗/打包/灭菌/储存四步都在供应室内部连着做，同一批人岗上作业，逐环节派单只是刷屏）
+        if (CssdNodeStatusEnum.ISSUED.is(p.getStatus())) {
+            sendSignTodo(p);
+        }
         return toVo(p, loadTraces(p.getId()));
     }
 
@@ -179,7 +195,9 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
 
         int sourceType = dto.getSourceType() == null ? CssdSourceTypeEnum.NONE.getCode() : dto.getSourceType();
         if (CssdSourceTypeEnum.OPERATION.is(sourceType)) {
-            // ② 业务规则：挂手术来源必须真实存在且属于本科室（条件必填 + 跨表存在性，DTO 注解表达不了）
+            // ② 业务规则：挂手术来源必须真实存在，且「本人是这台的洗手/巡回护士」或「本人科室就是申请科室」
+            //    —— 手术单的 apply_dept_id 是申请科室（外科病区），送回器械的却是手术部护士，
+            //    只按科室比会把手术室护士全挡在外面（这也是「器械回收登记」曾经没人能用的成因之一）
             if (dto.getSourceId() == null) {
                 throw new BusinessException("选择手术来源时必须指定手术申请单");
             }
@@ -187,8 +205,12 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
             if (src == null) {
                 throw new BusinessException("手术申请单不存在或已删除");
             }
-            if (src.getApplyDeptId() != null && !Objects.equals(src.getApplyDeptId(), deptId)) {
-                throw new BusinessException("手术单 " + src.getApplyNo() + " 不属于本科室，不能挂本科室送交");
+            Long selfEmpId = user.getEmployeeId();
+            boolean isScrubOrCirc = (selfEmpId != null
+                    && (Objects.equals(src.getScrubNurseId(), selfEmpId)
+                    || Objects.equals(src.getCirculatingNurseId(), selfEmpId)));
+            if (!isScrubOrCirc && src.getApplyDeptId() != null && !Objects.equals(src.getApplyDeptId(), deptId)) {
+                throw new BusinessException("手术单 " + src.getApplyNo() + " 既不是本科室申请，你也不是该台的洗手/巡回护士，不能挂这张单送交");
             }
         }
 
@@ -283,6 +305,7 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
         bizCssdPackMapper.updateById(p);
         insertTrace(p, CssdNodeStatusEnum.SIGNED.getCode(), dto.getRemark(), null, null,
                 QualifiedResultEnum.OK.getCode(), user.getRealName());
+        closeSignTodo(p);
         return toVo(p, loadTraces(p.getId()));
     }
 
@@ -341,7 +364,8 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
             if (bizId == null) {
                 return false;
             }
-            List<EmployeeBriefVO> receivers = systemFacadeService.listEmployeesByPermission(CSSD_EDIT_PERMISSION);
+            List<EmployeeBriefVO> receivers = systemFacadeService.listEmployeesByPermissionExcludingRole(
+                    CSSD_EDIT_PERMISSION, SYSTEM_ADMIN_ROLE_CODE);
             if (receivers.isEmpty()) {
                 log.warn("器械包待回收待办未发送：applyGroupNo={} 没有具备 {} 权限的供应室岗位", groupNo, CSSD_EDIT_PERMISSION);
                 return false;
@@ -397,6 +421,101 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
             sysMessageService.closeTodoByBiz(BizTypeEnum.CSSD_RECYCLE.getType(), bizId, 1);
         } catch (Exception ex) {
             log.warn("[CSSD] 回收待办闭环失败 applyGroupNo={}", p.getApplyGroupNo(), ex);
+        }
+    }
+
+    /**
+     * 器械包待签收待办：灭菌合格发放后，投给「包归属科室」的在岗护士，谁当班谁签。
+     *
+     * <p>这是跨科室交接的另一端 —— 供应室确认发出、器械车推到病房/手术室门口，
+     * 系统里没有任何人被通知过，包就躺在「已发放」里没人签。收件人按包上的 {@code dept_id} 收口，
+     * 再与 「持 asset:cssd:apply 的人」取交集：页面上谁能点「签收」，谁才收这条待办，按钮与待办同源。
+     */
+    private boolean sendSignTodo(BizCssdPack p) {
+        try {
+            Long bizId = parsePackBizId(p.getPackNo());
+            if (bizId == null) {
+                return false;
+            }
+            if (p.getDeptId() == null) {
+                log.warn("[CSSD] 待签收待办未发送：器械包未绑定归属科室 packNo={}", p.getPackNo());
+                return false;
+            }
+            Set<Long> signers = systemFacadeService.listEmployeesByPermission(CSSD_APPLY_PERMISSION).stream()
+                    .map(EmployeeBriefVO::getId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            if (signers.isEmpty()) {
+                log.warn("[CSSD] 待签收待办未发送：全院没有持 {} 权限的岗位 packNo={}", CSSD_APPLY_PERMISSION, p.getPackNo());
+                return false;
+            }
+            List<EmployeeBriefVO> receivers = systemFacadeService.listActiveEmployeesByDept(p.getDeptId())
+                    .stream()
+                    .filter(e -> e.getId() != null && Objects.equals(e.getDeptId(), p.getDeptId()))
+                    .filter(e -> signers.contains(e.getId()))
+                    .toList();
+            if (receivers.isEmpty()) {
+                log.warn("[CSSD] 待签收待办未发送：科室 {} 没有人既在岗又持 {} packNo={}",
+                        p.getDeptName(), CSSD_APPLY_PERMISSION, p.getPackNo());
+                return false;
+            }
+            String title = "器械包待签收：" + p.getPackName() + "（" + p.getPackNo() + "）";
+            StringBuilder content = new StringBuilder("供应室已灭菌合格并下送，请当面核对包名、灭菌标识与件数后签收。");
+            if (TextUtil.hasText(p.getSterilizerNo())) {
+                content.append("灭菌锅次 ").append(p.getSterilizerNo());
+            }
+            if (TextUtil.hasText(p.getBatchNo())) {
+                content.append(" / 批次 ").append(p.getBatchNo());
+            }
+            content.append("。");
+            // payload 只装条码：受控值（CSSD+数字），手拼 JSON 不会因包名里的引号串行；
+            // 收件箱靠它渲染 chip，点开能一眼看到是哪一只包
+            String payload = "{\"packNo\":\"" + p.getPackNo() + "\"}";
+            for (EmployeeBriefVO emp : receivers) {
+                sysMessageService.sendSystemMessage(emp.getId(),
+                        TextUtil.hasText(emp.getEmpName()) ? emp.getEmpName() : "科室",
+                        title, content.toString(), BizTypeEnum.CSSD_SIGN.getType(), bizId, "info", payload, 0);
+            }
+            return true;
+        } catch (Exception ex) {
+            // 同回收待办：投递失败不回滚发放，包状态已经是 6-已发放，科室列表里看得见，收件箱滞后不能把下送卡住
+            log.warn("[CSSD] 器械包待签收待办发送失败 packNo={}", p.getPackNo(), ex);
+            return false;
+        }
+    }
+
+    /** 签收即闭环该包的待签收待办；按包条码取业务键，与发放时投递的那一条同键 */
+    private void closeSignTodo(BizCssdPack p) {
+        Long bizId = parsePackBizId(p.getPackNo());
+        if (bizId == null) {
+            return;
+        }
+        try {
+            sysMessageService.closeTodoByBiz(BizTypeEnum.CSSD_SIGN.getType(), bizId, 1);
+        } catch (Exception ex) {
+            log.warn("[CSSD] 签收待办闭环失败 packNo={}", p.getPackNo(), ex);
+        }
+    }
+
+    /**
+     * 包条码转待办业务键：CSSD20261222004 → 20261222004。
+     *
+     * <p>不能直接用包主键：19 位雪花出到前端就丢精度（实测「器械包不存在（id=…2307300）」）。
+     * 条码数字段 11 位，安全区内；超 18 位返回 null，宁可少一条待办也不投一条点不开的。
+     */
+    private Long parsePackBizId(String packNo) {
+        if (!TextUtil.hasText(packNo)) {
+            return null;
+        }
+        String digits = packNo.replaceAll("\\D", "");
+        if (digits.isEmpty() || digits.length() > 18) {
+            return null;
+        }
+        try {
+            return Long.parseLong(digits);
+        } catch (NumberFormatException ex) {
+            log.warn("[CSSD] 器械包条码数字段超范围，跳过待办联动 packNo={}", packNo);
+            return null;
         }
     }
 

@@ -203,7 +203,7 @@
               </template>
             </el-table-column>
             <el-table-column label="小结" min-width="200" prop="summary" show-overflow-tooltip/>
-            <el-table-column align="center" fixed="right" label="操作" width="230">
+            <el-table-column align="center" fixed="right" label="操作" width="260">
               <template #default="{ row }">
                 <OpCell :actions="opActions(row)"/>
 </template>

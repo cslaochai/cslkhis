@@ -44,7 +44,7 @@
         <el-table-column label="备注" min-width="140" prop="remark" show-overflow-tooltip>
           <template #default="{ row }">{{ row.remark || '' }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="120">
+        <el-table-column fixed="right" label="操作" width="140">
           <template #default="{ row }">
             <el-button :icon="Edit" v-perm="'asset:cssd:edit'" link type="primary" @click="openEdit(row)">编辑
             </el-button>

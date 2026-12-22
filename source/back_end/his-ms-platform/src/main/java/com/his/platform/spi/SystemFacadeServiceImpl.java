@@ -391,6 +391,14 @@ public class SystemFacadeServiceImpl implements SystemFacadeService {
     }
 
     @Override
+    public boolean hasRoleCode(Long employeeId, String roleCode) {
+        if (employeeId == null || !TextUtil.hasText(roleCode)) {
+            return false;
+        }
+        return sysUserMapper.selectRolesByEmployeeId(employeeId).contains(roleCode.trim());
+    }
+
+    @Override
     public boolean accountNameExists(String userName) {
         if (!TextUtil.hasText(userName)) {
             return false;

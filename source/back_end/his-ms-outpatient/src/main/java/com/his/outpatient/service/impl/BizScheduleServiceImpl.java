@@ -66,6 +66,10 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
      */
     private static final String ROLE_ADMIN = "10012";
     /**
+     * 排班管理码：持有它才按科室范围看全量台账；只持 nursing:schedule:self 的岗位只能看本人
+     */
+    private static final String PERM_SCHEDULE_LIST = "nursing:schedule:list";
+    /**
      * 沿科室树上溯找审核节点的最大层数（科室树实际深度远小于此，只作失控保险）
      */
     private static final int DEPT_CHAIN_MAX = 32;
@@ -237,10 +241,27 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
     @Override
     public PageResult<NurseScheduleVO.Row> listPage(NurseScheduleDTO.PageQuery query) {
         IPage<NurseScheduleVO.Row> page = new Page<>(query.getPageNum(), query.getPageSize());
-        Long deptId = deptScopeService.resolveDeptId(query.getDeptId());
-        List<Long> deptIds = scopedDeptIds(query.getDeptId());
+        // 「我的排班」与「排班台账」共用本查询：
+        // ① selfOnly=true（「我的排班」页固定传）：强制只看本人，科室范围整体让位——
+        //    兼着护士长的护士权限并集里带 nursing:schedule:list，不能因此把病区 8 个人的周表铺满；
+        // ② 只持 nursing:schedule:self 的岗位（护士本人）同样强制本人，传 employeeId 无效
+        //   （跨科室支援当天的班次也要看得见）；
+        // ③ 持管理码（护士长/护理部/排班员/管理员）且未传 selfOnly 的，照旧按科室范围取全量。
+        boolean managerScope = hasPerm(PERM_SCHEDULE_LIST) && !Boolean.TRUE.equals(query.getSelfOnly());
+        Long employeeId = null;
+        Long deptId = null;
+        List<Long> deptIds = null;
+        if (managerScope) {
+            deptId = deptScopeService.resolveDeptId(query.getDeptId());
+            deptIds = scopedDeptIds(query.getDeptId());
+        } else {
+            employeeId = requireCurrentUser().getEmployeeId();
+            if (employeeId == null) {
+                throw new BusinessException("当前账号未绑定员工档案，无法查看本人排班");
+            }
+        }
         List<NurseScheduleVO.Row> records = bizScheduleMapper.selectSchedulePage(page, TextUtil.trimToNull(query.getKeyword()),
-                query.getWardId(), deptId, query.getScheduleStatus(), query.getStartDate(), query.getEndDate(), deptIds);
+                employeeId, query.getWardId(), deptId, query.getScheduleStatus(), query.getStartDate(), query.getEndDate(), deptIds);
         for (NurseScheduleVO.Row row : records) {
             row.setScheduleStatusText(StaffDutyStatusEnum.getLabel(row.getScheduleStatus()));
             row.setPublishStatusText(PublishStatusEnum.getLabel(row.getPublishStatus()));
@@ -476,6 +497,15 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
             throw new BusinessException("未登录或登录已过期，请重新登录");
         }
         return user;
+    }
+
+    /**
+     * 当前请求是否持有某权限码：与 {@code @PreAuthorize} 同源（currentRole 收敛后的集合），
+     * 取不到身份或权限集时返回 false（fail-closed，落到「只看本人」分支）
+     */
+    private boolean hasPerm(String code) {
+        CurrentUser user = UserUtils.getCurrentUser();
+        return user != null && user.getPermissions() != null && user.getPermissions().contains(code);
     }
 
     @Override

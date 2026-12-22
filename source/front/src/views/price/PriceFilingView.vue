@@ -80,7 +80,7 @@
         </template>
       </el-table-column>
       <el-table-column label="锁价至" prop="lockUntil" width="110"/>
-      <el-table-column fixed="right" label="操作" width="210">
+      <el-table-column fixed="right" label="操作" width="260">
         <template #default="{ row }">
           <OpCell :actions="opActions(row)"/>
         </template>

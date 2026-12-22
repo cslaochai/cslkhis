@@ -101,7 +101,7 @@
         <el-table-column label="对照时间" prop="mappedTime" width="160">
           <template #default="{row}">{{ (row.mappedTime || '').slice(0, 16).replace('T', ' ') || '' }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="150">
+        <el-table-column fixed="right" label="操作" width="160">
           <template #default="{row}">
             <el-button :icon="Connection" link v-if="!row.mappingId" v-perm="'finance:insuranceMapping:edit'" :data-testid="`yb-map-btn-${row.itemCode}`"
                        type="primary" @click="openMapDialog(row)">对照

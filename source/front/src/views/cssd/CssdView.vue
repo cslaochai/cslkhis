@@ -21,6 +21,10 @@
         </el-form>
         <!-- 主操作区：新增/批量等动作统一靠右，与查询条件视觉分离 -->
         <div class="flex shrink-0 items-start gap-3">
+          <!-- 申请回收：临床/手术室护士用完包后自己登记送交（asset:cssd:apply），供应室只负责回收确认 -->
+          <el-button v-perm="'asset:cssd:apply'" data-testid="cssd-apply-btn" plain
+                     @click="applyVisible = true">申请回收
+          </el-button>
           <el-button v-perm="'asset:cssd:edit'" data-testid="cssd-receive-btn" plain type="primary"
                      @click="openReceive">器械回收登记
           </el-button>
@@ -58,7 +62,7 @@
             <el-tag :type="cssdStatusTag(row.status)">{{ statusText(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="190">
+        <el-table-column fixed="right" label="操作" width="280">
           <template #default="{ row }">
             <!-- 0-待回收 只有「回收确认」，不能直接流转；1..5 才是供应室的逐环节流转 -->
             <el-button :icon="CircleCheck" v-if="row.status === 0" v-perm="'asset:cssd:edit'" link type="warning"
@@ -66,6 +70,10 @@
             </el-button>
             <el-button :icon="Switch" v-if="row.status >= 1 && row.status <= 5" v-perm="'asset:cssd:edit'" link
                        type="primary" @click="openAdvance(row)">流转
+            </el-button>
+            <!-- 6-已发放 由申领科室本人签收（后端按包归属科室收口，供应室签不了） -->
+            <el-button :icon="CircleCheck" v-if="row.status === 6" v-perm="'asset:cssd:apply'" link type="success"
+                       @click="signPack(row)">签收
             </el-button>
             <el-button :icon="Connection" link type="primary" @click="openDetail(row)">追溯链</el-button>
           </template>
@@ -77,8 +85,11 @@
       </div>
     </el-card>
 
-    <!-- 回收登记 -->
+    <!-- 回收登记（供应室建包，无来源单据的直收） -->
     <CssdReceiveAdd v-model="receiveVisible" :method-dict="methodDict" @saved="loadList"/>
+
+    <!-- 申请回收（临床/手术室护士送交，落 0-待回收 等供应室签收） -->
+    <CssdApplyEdit v-model="applyVisible" :method-dict="methodDict" @saved="loadList"/>
 
     <!-- 流转 -->
     <CssdAdvanceEdit v-model="advanceVisible" :row="advanceRow" @saved="loadList"/>
@@ -102,8 +113,9 @@
 import {onMounted, reactive, ref} from 'vue';
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {Refresh, Search, Connection, Switch, CircleCheck} from '@element-plus/icons-vue';
-import {cssdListPage, cssdReceiveConfirm} from '@/api/cssd';
+import {cssdListPage, cssdReceiveConfirm, cssdSign} from '@/api/cssd';
 import CssdReceiveAdd from './CssdReceiveAdd.vue';
+import CssdApplyEdit from './CssdApplyEdit.vue';
 import CssdAdvanceEdit from './CssdAdvanceEdit.vue';
 import CssdTraceDetail from './CssdTraceDetail.vue';
 import {getDictDataMapList} from '@/api/system';
@@ -158,6 +170,7 @@ const reset = () => {
 };
 // ---------------- 回收登记 ----------------
 const receiveVisible = ref(false);
+const applyVisible = ref(false);
 const openReceive = () => {
   receiveVisible.value = true;
 };
@@ -196,6 +209,27 @@ const confirmReceive = async (row) => {
     }
   } catch (e) {
     console.error('确认回收失败', e);
+  }
+};
+// ---------------- 科室签收（6-已发放 → 7-已签收） ----------------
+// 谁用包谁签收：后端按包的归属科室收口，供应室或别科代签会被拒；
+// 手术室护士不走住院护士站，签收入口必须和申请入口在同一页，否则包到门口没人能签。
+const signPack = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+        `确认签收器械包「${row.packName}」（${row.packNo}）？签收后本次循环闭环。`,
+        '科室签收', {type: 'info', confirmButtonText: '确认签收', cancelButtonText: '取消'});
+  } catch {
+    return; // 用户点了取消
+  }
+  try {
+    const res = await cssdSign({packId: row.id});
+    if (res.code === 200) {
+      ElMessage.success('签收成功');
+      loadList();
+    }
+  } catch (e) {
+    console.error('签收失败', e);
   }
 };
 // ---------------- 详情（追溯链） ----------------

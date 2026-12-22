@@ -279,7 +279,7 @@
                 <span v-else class="text-[11px] text-slate-400">—</span>
               </template>
             </el-table-column>
-            <el-table-column align="center" fixed="right" label="操作" width="180">
+            <el-table-column align="center" fixed="right" label="操作" width="190">
               <template #default="{ row }">
                 <el-button :icon="Odometer" v-if="row.canScore" v-perm="'ipd:anesthesia:edit'" data-testid="g15-pacu-score" link
                            type="primary" @click="openScore(row)">Aldrete 评分
@@ -381,7 +381,7 @@
                 <div v-if="row.finishTime" class="text-[11px] text-slate-400">{{ fmt(row.finishTime) }}</div>
               </template>
             </el-table-column>
-            <el-table-column align="center" fixed="right" label="操作" width="190">
+            <el-table-column align="center" fixed="right" label="操作" width="200">
               <template #default="{ row }">
                 <el-button :icon="Edit" v-if="row.canEdit" v-perm="'ipd:anesthesia:edit'" :data-testid="`p134-fu-edit-${row.id}`" link
                            type="primary" @click="openFollowup(row)">编辑

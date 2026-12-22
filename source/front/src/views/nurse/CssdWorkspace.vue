@@ -38,7 +38,7 @@
             <el-tag :type="cssdStatusTag(row.status)">{{ statusText(row.status) }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="140">
+        <el-table-column fixed="right" label="操作" width="160">
           <template #default="{ row }">
             <el-button :icon="CircleCheck" v-if="row.status === 6" v-perm="'asset:cssd:apply'" link type="primary"
                        @click="sign(row)">签收

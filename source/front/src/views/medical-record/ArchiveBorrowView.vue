@@ -101,7 +101,7 @@
         <el-table-column label="申请时间" width="165">
           <template #default="{ row }">{{ (row.createTime || '').replace('T', ' ').slice(0, 19) }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="200">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
             <el-button :icon="RefreshLeft" v-if="Number(row.status) === 2" v-perm="'emr:archiveBorrow:edit'" link type="success"

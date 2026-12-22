@@ -92,7 +92,7 @@
               </el-table-column>
               <el-table-column prop="reviewerName" label="点评人" width="100" />
               <el-table-column prop="createTime" label="创建时间" width="170" />
-              <el-table-column label="操作" width="220" fixed="right">
+              <el-table-column label="操作" width="250" fixed="right">
                 <template #default="{ row }">
                   <el-button :icon="CircleCheck" link type="primary" @click="enterBatch(row)">进入点评</el-button>
                   <el-button :icon="CircleCheck"
@@ -191,7 +191,7 @@
                 </template>
               </el-table-column>
               <el-table-column prop="reviewerName" label="点评人" width="100" />
-              <el-table-column label="操作" width="130" fixed="right">
+              <el-table-column label="操作" width="140" fixed="right">
                 <template #default="{ row }">
                   <el-button :icon="CircleCheck"
                     v-perm="'pharmacy:rxReview:add'"
@@ -268,7 +268,7 @@
                   <span v-else class="muted">未确认</span>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="220" fixed="right">
+              <el-table-column label="操作" width="260" fixed="right">
                 <template #default="{ row }">
                   <OpCell :actions="opActions(row)"/>
                 </template>

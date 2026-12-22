@@ -80,10 +80,13 @@ public class BizScheduleController {
 
     /**
      * 护理排班台账分页，跨病区回看历史排班行。
-     * 用于病区护理排班页排班台账页签取数。
+     * 用于病区护理排班页排班台账页签取数；也是「我的排班」的数据源。
+     *
+     * <p>两级鉴权：持 {@code nursing:schedule:list} 的岗位（护士长/护理部/排班员/管理员）按科室范围看全量；
+     * 只持 {@code nursing:schedule:self} 的岗位（护士本人）由服务端强制按登录人过滤，只能看自己。
      */
-    @PreAuthorize("hasAuthority('nursing:schedule:list')")
-    @Operation(summary = "排班台账分页（跨病区回看）")
+    @PreAuthorize("hasAnyAuthority('nursing:schedule:list','nursing:schedule:self')")
+    @Operation(summary = "排班台账分页（跨病区回看；只持 self 码的岗位只看本人）")
     @PostMapping("/listPage")
     public Result<PageResult<NurseScheduleVO.Row>> listPage(@Valid @RequestBody NurseScheduleDTO.PageQuery dto) {
         return Result.success(bizScheduleService.listPage(dto));

@@ -64,7 +64,7 @@
                   </el-tag>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="130" align="center">
+              <el-table-column label="操作" width="140" align="center">
                 <template #default="{ row }">
                   <el-button :icon="CircleCheck" v-if="row.status === 1 && canEditTeam" link type="warning"
                              @click="onEndAttending(row)">结束</el-button>
@@ -99,7 +99,7 @@
                   </el-tag>
                 </template>
               </el-table-column>
-              <el-table-column label="操作" width="130" align="center">
+              <el-table-column label="操作" width="140" align="center">
                 <template #default="{ row }">
                   <el-button :icon="CircleCheck" v-if="row.status === 1 && canEditTeam" link type="warning"
                              @click="onEndNurse(row)">结束</el-button>

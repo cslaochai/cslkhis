@@ -163,6 +163,13 @@ body {
     text-overflow: clip;
 }
 
+/* 操作列按钮永不裁字（门诊治疗室「取消」「更多」只露出图标就是被上面那条 nowrap 切掉的）。
+   列宽按动作数配足是首选，这条只是兜底：万一行状态/角色组合出更多按钮，宁可折一行也不能把字裁没。
+   只作用于「单元格里直接放按钮」的操作列，普通文字列照旧单行省略。 */
+.el-table .el-table__body-wrapper .cell:has(> .el-button, > .op-cell) {
+    white-space: normal;
+}
+
 /* ---------- 按钮 ---------- */
 .el-button {
     font-weight: 500;
@@ -181,6 +188,17 @@ body {
 
 .el-button--primary:active {
     background: #0E528F;
+}
+
+/* text / link 变体必须盖回透明底：上面的 primary 渐变是 background-image，
+   会垫在无底按钮下面，叠成「蓝底 + 蓝字」把文字整个吃掉（出院记录"添加其他诊断"踩中） */
+.el-button.is-text,
+.el-button.is-link,
+.el-button.is-text:hover,
+.el-button.is-text:focus,
+.el-button.is-link:hover,
+.el-button.is-link:focus {
+    background: transparent;
 }
 
 /* plain 变体必须盖回浅色底：上面的渐变是 background-image，会垫在 plain 浅色底之上，
@@ -718,6 +736,15 @@ main p, main span, main div {
     border: 1px solid var(--his-card-border);
 }
 
+/* 外层 popper 撑到 520 还不够：EP 给内层 .el-select-dropdown 也写了内联 width
+   （= 输入框宽），顶部全局搜索框只有 232px，患者四行富信息就被挤成一列。
+   popper 根与内层滚动容器两处都要兜 min-width，否则「已死亡」这类多出来的标
+   会把姓名折成竖排。 */
+.patient-search-popper .el-select-dropdown,
+.appointment-patient-popper .el-select-dropdown {
+    min-width: 520px;
+}
+
 /* EP 默认 .el-select-dropdown__wrap 只有 274px 高：四行富卡片按 92px 起算，
    一张多一点就到底，第二张卡从中间被切断（看着像「信息被遮住」）。
    按视口留白取小值，避免弹在窗口下半部时溢出屏幕。 */
@@ -994,6 +1021,17 @@ main p, main span, main div {
     background: #FDECEC;
     color: #C0392B;
     border-color: #F6CFCB;
+}
+
+/* 已死亡：只在「选人」这一处用正红实心，必须是下拉里最扎眼的一块 ——
+   窗口照着这一条选完就是白干一单，对家属也是二次伤害。暗红（#C0392B）
+   在白底上会显脏发灰，用亮红 + 白字。 */
+.ps-chip-death {
+    background: #E03131;
+    color: #FFF;
+    border-color: #E03131;
+    font-weight: 700;
+    letter-spacing: 0.3px;
 }
 
 .ps-tags {

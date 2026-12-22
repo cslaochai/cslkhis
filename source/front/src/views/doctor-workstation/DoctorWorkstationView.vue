@@ -2158,7 +2158,7 @@
               <div class="whitespace-pre-wrap text-xs text-slate-400">{{ row.evidence || '' }}</div>
             </template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="90">
+          <el-table-column fixed="right" label="操作" width="160">
             <template #default="{ row }">
               <el-button :icon="CircleCheck" type="primary" v-if="extractAppliedFields.includes(row.field)" disabled link>
                 已填入

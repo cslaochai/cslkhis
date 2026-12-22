@@ -67,7 +67,7 @@
             <span class="text-xs text-slate-500">{{ fmtDateTime(row.createTime) }}</span>
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="220">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="{ row }">
             <OpCell :actions="opActions(row)"/>
           </template>

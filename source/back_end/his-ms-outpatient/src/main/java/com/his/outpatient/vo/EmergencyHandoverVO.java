@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import lombok.Data;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -61,6 +62,22 @@ public class EmergencyHandoverVO {
      * 班次名（交出人当日在岗排班的班次，查不到为空）
      */
     private String shiftName;
+
+    /**
+     * 交班类型（0-班次交班 1-班内过户）
+     */
+    private Integer handoverType;
+
+    /**
+     * 交班类型文案（枚举出，不由前端拼）
+     */
+    private String handoverTypeText;
+
+    /**
+     * 班次所属排班日期（跨零点班归起班日；过户单为空）
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate scheduleDate;
 
     /**
      * 本班区间起

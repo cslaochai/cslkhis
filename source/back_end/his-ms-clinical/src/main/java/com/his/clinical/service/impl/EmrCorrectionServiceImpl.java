@@ -55,6 +55,12 @@ public class EmrCorrectionServiceImpl extends ServiceImpl<BizEmrCorrectionReques
     private final SysMessageService sysMessageService;
     private final SystemFacadeService systemFacadeService;
 
+    /**
+     * 系统管理员角色编码（sys_role.role_code）：病历更正审批待办按权限码圈人时排除超管，
+     * 这条链是「科室初审 → 医务终审」，超管既不是初审人也不是终审人。
+     */
+    private static final String SYSTEM_ADMIN_ROLE_CODE = "10012";
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public EmrCorrectionVO apply(EmrCorrectionApplyDTO dto) {
@@ -253,7 +259,8 @@ public class EmrCorrectionServiceImpl extends ServiceImpl<BizEmrCorrectionReques
         if (record == null) {
             return;
         }
-        List<EmployeeBriefVO> holders = systemFacadeService.listEmployeesByPermission(permission);
+        List<EmployeeBriefVO> holders = systemFacadeService.listEmployeesByPermissionExcludingRole(
+                permission, SYSTEM_ADMIN_ROLE_CODE);
         for (EmployeeBriefVO holder : holders) {
             try {
                 MessagePayloadVO payload = new MessagePayloadVO();

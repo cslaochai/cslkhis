@@ -17,12 +17,13 @@
       </div>
       <el-form label-width="92px">
         <el-form-item label="审批层级">
+          <!-- 只出现本人有权的那一级：科主任批一级、医务科批二级，后端同样按岗位拦截 -->
           <el-radio-group v-model="form.approvalLevel" data-testid="p4-op-approve-level">
-            <el-radio :value="1">科主任（本科）</el-radio>
-            <el-radio :value="2">医务科（全院）</el-radio>
+            <el-radio v-if="canPickDept" :value="1">科主任（本科）</el-radio>
+            <el-radio v-if="canPickMedical" :value="2">医务科（全院）</el-radio>
           </el-radio-group>
-          <div v-if="target.operationLevel >= 4" class="text-[11px] text-amber-600">
-            四级手术须医务科审批，科主任通过后仍要医务科过一道才能定版
+          <div v-if="canPickDept && target.operationLevel >= 4" class="text-[11px] text-amber-600">
+            四级手术须医务科复核：科主任通过后仍要医务科过一道才能定版
           </div>
         </el-form-item>
         <el-form-item label="结论">
@@ -89,9 +90,13 @@ const form = reactive({
   opinion: '',
 });
 
+/** 当前这条单本人能批哪一级（后端按当前岗位算好，前端只渲染，不自判角色） */
+const canPickDept = computed(() => target.value?.canDeptApprove === true);
+const canPickMedical = computed(() => target.value?.canMedicalApprove === true);
+
 watch(visible, (open) => {
   if (!open) return;
-  form.approvalLevel = 1;
+  form.approvalLevel = canPickDept.value ? 1 : 2;
   form.approveResult = 1;
   form.opinion = '';
 });

@@ -240,6 +240,14 @@ const routes = [
                 component: () => import('@/views/nurse/NurseScheduleView.vue'),
                 meta: {title: '护理排班'}
             },
+            // 我的排班：护士本人班次只读（菜单 9210000000000015001，权限码 nursing:schedule:self）
+            // 排班管理仍走 /nurse-schedule，只给护士长/护理部/排班员
+            {
+                path: 'my-schedule',
+                name: 'MySchedule',
+                component: () => import('@/views/nurse/MyScheduleView.vue'),
+                meta: {title: '我的排班'}
+            },
             {
                 path: 'nursing-qc',
                 name: 'NursingQc',

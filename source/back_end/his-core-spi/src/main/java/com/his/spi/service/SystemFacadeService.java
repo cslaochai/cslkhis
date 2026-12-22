@@ -224,6 +224,18 @@ public interface SystemFacadeService {
      */
     List<EmployeeBriefVO> listEmployeesByPermissionExcludingRole(String permission, String excludeRoleCode);
 
+    /**
+     * 该员工名下是否挂有指定角色编码（sys_role.role_code）的在用岗位。
+     *
+     * <p>给「单个兜底接收人」做最后一道校验：兜底人是从系统参数里按用户名/员工ID解析出来的，
+     * 参数一旦被填成超管账号，业务待办就会整批落到信息科管理员头上——
+     * 那边的岗位没有处置权（连办结按钮的码都没有），待办只会在收件箱里堆着。
+     *
+     * @param employeeId 员工ID（空返回 false）
+     * @param roleCode   角色编码（空返回 false）
+     */
+    boolean hasRoleCode(Long employeeId, String roleCode);
+
     // ---------- 登录账号 ----------
 
     /**

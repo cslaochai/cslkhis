@@ -318,6 +318,7 @@ public interface BizScheduleMapper extends BaseMapper<BizSchedule> {
                 OR l.emp_code LIKE CONCAT('%', #{keyword}, '%')
                 OR l.org_name LIKE CONCAT('%', #{keyword}, '%'))
             </if>
+            <if test="employeeId != null"> AND l.employee_id = #{employeeId}</if>
             <if test="wardId != null"> AND l.org_id = #{wardId}</if>
             <if test="deptId != null"> AND l.dept_id = #{deptId}</if>
             <if test="scheduleStatus != null"> AND l.duty_status = #{scheduleStatus}</if>
@@ -331,6 +332,7 @@ public interface BizScheduleMapper extends BaseMapper<BizSchedule> {
             """)
     List<NurseScheduleVO.Row> selectSchedulePage(IPage<NurseScheduleVO.Row> page,
                                                  @Param("keyword") String keyword,
+                                                 @Param("employeeId") Long employeeId,
                                                  @Param("wardId") Long wardId,
                                                  @Param("deptId") Long deptId,
                                                  @Param("scheduleStatus") Integer scheduleStatus,

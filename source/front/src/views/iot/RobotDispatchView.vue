@@ -110,7 +110,7 @@
         <el-table-column label="签收人" width="120">
           <template #default="{row}">{{ row.signer || '—' }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column label="操作" width="200" fixed="right">
           <template #default="{row}">
             <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
             <el-button :icon="Van" link v-perm="'iot:robotDispatch:assign'" v-if="row.status === 1" type="primary"

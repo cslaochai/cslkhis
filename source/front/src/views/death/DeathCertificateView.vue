@@ -24,8 +24,6 @@
             查询
           </el-button>
           <el-button :icon="Refresh" data-testid="pending-reset" @click="resetPending">重置</el-button>
-          <div class="flex-1"/>
-          <span class="text-xs text-slate-400">出院办理不拦死亡未开证，但这里挂一天就是欠账一天</span>
         </div>
         <el-table v-loading="pLoading" :data="pRows" border data-testid="pending-table" size="small" stripe data-fill-table :height="tableMaxHeight">
           <el-table-column label="住院号" min-width="120" prop="admissionNo"/>
@@ -57,6 +55,8 @@
               <el-button :icon="Plus" link type="primary" v-perm="'ipd:deathRegister:add'" :data-testid="'pending-register-' + row.admissionNo"
                          @click.stop="onOpenRegisterCreate(row.admissionId)">登记
               </el-button>
+              <!-- 两个码都没有时整格空白，看着像页面坏了：明说一句没有权限 -->
+              <span v-if="!canIssueCert" class="text-xs text-slate-400">无操作权限</span>
             </template>
           </el-table-column>
         </el-table>
@@ -230,7 +230,7 @@
           <el-table-column label="关联证明" min-width="150">
             <template #default="{ row }">{{ row.certNo || '未开证' }}</template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="230">
+          <el-table-column fixed="right" label="操作" width="260">
             <template #default="{ row }">
               <OpCell :actions="opActions2(row)"/>
             </template>
@@ -242,8 +242,8 @@
                        @current-change="loadRegisters" @size-change="rq.pageNum = 1; loadRegisters()"/>
       </el-tab-pane>
 
-      <!-- 页签 4：上报台账 -->
-      <el-tab-pane label="上报台账" name="report">
+      <!-- 页签 4：死因监测上报（已开具证的直报台账；上报唯一入口，证明台账不再重复挂上报动作） -->
+      <el-tab-pane label="死因监测上报" name="report">
         <div class="mb-3 flex flex-wrap items-center gap-2">
           <el-input v-model="mq.keyword" clearable data-testid="rep-keyword" placeholder="证明编号/死者/根本死因"
                     style="width:220px" @keyup.enter="mq.pageNum = 1; loadReport()"/>
@@ -299,7 +299,7 @@
                          v-perm="'ipd:deathCertificate:report'" :data-testid="'rep-report-' + row.certNo"
                          type="warning" @click.stop="onReport(row)">上报
               </el-button>
-              <el-button :icon="View" link type="primary" :data-testid="'rep-detail-' + row.certNo" @click.stop="showCertDetail(row)">
+              <el-button :icon="View" link type="primary" :data-testid="'rep-detail-' + row.certNo" @click.stop="showCertPayload(row)">
                 报文详情
               </el-button>
             </template>
@@ -316,7 +316,7 @@
     <el-dialog v-model="cfVisible" :title="cfTitle" data-testid="cert-form-dialog" top="6vh" width="920px">
       <div class="space-y-4">
         <div class="rounded bg-slate-50 p-3 text-sm" data-testid="cert-form-snapshot">
-          <span class="text-slate-500">死者（一般项目按住院快照，不由前端提交）：</span>
+          <span class="text-slate-500">死者：</span>
           <b>{{ cfBase.patientName || '' }}</b>
           <span class="ml-2">{{ patientGenderText(cfBase.gender) }} · {{
               cfBase.age ?? ''
@@ -398,7 +398,7 @@
               </template>
             </el-table-column>
           </el-table>
-          <div class="mt-1 text-xs text-slate-500">根本死因（服务端按链尾回写并校验）：<b
+          <div class="mt-1 text-xs text-slate-500">根本死因（取死因链末行）：<b
               data-testid="cf-underlying">{{ underlyingView }}</b></div>
         </div>
 
@@ -625,13 +625,15 @@ import OpCell from '@/components/his/OpCell.vue';
  *   待开证榜 = 欠账榜（已办死亡离院却没有有效证明，不拦出院但一直挂着）；
  *   证明台账 = 填写→审核→签发→打印→作废重开（法定文书，开具后禁改）；
  *   死亡登记 = 院内处置闭环（非疾病/死因不明必须先报公安才让确认）；
- *   上报台账 = 死因监测报文组装留痕 + 逾期催报。
+ *   死因监测上报 = 已开具证的直报台账：组装报文（不调对方接口，只留痕给人照抄）+ 回执号 + 逾期催报。
+ * 权限按岗位切开：医生填写/打印（:add / :print）、科主任审核（:audit）、
+ * 医务科盖章签发与作废重开（:issue / :void）、统计上报员直报（:report）。
  * 口径：时限/逾期/剩余小时全由后端算（overdue/remainHours），页面只渲染不自己比时间；
  * 状态文案走字典（his_death_* 八张，loadDictDataMap 内部已按 5 个一批切开）。
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {Delete, Plus, Printer, Promotion, Refresh, Search, Warning, View, CircleCheck, CircleClose, Edit, RefreshRight, EditPen, Document} from '@element-plus/icons-vue'
+import {Delete, Plus, Printer, Refresh, Search, Warning, View, CircleCheck, CircleClose, Edit, RefreshRight, EditPen, Document} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {patientGenderText} from '@/lib/patientGender'
@@ -639,6 +641,10 @@ import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue'
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue'
 import ReportPayloadPreview from '@/components/his/ReportPayloadPreview.vue'
+// 两个详情弹框已拆成同级组件，模板里用了就必须 import，否则 <DeathCertificateDetail> 静默解析失败
+// （控制台只有一条 Failed to resolve component，点了没有任何请求、弹框也不出现）
+import DeathCertificateDetail from '@/views/death/DeathCertificateDetail.vue'
+import DeathCertificateRegisterDetail from '@/views/death/DeathCertificateRegisterDetail.vue'
 import {
   certAudit,
   certIssue,
@@ -705,6 +711,8 @@ const loadDicts = async () => {
   }
 }
 const certStatusText = (v) => dictLabelText(dict.certStatus, v)
+/** 待开证榜的操作格：两个写码都没有时给一句明示，别留一整列空白 */
+const canIssueCert = computed(() => hasPerm('ipd:deathCertificate:add') || hasPerm('ipd:deathRegister:add'))
 const reportStatusText = (v) => dictLabelText(dict.reportStatus, v)
 const placeText = (v) => dictLabelText(dict.place, v)
 const deathTypeText = (v) => dictLabelText(dict.deathType, v)
@@ -850,7 +858,7 @@ const resetRegister = () => {
   loadRegisters()
 }
 
-// ---------------- 页签 4：上报台账（只看已开具的证，口径与台账分开两套查询） ----------------
+// ---------------- 页签 4：死因监测上报（只看已开具的证，口径与台账分开两套查询） ----------------
 const mq = reactive({
   pageNum: 1,
   pageSize: DEFAULT_PAGE_SIZE,
@@ -1095,13 +1103,15 @@ const onReissue = async (row) => {
   }
 }
 const onReport = async (row) => {
+  // 不调对方（死因监测）接口：只按标准口径组装报文、落库留痕，然后把报文摆出来给人照抄
   const ok = await ElMessageBox.confirm(
-      `上报 ${row.certNo}：系统组装死因监测标准报文并留痕。继续？`,
-      '上报确认', {confirmButtonText: '上报', cancelButtonText: '取消'}).catch(() => null)
+      `上报 ${row.certNo}：系统按死因监测标准口径组装报文并留痕，不调用对方接口，生成后直接打开报文预览。继续？`,
+      '生成上报报文', {confirmButtonText: '生成报文', cancelButtonText: '取消'}).catch(() => null)
   if (!ok) return
-  if (await gate(certReport(row.id), '上报失败')) {
-    ElMessage.success('上报完成，报文已留痕');
+  if (await gate(certReport(row.id), '生成报文失败')) {
+    ElMessage.success('报文已生成并留痕，按报文在监测系统录入后回填回执号')
     await reloadAll()
+    await showCertPayload(row)
   }
 }
 const notifying = ref(false)
@@ -1381,12 +1391,11 @@ const opActions = (row) => [
   {label: '详情', icon: View, testid: 'cert-detail-' + row.certNo, on: () => showCertDetail(row)},
   {label: '报文', icon: Document, show: Number(row.certStatus) === CS.ISSUED, testid: 'cert-payload-' + row.certNo, on: () => showCertPayload(row)},
   {label: '修改', icon: Edit, type: 'primary', show: (certEditable(row)) && (hasPerm('ipd:deathCertificate:add')), testid: 'cert-edit-' + row.certNo, on: () => openCertEdit(row.id)},
-  {label: '审核', icon: CircleCheck, type: 'primary', show: (Number(row.certStatus) === CS.DRAFT) && (hasPerm('ipd:deathCertificate:edit')), testid: 'cert-audit-' + row.certNo, on: () => onAudit(row)},
-  {label: '签发', icon: EditPen, type: 'success', show: (Number(row.certStatus) === CS.AUDITED) && (hasPerm('ipd:deathCertificate:edit')), testid: 'cert-issue-' + row.certNo, on: () => onIssue(row)},
+  {label: '审核', icon: CircleCheck, type: 'primary', show: (Number(row.certStatus) === CS.DRAFT) && (hasPerm('ipd:deathCertificate:audit')), testid: 'cert-audit-' + row.certNo, on: () => onAudit(row)},
+  {label: '签发', icon: EditPen, type: 'success', show: (Number(row.certStatus) === CS.AUDITED) && (hasPerm('ipd:deathCertificate:issue')), testid: 'cert-issue-' + row.certNo, on: () => onIssue(row)},
   {label: '四联', icon: Printer, show: (Number(row.certStatus) === CS.ISSUED) && hasPerm('ipd:deathCertificate:print'), testid: 'cert-print-' + row.certNo, on: () => onPrint(row)},
-  {label: '上报', icon: Promotion, show: (Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2) && hasPerm('ipd:deathCertificate:report'), testid: 'cert-report-' + row.certNo, on: () => onReport(row)},
-  {label: '作废', icon: CircleClose, show: (Number(row.certStatus) !== CS.VOID) && hasPerm('ipd:deathCertificate:edit'), testid: 'cert-void-' + row.certNo, on: () => onVoidCert(row)},
-  {label: '重开', icon: RefreshRight, show: (Number(row.certStatus) === CS.VOID) && hasPerm('ipd:deathCertificate:edit'), testid: 'cert-reissue-' + row.certNo, on: () => onReissue(row)},
+  {label: '作废', icon: CircleClose, show: (Number(row.certStatus) !== CS.VOID) && hasPerm('ipd:deathCertificate:void'), testid: 'cert-void-' + row.certNo, on: () => onVoidCert(row)},
+  {label: '重开', icon: RefreshRight, show: (Number(row.certStatus) === CS.VOID) && hasPerm('ipd:deathCertificate:issue'), testid: 'cert-reissue-' + row.certNo, on: () => onReissue(row)},
 ];
 
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口

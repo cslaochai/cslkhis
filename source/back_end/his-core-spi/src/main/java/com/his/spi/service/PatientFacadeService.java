@@ -88,6 +88,19 @@ public interface PatientFacadeService {
      */
     void fillInsuranceIfAbsent(Long patientId, String medicalInsuranceType, String medicalInsuranceNo);
 
+    // ---------- 死亡事实 ----------
+
+    /**
+     * 在主索引上登记死亡事实（死亡离院、证明签发、死亡登记确认三处入口回写）。
+     * 已有死亡时间不覆盖：最早确认的那个时点才是事实，后面的补录不推翻它。
+     */
+    void markDeceased(Long patientId, LocalDateTime deathTime);
+
+    /**
+     * 撤销主索引上的死亡标志（仅在死亡证据全部不存在时由业务域调用，文书作废本身不复活患者）。
+     */
+    void clearDeceased(Long patientId);
+
     // ---------- EMPI ----------
 
     /**

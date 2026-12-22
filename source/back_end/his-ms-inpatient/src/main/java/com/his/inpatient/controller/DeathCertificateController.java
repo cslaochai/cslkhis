@@ -104,8 +104,12 @@ public class DeathCertificateController {
     /**
      * 审核证明：草稿推进到已审核。
      * 用于「死亡证明与登记」页证明台账的审核操作。
+     *
+     * <p>审核是科内把关（科主任/上级医师），与医务科的盖章签发拆成两个权限码：
+     * 同一个 {@code :edit} 把「审核/签发/作废」捆在一起时，医务科会连审核也能点，
+     * 科主任反而只有只读 —— 科内这步等于没人做。
      */
-    @PreAuthorize("hasAuthority('ipd:deathCertificate:edit')")
+    @PreAuthorize("hasAuthority('ipd:deathCertificate:audit')")
     @Operation(summary = "审核（草稿→已审核）")
     @PostMapping("/cert/audit")
     public Result<Void> certAudit(@Valid @RequestBody DeathCertificateDTO.Audit dto) {
@@ -116,8 +120,10 @@ public class DeathCertificateController {
     /**
      * 签发证明：已审核推进到已开具。
      * 用于「死亡证明与登记」页证明台账的签发操作。
+     *
+     * <p>签发＝医务科加盖「死亡医学证明专用章」，与科内审核（:audit）分开授权。
      */
-    @PreAuthorize("hasAuthority('ipd:deathCertificate:edit')")
+    @PreAuthorize("hasAuthority('ipd:deathCertificate:issue')")
     @Operation(summary = "签发（已审核→已开具；须该住院已办死亡离院且死亡时间与出院同一时点）")
     @PostMapping("/cert/issue")
     public Result<Void> certIssue(@Valid @RequestBody DeathCertificateDTO.Issue dto) {
@@ -129,7 +135,7 @@ public class DeathCertificateController {
      * 作废证明并留下原因，作废后内容不再可改。
      * 用于「死亡证明与登记」页证明台账的作废操作。
      */
-    @PreAuthorize("hasAuthority('ipd:deathCertificate:edit')")
+    @PreAuthorize("hasAuthority('ipd:deathCertificate:void')")
     @Operation(summary = "作废（必填原因，内容不再可改）")
     @PostMapping("/cert/voidById")
     public Result<Void> certVoid(@Valid @RequestBody DeathCertificateDTO.VoidCert dto) {
@@ -143,7 +149,7 @@ public class DeathCertificateController {
      *
      * @return 新草稿主键的文本形式
      */
-    @PreAuthorize("hasAuthority('ipd:deathCertificate:edit')")
+    @PreAuthorize("hasAuthority('ipd:deathCertificate:issue')")
     @Operation(summary = "重开（按被作废原证复制新草稿，orig_cert_id 指向原证）")
     @PostMapping("/cert/reissue")
     public Result<String> certReissue(@RequestParam Long origCertId) {

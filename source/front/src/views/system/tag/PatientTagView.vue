@@ -57,7 +57,7 @@
           </template>
         </el-table-column>
         <el-table-column label="创建时间" prop="createTime" width="200"/>
-        <el-table-column fixed="right" label="操作" width="170">
+        <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="handleDetail(row)">详情</el-button>
             <el-button v-perm="'patient:tag:dict:add'" :icon="Edit" link type="primary" @click="handleEdit(row)">编辑

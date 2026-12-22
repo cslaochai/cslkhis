@@ -30,9 +30,10 @@
           <el-tag :type="diffTagType(row.diffType)" effect="plain" size="small">{{ row.diffReason }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column fixed="right" label="操作" width="200">
+      <el-table-column fixed="right" label="操作" width="250">
         <template #default="{ row }">
-          <div class="flex items-center gap-2">
+          <!-- 三个动作都要能出字：flex-wrap 兜住窄屏，别让「撤销」被裁掉 -->
+          <div class="flex flex-wrap items-center gap-2">
             <el-button :icon="Edit" v-perm="PERM_EDIT" data-testid="ns-attend-adjust" link type="primary"
                        @click="doAdjust(row)">补登工时
             </el-button>

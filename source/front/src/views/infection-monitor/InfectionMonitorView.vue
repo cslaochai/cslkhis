@@ -104,7 +104,7 @@
             </template>
           </el-table-column>
           <el-table-column label="上报人" prop="reportName" width="80"/>
-          <el-table-column fixed="right" label="操作" width="130">
+          <el-table-column fixed="right" label="操作" width="140">
             <template #default="{ row }">
               <template v-if="Number(row.caseStatus) === 1">
                 <el-button :icon="CircleCheck" data-testid="case-confirm" link type="success" @click="doCaseAudit(row, 2)">
@@ -207,7 +207,7 @@
               <span v-else>—</span>
             </template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="200">
+          <el-table-column fixed="right" label="操作" width="260">
             <template #default="{ row }">
               <OpCell :actions="opActions(row)"/>
             </template>

@@ -22,6 +22,7 @@ import com.his.common.enums.SysGenderEnum;
 import com.his.inpatient.mapper.BizDeathCertificateCauseMapper;
 import com.his.inpatient.mapper.BizDeathCertificateMapper;
 import com.his.inpatient.service.DeathCertificateService;
+import com.his.inpatient.service.PatientDeathStatusService;
 import com.his.inpatient.vo.DeathCertOverdueNotifyPayloadVO;
 import com.his.inpatient.vo.DeathCertReportPayloadVO;
 import com.his.inpatient.vo.DeathCertificateVO;
@@ -86,6 +87,7 @@ public class DeathCertificateServiceImpl extends ServiceImpl<BizDeathCertificate
     private final RedisSequenceService redisSequenceService;
     private final SysMessageService sysMessageService;
     private final DeptScopeService deptScopeService;
+    private final PatientDeathStatusService patientDeathStatusService;
 
     // 查询
 
@@ -205,7 +207,7 @@ public class DeathCertificateServiceImpl extends ServiceImpl<BizDeathCertificate
     @Override
     public PageResult<DeathCertificateVO.Row> listPage(DeathCertificateDTO.PageQuery query) {
         Page<DeathCertificateVO.Row> page = new Page<>(query.getPageNum(), query.getPageSize());
-        List<Long> deptIds = deptScopeService.scopedDeptIds(query.getDeathDeptId());
+        List<Long> deptIds = scopeDeptIds(query.getDeathDeptId());
         List<DeathCertificateVO.Row> records = bizDeathCertificateMapper.selectCertPage(page, TextUtil.trimToNull(query.getKeyword()),
                 query.getCertStatus(), query.getReportStatus(), query.getDeathPlace(), query.getDeathDeptId(),
                 TimeUtil.dayStart(query.getStartDate()), TimeUtil.dayEnd(query.getEndDate()), query.getOverdue(), deptIds);
@@ -213,10 +215,19 @@ public class DeathCertificateServiceImpl extends ServiceImpl<BizDeathCertificate
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
     }
 
+    /**
+     * 数据范围收口：仅受限岗位返回科室集合，全院岗位返回 null（不做 IN 过滤）。
+     * 全院岗位若也传「全部科室 ID」，科室字段缺失/历史脏值（dept_id 指向已删科室）的行会被静默过滤掉——
+     * DeathCertificateService#stats 的「死亡出院」与待开证榜因此整片归零。
+     */
+    private List<Long> scopeDeptIds(Long requestedDeptId) {
+        return deptScopeService.isScoped() ? deptScopeService.scopedDeptIds(requestedDeptId) : null;
+    }
+
     @Override
     public PageResult<DeathCertificateVO.PendingRow> pendingListPage(DeathCertificateDTO.PageQuery query) {
         Page<DeathCertificateVO.PendingRow> page = new Page<>(query.getPageNum(), query.getPageSize());
-        List<Long> deptIds = deptScopeService.scopedDeptIds(null);
+        List<Long> deptIds = scopeDeptIds(null);
         List<DeathCertificateVO.PendingRow> records = bizDeathCertificateMapper.selectPendingPage(page,
                 TextUtil.trimToNull(query.getKeyword()), TimeUtil.dayStart(query.getStartDate()), TimeUtil.dayEnd(query.getEndDate()), deptIds);
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
@@ -245,7 +256,7 @@ public class DeathCertificateServiceImpl extends ServiceImpl<BizDeathCertificate
 
     @Override
     public DeathCertificateVO.Stats stats() {
-        DeathCertificateVO.Stats stats = bizDeathCertificateMapper.selectStats(deptScopeService.scopedDeptIds(null));
+        DeathCertificateVO.Stats stats = bizDeathCertificateMapper.selectStats(scopeDeptIds(null));
         return stats == null ? new DeathCertificateVO.Stats() : stats;
     }
 
@@ -417,6 +428,8 @@ public class DeathCertificateServiceImpl extends ServiceImpl<BizDeathCertificate
         saveCert(cert);
         // 病案首页「死亡患者尸检」以证明为准回写（国家标准首页项目，两处各填必然漂移）
         bizDeathCertificateMapper.updateSummaryAutopsyFlag(cert.getAdmissionId(), cert.getAutopsyFlag());
+        // 签发＝对外出具，同步在主索引落了死亡事实（与死亡离院同一口径，幂等）
+        patientDeathStatusService.markDeceased(cert.getPatientId(), cert.getDeathTime());
     }
 
     @Override
@@ -436,6 +449,8 @@ public class DeathCertificateServiceImpl extends ServiceImpl<BizDeathCertificate
         cert.setVoidBy(operatorUser.getRealName());
         cert.setVoidTime(TimeUtil.nowSeconds());
         saveCert(cert);
+        // 作废的是文书，不是"人还活着"：只有三条死亡证据全部不在时才撤掉主索引的死亡标志
+        patientDeathStatusService.refreshByEvidence(cert.getPatientId());
     }
 
     /**

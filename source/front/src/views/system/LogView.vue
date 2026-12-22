@@ -395,7 +395,7 @@
                 <span v-else>—</span>
               </template>
             </el-table-column>
-            <el-table-column fixed="right" label="操作" width="70" align="center">
+            <el-table-column fixed="right" label="操作" width="80" align="center">
               <template #default="{ row }">
                 <el-button :icon="View" link type="primary" @click.stop="openAiDetail(row)">详情</el-button>
               </template>

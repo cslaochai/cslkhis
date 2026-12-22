@@ -1,6 +1,6 @@
 <template>
   <div>
-    <!-- 今日总值班：转诊单登记即通知他协调，待确认超时由他推进 -->
+    <!-- 今日总值班：办公时间转诊协调走医务科转诊协调岗，非办公时间由他代接、次日回交 -->
     <DutyOfficerBar/>
 
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
@@ -67,7 +67,7 @@
         <el-table-column label="确认人" prop="auditName" width="90">
           <template #default="{ row }">{{ row.auditName || '' }}</template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="190">
+        <el-table-column fixed="right" label="操作" width="200">
           <template #default="{ row }">
             <template v-if="row.referralStatus === 0">
               <el-button :icon="CircleCheck" link type="primary" @click="openAudit(row)">确认</el-button>
@@ -124,7 +124,7 @@ import {DEFAULT_PAGE_SIZE} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 import ReferralAdd from './ReferralAdd.vue';
 import ReferralAudit from './ReferralAudit.vue';
-// 今日总值班：转诊是跨院动作，联系外院与安排转运只有他能拍板（sql/169）
+// 今日总值班：转诊归属医务科（办公时间由转诊协调岗承接），非办公时间才由他一夜代接、次日回交
 import DutyOfficerBar from '@/components/his/DutyOfficerBar.vue';
 // ---------------- 字典 ----------------
 const dirDict = ref([]);

@@ -76,7 +76,7 @@
           <template #default="{ row }">{{ sourceTypeText(row.sourceType) }}</template>
         </el-table-column>
         <el-table-column class-name="font-mono" label="记账时间" min-width="150" prop="bookTime"/>
-        <el-table-column fixed="right" label="操作" width="130">
+        <el-table-column fixed="right" label="操作" width="140">
           <template #default="{ row }">
             <el-button :icon="View" link type="primary" @click="openDetail(row)">详情</el-button>
             <el-button :icon="RefreshLeft"

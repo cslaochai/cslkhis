@@ -98,8 +98,12 @@ public class OperationApplyController {
         return Result.success(operationApplyService.scheduleCandidates(applyId));
     }
 
-    @PreAuthorize("hasAuthority('ipd:surgery:approve')")
-    @Operation(summary = "审批（科主任审本科 / 医务科审全院；驳回释放占位）")
+    /**
+     * 两级审批各持一码：科主任 {@code ipd:surgery:approveDept} 签本科一~三级，医务科 {@code ipd:surgery:approve} 只复核四级。
+     * 层级、级别、先后顺序在 service 里校验，这里只把「不是审批人」挡在门外。
+     */
+    @PreAuthorize("hasAnyAuthority('ipd:surgery:approveDept', 'ipd:surgery:approve')")
+    @Operation(summary = "审批（科主任审本科一~三级 / 医务科复核四级；驳回释放占位）")
     @PostMapping("/approve")
     public Result<Void> approve(@RequestBody @Valid OperationApproveDTO dto) {
         operationApplyService.approve(dto);
