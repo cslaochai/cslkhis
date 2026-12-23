@@ -234,6 +234,10 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
         if (me == null || !TextUtil.hasText(myName)) {
             throw new BusinessException("当前登录账号未绑定员工档案，无法以医师身份审批");
         }
+        // 审批是医疗决定：落款必须是在岗医师；护理岗只做申请登记，不能以医师身份批准/拒绝
+        if (!systemFacadeService.hasStaffType(me, StaffTypeEnum.DOCTOR.getCode())) {
+            throw new BusinessException("只有在岗医师可审批请假单，护理岗位不能以医师身份审批");
+        }
 
         boolean contentSaved = false;
         if (Boolean.TRUE.equals(dto.getAllow())) {

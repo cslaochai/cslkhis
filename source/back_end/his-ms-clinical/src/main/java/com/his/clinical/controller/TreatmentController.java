@@ -62,6 +62,17 @@ public class TreatmentController {
     }
 
     /**
+     * 代录处置单的「本次就诊」下拉：按患者取最近的就诊挂号（已退号不返回）。
+     * 治疗室护士没有挂号/预约菜单权限，这条按治疗室的 {@code :add} 收口，不要改调 /appoint/listPage。
+     */
+    @Operation(summary = "代录处置单-本次就诊下拉（按患者取最近挂号）")
+    @PreAuthorize("hasAuthority('opd:treatmentStation:add')")
+    @GetMapping("/registSelectList")
+    public Result<List<TreatmentVO.RegistSelectListVO>> registSelectList(@RequestParam Long patientId) {
+        return Result.success(treatmentService.registSelectList(patientId));
+    }
+
+    /**
      * 新开疗程或整体重排疗程：按次数与间隔天数一次落完整排期，已经打过卡的疗程不许重排。
      * 用于门诊治疗室登记与重排弹框保存时提交。
      */

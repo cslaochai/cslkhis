@@ -50,6 +50,13 @@ public interface TreatmentService {
     List<TreatmentVO.ItemSelectListVO> itemSelectList(String keyword, Integer limit, Integer stationKind);
 
     /**
+     * 代录处置单的「本次就诊」下拉：按患者取最近的就诊挂号（已退号不返回）。
+     * 治疗室护士没有挂号/预约菜单权限，由本域按 {@code opd:treatmentStation:add} 收口取值，
+     * 不复用 {@code /appoint/listPage}（那是挂号、医生站、今日就诊三个页面的权限）。
+     */
+    List<TreatmentVO.RegistSelectListVO> registSelectList(Long patientId);
+
+    /**
      * 新开疗程或整体重排疗程：按总次数与间隔天数一次落完整排期，只有名下一次卡都没打过的疗程才允许重排。
      * 用于「治疗开单」页签的新开单与重排弹框保存。
      */

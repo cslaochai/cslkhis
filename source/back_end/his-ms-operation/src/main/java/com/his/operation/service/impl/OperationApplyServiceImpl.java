@@ -233,10 +233,27 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         query.setPlannedDateFrom(normalizeFrom(query.getPlannedDateFrom()));
         query.setPlannedDateTo(normalizeTo(query.getPlannedDateTo()));
         IPage<OperationApplyVO> page = bizOperationApplyMapper.selectApplyPage(
-                new Page<>(query.getPageNum(), query.getPageSize()), query, deptScopeService.scopedDeptIds(query.getApplyDeptId()));
+                new Page<>(query.getPageNum(), query.getPageSize()), query,
+                deptScopeService.scopedDeptIds(query.getApplyDeptId()), nurseSelfEmployeeId());
         ApprovalGate gate = approvalGate();
         page.getRecords().forEach(vo -> decorate(vo, gate));
         return page;
+    }
+
+    /**
+     * 手术室护士只看「指派给自己」的台（巡回或洗手），不看全院排期。
+     *
+     * <p>护士是操作岗不是管理岗：这个页面对她就是「我今天要上哪几台」。
+     * 全院列表既无用，还会让她在别人负责的台上点术前核对、开台。
+     * 按<b>当前生效角色</b>判断而不是员工全部角色 —— 多岗位账号切到调度/护士长岗位时视角随之恢复。
+     */
+    private Long nurseSelfEmployeeId() {
+        CurrentUser user = UserUtils.getCurrentUser();
+        if (user == null || user.getEmployeeId() == null) {
+            return null;
+        }
+        return OperationRoleConst.THEATRE_NURSE_ROLE_CODE.equals(user.getCurrentRole())
+                ? user.getEmployeeId() : null;
     }
 
     @Override
@@ -271,12 +288,12 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         if (mine.isEmpty()) {
             return mine;
         }
-        // 姓名以 id 查回的实时值为准：历史台次的 name 快照与 id 有对不上的（造数直插遗留），
-        // 直接渲染快照会出现「我是洗手，却写着别人在洗手」
-        Map<Long, String> names = employeeNames(mine);
         // 接台提示：同手术间当天全部台次在内存里排（一天一间 5~8 台，比窗口函数可解释）
-        Map<String, List<OperationMyCaseVO>> byRoom = bizOperationApplyMapper.selectRoomDayCases(dayStart, dayEnd)
-                .stream()
+        List<OperationMyCaseVO> dayCases = bizOperationApplyMapper.selectRoomDayCases(dayStart, dayEnd);
+        // 姓名以 id 查回的实时值为准：历史台次的 name 快照与 id 有对不上的（造数直插遗留），
+        // 直接渲染快照会出现「我是洗手，却写着别人在洗手」；接台条上的相邻台一并收进 map
+        Map<Long, String> names = employeeNames(mine, dayCases);
+        Map<String, List<OperationMyCaseVO>> byRoom = dayCases.stream()
                 .filter(v -> TextUtil.hasText(v.getOperationRoom()))
                 .collect(Collectors.groupingBy(OperationMyCaseVO::getOperationRoom));
 
@@ -304,14 +321,17 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     }
 
     /**
-     * 本次台次涉及的员工 id → 实时姓名（一张 IN 查完，查不到的不放进 map，由调用方回落快照）
+     * 本次要展示的台次（我的台 + 接台用的当日同间台次）涉及的员工 id → 实时姓名。
+     * 一张 IN 查完，查不到的不放进 map，由调用方回落快照。
      */
-    private Map<Long, String> employeeNames(List<OperationMyCaseVO> cases) {
+    private Map<Long, String> employeeNames(List<OperationMyCaseVO> mine, List<OperationMyCaseVO> dayCases) {
         Set<Long> ids = new HashSet<>();
-        for (OperationMyCaseVO vo : cases) {
-            for (Long id : new Long[]{vo.getSurgeonId(), vo.getAnesthetistId(), vo.getCirculatingNurseId(), vo.getScrubNurseId()}) {
-                if (id != null) {
-                    ids.add(id);
+        for (List<OperationMyCaseVO> group : List.of(mine, dayCases)) {
+            for (OperationMyCaseVO vo : group) {
+                for (Long id : new Long[]{vo.getSurgeonId(), vo.getAnesthetistId(), vo.getCirculatingNurseId(), vo.getScrubNurseId()}) {
+                    if (id != null) {
+                        ids.add(id);
+                    }
                 }
             }
         }

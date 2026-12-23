@@ -205,6 +205,88 @@
                            @size-change="inspectPage.pageNum = 1; loadInspections()"/>
           </div>
         </el-tab-pane>
+
+        <!-- ==================== 漏检分析（事后追规则） ==================== -->
+        <el-tab-pane label="漏检分析" name="reconcile" data-testid="deduct-reconcile-tab">
+          <div class="flex flex-wrap items-center gap-2 mb-3">
+            <el-date-picker v-model="reconcileRange" data-testid="deduct-reconcile-range" end-placeholder="通知日期止"
+                            range-separator="至" start-placeholder="通知日期起" type="daterange"
+                            unlink-panels value-format="yyyy-MM-dd" style="width: 260px"/>
+            <el-button :icon="Search" :loading="reconcileLoading" data-testid="deduct-reconcile-btn" type="primary"
+                       @click="loadReconcile">对账
+            </el-button>
+            <span class="text-xs text-slate-500">按局端规则编码 + 患者，与院内 3101 事前提示配对</span>
+          </div>
+
+          <el-row :gutter="12" class="mb-3">
+            <el-col :span="5">
+              <el-card class="!rounded-lg" shadow="never">
+                <div class="text-xs text-slate-500">可归因扣款</div>
+                <div class="text-xl font-semibold mt-1">{{ reconcile.attributedCount ?? 0 }} 笔</div>
+                <div class="text-xs text-slate-400">{{ money(reconcile.deductAmount) }} 全部扣款</div>
+              </el-card>
+            </el-col>
+            <el-col :span="5">
+              <el-card class="!rounded-lg" shadow="never">
+                <div class="text-xs text-slate-500">提示过仍被扣</div>
+                <div class="text-xl font-semibold mt-1 text-amber-600">{{ reconcile.warnedCount ?? 0 }} 笔</div>
+                <div class="text-xs text-slate-400">{{ money(reconcile.warnedAmount) }}</div>
+              </el-card>
+            </el-col>
+            <el-col :span="5">
+              <el-card class="!rounded-lg" shadow="never">
+                <div class="text-xs text-slate-500">漏检（从未提示）</div>
+                <div class="text-xl font-semibold mt-1 text-red-600">{{ reconcile.missedCount ?? 0 }} 笔</div>
+                <div class="text-xs text-slate-400">{{ money(reconcile.missedAmount) }}</div>
+              </el-card>
+            </el-col>
+            <el-col :span="5">
+              <el-card class="!rounded-lg" shadow="never">
+                <div class="text-xs text-slate-500">漏检率（金额）</div>
+                <div :class="Number(reconcile.missRate ?? 0) > 20 ? 'text-red-600' : 'text-emerald-600'"
+                     class="text-xl font-semibold mt-1">{{ reconcile.missRate ?? 0 }}%
+                </div>
+                <div class="text-xs text-slate-400">院端规则缺口指示</div>
+              </el-card>
+            </el-col>
+            <el-col :span="4">
+              <el-card class="!rounded-lg" shadow="never">
+                <div class="text-xs text-slate-500">院内事前提示</div>
+                <div class="text-xl font-semibold mt-1">{{ reconcile.precheckHitCount ?? 0 }} 条</div>
+                <div class="text-xs text-slate-400">{{ money(reconcile.precheckHitAmount) }}</div>
+              </el-card>
+            </el-col>
+          </el-row>
+
+          <el-table v-loading="reconcileLoading" :data="reconcile.rules || []" data-testid="deduct-reconcile-table"
+                    size="default" style="width: 100%" :height="tableMaxHeight">
+            <el-table-column class-name="font-mono text-xs" label="规则编码" prop="ruleCode" width="180">
+              <template #default="{row}">{{ row.ruleCode || '未标注' }}</template>
+            </el-table-column>
+            <el-table-column label="规则名称" min-width="200" prop="ruleName" show-overflow-tooltip/>
+            <el-table-column label="判定" width="130">
+              <template #default="{row}">
+                <el-tag v-if="row.verdict === 1" size="small" type="warning">预警未整改</el-tag>
+                <el-tag v-else-if="row.verdict === 2" size="small" type="danger">漏检</el-tag>
+                <el-tag v-else size="small" type="info">不可归因</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column align="right" label="扣款笔数" prop="deductCount" width="100"/>
+            <el-table-column align="right" label="扣款金额" width="130">
+              <template #default="{row}">{{ money(row.deductAmount) }}</template>
+            </el-table-column>
+            <el-table-column align="right" label="事前已提示" prop="warnedCount" width="110"/>
+            <el-table-column align="right" label="漏检笔数" prop="missedCount" width="100">
+              <template #default="{row}">
+                <span :class="row.missedCount > 0 ? 'text-red-600 font-medium' : ''">{{ row.missedCount }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column align="right" label="漏检金额" width="130">
+              <template #default="{row}">{{ money(row.missedAmount) }}</template>
+            </el-table-column>
+          </el-table>
+          <p v-if="reconcile.note" class="mt-2 text-xs text-slate-400">{{ reconcile.note }}</p>
+        </el-tab-pane>
       </el-tabs>
     </el-card>
 
@@ -258,6 +340,7 @@ import {
   cancelDeduct,
   cancelYbInspection,
   getDeductList,
+  getDeductReconcile,
   getDeductSummary,
   getYbInspectionList,
   getYbInspectionSelectList
@@ -325,6 +408,25 @@ const resetNoticeQuery = () => {
   loadNotices();
 };
 const money = (v) => `¥${Number(v ?? 0).toFixed(2)}`;
+
+// ==================== 漏检分析：局端扣款 × 院内事前预警对账 ====================
+// 默认看最近 90 天；数字全部来自后端聚合，页面不做任何加减
+const reconcileRange = ref([]);
+const reconcile = ref({});
+const reconcileLoading = ref(false);
+const loadReconcile = async () => {
+  reconcileLoading.value = true;
+  try {
+    const [startDate, endDate] = reconcileRange.value && reconcileRange.value.length === 2
+        ? reconcileRange.value : [null, null];
+    const res = await getDeductReconcile({startDate, endDate});
+    reconcile.value = res.data || {};
+  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
+    console.error('[漏检分析] 对账失败', error);
+  } finally {
+    reconcileLoading.value = false;
+  }
+};
 const statusTagType = (s) => s === ST_PENDING ? 'warning' : s === ST_APPEALING ? 'primary' : s === 3 ? 'success'
     : s === ST_WAIT_PAY ? 'danger' : s === ST_PAID ? 'success' : 'info';
 // 动作显隐与后端状态机逐条对齐，后端仍是唯一裁判
@@ -481,7 +583,7 @@ const drillNotices = (row) => {
 const inspectTagType = (s) => (s === 1 ? 'primary' : s === 2 ? 'success' : 'info');
 onMounted(async () => {
   dicts.value = await loadDictDataMap(DEDUCT_DICT_TYPES.join(','));
-  await Promise.all([loadNotices(), loadSummary(), loadInspections(), loadInspectionOptions()]);
+  await Promise.all([loadNotices(), loadSummary(), loadInspections(), loadInspectionOptions(), loadReconcile()]);
 });
 
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口

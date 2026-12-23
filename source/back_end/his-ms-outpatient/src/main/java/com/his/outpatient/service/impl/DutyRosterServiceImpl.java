@@ -91,6 +91,11 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
     private static final String TYPE_CODE_LEADER = "LEADER";
 
     /**
+     * 科主任角色码：科室一线驻守点位不得排他（走三线听班与院级医疗总值班）
+     */
+    private static final String ROLE_DEPT_LEADER = "10037";
+
+    /**
      * 当前时刻的总值班（跨自然日的夜班按开始日解析）
      */
     public DutyOfficerVO current() {
@@ -309,6 +314,7 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
         BizDutyPost post = resolvePost(dto, roleType);
         if (post != null) {
             assertPostStaffType(post, emp);
+            assertFirstLevelNotLeader(post, emp);
         }
         // 值班线：点位挂的类型优先（班次/角色/资质都是「位的属性」），入参类型只用于未建点位的老口径
         Long dutyTypeId = post != null && post.getDutyTypeId() != null ? post.getDutyTypeId() : dto.getDutyTypeId();
@@ -694,6 +700,28 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
             throw new BusinessException("点位「" + post.getPostName() + "」要求"
                     + StaffTypeEnum.getLabel(required) + "岗，而「" + emp.getEmpName() + "」当前没有对应岗位，排上去这个位没人能顶");
         }
+    }
+
+    /**
+     * 科室一线点位不得排科主任。
+     *
+     * <p>一线是住院医师驻守病区的岗（{@link DutyLevelEnum#FIRST}），科主任是科室医疗质量第一责任人，
+     * 承担的应是三线听班与院级医疗总值班（{@code biz_duty_type.required_roles} 已声明 10037）。
+     * 科室一线点位只配了 {@code required_staff_type=1}，科主任的岗位类别也是医生，
+     * 不单独拦一道，一键排班就会把科主任排进一线驻守 —— 现场既没人顶他的位，也把他的时间锁死。
+     */
+    private void assertFirstLevelNotLeader(BizDutyPost post, EmployeeBriefVO emp) {
+        if (!Objects.equals(DutyScopeEnum.CLINICAL.getCode(), post.getDutyScope())) {
+            return;
+        }
+        if (!Objects.equals(DutyLevelEnum.FIRST.getCode(), post.getDutyLevel())) {
+            return;
+        }
+        if (!systemFacadeService.hasRoleCode(emp.getId(), ROLE_DEPT_LEADER)) {
+            return;
+        }
+        throw new BusinessException("「" + emp.getEmpName() + "」是科主任，科室一线驻守班（"
+                + post.getPostName() + "）应排住院医师，科主任走三线听班或院级医疗总值班");
     }
 
     /**

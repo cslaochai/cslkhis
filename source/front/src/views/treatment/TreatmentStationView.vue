@@ -59,7 +59,7 @@
                        @click="toggleOverdue">只看逾期
             </el-button>
             <div class="flex-1"/>
-            <span class="text-xs text-gray-500">排期日期（只影响看哪天，不改变任何一次执行的归属）</span>
+            <span class="text-xs text-gray-500">排期日期</span>
             <!-- el-date-picker 会把 data-* 属性吞掉（EP 的 Picker 只转发自己认识的那几个），
                  所以验收锚点挂在外层 display:contents 的 span 上：不产生盒子，布局一点不变 -->
             <span data-testid="board-date" style="display: contents">
@@ -120,7 +120,7 @@
                  塞进 210px 的单元格只会被裁成半截，改为挂在「打卡」按钮的 tooltip 上（后端原话，页面不自造文案） -->
             <el-table-column fixed="right" label="操作" width="210">
               <template #default="{ row }">
-                <el-tooltip :content="row.canExecute ? '打卡执行（费用在开单时已记账，这里只核销）' : (row.cannotExecuteReason || '')"
+                <el-tooltip :content="row.canExecute ? '打卡' : (row.cannotExecuteReason || '')"
                             placement="top">
                   <span>
                     <el-button :icon="VideoPlay" v-perm="'opd:treatmentStation:edit'" :disabled="!row.canExecute" data-testid="btn-execute" link type="primary"
@@ -149,7 +149,6 @@
           <div class="flex flex-wrap items-center gap-3 mb-3">
             <el-button v-perm="'opd:treatmentStation:add'" :icon="Plus" data-testid="btn-open-register"
                        type="primary" @click="registerVisible = true">登记处置单</el-button>
-            <span class="text-xs text-gray-500">医生在门诊医生站开好的单会自动进上面那张治疗台，这里不需要重复登记；只有医生没开单、科室口头嘱托时才由治疗室代录，登记后同样要患者先缴费、才能打卡</span>
           </div>
 
           <div class="flex flex-wrap items-center gap-2 mb-3">

@@ -63,6 +63,14 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
      */
     private static final int NORMAL_RESPONSE_MINUTES = 24 * 60;
 
+    /**
+     * 会诊邀请的准入门槛：持这个码才打得开会诊工作台、接得了这张会诊单。
+     * <p>普通/急会诊看 {@code ipd:consultation:list}（医师、科主任），营养会诊看
+     * {@code ipd:nutrition:consult}（营养科由营养师承接）。
+     */
+    private static final String CONSULT_LIST_PERMISSION = "ipd:consultation:list";
+    private static final String NUTRITION_CONSULT_PERMISSION = "ipd:nutrition:consult";
+
     private final SysMessageService sysMessageService;
 
 
@@ -186,7 +194,7 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
      * consult 发送方：新会诊申请 → 站内信通知会诊方（待办型，接诊/取消时闭环）。
      *
      * <p>收件人两路：申请时指定了会诊医生（doctorId != 0）→ 只发给该医生；
-     * 未指定 → 发给会诊科室全部在职员工（会诊本来就是请到科室，由科室自行安排人接诊）。
+     * 未指定 → 发给会诊科室里持该类会诊权限的人（见 {@link #consultReceiversOf}）。
      *
      * <p>急会诊 urgent（红顶置顶），普通会诊 warning。发送失败只记日志：
      * 会诊单已落库，一条消息不该把临床申请回滚掉。
@@ -200,7 +208,7 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
                     receivers.add(specified);
                 }
             } else {
-                receivers = systemFacadeService.listActiveEmployeesByDept(entity.getToDeptId());
+                receivers = consultReceiversOf(entity.getToDeptId(), entity.getConsultCategory());
             }
             if (receivers.isEmpty()) {
                 log.warn("[会诊] 未找到会诊方收件人，站内信跳过 consultationNo={} toDeptId={} doctorId={}",
@@ -476,6 +484,31 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
 
         log.info("取消会诊 consultationNo={} 原因={} 操作人={}",
                 entity.getConsultationNo(), dto.getCancelReason(), operatorUser.getRealName());
+    }
+
+    /**
+     * 会诊收件人 = 会诊科室里**持该类会诊权限的在职员工**。
+     *
+     * <p>不能按科室在职员工全量发：会诊是医师（营养会诊是营养师）的职责，病区护士长、住院护士、
+     * 技师收到后既没有接诊权限，点「查看」连会诊详情都 403——消息进了她们的收件箱，却是一条
+     * 只能看正文、点了就报「没有权限访问」的死信（实测 3306 条会诊邀请落在 1548 个收件人头上）。
+     *
+     * <p>一个都持不到（新科室尚未授权）时退回该科室医师，宁可少人办也不让会诊静默丢失；
+     * 连医师都没有才算发不出去，由调用方记日志。
+     */
+    private List<EmployeeBriefVO> consultReceiversOf(Long toDeptId, Integer consultCategory) {
+        if (toDeptId == null) {
+            return List.of();
+        }
+        String requiredPerm = Objects.equals(ConsultCategoryEnum.NUTRITION.getCode(), consultCategory)
+                ? NUTRITION_CONSULT_PERMISSION : CONSULT_LIST_PERMISSION;
+        List<EmployeeBriefVO> qualified = systemFacadeService.listActiveEmployeesByDept(toDeptId).stream()
+                .filter(employee -> systemFacadeService.hasPermission(employee.getId(), requiredPerm))
+                .toList();
+        if (!qualified.isEmpty()) {
+            return qualified;
+        }
+        return systemFacadeService.listActiveEmployeesByPost(toDeptId, StaffTypeEnum.DOCTOR.getCode(), null);
     }
 
     /**

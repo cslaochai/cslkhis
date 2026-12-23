@@ -63,21 +63,28 @@
         </div>
       </template>
 
-      <!-- 值班协调（转诊催办）：不提供「确认接收」——转诊确认要落到转诊单上（开单/转入科室、医务科协调岗）。
-           这里把单据讲全（转诊号/方向/转入医院/已等待），动作交给「前往转诊管理」 -->
+      <!-- 值班协调（duty-coord 一个码三类单：转诊催办 / 等床超时 / 跨科调配）。
+           字段按 payload 实际带的键渲染，没带的整行不出现——历史超时催办只带了
+           单号+方向+转入+等待时长，硬渲染「诊断：」「联系电话：」就是两行空白。 -->
       <template v-else-if="isDutyCoord">
         <div class="space-y-3 text-sm">
           <div class="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
-            <span class="font-semibold text-amber-700">{{ payloadObj.referralNo || '转诊单' }}</span>
+            <span class="font-semibold text-amber-700">
+              {{ payloadObj.referralNo || payloadObj.waitNo || '全院协调' }}
+            </span>
             <el-tag v-if="payloadObj.direction" size="small" type="warning">{{ payloadObj.direction }}</el-tag>
+            <el-tag v-if="payloadObj.patientName" size="small">{{ payloadObj.patientName }}</el-tag>
             <el-tag v-if="payloadObj.waitedHours" size="small" type="danger">
               已等待 {{ payloadObj.waitedHours }} 小时
             </el-tag>
           </div>
           <div class="grid grid-cols-2 gap-2">
-            <p><strong>转入医院/科室：</strong>{{ payloadObj.toHospital || '院内' }}</p>
-            <p><strong>诊断：</strong>{{ payloadObj.diagnosis || '' }}</p>
-            <p class="col-span-2"><strong>联系电话：</strong>{{ payloadObj.contactPhone || '' }}</p>
+            <p v-if="payloadObj.toHospital"><strong>转入医院/科室：</strong>{{ payloadObj.toHospital }}</p>
+            <p v-if="payloadObj.applyDeptName"><strong>申请科室：</strong>{{ payloadObj.applyDeptName }}</p>
+            <p v-if="payloadObj.diagnosis"><strong>诊断：</strong>{{ payloadObj.diagnosis }}</p>
+            <p v-if="payloadObj.contactPhone" class="col-span-2">
+              <strong>联系电话：</strong>{{ payloadObj.contactPhone }}
+            </p>
           </div>
         </div>
         <p class="mt-3 border-t pt-3 text-xs text-slate-400">

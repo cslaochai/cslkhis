@@ -173,7 +173,7 @@
         <template #dropdown>
           <el-dropdown-menu>
             <el-dropdown-item :icon="UserFilled" command="profile">用户信息</el-dropdown-item>
-            <el-dropdown-item v-if="canSwitchPost" :icon="Switch" command="switchPost">切换岗位</el-dropdown-item>
+            <el-dropdown-item :icon="Switch" command="switchPost">切换岗位</el-dropdown-item>
             <!-- 修改密码：本环境账号口令统一固定（HIS 侧 /auth/changePassword 也已临时关闭），入口先隐藏；
                  恢复时放开这一行并把后端 LoginController.changePassword 的 return 换回 authService.updatePassword -->
             <!-- <el-dropdown-item :icon="Lock" command="password">修改密码</el-dropdown-item> -->
@@ -378,7 +378,10 @@
         </span>
       </div>
       <div v-if="visiblePosts.length === 0 && !postsLoading" class="py-8 text-center text-sm text-slate-400">
-        {{ userPosts.length === 0 ? '暂无分配岗位，请联系管理员在员工档案中配置' : '没有匹配的岗位' }}
+        {{ postsLoadFailed ? '岗位清单加载失败，请刷新页面重试' : (userPosts.length === 0 ? '暂无分配岗位，请联系管理员在员工档案中配置' : '没有匹配的岗位') }}
+      </div>
+      <div v-if="visiblePosts.length === 1 && !postKeyword" class="pt-1 text-center text-xs text-slate-400">
+        当前账号名下只有这 1 个岗位，无需切换
       </div>
       <div v-if="visiblePosts.length > POST_RENDER_LIMIT" class="pt-1 text-center text-xs text-slate-400">
         共 {{ visiblePosts.length }} 条岗位，只列出前 {{ POST_RENDER_LIMIT }} 条，输入科室名可缩小范围
@@ -952,7 +955,7 @@ const roleNameOf = (code) => {
 onMounted(() => {
   loadUserInfo()
   loadUnreadCount()
-  // 岗位清单静默预热：只用于决定顶栏是否出现「切换岗位」（单岗账号不出现）
+  // 岗位清单静默预热：入口常驻，清单只用于弹框列表填充
   loadUserPosts().catch((error) => console.error('预取岗位列表失败', error))
   // 按钮权限集首屏就位（v-perm / hasPerm 用），避免按钮翻转闪烁
   loadPermissions()
@@ -999,6 +1002,12 @@ const connectMessageStream = () => {
         message: data.title || '您有一条新消息',
         type: data.severity === 'urgent' ? 'error' : data.severity === 'warning' ? 'warning' : 'info',
         duration: data.severity === 'urgent' ? 0 : 5000,
+        // 位置统一：水平居中、垂直贴顶（不压顶栏），多条目向下堆叠。
+        // EP 的 offset 会被 notify 内部再加一个 16px 的 GAP_SIZE，故传 56 → 实际 top 72，
+        // 与设备告警栈 .iot-alarm-stack 的首条位置严格对齐；
+        // 水平居中在 style.css 的 .el-notification.notify-center 里做（EP 的 right 来自 CSS 类，可覆盖）。
+        offset: 56,
+        customClass: 'notify-center',
       })
     },
     onFallback: (reason) => {
@@ -1185,18 +1194,18 @@ const userPosts = ref([])
 const postsLoading = ref(false)
 const postKeyword = ref('')
 
-// 只有名下真有第二条生效岗位的人才配「切换岗位」入口：单岗账号（绝大多数医生/护士）点开
-// 也只有一条「当前 ✓」，列在那里等于告诉他自己能切，实际后端只会拒（sys_employee_post 里没有那行）。
-// 默认不显示 —— 清单没取回来/取失败时不露出入口（fail-closed），确实拿到 >1 条生效岗位才显示。
-const postsLoaded = ref(false)
-const canSwitchPost = computed(() => postsLoaded.value && userPosts.value.length > 1)
+// 「切换岗位」入口常驻：不管名下有几个岗位都显示，让任何人随时能确认自己当前用的是哪个岗位。
+// 单岗账号点开只有一条「当前 ✓」+ 一句说明（后端 sys_employee_post 里确实只有这一行），
+// 不是「没权限」，也不是「能切到别的科室」。fail-closed 改为 fail-open：清单没取回来时
+// 入口照样在，弹框里给「岗位清单加载失败」的可读提示，避免把权限问题藏进一个消失的按钮。
+const postsLoadFailed = ref(false)
 
-// 岗位清单一次取回：顶栏「是否显示切换入口」与弹框列表共用，打开弹框不再重复请求
+// 岗位清单一次取回：弹框列表用，打开弹框不再重复请求
 const loadUserPosts = async () => {
   const res = await getPostList()
   if (res.code === 200) {
     userPosts.value = res.data || []
-    postsLoaded.value = true
+    postsLoadFailed.value = false
   }
 }
 
@@ -1229,6 +1238,7 @@ const handleShowSwitchPost = async () => {
   try {
     await loadUserPosts()
   } catch (error) {
+    postsLoadFailed.value = true
     console.error('加载岗位列表失败', error)
   } finally {
     postsLoading.value = false

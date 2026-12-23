@@ -37,6 +37,8 @@ import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.DictCacheService;
 import com.his.spi.service.ChargeFacadeService;
 import com.his.spi.service.RedisSequenceService;
+import com.his.spi.service.RegistFacadeService;
+import com.his.spi.vo.BizAppointInfoListVO;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -62,6 +64,10 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
     private static final String UNIT_TIMES = "次";
     private static final int BACK_DAYS = 31;
     private static final int AHEAD_DAYS = 365;
+    /**
+     * 代录处置单选「本次就诊」时最多回多少条挂号
+     */
+    private static final int REGIST_SELECT_LIMIT = 20;
 
 
     private final BizTreatmentApplyMapper bizTreatmentApplyMapper;
@@ -79,6 +85,8 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
     private final DeptScopeService deptScopeService;
 
     private final ChargeFacadeService chargeFacadeService;
+
+    private final RegistFacadeService registFacadeService;
 
     private static String str(Object o) {
         return o == null ? null : String.valueOf(o);
@@ -269,6 +277,26 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
             v.setStationKind(row.getStationKind());
             v.setExecDeptId(row.getExecDeptId());
             v.setExecDeptName(row.getExecDeptName());
+            out.add(v);
+        }
+        return out;
+    }
+
+    /**
+     * 代录处置单的「本次就诊」下拉：跨模块取挂号事实，走 RegistFacadeService 端口，不碰挂号模块的 mapper。
+     */
+    public List<TreatmentVO.RegistSelectListVO> registSelectList(Long patientId) {
+        List<BizAppointInfoListVO> regs = patientId == null
+                ? List.of() : registFacadeService.listRegistsByPatient(patientId, REGIST_SELECT_LIMIT);
+        List<TreatmentVO.RegistSelectListVO> out = new ArrayList<>();
+        for (BizAppointInfoListVO r : regs) {
+            TreatmentVO.RegistSelectListVO v = new TreatmentVO.RegistSelectListVO();
+            v.setId(r.getId());
+            v.setRegistNo(r.getRegistNo());
+            v.setVisitDate(r.getVisitDate());
+            v.setDeptName(r.getDeptName());
+            v.setDoctorName(r.getDoctorName());
+            v.setRegistStatus(r.getRegistStatus());
             out.add(v);
         }
         return out;

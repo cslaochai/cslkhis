@@ -103,6 +103,21 @@
             <div v-if="insuranceSplit.warnMsg" class="rounded bg-amber-50 px-2 py-1 text-xs text-amber-700">
               {{ insuranceSplit.warnMsg }}
             </div>
+            <!-- 3101 事前审核命中明细：逐条给收费员看是哪个项目犯的哪条规则，不拦结算 -->
+            <div v-if="precheckHits.length" class="rounded border border-amber-200 bg-amber-50/60 px-2 py-1.5">
+              <p class="text-xs font-medium text-amber-800">医保事前审核提示（{{ precheckHits.length }} 项，不影响本次结算）</p>
+              <ul class="mt-1 space-y-0.5">
+                <li v-for="(hit, i) in precheckHits" :key="i" class="flex items-start gap-1 text-xs text-amber-700">
+                  <span class="shrink-0">·</span>
+                  <span class="min-w-0">
+                    <b class="font-medium">{{ hit.itemName || hit.itemCode }}</b>
+                    <span class="text-amber-600">［{{ hit.ruleName }}］</span>
+                    {{ hit.promptText }}
+                    <span v-if="hit.involveAmount" class="text-amber-600">（¥{{ moneyText(hit.involveAmount) }}）</span>
+                  </span>
+                </li>
+              </ul>
+            </div>
           </div>
           <el-button :loading="insuranceLoading" data-testid="insurance-formal-settle" type="success"
                      class="mt-2 w-full" @click="doFormalSettle">
@@ -281,6 +296,9 @@ const qrChannelLabel = computed(() => QR_CHANNEL_LABEL[qrChannel.value] || '支�
 const detailLoading = ref(false);
 /** 医保个账档：2206 预结算返回的 splits（统筹/个账/自付） */
 const insuranceSplit = ref(null);
+/** 2206 预结算同时带回的 3101 事前审核命中明细（可能是空数组） */
+const precheckHits = computed(() => (insuranceSplit.value && Array.isArray(insuranceSplit.value.precheckHits))
+    ? insuranceSplit.value.precheckHits : []);
 /** 医保个账档：2206/2207 请求中 */
 const insuranceLoading = ref(false);
 /** 医保个账档：2207 已成功扣个账 */

@@ -1,6 +1,7 @@
 package com.his.outpatient.spi;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.his.outpatient.entity.AppointInfo;
 import com.his.outpatient.entity.Emergency;
 import com.his.outpatient.entity.Queue;
@@ -114,6 +115,21 @@ public class RegistFacadeServiceImpl implements RegistFacadeService {
         wrapper.ge(startDate != null, AppointInfo::getVisitDate, startDate)
                 .le(endDate != null, AppointInfo::getVisitDate, endDate);
         return appointInfoMapper.selectList(wrapper).stream()
+                .map(this::toListVO).toList();
+    }
+
+    @Override
+    public List<BizAppointInfoListVO> listRegistsByPatient(Long patientId, int limit) {
+        if (patientId == null) {
+            return List.of();
+        }
+        int size = limit <= 0 ? 20 : limit;
+        LambdaQueryWrapper<AppointInfo> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(AppointInfo::getPatientId, patientId)
+                .ne(AppointInfo::getRegistStatus, AppointStatusEnum.CANCELLED.getCode())
+                .orderByDesc(AppointInfo::getVisitDate)
+                .orderByDesc(AppointInfo::getId);
+        return appointInfoMapper.selectPage(new Page<>(1, size), wrapper).getRecords().stream()
                 .map(this::toListVO).toList();
     }
 

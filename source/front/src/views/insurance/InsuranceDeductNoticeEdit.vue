@@ -75,6 +75,20 @@
           </el-form-item>
         </el-col>
       </el-row>
+      <el-row :gutter="12">
+        <el-col :span="12">
+          <el-form-item label="局端规则编码">
+            <el-input v-model="noticeForm.auditRuleCode" clearable data-testid="deduct-form-rule-code"
+                      placeholder="通知单上带的规则码，如 PRECHK_OVER_LIMIT"/>
+          </el-form-item>
+        </el-col>
+        <el-col :span="12">
+          <el-form-item label="局端审核单号">
+            <el-input v-model="noticeForm.externalAuditNo" clearable data-testid="deduct-form-external-no"
+                      placeholder="医保侧审核/扣款单号，跨端对账用"/>
+          </el-form-item>
+        </el-col>
+      </el-row>
       <el-form-item label="违规事实描述" required>
         <el-input v-model="noticeForm.violationDesc" :rows="3" data-testid="deduct-form-desc"
                   placeholder="飞检问的就是这一句：哪天、哪个项目、怎么个违规法，照通知单原文写"
@@ -135,7 +149,8 @@ const emptyNotice = () => ({
   id: null, deductNo: '', sourceType: 1, inspectionId: undefined, patientId: undefined,
   patientName: '', patientNo: '', encounterType: undefined,
   deptId: undefined, deptName: '', doctorName: '', violationType: undefined,
-  violationDesc: '', deductAmount: undefined, noticeDate: '', handleDeadline: '', remark: ''
+  violationDesc: '', deductAmount: undefined, noticeDate: '', handleDeadline: '', remark: '',
+  auditRuleCode: '', externalAuditNo: ''
 });
 const noticeForm = ref(emptyNotice());
 
@@ -183,6 +198,7 @@ const saveNotice = async () => {
       patientId: f.patientId || undefined, patientName: f.patientName || undefined, patientNo: f.patientNo || undefined,
       encounterType: f.encounterType || undefined, deptId: f.deptId || undefined, deptName: f.deptName || undefined,
       doctorName: f.doctorName || undefined, violationType: f.violationType, violationDesc: f.violationDesc,
+      auditRuleCode: f.auditRuleCode || undefined, externalAuditNo: f.externalAuditNo || undefined,
       deductAmount: f.deductAmount, noticeDate: f.noticeDate, handleDeadline: f.handleDeadline,
       remark: f.remark || undefined
     });

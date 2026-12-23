@@ -10,17 +10,20 @@ import com.his.charge.entity.BizInsuranceSettlement;
 import com.his.charge.entity.BizYbDeductLog;
 import com.his.charge.entity.BizYbDeductNotice;
 import com.his.charge.entity.BizYbInspection;
+import com.his.charge.entity.BizYbPrecheckResult;
 import com.his.common.enums.YbDeductActionEnum;
 import com.his.common.enums.YbDeductStatusEnum;
 import com.his.common.enums.YbLossBearTypeEnum;
 import com.his.charge.mapper.BizYbDeductLogMapper;
 import com.his.charge.mapper.BizYbDeductNoticeMapper;
 import com.his.charge.mapper.BizYbInspectionMapper;
+import com.his.charge.mapper.BizYbPrecheckResultMapper;
 import com.his.charge.service.InsuranceSettlementService;
 import com.his.charge.service.YbDeductNoticeService;
 import com.his.charge.vo.DeductLogVO;
 import com.his.charge.vo.DeductNoticeDetailVO;
 import com.his.charge.vo.DeductNoticeListVO;
+import com.his.charge.vo.DeductReconcileVO;
 import com.his.charge.vo.DeductSummaryVO;
 import com.his.common.base.PageResult;
 import com.his.common.exception.BusinessException;
@@ -50,6 +53,7 @@ public class YbDeductNoticeServiceImpl extends ServiceImpl<BizYbDeductNoticeMapp
     private final BizYbDeductNoticeMapper bizYbDeductNoticeMapper;
     private final BizYbDeductLogMapper bizYbDeductLogMapper;
     private final BizYbInspectionMapper bizYbInspectionMapper;
+    private final BizYbPrecheckResultMapper bizYbPrecheckResultMapper;
     private final InsuranceSettlementService insuranceSettlementService;
     private final PatientFacadeService patientFacadeService;
     private final RedisSequenceService redisSequenceService;
@@ -103,6 +107,121 @@ public class YbDeductNoticeServiceImpl extends ServiceImpl<BizYbDeductNoticeMapp
         return vo == null ? new DeductSummaryVO() : vo;
     }
 
+    /**
+     * 事后追规则：把局端扣款单按「规则编码 + 患者」对到院内 3101 事前提示上，算漏检率。
+     *
+     * <p>三个桶：①提示过仍被扣（预警有效但没人整改，管理问题）；②从未提示过（规则缺口，要补院端规则）；
+     * ③扣款单没带规则编码（不可归因，不计入分母——否则历史单子把漏检率稀释成好看的数字）。
+     * 对账窗口按通知日期（notice_date），不是扣款发生日期，与台账检索口径一致。
+     */
+    @Override
+    public DeductReconcileVO reconcile(DeductReconcileQueryDTO queryDTO) {
+        LocalDate start = queryDTO.getStartDate();
+        LocalDate end = queryDTO.getEndDate();
+        List<BizYbDeductNotice> deducts = bizYbDeductNoticeMapper.selectList(
+                new LambdaQueryWrapper<BizYbDeductNotice>()
+                        .ne(BizYbDeductNotice::getDeductStatus, YbDeductStatusEnum.CANCELLED.getCode())
+                        .ge(start != null, BizYbDeductNotice::getNoticeDate, start)
+                        .le(end != null, BizYbDeductNotice::getNoticeDate, end));
+        List<BizYbPrecheckResult> prechecks = bizYbPrecheckResultMapper.selectList(
+                new LambdaQueryWrapper<BizYbPrecheckResult>()
+                        .ge(start != null, BizYbPrecheckResult::getHitTime, start == null ? null : start.atStartOfDay())
+                        .le(end != null, BizYbPrecheckResult::getHitTime, end == null ? null : end.atTime(23, 59, 59)));
+
+        // 事前提示过的事实：同一患者 + 同一规则即为提示过（患者维度配对，跨台账单号口径不一致，不用单号配）
+        java.util.Set<String> warned = new java.util.HashSet<>();
+        java.util.Map<String, String> ruleNames = new java.util.HashMap<>();
+        java.util.Map<String, Integer> precheckHitsByRule = new java.util.HashMap<>();
+        for (BizYbPrecheckResult p : prechecks) {
+            String code = p.getRuleCode() == null ? "" : p.getRuleCode();
+            warned.add(p.getPatientId() + "|" + code);
+            if (TextUtil.hasText(p.getRuleName())) {
+                ruleNames.putIfAbsent(code, p.getRuleName());
+            }
+            precheckHitsByRule.merge(code, 1, Integer::sum);
+        }
+
+        DeductReconcileVO vo = new DeductReconcileVO();
+        vo.setPrecheckHitCount(prechecks.size());
+        vo.setPrecheckHitAmount(prechecks.stream().map(p -> nz(p.getInvolveAmount()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        vo.setRules(new java.util.ArrayList<>());
+
+        java.util.Map<String, DeductReconcileVO.RuleRow> byRule = new java.util.LinkedHashMap<>();
+        int attributed = 0;
+        int total = 0;
+        BigDecimal totalAmount = BigDecimal.ZERO;
+        int warnedCount = 0;
+        BigDecimal warnedAmount = BigDecimal.ZERO;
+        int missedCount = 0;
+        BigDecimal missedAmount = BigDecimal.ZERO;
+        BigDecimal attributedAmount = BigDecimal.ZERO;
+
+        for (BizYbDeductNotice d : deducts) {
+            total++;
+            BigDecimal amount = nz(d.getDeductAmount());
+            totalAmount = totalAmount.add(amount);
+            boolean hasRule = TextUtil.hasText(d.getAuditRuleCode());
+            String code = hasRule ? d.getAuditRuleCode() : "";
+            DeductReconcileVO.RuleRow row = byRule.computeIfAbsent(code, k -> {
+                DeductReconcileVO.RuleRow r = new DeductReconcileVO.RuleRow();
+                r.setRuleCode(k);
+                r.setRuleName(k.isEmpty() ? "未标注规则" : ruleNames.getOrDefault(k, ""));
+                r.setDeductCount(0);
+                r.setDeductAmount(BigDecimal.ZERO);
+                r.setWarnedCount(0);
+                r.setWarnedAmount(BigDecimal.ZERO);
+                r.setMissedCount(0);
+                r.setMissedAmount(BigDecimal.ZERO);
+                r.setPrecheckHitCount(precheckHitsByRule.getOrDefault(k, 0));
+                return r;
+            });
+            row.setDeductCount(row.getDeductCount() + 1);
+            row.setDeductAmount(row.getDeductAmount().add(amount));
+
+            if (!hasRule) {
+                row.setVerdict(3);
+                continue;
+            }
+            attributed++;
+            attributedAmount = attributedAmount.add(amount);
+            if (warned.contains(d.getPatientId() + "|" + code)) {
+                warnedCount++;
+                warnedAmount = warnedAmount.add(amount);
+                row.setWarnedCount(row.getWarnedCount() + 1);
+                row.setWarnedAmount(row.getWarnedAmount().add(amount));
+                row.setVerdict(1);
+            } else {
+                missedCount++;
+                missedAmount = missedAmount.add(amount);
+                row.setMissedCount(row.getMissedCount() + 1);
+                row.setMissedAmount(row.getMissedAmount().add(amount));
+                row.setVerdict(2);
+            }
+        }
+
+        vo.setDeductCount(total);
+        vo.setDeductAmount(totalAmount);
+        vo.setAttributedCount(attributed);
+        vo.setWarnedCount(warnedCount);
+        vo.setWarnedAmount(warnedAmount);
+        vo.setMissedCount(missedCount);
+        vo.setMissedAmount(missedAmount);
+        // 漏检率只在可归因金额上算：分母含不可归因部分等于自欺
+        vo.setMissRate(attributedAmount.signum() == 0 ? BigDecimal.ZERO
+                : missedAmount.multiply(BigDecimal.valueOf(100)).divide(attributedAmount, 2, java.math.RoundingMode.HALF_UP));
+        vo.setRules(byRule.values().stream()
+                .sorted((a, b) -> b.getDeductAmount().compareTo(a.getDeductAmount()))
+                .toList());
+        vo.setNote("按「局端规则编码 + 患者」与院内 3101 事前提示配对。扣款单未填规则编码的不计入漏检率分母。"
+                + "漏检率高 = 院端规则库要补；提示过仍被扣 = 临床没按提示整改。");
+        return vo;
+    }
+
+    private static BigDecimal nz(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public DeductNoticeListVO upsert(DeductNoticeUpsertDTO dto) {
@@ -144,6 +263,8 @@ public class YbDeductNoticeServiceImpl extends ServiceImpl<BizYbDeductNoticeMapp
         entity.setDoctorName(TextUtil.cut(dto.getDoctorName(), 50));
         entity.setViolationType(dto.getViolationType());
         entity.setViolationDesc(TextUtil.cut(dto.getViolationDesc(), 500));
+        entity.setAuditRuleCode(TextUtil.cut(dto.getAuditRuleCode(), 64));
+        entity.setExternalAuditNo(TextUtil.cut(dto.getExternalAuditNo(), 64));
         entity.setDeductAmount(dto.getDeductAmount());
         entity.setNoticeDate(dto.getNoticeDate());
         entity.setHandleDeadline(dto.getHandleDeadline());

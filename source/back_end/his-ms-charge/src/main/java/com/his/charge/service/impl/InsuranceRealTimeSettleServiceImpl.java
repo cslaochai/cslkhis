@@ -4,9 +4,11 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.his.charge.entity.BizPaymentTxn;
 import com.his.charge.entity.BizSettlementBill;
 import com.his.charge.entity.BizSettlementBillItem;
+import com.his.charge.entity.BizYbPrecheckResult;
 import com.his.charge.mapper.BizPaymentTxnMapper;
 import com.his.charge.mapper.BizSettlementBillItemMapper;
 import com.his.charge.mapper.BizSettlementBillMapper;
+import com.his.charge.mapper.BizYbPrecheckResultMapper;
 import com.his.charge.service.InsuranceChannelService;
 import com.his.charge.service.InsuranceRealTimeSettleService;
 import com.his.charge.service.InsuranceSettlementService;
@@ -14,6 +16,7 @@ import com.his.charge.service.PaymentService;
 import com.his.charge.service.SettlementBillService;
 import com.his.charge.service.YbMappingService;
 import com.his.charge.vo.YbMappingMatchVO;
+import com.his.charge.vo.YbPrecheckHitVO;
 import com.his.common.enums.BillStatusEnum;
 import com.his.common.enums.FeeCatalogTypeEnum;
 import com.his.common.enums.InsuranceMedTypeEnum;
@@ -67,6 +70,7 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
     private final RedisSequenceService redisSequenceService;
     private final InsuranceSettlementService insuranceSettlementService;
     private final YbMappingService ybMappingService;
+    private final BizYbPrecheckResultMapper precheckResultMapper;
 
     @Override
     public InsuranceChannelService.SettleSplit preSettle(Long billId) {
@@ -93,14 +97,65 @@ public class InsuranceRealTimeSettleServiceImpl implements InsuranceRealTimeSett
         if (audit != null && TextUtil.hasText(audit.getWarnMsg())) {
             log.warn("[事前审核] 账单 {} {}", bill.getBillNo(), audit.getWarnMsg());
         }
+        savePrecheckHits(bill, audit);
         InsuranceChannelService.SettleSplit split = insuranceChannelService.preSettle(req);
         if (split == null || split.getInfcode() == null || split.getInfcode() != 0) {
             throw new BusinessException("医保预结算失败：" + TextUtil.cut(split == null ? "无响应" : split.getErrMsg(), 200));
+        }
+        // 命中明细随预结算回给窗口：逐条列出项目、规则、涉及金额，收费员当面告知患者
+        if (audit != null && audit.getHits() != null && !audit.getHits().isEmpty()) {
+            split.setPrecheckHits(audit.getHits());
         }
         log.info("[医保预结算] 账单 {} 返回 splits：统筹 ¥{} 个账 ¥{} 自付 ¥{}",
                 bill.getBillNo(), NumUtil.plain(split.getInsurancePay()),
                 NumUtil.plain(split.getPersonalAccount()), NumUtil.plain(split.getCashPay()));
         return split;
+    }
+
+    /**
+     * 落库 3101 事前审核命中明细（stage=1）。
+     *
+     * <p>判重口径：同一账单 + 同一规则 + 同一项目只留一条「未处理」记录。
+     * 预结算会被收费员反复点（患者换支付方式、重试），不判重的话一次门诊能堆出几十行同样提示，
+     * 事后统计「事前拦了多少」直接失真。已处理（确认/忽略）的旧记录不覆盖，保留处理轨迹。
+     */
+    private void savePrecheckHits(BizSettlementBill bill, InsuranceChannelService.Receipt audit) {
+        if (audit == null || audit.getHits() == null || audit.getHits().isEmpty()) {
+            return;
+        }
+        for (YbPrecheckHitVO hit : audit.getHits()) {
+            try {
+                Long exist = precheckResultMapper.selectCount(new LambdaQueryWrapper<BizYbPrecheckResult>()
+                        .eq(BizYbPrecheckResult::getBillNo, bill.getBillNo())
+                        .eq(BizYbPrecheckResult::getStage, 1)
+                        .eq(BizYbPrecheckResult::getHandleStatus, 0)
+                        .eq(BizYbPrecheckResult::getRuleCode, hit.getRuleCode() == null ? "" : hit.getRuleCode())
+                        .eq(BizYbPrecheckResult::getItemCode, hit.getItemCode() == null ? "" : hit.getItemCode()));
+                if (exist != null && exist > 0) {
+                    continue;
+                }
+                BizYbPrecheckResult row = new BizYbPrecheckResult();
+                row.setTradeNo("");
+                row.setStage(1);
+                row.setBizNo(bill.getBillNo());
+                row.setBillNo(bill.getBillNo());
+                row.setEncounterType(bill.getEncounterType());
+                row.setPatientId(bill.getPatientId());
+                row.setPatientName(bill.getPatientName());
+                row.setRuleCode(hit.getRuleCode());
+                row.setRuleName(hit.getRuleName());
+                row.setItemCode(hit.getItemCode());
+                row.setItemName(hit.getItemName());
+                row.setPromptText(TextUtil.cut(hit.getPromptText(), 480));
+                row.setInvolveAmount(hit.getInvolveAmount() == null ? BigDecimal.ZERO : hit.getInvolveAmount());
+                row.setHandleStatus(0);
+                row.setHitTime(LocalDateTime.now());
+                precheckResultMapper.insert(row);
+            } catch (RuntimeException e) {
+                // 留痕失败不能拦住收费：提示已经回了窗口，缺一条记录是账务问题不是业务阻塞
+                log.warn("[事前审核] 账单 {} 命中明细落库失败：{}", bill.getBillNo(), e.getMessage());
+            }
+        }
     }
 
     @Override

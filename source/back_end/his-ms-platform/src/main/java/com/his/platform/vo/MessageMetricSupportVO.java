@@ -32,6 +32,10 @@ public final class MessageMetricSupportVO {
         item.setBizId(message.getBizId() == null ? null : String.valueOf(message.getBizId()));
         item.setPayload(message.getPayload());
         item.setSendTime(text(message.getSendTime()));
+        // 办结/已读两个闭环态必须一起出来：MessageProcessDialog 的 footer 按钮按它们判定
+        // （handleStatus=0 给「办结」，readStatus=0 给「标记已读」），缺一个就只剩「关闭」
+        item.setHandleStatus(message.getHandleStatus());
+        item.setReadStatus(message.getReadStatus());
         return item;
     }
 
@@ -55,5 +59,15 @@ public final class MessageMetricSupportVO {
         private String bizId;
         private String payload;
         private String sendTime;
+
+        /**
+         * 处理状态（0-待处理 1-已处理 2-已关闭），与 SysMessageVO 同名同口径
+         */
+        private Integer handleStatus;
+
+        /**
+         * 已读状态（0-未读 1-已读）
+         */
+        private Integer readStatus;
     }
 }

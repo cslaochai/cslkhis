@@ -59,6 +59,18 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
      */
     private static final String ROLE_ADMIN = "10012";
     /**
+     * 医生工作站权限码：门诊出诊行必须持有，否则排了班也接不了诊
+     */
+    private static final String CLINIC_WORKSTATION_PERM = "opd:doctorWorkstation:list";
+    /**
+     * 科主任角色码：门诊量软提示只对科主任算「建议每周 1~2 个半天」
+     */
+    private static final String ROLE_DEPT_LEADER = "10037";
+    /**
+     * 科主任每周门诊半天数建议上限（超过只提示，不拦）
+     */
+    private static final int LEADER_CLINIC_HALF_DAYS = 2;
+    /**
      * 签到时间展示格式
      */
     private static final DateTimeFormatter ATTENDANCE_TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
@@ -227,6 +239,7 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
         }
         assertTimeFree(schedule);
         assertQualified(schedule);
+        assertClinicWorkstation(schedule);
         // 改之前长什么样要先记住：人力标准的下限只在「这次操作让某个班少了一个人」时才拦，
         // 新增和「改成上班」是往里加人，越加越多，拿下限去卡等于让排班员排不出第一版。
         BizSchedule before = dto.getId() == null ? null : getById(dto.getId());
@@ -251,7 +264,7 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
                 && headcountDrops(before, schedule);
         String unitTip = staffPlanRuleService.reviewAfterChange(schedule.getOrgType(), schedule.getOrgId(),
                 schedule.getShiftId(), schedule.getStaffType(), schedule.getScheduleDate(), enforceMin);
-        return tipJoin(unitTip, reviewEmployee(schedule), clinicTip);
+        return tipJoin(unitTip, reviewEmployee(schedule), clinicTip, leaderClinicLoadTip(schedule));
     }
 
     /**
@@ -465,6 +478,74 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
         }
         throw new BusinessException("「" + emp.getEmpName() + "」未标记本机构注册执业（is_registered=0），"
                 + "不得单独值急诊夜班。请在员工档案维护注册执业标记后再排。");
+    }
+
+    /**
+     * 科主任门诊量的软提示（只提示、不拦）：政策口径是主任医师每周非特需门诊不少于 1 个半天，
+     * 本院约定 1~2 个半天 —— 排到第 3 个半天以上时提醒排班员回头梳理，而不是禁止保存。
+     *
+     * <p>为什么不硬拦：门诊量是科室业务安排，受号源、替诊、专科门诊开诊日牵制，
+     * 用代码卡死会让「本周确实只有他能出诊」的场景排不出班。这里只把事实摆给排班员看。
+     */
+    private String leaderClinicLoadTip(BizSchedule schedule) {
+        if (!Objects.equals(YesOrNoEnum.YES.getCode(), schedule.getClinicFlag())) {
+            return null;
+        }
+        if (schedule.getEmployeeId() == null || schedule.getScheduleDate() == null) {
+            return null;
+        }
+        if (!systemFacadeService.hasRoleCode(schedule.getEmployeeId(), ROLE_DEPT_LEADER)) {
+            return null;
+        }
+        LocalDate monday = schedule.getScheduleDate().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY));
+        List<BizSchedule> week = baseMapper.selectList(new LambdaQueryWrapper<BizSchedule>()
+                .eq(BizSchedule::getEmployeeId, schedule.getEmployeeId())
+                .eq(BizSchedule::getClinicFlag, YesOrNoEnum.YES.getCode())
+                .ge(BizSchedule::getScheduleDate, monday)
+                .le(BizSchedule::getScheduleDate, monday.plusDays(6)));
+        long halfDays = week.stream()
+                .filter(r -> StaffDutyStatusEnum.isWorking(r.getDutyStatus()))
+                .map(r -> r.getScheduleDate() + "|" + halfDayOf(r.getStartTime()))
+                .distinct()
+                .count();
+        if (halfDays <= LEADER_CLINIC_HALF_DAYS) {
+            return null;
+        }
+        return "提示：「" + schedule.getEmployeeName() + "」是科主任，本周门诊已排 " + halfDays
+                + " 个半天，建议每周 1~2 个半天（不影响保存）";
+    }
+
+    /**
+     * 半天归属：13:00 之前开始的班算上午，其余算下午
+     */
+    private String halfDayOf(String startTime) {
+        return startTime != null && startTime.compareTo("13:00") < 0 ? "AM" : "PM";
+    }
+
+    /**
+     * 出诊资格：门诊出诊行（clinic_flag=1 且非听班）的人必须持医生工作站权限。
+     *
+     * <p>否则就是「排了班接不了诊」：号源挂上去，他登录后没有
+     * {@code opd:doctorWorkstation:list} 这一页，患者只能在候诊队列里干等。
+     * 科主任这一层尤其容易踩：岗位只有「科主任」时 staff_type 仍是 1-医生，
+     * 门诊排班候选会把他人拉进来，但医生工作站菜单不在科主任角色里。
+     *
+     * <p>放保存阶段拦：排班员当场就该知道该先授岗位，而不是等患者投诉。
+     * 听班（{@link AttendModeEnum#ON_CALL}）不放号，不参与这条校验。
+     */
+    private void assertClinicWorkstation(BizSchedule schedule) {
+        if (!Objects.equals(YesOrNoEnum.YES.getCode(), schedule.getClinicFlag())) {
+            return;
+        }
+        if (Objects.equals(AttendModeEnum.ON_CALL.getCode(), schedule.getAttendMode())) {
+            return;
+        }
+        if (systemFacadeService.hasPermission(schedule.getEmployeeId(), CLINIC_WORKSTATION_PERM)) {
+            return;
+        }
+        throw new BusinessException("「" + schedule.getEmployeeName() + "」没有医生工作站权限（"
+                + CLINIC_WORKSTATION_PERM + "），排成门诊出诊后他接不了诊。"
+                + "请先给其岗位授予「医生工作站」，或改排有门诊岗位的医生。");
     }
 
     /**

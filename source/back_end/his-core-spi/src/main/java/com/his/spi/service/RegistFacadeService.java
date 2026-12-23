@@ -48,6 +48,16 @@ public interface RegistFacadeService {
     List<BizAppointInfoListVO> listRegists(String startDate, String endDate);
 
     /**
+     * 按患者取最近的就诊挂号（门诊治疗室代录处置单选「本次就诊」用）。
+     * <p>
+     * 已退号的不返回；按就诊日期倒序取最近 {@code limit} 条。
+     *
+     * @param patientId 患者ID（为空返回空列表）
+     * @param limit     最多返回条数（≤0 取 20）
+     */
+    List<BizAppointInfoListVO> listRegistsByPatient(Long patientId, int limit);
+
+    /**
      * 查挂号记录归属的就诊人ID；记录不存在返回 {@code null}。
      * 患者端写操作前的归属校验锚点。
      */

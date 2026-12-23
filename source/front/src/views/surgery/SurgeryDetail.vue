@@ -10,7 +10,6 @@
         <el-tag :type="statusTagType(detail.operationStatus)" size="small">
           {{ text(detail.operationStatusText) }}
         </el-tag>
-        <span class="text-[12px] text-slate-400">{{ stageText(detail) }}</span>
       </div>
       <el-descriptions :column="2" border size="small">
         <el-descriptions-item label="患者">{{ text(detail.patientName) }}</el-descriptions-item>
@@ -37,7 +36,10 @@
         <el-descriptions-item label="助手">{{ text(detail.assistantName) }}</el-descriptions-item>
         <el-descriptions-item label="麻醉医师">{{ text(detail.anesthetistName) }}</el-descriptions-item>
         <el-descriptions-item label="排台人 / 时间">
-          {{ text(detail.scheduleDoctorName) }} / {{ fmt(detail.scheduleTime) }}
+          <span v-if="detail.scheduleDoctorName || detail.scheduleTime">
+            {{ text(detail.scheduleDoctorName) }} / {{ fmt(detail.scheduleTime) }}
+          </span>
+          <span v-else class="text-slate-400">—</span>
         </el-descriptions-item>
         <el-descriptions-item :span="2" label="术前核对">
           <span :class="detail.preopCheckItems ? 'text-slate-700' : 'text-slate-400'">
@@ -73,10 +75,10 @@
         <el-descriptions-item v-if="detail.postopNote" :span="2" label="术后处理">
           {{ detail.postopNote }}
         </el-descriptions-item>
-        <el-descriptions-item :span="2" label="回写病历号">
+        <el-descriptions-item :span="2" label="病历回写">
           <span v-if="detail.recordNo" class="text-slate-700">{{ detail.recordNo }}</span>
-          <span v-else class="text-slate-400">尚未回写（手术未完成）</span>
-          <span v-if="detail.operationId" class="ml-2 text-[11px] text-slate-400">首页手术明细已写入</span>
+          <span v-else class="text-slate-400">—</span>
+          <span v-if="detail.recordNo && !detail.operationId" class="ml-2 text-[11px] text-red-600">明细缺失</span>
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.cancelReason" :span="2" label="取消原因">
           {{ detail.cancelReason }}（{{ text(detail.cancelDoctorName) }} {{ fmt(detail.cancelTime) }}）
@@ -112,18 +114,6 @@ const visible = computed({
 
 const fmt = (v) => (v ? String(v).replace('T', ' ') : '');
 const text = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
-/** 每台手术的进行位置（列表里一眼看出卡在哪一步）——纯后端文案拼装，前端不加业务判断 */
-const stageText = (row) => {
-  if (row.operationStatus === 0)
-    return '① 等待手术室排台';
-  if (row.operationStatus === 1)
-    return '② 已排台，等待术前核对';
-  if (row.operationStatus === 2)
-    return '③ 已核对，等待上台并登记完成';
-  if (row.operationStatus === 3)
-    return '④ 已完成并回写';
-  return '已取消';
-};
 const statusTagType = (status) => {
   if (status === 0)
     return 'info';

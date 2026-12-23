@@ -3,6 +3,7 @@ package com.his.charge.service.impl;
 import com.his.charge.config.InsuranceProperties;
 import com.his.charge.service.InsuranceChannelService;
 import com.his.charge.service.InsuranceChannelService.FeeItem;
+import com.his.charge.vo.YbPrecheckHitVO;
 import com.his.charge.support.InsuranceGatewayClient;
 import com.his.charge.support.InsuranceGatewayClient.CancelInput;
 import com.his.charge.support.InsuranceGatewayClient.DayBillItem;
@@ -417,12 +418,46 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
             }
             Object cnt = data.get("vola_cnt");
             int hits = cnt == null ? 0 : Integer.parseInt(String.valueOf(cnt));
-            String warn = hits == 0 ? null : "事前审核命中 " + hits + " 条：" + firstViolation(data);
+            // 逐条解 volainfo：只取条数的时代，窗口只看到「命中 3 条」，看不到是哪三个项目、
+            // 各涉及多少钱，整改无从下手。明细同时回给调用方落库，事后与局端扣款按 rule_code 对账。
+            List<YbPrecheckHitVO> detail = parseViolations(data);
+            String warn = hits == 0 ? null
+                    : "事前审核命中 " + hits + " 条：" + (detail.isEmpty() ? firstViolation(data) : detail.get(0).getPromptText());
             Receipt receipt = new Receipt(true, null, reply.rawBusiness(), null, warn);
+            receipt.setHits(detail);
             return receipt;
         } catch (Exception e) {
             return new Receipt(false, null, null, "事前审核失败：" + e.getMessage(), null);
         }
+    }
+
+    /**
+     * 解析 3101 volainfo 明细。局端字段名与国标一致（蛇形），本端投影成界面字段。
+     * 缺字段的行跳过，不编造占位行——「命中 N 条」与明细条数不一致时以 vola_cnt 为准由调用方提示。
+     */
+    private List<YbPrecheckHitVO> parseViolations(Map data) {
+        Object info = data.get("volainfo");
+        if (!(info instanceof List<?> list) || list.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<YbPrecheckHitVO> rows = new ArrayList<>();
+        for (Object row : list) {
+            if (!(row instanceof Map<?, ?> m)) {
+                continue;
+            }
+            YbPrecheckHitVO vo = new YbPrecheckHitVO();
+            vo.setRuleCode(textOf(m.get("rule_code")));
+            vo.setRuleName(textOf(m.get("rule_name")));
+            vo.setItemCode(textOf(m.get("med_list_codg")));
+            vo.setItemName(textOf(m.get("med_list_name")));
+            vo.setPromptText(textOf(m.get("prompt_text")));
+            Object amt = m.get("vola_amt");
+            if (amt != null && TextUtil.hasText(String.valueOf(amt))) {
+                vo.setInvolveAmount(new java.math.BigDecimal(String.valueOf(amt)));
+            }
+            rows.add(vo);
+        }
+        return rows;
     }
 
     /**

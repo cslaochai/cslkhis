@@ -333,4 +333,21 @@ public class TreatmentVO {
         private Long execDeptId;
         private String execDeptName;
     }
+
+    /**
+     * 代录处置单时的「本次就诊」下拉项（只带下拉要显示与回填的字段）
+     */
+    @Data
+    public static class RegistSelectListVO {
+        @JsonSerialize(using = ToStringSerializer.class)
+        private Long id;
+        private String registNo;
+        private LocalDate visitDate;
+        private String deptName;
+        private String doctorName;
+        /**
+         * 挂号状态（1-已挂号 2-已签到 3-已接诊 4-已就诊 5-已退号 6-已过号）
+         */
+        private Integer registStatus;
+    }
 }

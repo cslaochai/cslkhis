@@ -45,6 +45,14 @@
         <el-col :span="24">
           <el-form-item label="违规事实">{{ noticeDetail?.violationDesc }}</el-form-item>
         </el-col>
+        <el-col v-if="noticeDetail?.auditRuleCode || noticeDetail?.externalAuditNo" :span="24">
+          <el-form-item label="局端审核">
+            <span class="font-mono text-xs">{{ noticeDetail?.auditRuleCode || '—' }}</span>
+            <span v-if="noticeDetail?.externalAuditNo" class="ml-3 text-slate-500">
+              审核单号 {{ noticeDetail.externalAuditNo }}
+            </span>
+          </el-form-item>
+        </el-col>
         <el-col v-if="noticeDetail?.appealReason" :span="24">
           <el-form-item label="申诉理由">{{ noticeDetail.appealReason }}</el-form-item>
         </el-col>

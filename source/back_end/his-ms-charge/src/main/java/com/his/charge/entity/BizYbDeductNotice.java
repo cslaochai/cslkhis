@@ -108,6 +108,16 @@ public class BizYbDeductNotice extends BaseEntity {
     private String violationDesc;
 
     /**
+     * 局端审核规则编码（mif_precheck_result.rule_code / mif_quality_result.rule_code）
+     */
+    private String auditRuleCode;
+
+    /**
+     * 局端审核/扣款单号（跨端对账键）
+     */
+    private String externalAuditNo;
+
+    /**
      * 扣款金额（>0）
      */
     private BigDecimal deductAmount;

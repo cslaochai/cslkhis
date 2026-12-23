@@ -8,9 +8,6 @@
       <span v-if="target?.diagnosis"> · 诊断 {{ target.diagnosis }}</span>
       · 排期 {{ target?.planDate }} · 单价 {{ money(target?.price) }}
     </div>
-    <div class="text-xs text-gray-400 mb-3">
-      费用在开单时已记账，这里只做核销（病人已缴费才允许打卡）。
-    </div>
     <el-form label-width="88px">
       <el-form-item label="患者反应">
         <el-radio-group v-model="form.recordStatus" data-testid="exec-record-status">
@@ -20,7 +17,7 @@
       </el-form-item>
       <el-form-item label="治疗记录">
         <el-input v-model="form.result" :rows="2" data-testid="exec-result" maxlength="500"
-                  placeholder="留空则记「第 N 次治疗完成，过程顺利」" type="textarea"/>
+                  placeholder="选填" type="textarea"/>
       </el-form-item>
       <el-form-item label="备注">
         <el-input v-model="form.remark" maxlength="200" placeholder="选填"/>

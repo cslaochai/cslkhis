@@ -328,6 +328,8 @@ public class ReferralServiceImpl extends ServiceImpl<BizReferralMapper, BizRefer
             payload.setDirection(dirText);
             payload.setToHospital(r.getToHospital());
             payload.setWaitedHours(waited);
+            payload.setDiagnosis(r.getDiagnosis());
+            payload.setContactPhone(r.getContactPhone());
             String payloadJson = cn.hutool.json.JSONUtil.toJsonStr(payload);
             for (CoordReceiver receiver : receivers) {
                 try {

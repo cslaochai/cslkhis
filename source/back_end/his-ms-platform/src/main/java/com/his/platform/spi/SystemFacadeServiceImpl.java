@@ -298,6 +298,14 @@ public class SystemFacadeServiceImpl implements SystemFacadeService {
     }
 
     @Override
+    public boolean hasPermission(Long employeeId, String permission) {
+        if (employeeId == null || !TextUtil.hasText(permission)) {
+            return false;
+        }
+        return sysUserMapper.countEmployeePermission(employeeId, permission.trim()) > 0;
+    }
+
+    @Override
     public List<EmployeeBriefVO> listActiveEmployeesByDept(Long deptId) {
         if (deptId == null) {
             return List.of();

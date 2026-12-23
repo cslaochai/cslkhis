@@ -29,4 +29,14 @@ public class ReferralEscalatePayloadVO implements Serializable {
      * 已等待小时数
      */
     private Long waitedHours;
+
+    /**
+     * 患者诊断（弹框要给协调人看"这单转的是什么病"，登记通知与超时催办同口径）
+     */
+    private String diagnosis;
+
+    /**
+     * 联系电话（开单科室联系人，协调人要打得通）
+     */
+    private String contactPhone;
 }

@@ -2,31 +2,6 @@
   <div class="space-y-6">
     <el-tabs v-model="activeTab" data-testid="p134-op-tabs" @tab-change="onTabChangeAll">
       <el-tab-pane label="手术申请" name="apply">
-        <!-- 统计卡片 -->
-        <div class="grid grid-cols-2 gap-4 lg:grid-cols-3">
-          <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <p class="text-xs text-slate-500">未完成手术</p>
-            <p class="text-lg font-bold text-slate-900" data-testid="p4-op-unfinished">{{ unfinishedCount }}</p>
-            <p class="text-[11px] text-slate-400">待排期 + 已排期 + 术前核对完成</p>
-          </div>
-          <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <p class="text-xs text-slate-500">当前筛选结果</p>
-            <p class="text-lg font-bold text-slate-900" data-testid="p4-op-total">{{ total }}</p>
-            <p class="text-[11px] text-slate-400">共 {{ total }} 条手术申请</p>
-          </div>
-          <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-            <p class="text-xs text-slate-500">本页回写链不完整</p>
-            <p
-                :class="rows.filter(chainBroken).length > 0 ? 'text-red-600' : 'text-slate-900'"
-                class="text-lg font-bold"
-                data-testid="p4-op-broken"
-            >
-              {{ rows.filter(chainBroken).length }}
-            </p>
-            <p class="text-[11px] text-slate-400">已完成但缺首页明细或病历锚点</p>
-          </div>
-        </div>
-
         <!-- 筛选 + 表格 -->
         <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
           <div class="mb-4 flex flex-wrap items-center gap-3">
@@ -117,6 +92,10 @@
               <template #default="{ row }">
                 <div class="text-slate-700">{{ text(row.operationRoom) }}</div>
                 <div class="text-[11px] text-slate-400">{{ text(row.plannedTimeText) }}</div>
+                <div v-if="row.scheduleStage === 1 && row.occupyRemainMinutes !== null && row.occupyRemainMinutes !== undefined"
+                     :class="row.occupyRemainMinutes > 0 ? 'text-[11px] text-amber-600' : 'text-[11px] text-red-600'">
+                  {{ row.occupyRemainMinutes > 0 ? `占位剩 ${row.occupyRemainMinutes} 分` : '占位已超时' }}
+                </div>
               </template>
             </el-table-column>
             <el-table-column label="主刀 / 跟台" min-width="130">
@@ -134,25 +113,17 @@
                 <div class="text-[11px] text-slate-400">{{ text(row.anesthesiaTypeText) }}</div>
               </template>
             </el-table-column>
-            <el-table-column label="状态 / 进度" min-width="220">
+            <el-table-column label="状态" min-width="120">
               <template #default="{ row }">
                 <el-tag :type="statusTagType(row.operationStatus)" effect="plain" size="small">
                   {{ text(row.operationStatusText) }}
                 </el-tag>
-                <div class="mt-1 text-[11px] text-slate-500">{{ stageText(row) }}</div>
-                <div class="text-[11px]" :class="approvalTextClass(row.approvalStatus)">
-                  审批：{{ text(row.approvalStatusText) || '待审批' }}
-                  <span v-if="row.scheduleStage === 1 && row.occupyRemainMinutes !== null && row.occupyRemainMinutes !== undefined"
-                        class="text-slate-400">
-                    · {{ row.occupyRemainMinutes > 0 ? `占位剩 ${row.occupyRemainMinutes} 分钟` : '占位已超时' }}
-                  </span>
-                </div>
-                <div v-if="row.approvalOpinion" class="text-[11px] text-red-600">{{ row.approvalOpinion }}</div>
-                <div v-if="row.confirmDoctorName" class="text-[11px] text-slate-400">
-                  定版 {{ row.confirmDoctorName }} · {{ fmt(row.confirmTime) }}
-                </div>
-                <div v-if="row.waitText && row.operationStatus !== 3" class="text-[11px] text-slate-400">
-                  {{ row.waitText }}
+                <el-tag v-if="row.approvalStatus === 0 && row.operationStatus === 1"
+                        class="ml-1" effect="plain" size="small" type="warning">占位待批</el-tag>
+                <el-tag v-else-if="row.approvalStatus === 3"
+                        class="ml-1" effect="plain" size="small" type="danger">已驳回</el-tag>
+                <div v-if="row.approvalStatus === 3 && row.approvalOpinion" class="mt-1 text-[11px] text-red-600">
+                  {{ row.approvalOpinion }}
                 </div>
                 <div v-if="row.stalled" class="mt-1 text-[11px] font-medium text-red-600">
                   <el-icon class="mr-1 align-middle">
@@ -164,7 +135,7 @@
             </el-table-column>
             <el-table-column label="术前核对" min-width="150">
               <template #default="{ row }">
-                <div v-if="!row.preopCheckItems" class="text-[11px] text-slate-400">—（尚未核对）</div>
+                <div v-if="!row.preopCheckItems" class="text-[11px] text-slate-400">—</div>
                 <div v-else class="text-[11px] leading-5 text-slate-600">
                   {{ text(row.preopCheckItemsText) }}
                   <div v-if="row.preopCheckDoctorName" class="text-slate-400">
@@ -173,14 +144,12 @@
                 </div>
               </template>
             </el-table-column>
-            <el-table-column label="回写（首页明细 / 病历）" min-width="140">
+            <el-table-column label="病历回写" min-width="120">
               <template #default="{ row }">
-                <div v-if="!row.recordNo" class="text-[11px] text-slate-400">未回写（手术未完成）</div>
+                <span v-if="!row.recordNo" class="text-[11px] text-slate-400">—</span>
                 <template v-else>
-                  <div class="text-[11px] text-slate-700">病历号 {{ row.recordNo }}</div>
-                  <div class="text-[11px] text-slate-400">
-                    首页手术明细 {{ row.operationId ? '已写入' : '缺失' }}
-                  </div>
+                  <div class="text-[11px] text-slate-700">{{ row.recordNo }}</div>
+                  <div v-if="!row.operationId" class="text-[11px] text-red-600">明细缺失</div>
                 </template>
               </template>
             </el-table-column>
@@ -202,6 +171,7 @@
                 v-model:page-size="pageSize"
                 :page-sizes="PAGE_SIZES"
                 :total="total"
+                data-testid="p4-op-total"
                 layout="total, sizes, prev, pager, next"
                 @current-change="loadList"
                 @size-change="handleSearch"
@@ -557,7 +527,6 @@ import {
   getOperationRoomList,
   getOperationRoomUtilization,
   getOperationScheduleMatrix,
-  getOperationUnfinishedCount,
 } from '@/api/inpatientOperation';
 import {getInpatientListPage} from '@/api/inpatient';
 import {getEmployeeList} from '@/api/system';
@@ -630,7 +599,6 @@ const total = ref(0);
 const pageNum = ref(1);
 const pageSize = ref(DEFAULT_PAGE_SIZE);
 const loading = ref(false);
-const unfinishedCount = ref(0);
 const filters = reactive({
   operationStatus: '',
   surgeonId: '',
@@ -657,26 +625,6 @@ const loadList = async () => {
   } finally {
     loading.value = false;
   }
-};
-const loadUnfinishedCount = async () => {
-  try {
-    const res = await getOperationUnfinishedCount({});
-    unfinishedCount.value = Number(res.data || 0);
-  } catch (error) {
-    console.error('加载未完成手术数失败:', error);
-  }
-};
-/** 每台手术的进行位置（列表里一眼看出卡在哪一步）——纯后端文案拼装，前端不加业务判断 */
-const stageText = (row) => {
-  if (row.operationStatus === 0)
-    return '① 等待手术室排台';
-  if (row.operationStatus === 1)
-    return row.scheduleStage === 1 ? '② 已占位，待审批与定版' : '② 已定版，等待术前核对';
-  if (row.operationStatus === 2)
-    return '③ 已核对，等待上台并登记完成';
-  if (row.operationStatus === 3)
-    return '④ 已完成并回写';
-  return '已取消';
 };
 const handleSearch = () => {
   pageNum.value = 1;
@@ -712,13 +660,6 @@ const openApprove = (row) => {
   approveRow.value = row;
   approveVisible.value = true;
 };
-/** 审批状态着色：待审批要显眼、驳回是红的、通过是绿的（纯展示，不影响按钮可用性） */
-const approvalTextClass = (status) => {
-  if (status === 0) return 'font-medium text-amber-600';
-  if (status === 3) return 'font-medium text-red-600';
-  if (status === 2) return 'text-emerald-700';
-  return 'text-slate-700';
-};
 /** 定版：占位 → 已定版（对外承诺；后端会校验审批与麻醉派工） */
 const handleConfirm = async (row) => {
   try {
@@ -753,7 +694,7 @@ const openFinish = (row) => {
 };
 /** 弹框里任何一次写库之后，列表 + 未完成数 + 打开着的总表都要跟着刷 */
 const refreshAfterChange = async () => {
-  await Promise.all([loadList(), loadUnfinishedCount(), loadMatrixIfOpen()]);
+  await Promise.all([loadList(), loadMatrixIfOpen()]);
 };
 /** 核查签核不改变状态机（未完成数、申请列表的进度都不动），所以只刷列表和总表 */
 const refreshAfterSafety = async () => {
@@ -771,7 +712,7 @@ const handleCancel = async (row) => {
     });
     await cancelOperation({applyId: row.id, cancelReason: value.trim()});
     ElMessage.success('手术申请已取消');
-    await Promise.all([loadList(), loadUnfinishedCount(), loadMatrixIfOpen()]);
+    await Promise.all([loadList(), loadMatrixIfOpen()]);
   } catch (error) {
     if (error === 'cancel' || error === 'close')
       return;
@@ -786,8 +727,6 @@ const openDetail = (row) => {
   detailRow.value = row;
   detailVisible.value = true;
 };
-/** 已完成但缺首页明细/病历锚点 = 链断了。后端已标 stalled，这里显式渲染出来，不静默。 */
-const chainBroken = (row) => row.operationStatus === 3 && (!row.operationId || !row.recordId);
 const statusTagType = (status) => {
   if (status === 0)
     return 'info';
@@ -902,7 +841,7 @@ const onTabChangeUtil = (name) => {
 };
 onMounted(async () => {
   await loadBaseData();
-  await Promise.all([loadList(), loadUnfinishedCount()]);
+  await loadList();
   await openCountFromRoute();
 });
 

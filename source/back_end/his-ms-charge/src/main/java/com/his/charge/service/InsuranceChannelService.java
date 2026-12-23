@@ -391,6 +391,11 @@ public interface InsuranceChannelService {
          * 提示信息（success=true 时也可能有值）：如 3101 事前审核命中的风险条数
          */
         private String warnMsg;
+        /**
+         * 3101 事前审核命中明细（逐条）。落库为 biz_yb_precheck_result，
+         * 结算前回给前端逐条展示，结算后按 rule_code 与局端扣款对账。
+         */
+        private java.util.List<com.his.charge.vo.YbPrecheckHitVO> hits;
     }
 
     @Data
@@ -495,5 +500,10 @@ public interface InsuranceChannelService {
          * false/null = 确定失败（请求未达或医保明确拒绝），可直接按失败处理。
          */
         private Boolean uncertain;
+        /**
+         * 3101 事前审核命中明细（逐条）：窗口据此提示患者/医生，不拦结算。
+         * 为空表示本次事前审核通过或未执行。
+         */
+        private java.util.List<com.his.charge.vo.YbPrecheckHitVO> precheckHits;
     }
 }

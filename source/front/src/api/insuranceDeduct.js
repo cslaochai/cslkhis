@@ -73,3 +73,8 @@ export function paybackDeduct(data) {
 export function cancelDeduct(data) {
     return request.post('/charge/ybDeduct/cancel', data)
 }
+
+// 局端扣款 × 院内事前预警对账（漏检率，事后追规则）
+export function getDeductReconcile(data) {
+    return request.post('/charge/ybDeduct/reconcile', data)
+}

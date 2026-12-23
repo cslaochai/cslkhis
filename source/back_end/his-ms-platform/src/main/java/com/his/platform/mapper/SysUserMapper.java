@@ -91,4 +91,17 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
             "WHERE ep.employee_id = p.employee_id AND er.role_code = #{excludeRoleCode} AND er.del_flag = 0)")
     List<Long> selectEmployeeIdsByPermissionExcludingRole(@Param("permission") String permission,
                                                           @Param("excludeRoleCode") String excludeRoleCode);
+
+    /**
+     * 某员工名下岗位是否被授予指定权限码（计数，排班资质闸用）。
+     *
+     * <p>与 {@link #selectEmployeeIdsByPermission(String)} 同一条关联链，只换成「按人计数」：
+     * 排班保存是单行操作，没必要把全院持码人员捞回来再逐个比对。
+     */
+    @Select("SELECT COUNT(1) FROM sys_menu m " +
+            "INNER JOIN sys_role_menu rm ON m.id = rm.menu_id " +
+            "INNER JOIN sys_employee_post p ON rm.role_id = p.role_id " +
+            "WHERE m.permission = #{permission} AND m.del_flag = 0 " +
+            "AND p.employee_id = #{employeeId}")
+    int countEmployeePermission(@Param("employeeId") Long employeeId, @Param("permission") String permission);
 }

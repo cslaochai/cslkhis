@@ -11,7 +11,7 @@
       </el-form-item>
       <el-form-item label="原因">
         <el-input v-model="form.reason" :rows="2" data-testid="resch-reason" maxlength="200"
-                  placeholder="如：患者外出，顺延一天" type="textarea"/>
+                  placeholder="选填" type="textarea"/>
       </el-form-item>
     </el-form>
     <template #footer>

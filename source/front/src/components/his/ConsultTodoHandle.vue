@@ -44,12 +44,12 @@
       <!-- 动作：待应答 → 接诊；已应答 → 填结论完成（完成即回写住院病历） -->
       <div v-if="detail.canAccept" class="space-y-2 border-t pt-3">
         <el-input v-model="acceptRemark" :rows="2" maxlength="200" placeholder="接诊备注（选填）" show-word-limit type="textarea"/>
-        <el-button v-perm="'ipd:consultation:edit'" :loading="acting" type="primary" @click="doAccept">接诊</el-button>
+        <el-button v-perm="editPerm" :loading="acting" type="primary" @click="doAccept">接诊</el-button>
       </div>
       <div v-else-if="detail.canFinish" class="space-y-2 border-t pt-3">
         <el-input v-model="conclusion" :rows="4" maxlength="1000" placeholder="会诊结论（必填，完成即回写住院病历）"
                   show-word-limit type="textarea"/>
-        <el-button v-perm="'ipd:consultation:edit'" :loading="acting" type="primary" @click="doFinish">完成会诊</el-button>
+        <el-button v-perm="editPerm" :loading="acting" type="primary" @click="doFinish">完成会诊</el-button>
       </div>
       <p v-else-if="detail.consultStatus === 1" class="border-t pt-3 text-xs text-slate-400">
         本次会诊已于 {{ fmtTime(detail.finishTime) }} 完成。
@@ -77,7 +77,9 @@
 import {computed, onMounted, ref} from 'vue';
 import {ElMessage} from 'element-plus';
 import {acceptConsultation, finishConsultation, getConsultationDetail} from '@/api/inpatientConsultation';
+import {acceptNutritionConsult, finishNutritionConsult} from '@/api/nutrition';
 import {closeTodoMessage} from '@/api/system';
+import {hasPerm} from '@/lib/perm';
 import MessageBizInfo from '@/components/his/MessageBizInfo.vue';
 
 const props = defineProps({
@@ -92,6 +94,16 @@ const detail = ref(null);
 const acceptRemark = ref('');
 const conclusion = ref('');
 
+/**
+ * 会诊单挂在业务模块下：没有会诊工作台权限的角色（病区护士长、住院护士等）
+ * 不发这次请求——否则弹框一开就先弹「没有权限访问」，而消息正文与 payload 本来够看。
+ * 收件人已按「持会诊权限」收口，这条只是存量消息与越权场景的兜底。
+ */
+const canReadConsult = computed(() => hasPerm('ipd:consultation:list') || hasPerm('ipd:nutrition:consult'));
+/** 营养会诊（category=2）由营养师承接，接诊/完成走营养会诊自己的接口与权限码 */
+const isNutrition = computed(() => detail.value?.consultCategory === 2);
+const editPerm = computed(() => (isNutrition.value ? 'ipd:nutrition:consultEdit' : 'ipd:consultation:edit'));
+
 const statusTagType = computed(() => {
   const s = detail.value?.consultStatus;
   if (s === 1) return 'success';
@@ -102,7 +114,7 @@ const statusTagType = computed(() => {
 const fmtTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
 
 const load = async () => {
-  if (!props.message?.bizId) return;
+  if (!props.message?.bizId || !canReadConsult.value) return;
   loading.value = true;
   try {
     const res = await getConsultationDetail(props.message.bizId);
@@ -119,7 +131,11 @@ const load = async () => {
 const doAccept = async () => {
   acting.value = true;
   try {
-    await acceptConsultation({consultationId: props.message.bizId, remark: acceptRemark.value.trim()});
+    const payload = {consultationId: props.message.bizId, remark: acceptRemark.value.trim()};
+    if (isNutrition.value)
+      await acceptNutritionConsult(payload);
+    else
+      await acceptConsultation(payload);
     ElMessage.success('已接诊');
     await load();
     emit('processed');
@@ -137,7 +153,11 @@ const doFinish = async () => {
   }
   acting.value = true;
   try {
-    await finishConsultation({consultationId: props.message.bizId, conclusion: conclusion.value.trim()});
+    const payload = {consultationId: props.message.bizId, conclusion: conclusion.value.trim()};
+    if (isNutrition.value)
+      await finishNutritionConsult(payload);
+    else
+      await finishConsultation(payload);
     ElMessage.success('会诊已完成，结论已回写病历');
     await load();
     emit('processed');

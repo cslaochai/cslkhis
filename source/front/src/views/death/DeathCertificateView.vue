@@ -76,6 +76,11 @@
             <el-option v-for="d in dict.certStatus" :key="d.dictValue" :label="d.dictLabel"
                        :value="Number(d.dictValue)"/>
           </el-select>
+          <el-select v-model="cq.reportStatus" clearable data-testid="cert-filter-report" placeholder="上报状态"
+                     style="width:130px" @change="onCertReportFilter">
+            <el-option v-for="d in dict.reportStatus" :key="d.dictValue" :label="d.dictLabel"
+                       :value="Number(d.dictValue)"/>
+          </el-select>
           <el-select v-model="cq.deathPlace" clearable data-testid="cert-filter-place" placeholder="死亡地点"
                      style="width:130px">
             <el-option v-for="d in dict.place" :key="d.dictValue" :label="d.dictLabel" :value="Number(d.dictValue)"/>
@@ -92,6 +97,11 @@
           <el-button :icon="Search" data-testid="cert-search" type="primary" @click="cq.pageNum = 1; loadCerts()">查询
           </el-button>
           <el-button :icon="Refresh" data-testid="cert-reset" @click="resetCert">重置</el-button>
+          <!-- 死因监测直报的唯一入口就在这张台账：逾期催报 + 行内「上报」，不再单开一个重复页签 -->
+          <div class="flex-1"/>
+          <el-button v-perm="'ipd:deathCertificate:report'" :icon="Warning" :loading="notifying"
+                     data-testid="cert-notify" type="warning" @click="onNotify">逾期催报
+          </el-button>
         </div>
         <el-table v-loading="cLoading" :data="cRows" border data-testid="cert-table" size="small" stripe data-fill-table :height="tableMaxHeight">
           <el-table-column label="证明编号" min-width="160">
@@ -139,10 +149,16 @@
                     class="ml-1 text-xs text-slate-400">余 {{ row.remainHours }}h</span>
             </template>
           </el-table-column>
+          <el-table-column label="上报回执" min-width="180">
+            <template #default="{ row }">
+              {{ row.reportTime ? fmt(row.reportTime) : '' }} {{ row.reportNo || '' }}
+              <div v-if="row.reportError" class="text-xs text-red-500">{{ row.reportError }}</div>
+            </template>
+          </el-table-column>
           <el-table-column label="打印" width="70">
             <template #default="{ row }">{{ row.printCount ?? 0 }} 次</template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="300">
+          <el-table-column fixed="right" label="操作" width="340">
             <template #default="{ row }">
               <OpCell :actions="opActions(row)"/>
             </template>
@@ -240,75 +256,6 @@
                        :total="rTotal" class="mt-3" data-testid="reg-pagination"
                        layout="total, sizes, prev, pager, next"
                        @current-change="loadRegisters" @size-change="rq.pageNum = 1; loadRegisters()"/>
-      </el-tab-pane>
-
-      <!-- 页签 4：死因监测上报（已开具证的直报台账；上报唯一入口，证明台账不再重复挂上报动作） -->
-      <el-tab-pane label="死因监测上报" name="report">
-        <div class="mb-3 flex flex-wrap items-center gap-2">
-          <el-input v-model="mq.keyword" clearable data-testid="rep-keyword" placeholder="证明编号/死者/根本死因"
-                    style="width:220px" @keyup.enter="mq.pageNum = 1; loadReport()"/>
-          <el-select v-model="mq.reportStatus" clearable data-testid="rep-filter-status" placeholder="上报状态"
-                     style="width:130px" @change="onReportOverdue">
-            <el-option v-for="d in dict.reportStatus" :key="d.dictValue" :label="d.dictLabel"
-                       :value="Number(d.dictValue)"/>
-          </el-select>
-          <el-checkbox v-model="mq.overdue" :false-value="0" :true-value="1" data-testid="rep-filter-overdue"
-                       @change="onReportOverdue">只看逾期
-          </el-checkbox>
-          <el-button :icon="Search" data-testid="rep-search" type="primary" @click="mq.pageNum = 1; loadReport()">查询
-          </el-button>
-          <div class="flex-1"/>
-          <el-button v-perm="'ipd:deathCertificate:report'" :icon="Warning" :loading="notifying" data-testid="rep-notify"
-                     type="warning" @click="onNotify">
-            逾期催报（每日一次，幂等）
-          </el-button>
-        </div>
-        <el-table v-loading="mLoading" :data="mRows" border data-testid="rep-table" size="small" stripe data-fill-table :height="tableMaxHeight">
-          <el-table-column label="证明编号" min-width="160" prop="certNo"/>
-          <el-table-column label="死者" min-width="100" prop="patientName"/>
-          <el-table-column label="根本死因" min-width="170">
-            <template #default="{ row }">{{ row.underlyingIcdCode || '未编码' }} {{
-                row.underlyingIcdName || ''
-              }}
-            </template>
-          </el-table-column>
-          <el-table-column label="签发时间" min-width="150">
-            <template #default="{ row }">{{ fmt(row.issueTime) }}</template>
-          </el-table-column>
-          <el-table-column label="上报时限" min-width="160">
-            <template #default="{ row }">
-              <span :class="row.overdue ? 'text-red-600' : ''">{{ fmt(row.reportDeadline) }}</span>
-              <span v-if="row.overdue"
-                    class="ml-1 text-xs text-red-600">逾期 {{ Math.max(0, -Math.trunc(Number(row.remainHours) / 24)) }} 天</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="上报状态" width="100">
-            <template #default="{ row }">
-              <el-tag :type="reportTag(Number(row.reportStatus))">{{ reportStatusText(row.reportStatus) }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="上报时间/回执号" min-width="200">
-            <template #default="{ row }">{{ fmt(row.reportTime) }} {{ row.reportNo || '' }}</template>
-          </el-table-column>
-          <el-table-column label="失败原因" min-width="160" show-overflow-tooltip>
-            <template #default="{ row }"><span class="text-red-500">{{ row.reportError || '' }}</span></template>
-          </el-table-column>
-          <el-table-column fixed="right" label="操作" width="180">
-            <template #default="{ row }">
-              <el-button :icon="CircleCheck" link v-if="Number(row.certStatus) === CS.ISSUED && Number(row.reportStatus) !== 2"
-                         v-perm="'ipd:deathCertificate:report'" :data-testid="'rep-report-' + row.certNo"
-                         type="warning" @click.stop="onReport(row)">上报
-              </el-button>
-              <el-button :icon="View" link type="primary" :data-testid="'rep-detail-' + row.certNo" @click.stop="showCertPayload(row)">
-                报文详情
-              </el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-        <el-pagination v-model:current-page="mq.pageNum" v-model:page-size="mq.pageSize" :page-sizes="PAGE_SIZES"
-                       :total="mTotal" class="mt-3" data-testid="rep-pagination"
-                       layout="total, sizes, prev, pager, next"
-                       @current-change="loadReport" @size-change="mq.pageNum = 1; loadReport()"/>
       </el-tab-pane>
     </el-tabs>
 
@@ -621,11 +568,10 @@ import OpCell from '@/components/his/OpCell.vue';
 /**
  * 死亡证明与死亡登记（菜单 318 / 路由 /death-certificate，后端 his-patient /patient/death）
  *
- * 四个页签对应四件事，全部数据驱动、无一处写死：
+ * 三个页签对应三件事，全部数据驱动、无一处写死：
  *   待开证榜 = 欠账榜（已办死亡离院却没有有效证明，不拦出院但一直挂着）；
- *   证明台账 = 填写→审核→签发→打印→作废重开（法定文书，开具后禁改）；
- *   死亡登记 = 院内处置闭环（非疾病/死因不明必须先报公安才让确认）；
- *   死因监测上报 = 已开具证的直报台账：组装报文（不调对方接口，只留痕给人照抄）+ 回执号 + 逾期催报。
+ *   证明台账 = 填写→审核→签发→打印→作废重开，以及死因监测上报与回执（唯一入口，勾「只看逾期未报」即直报待办队列）；
+ *   死亡登记 = 院内处置闭环（非疾病/死因不明必须先报公安才让确认）。
  * 权限按岗位切开：医生填写/打印（:add / :print）、科主任审核（:audit）、
  * 医务科盖章签发与作废重开（:issue / :void）、统计上报员直报（:report）。
  * 口径：时限/逾期/剩余小时全由后端算（overdue/remainHours），页面只渲染不自己比时间；
@@ -675,6 +621,8 @@ const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const CS = {DRAFT: 1, AUDITED: 2, ISSUED: 3, VOID: 4}
 const RS = {DRAFT: 1, DONE: 2, VOID: 3}
+/** 上报状态（DeathCertReportEnum）：未上报 / 已上报 / 上报失败 */
+const RPT = {NONE: 1, DONE: 2, FAILED: 3}
 const PLACE_IN_HOSPITAL = 1
 
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({
@@ -750,7 +698,7 @@ const statCards = computed(() => [
 ])
 
 const tab = ref('pending')
-const reloadAll = () => Promise.all([loadStats(), loadPending(), loadCerts(), loadRegisters(), loadReport()])
+const reloadAll = () => Promise.all([loadStats(), loadPending(), loadCerts(), loadRegisters()])
 
 // ---------------- 页签 1：待开证榜 ----------------
 const pq = reactive({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, keyword: '', startDate: null, endDate: null})
@@ -782,7 +730,7 @@ const resetPending = () => {
 
 // ---------------- 页签 2：证明台账 ----------------
 const cq = reactive({
-  pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, keyword: '', certStatus: null, deathPlace: null,
+  pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, keyword: '', certStatus: null, reportStatus: null, deathPlace: null,
   deathDeptId: null, startDate: null, endDate: null, overdue: 0,
 })
 const cRows = ref([])
@@ -807,6 +755,7 @@ const resetCert = () => {
   Object.assign(cq, {
     keyword: '',
     certStatus: null,
+    reportStatus: null,
     deathPlace: null,
     deathDeptId: null,
     startDate: null,
@@ -817,6 +766,10 @@ const resetCert = () => {
   loadCerts()
 }
 const onCertOverdue = () => {
+  cq.pageNum = 1;
+  loadCerts()
+}
+const onCertReportFilter = () => {
   cq.pageNum = 1;
   loadCerts()
 }
@@ -856,38 +809,6 @@ const resetRegister = () => {
     pageNum: 1
   })
   loadRegisters()
-}
-
-// ---------------- 页签 4：死因监测上报（只看已开具的证，口径与台账分开两套查询） ----------------
-const mq = reactive({
-  pageNum: 1,
-  pageSize: DEFAULT_PAGE_SIZE,
-  keyword: '',
-  reportStatus: null,
-  certStatus: CS.ISSUED,
-  overdue: 0
-})
-const mRows = ref([])
-const mTotal = ref(0)
-const mLoading = ref(false)
-const loadReport = async () => {
-  mLoading.value = true
-  try {
-    const res = await getCertListPage({...mq})
-    if (res.code === 200) {
-      mRows.value = res.data?.records || [];
-      mTotal.value = res.data?.total || 0
-    } 
-  } catch (e) {
-    console.error(e);
-    
-  } finally {
-    mLoading.value = false
-  }
-}
-const onReportOverdue = () => {
-  mq.pageNum = 1;
-  loadReport()
 }
 
 // ---------------- 证明表单 ----------------
@@ -1390,6 +1311,8 @@ onMounted(async () => {
 const opActions = (row) => [
   {label: '详情', icon: View, testid: 'cert-detail-' + row.certNo, on: () => showCertDetail(row)},
   {label: '报文', icon: Document, show: Number(row.certStatus) === CS.ISSUED, testid: 'cert-payload-' + row.certNo, on: () => showCertPayload(row)},
+  // 死因监测上报唯一入口：已签发且还没报成功的证，报完自动弹报文（不调对方接口）
+  {label: '上报', icon: Warning, type: 'warning', show: (Number(row.certStatus) === CS.ISSUED) && (Number(row.reportStatus) !== RPT.DONE) && hasPerm('ipd:deathCertificate:report'), testid: 'cert-report-' + row.certNo, on: () => onReport(row)},
   {label: '修改', icon: Edit, type: 'primary', show: (certEditable(row)) && (hasPerm('ipd:deathCertificate:add')), testid: 'cert-edit-' + row.certNo, on: () => openCertEdit(row.id)},
   {label: '审核', icon: CircleCheck, type: 'primary', show: (Number(row.certStatus) === CS.DRAFT) && (hasPerm('ipd:deathCertificate:audit')), testid: 'cert-audit-' + row.certNo, on: () => onAudit(row)},
   {label: '签发', icon: EditPen, type: 'success', show: (Number(row.certStatus) === CS.AUDITED) && (hasPerm('ipd:deathCertificate:issue')), testid: 'cert-issue-' + row.certNo, on: () => onIssue(row)},

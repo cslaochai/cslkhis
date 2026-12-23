@@ -5,6 +5,7 @@ import com.his.charge.dto.*;
 import com.his.charge.service.YbDeductNoticeService;
 import com.his.charge.vo.DeductNoticeDetailVO;
 import com.his.charge.vo.DeductNoticeListVO;
+import com.his.charge.vo.DeductReconcileVO;
 import com.his.charge.vo.DeductSummaryVO;
 import com.his.common.base.PageResult;
 import com.his.common.base.Result;
@@ -57,6 +58,17 @@ public class YbDeductNoticeController {
     @GetMapping("/summary")
     public Result<DeductSummaryVO> summary() {
         return Result.success(ybDeductNoticeService.summary());
+    }
+
+    /**
+     * 局端扣款 × 院内事前预警对账，算漏检率（事后追规则）。
+     * 用于医保扣款页「漏检分析」：扣了钱但院端从没提示过的规则就是规则缺口。
+     */
+    @PreAuthorize("hasAuthority('finance:insuranceDeduct:list')")
+    @Operation(summary = "扣款对账（事前预警命中 / 漏检 / 漏检率）")
+    @PostMapping("/reconcile")
+    public Result<DeductReconcileVO> reconcile(@Valid @RequestBody DeductReconcileQueryDTO queryDTO) {
+        return Result.success(ybDeductNoticeService.reconcile(queryDTO));
     }
 
     /**

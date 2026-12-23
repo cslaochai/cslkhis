@@ -68,13 +68,18 @@ public interface BizOperationApplyMapper extends BaseMapper<BizOperationApply> {
                 AND c.apply_dept_id IN
                 <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>
               </if>
+              <!-- 手术室护士：只看指派给自己（巡回或洗手）的台，不看全院排期 -->
+              <if test="nurseEmployeeId != null">
+                AND (c.circulating_nurse_id = #{nurseEmployeeId} OR c.scrub_nurse_id = #{nurseEmployeeId})
+              </if>
             ORDER BY FIELD(c.operation_status, 0, 1, 2, 3, 4),
                      c.planned_start_time IS NULL, c.planned_start_time ASC, c.id DESC
             </script>
             """)
     IPage<OperationApplyVO> selectApplyPage(IPage<OperationApplyVO> page,
                                             @Param("q") OperationApplyPageQueryDTO query,
-                                            @Param("deptIds") List<Long> deptIds);
+                                            @Param("deptIds") List<Long> deptIds,
+                                            @Param("nurseEmployeeId") Long nurseEmployeeId);
 
     /**
      * 手术申请详情
@@ -322,7 +327,8 @@ public interface BizOperationApplyMapper extends BaseMapper<BizOperationApply> {
     @Select("""
             SELECT c.id, c.operation_room, c.planned_start_time, c.planned_end_time,
                    c.patient_name, c.apply_no, c.surgeon_name,
-                   c.circulating_nurse_name, c.scrub_nurse_name, c.operation_status
+                   c.circulating_nurse_name, c.scrub_nurse_name, c.operation_status,
+                   c.surgeon_id, c.anesthetist_id, c.circulating_nurse_id, c.scrub_nurse_id
             FROM biz_operation_apply c
             WHERE c.del_flag = 0
               AND c.operation_status <> 4

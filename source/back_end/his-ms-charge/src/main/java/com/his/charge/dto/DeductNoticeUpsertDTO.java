@@ -91,6 +91,16 @@ public class DeductNoticeUpsertDTO {
     private String violationDesc;
 
     /**
+     * 局端审核规则编码（mif_precheck_result.rule_code 等；留空则事后无法归因到院内预警）
+     */
+    private String auditRuleCode;
+
+    /**
+     * 局端审核/扣款单号（跨端对账键）
+     */
+    private String externalAuditNo;
+
+    /**
      * 扣款金额（>0）
      */
     @NotNull(message = "扣款金额不能为空")

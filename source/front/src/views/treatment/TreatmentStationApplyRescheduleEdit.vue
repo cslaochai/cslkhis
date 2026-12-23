@@ -1,9 +1,6 @@
 <template>
   <!-- 疗程重排（未打任何一次卡时） -->
   <el-dialog v-model="visible" :title="`重排疗程：${target?.applyNo || ''}`" width="480px">
-    <div class="text-xs text-gray-500 mb-3">
-      还没有打过任何一次卡，因此可以整体改次数/间隔/开始日；旧排期会被重建。已开始或已产生计费痕迹的疗程只能逐次改期。
-    </div>
     <el-form label-width="88px">
       <el-form-item label="总次数">
         <el-input-number v-model="form.totalTimes" :max="60" :min="1" controls-position="right"/>

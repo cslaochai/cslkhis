@@ -98,6 +98,16 @@ public class DeductNoticeListVO {
     private String violationDesc;
 
     /**
+     * 局端审核规则编码（事后与院内事前预警对账的键）
+     */
+    private String auditRuleCode;
+
+    /**
+     * 局端审核/扣款单号（跨端对账键）
+     */
+    private String externalAuditNo;
+
+    /**
      * 扣款金额
      */
     private BigDecimal deductAmount;

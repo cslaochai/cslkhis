@@ -48,7 +48,7 @@
         <el-col :span="12">
           <el-form-item label="处置部位" required>
             <el-input v-model="form.bodyPart" data-testid="open-body-part" maxlength="100"
-                      placeholder="如：左小腿外侧"/>
+                      placeholder="选填"/>
           </el-form-item>
         </el-col>
       </el-row>
@@ -56,13 +56,13 @@
         <el-col :span="12">
           <el-form-item label="临床诊断">
             <el-input v-model="form.diagnosis" data-testid="open-diagnosis" maxlength="200"
-                      placeholder="如：术后切口感染"/>
+                      placeholder="选填"/>
           </el-form-item>
         </el-col>
         <el-col :span="12">
           <el-form-item label="备注">
             <el-input v-model="form.remark" data-testid="open-remark" maxlength="200"
-                      placeholder="如：隔日换药"/>
+                      placeholder="选填"/>
           </el-form-item>
         </el-col>
       </el-row>
@@ -71,7 +71,6 @@
       <span class="text-sm text-gray-600" data-testid="open-plan">
         待缴费 {{ money(planAmount) }}（{{ form.totalTimes }} 次 × {{ money(priceOf(form.treatmentItemId)) }}）
       </span>
-      <span class="text-xs text-gray-400">处置类一次一单：总次数填 1；只有理疗、康复这类疗程才按次数排期</span>
     </div>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
@@ -91,8 +90,7 @@
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import PatientSelect from '@/components/his/PatientSelect.vue';
-import request from '@/api/request';
-import {getTreatmentItemSelectList, treatmentApplyUpsert} from '@/api/treatment';
+import {getTreatmentItemSelectList, getTreatmentRegistSelectList, treatmentApplyUpsert} from '@/api/treatment';
 import {STATION_KIND_TREATMENT, money, today} from '@/lib/treatment';
 
 const props = defineProps({modelValue: Boolean});
@@ -139,12 +137,12 @@ const loadRegists = async (patientId) => {
   form.registId = null;
   if (!patientId) return;
   try {
-    const res = await request.get('/appoint/listPage', {params: {patientId, pageNum: 1, pageSize: 20}});
+    const res = await getTreatmentRegistSelectList(patientId);
     if (res.code === 200) {
-      // 已退号（regist_status=5）的就诊不能挂治疗，后端会拒，这里直接不给选
-      form.registOptions = (res.data?.records || []).filter((r) => Number(r.registStatus) !== 5);
+      // 已退号（regist_status=5）的就诊不能挂治疗，后端已过滤，这里再兜一层
+      form.registOptions = (res.data || []).filter((r) => Number(r.registStatus) !== 5);
       if (!form.registOptions.length) {
-        ElMessage.warning('该患者没有可开治疗的就诊记录（已退号的已过滤）');
+        ElMessage.warning('该患者没有可开治疗的就诊记录');
       }
     }
   } catch (e) {
@@ -157,7 +155,7 @@ const submit = async () => {
   if (!form.registId) return ElMessage.warning('请先选择患者与本次就诊');
   if (!form.treatmentItemId) return ElMessage.warning('请选择治疗项目');
   if (!form.startDate) return ElMessage.warning('请选择疗程开始日期');
-  if (!form.bodyPart.trim()) return ElMessage.warning('请填写处置部位（护士按部位执行）');
+  if (!form.bodyPart.trim()) return ElMessage.warning('请填写处置部位');
   form.saving = true;
   try {
     const res = await treatmentApplyUpsert({

@@ -940,6 +940,17 @@ grep -E "(//|\*+ ).*\b(biz|sys)_[a-z_]{3,}" --include=*.java -rn source/back_end
   3. **测完就还**：进程退出 + `Get-NetTCPConnection -LocalPort <p> -State Listen` 无输出 + 临时 log/pid 删掉；
      `npm run dev` 会拉子 node 进程，按端口反查 pid 后整树 `Stop-Process -Id <pid> -Force`，别只杀父进程。
      同一任务内多次重启沿用自己那个号；任务结束仍占着端口 = 任务未完成。
+- **「撞端口」只有一个正确反应：换到自己号段**。2026-12-23 早实况（5 次启动 3 次违规，别再重演）：`8080 already in use`
+  → 停掉占用者抢 8080 → 撞 `8099`（chaipay 的）→ 换 `8111` 起成功但 `18080` 被占。三条硬规则：
+  1. **`--server.port=182xx` 必须同时给 `--management.server.port=182xx+1`**。只写主端口时 actuator 走 `application.yml` 默认
+     `18080`，主端口挑个「看着没人用的」8111 也照样顶掉 cslk 自己的管理端口。
+  2. **任何登记端口报 already in use，不许查谁占的、不许停它**，直接 `182xx+1` 重来；连续两次撞端口就停下问用户。
+     也禁止换 `8111`/`8099` 这类「表里没写但兄弟项目在用」的号——表未列 ≠ 空闲。
+  3. **起实例前先收拾自己上一轮**：`netstat -ano | findstr :182` 反查 pid 先停掉，别叠进程；`mvn clean install` 会清空
+     `his-web/target`（连带 `his-backend.jar`），跑完不论成败都要自己确认 jar/端口/临时 log 收干净。
+  4. **停进程会触发链式启动，停完必须立刻复查端口**：`mvn … ; java -jar …` 这类多语句链被 `Stop-Process` 打断后仍会往下走——实测
+     停掉 mvn 一分钟后冒出 `java -jar his-backend.jar`（无端口参数 → 直接占 8080+18080，抢的还是用户的）。所以「我停 A」不能变成
+     「B 占了用户的端口」：每停一个进程就 `netstat` 复查登记号段，溅出来的实例一并收掉再继续。
 - **启动命令**（端口写命令上，不进 `vite.config.js` / `application-*.yml` 默认值）：
   ```powershell
   # 后端
@@ -947,25 +958,38 @@ grep -E "(//|\*+ ).*\b(biz|sys)_[a-z_]{3,}" --include=*.java -rn source/back_end
   # 前端：VITE_API_TARGET 不设就退回 8080，等于借了用户的实例
   $env:VITE_API_TARGET='http://localhost:18200'; npm run dev -- --port 13200 --strictPort
   ```
-- **本机已登记端口（全部不许 AI 占、不许停）**：
+- **本项目涉及的全部端口一律禁占、禁停（不只 8080；前端、后端、依赖实例、容器、本机工具都算）**。下表是唯一清单，任何一行探到
+  LISTENING 就换号走人，不许查是谁占的、更不许停：
 
-  | 项目 | 后端 | 前端 |
+  | 类别 | 端口 | 出处 |
   |---|---|---|
-  | `cslk`（本项目） | 8080 + actuator 18080 | 3000 |
-  | `csmis` | 8090 | 3100 |
-  | `csmig` | 8091 | 5174 |
-  | `csssl` | 8092 | 5175 |
-  | `cssimlab` | 18082 | 3200 |
-  | `cshsui` | — | 3211 |
-  | `chaipay` | 8099 | 5176 / 5177（商户端） |
-  | `chai_bank` | 8096 | 5179 |
-  | `csa-fault` | 18090 | 3101 |
-  | `medlens` / `yupi` / `xzyl` / `hn_biz_mes` | 8081（yupi） | 3000 / 3000 / 8000 / 5173 |
+  | **cslk 自己（用户常驻三件套）** | **8080** 后端、**18080** actuator（`HIS_MGMT_PORT`）、**3000** 前端 | `his-web/…/application.yml` `server.port` + `management.server.port`；`source/front/vite.config.js` `server.port` |
+  | 本项目要调的兄弟实例（停一个 = 本项目当场断链） | 8091 MIG `/mig`、8092 SSL `/ssl`、8099 chaipay `/openapi/chaipay`（回调还打回 8080）、18082 simlab | `application-dev.yml` 各 `base-url` / `gateway-url` / `notify-url` |
+  | 本项目依赖的中间件 | 3306 MySQL、6379 Redis、1883 EMQX、6041 TDengine(REST)、9876 RocketMQ NameServer、19530 Milvus(gRPC)、11434 LLM(`192.168.0.101`) | `application-dev.yml`、`config/domain/his-ai.yml` |
+  | 部署 / 容器宿主端口 | 8009 his-backend 容器、3100 his-front 容器、8012 csssl CA（pro profile `host.docker.internal:8012`） | `docker/docker-compose.yml`、`application-pro.yml`、`施工手册/…/部署手册.md` §2 端口占用表 |
+  | 兄弟项目常驻（一端口一条命，逐项见下） | 见下表 | 各仓库 `application.yml` / `vite.config.js` / `docker-compose.yml` 实读 |
+  | 本机工具 | mphelper 4018/12900、Weixin 8011/14013-14023、WorkBuddy 18488、IDEA 调试 6189 | 本机已登记 |
 
-  另有中间件与网关：MySQL 3306、Redis 6379、EMQX 1883、TDengine 6041、Milvus 19530；`mphelper` 4018/12900、Weixin 8011/14013-14023、
-  WorkBuddy 18488、IDEA 6189。表里没写的号段先探再用，探不到也不等于永久空闲。
-- **外部依赖都在 `192.168.88.132`**：MySQL 3306、Redis、EMQX 1883、TDengine 6041（REST）、Milvus 19530；本机另有
-  simlab `18082`、SSL 网关 `8092`、MIG 网关 `8091`（见 `application-dev.yml` 的 base-url）——这三个是**本项目要调的对方实例**，更不许停。
+- **平级项目端口（2026-12-23 从各仓库配置实读，同样禁占禁停）**：范围只到 `E:\work_source\his_cslk\` 下的平级目录，
+  **`E:\work_source\` 那一层（yupi / medlens / xzyl / hn_biz_mes / flycheck…）不属本机验证范围，不要扫、不要列**。
+  **改端口前先 grep 对方仓库，别照本表抄死**：
+
+  | 项目 | 后端 | 前端 | 容器宿主（docker-compose） |
+  |---|---|---|---|
+  | `cslk`（本项目） | 8080 + actuator 18080 | 3000 | 8009 / 3100 |
+  | `csmis` 医保局端 | 8090 | 3100 | 8010 / 3200 |
+  | `csmig` 医保前置 | 8091 | 5174 | 8011 / 3300 |
+  | `csssl` CA/SSL 网关 | 8092 | 5175 | 8012 / 3400 |
+  | `cssimlab` 仿真实验室 | 18082 | 3200 | — |
+  | `cshsui` | —（纯前端） | 3211 | — |
+  | `chaipay` 支付 | 8099 | 5176 / 5177（商户端，`vite --port 5177`，preview 4177） | — |
+  | `chai_bank` | 8096 | 5179 | — |
+  | `csa-fault` 医保基金监管 | 18090 | 3101 | 3102 |
+
+  ⚠ `3200` 同时是 cssimlab 前端与 csmis 容器宿主端口，别再往里挤第三个用途。**AI 唯一可用号段：后端 `18200–18299`、
+  前端 `13200–13299`**，且必须与上表任何一行都不冲突。表里没写的数字也要先探再用（探不到 ≠ 永久空闲）。
+  反例：`8111` 主端口「看着无害」顶掉了本项目 18080；`8099` 当成空闲，其实是 chaipay。
+- **外部依赖都在 `192.168.88.132`**：MySQL 3306、Redis、EMQX 1883、TDengine 6041（REST）、Milvus 19530、RocketMQ 9876。
 - dev 库：`192.168.88.132:3306/hn_biz_his`，账号口令见 `施工手册/环境凭据.md`（pymysql 只读/执行均可）。
 - **现存可跑门禁只有 6 个**（其余门禁脚本已删，别再找）：
   ```bash

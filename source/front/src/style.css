@@ -713,6 +713,47 @@ body {
     line-height: 1.6;
 }
 
+/* ---------- 推送通知（站内信 SSE，Header.vue ElNotification） ----------
+   EP 默认 top-right 贴右上角；业务要求「水平居中、垂直贴顶」，与设备告警栈
+   .iot-alarm-stack（top:72px + left:50%）保持一致：
+   · 垂直：EP 只在内联 style 写 top（取自 offset 参数 + 16px GAP_SIZE），Header 传 offset:56 → 实际 72；
+   · 水平：right 来自 .el-notification.right 这个 CSS 类，可覆盖成 left:50%。
+   居中用负 margin-left 而不是 transform：入场/离场动画 .el-notification-fade 本身用
+   transform 做位移，静态 transform 会被动画顶掉，出现「先贴右、再跳到中间」的抖动。
+   负 margin 取 EP 自己的宽度变量，改宽度后居中自动跟着走。 */
+.el-notification.notify-center.right {
+    right: auto;
+    left: 50%;
+    margin-left: calc(var(--el-notification-width, 330px) / -2);
+}
+
+/* 尺寸压一档：单行通知高度 84px → 约 61px。
+   宽度、内边距、标题字号、图标、内容行高全部走 EP 自己的 CSS 变量覆盖，
+   不再逐条改子元素，后面 EP 升版改造型也能跟上。 */
+.el-notification.notify-center {
+    --el-notification-width: 320px;
+    --el-notification-padding: 10px 30px 10px 11px;
+    --el-notification-icon-size: 20px;
+    --el-notification-title-font-size: 14px;
+    --el-notification-group-margin-left: 10px;
+    --el-notification-group-margin-right: 6px;
+    border-radius: 10px;
+}
+
+/* 正文：EP 默认 6px 上距 + 24px 行高，压到 2px + 17px（关掉后单行高度才是 61 而不是 70+） */
+.el-notification.notify-center .el-notification__content {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 17px;
+}
+
+/* 关闭键跟着缩小上移：EP 默认 top:18px 是按 84px 高算的，压扁后会压到正文 */
+.el-notification.notify-center .el-notification__closeBtn {
+    top: 10px;
+    right: 10px;
+    font-size: 13px;
+}
+
 /* ---------- 页面标题通用强调（配合各页面 h1/h2/p） ---------- */
 main p, main span, main div {
     -webkit-tap-highlight-color: transparent;

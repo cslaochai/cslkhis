@@ -84,6 +84,19 @@ public interface SystemFacadeService {
     boolean hasStaffType(Long employeeId, Integer staffType);
 
     /**
+     * 员工名下岗位角色是否被授予指定权限码（排班侧的「排了他，他能不能真干活」闸门）。
+     *
+     * <p>典型用法：门诊出诊行必须持 {@code opd:doctorWorkstation:list}，否则排了班也没有
+     * 医生工作站可用，号源挂上去没人接诊。判的是岗位链（{@code sys_employee_post →
+     * sys_role_menu → sys_menu.permission}），与登录后的菜单口径同源。
+     *
+     * @param employeeId 员工ID
+     * @param permission 权限码（空值返回 false）
+     * @return 员工为空、权限码为空或任一岗位未授权均返回 false
+     */
+    boolean hasPermission(Long employeeId, String permission);
+
+    /**
      * 批量取员工摘要，用于排班与留痕列表把员工ID翻译成姓名。
      *
      * @param employeeIds 员工ID集合（空集合直接返回空列表，不发查询）

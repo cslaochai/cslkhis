@@ -625,6 +625,13 @@ const routes = [
                 component: () => import('@/views/quality/MedicalRecordQcView.vue')
             },
             {
+                // 临床规则维护：术式与性别/适应证/年龄等开单侧拦截规则（医务科维护，病案质控员只读）
+                path: 'qc-rule',
+                name: 'QcRule',
+                component: () => import('@/views/quality/QcRuleView.vue'),
+                meta: {title: '临床规则维护'}
+            },
+            {
                 path: 'medical-record-correction',
                 name: 'EmrCorrection',
                 component: () => import('@/views/medical-record/EmrCorrectionView.vue'),

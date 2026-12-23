@@ -37,10 +37,12 @@ public class InpatientConsultationController {
 
     /**
      * 单条会诊详情：含应答人、结论、回写的病历号与各动作可用性。
-     * 用于会诊工作台点开某条会诊的详情弹框。
+     * 用于会诊工作台点开某条会诊的详情弹框，以及收件箱里会诊邀请/进展就地展开。
+     * <p>{@code ipd:nutrition:consult} 一并放行：营养会诊的收件人是营养科营养师，他们不看住院会诊台账，
+     * 但必须打得开自己收到的那条营养会诊（接诊/完成仍走营养会诊自己的接口与码）。科室数据范围照旧收口。
      */
     @Operation(summary = "会诊详情")
-    @PreAuthorize("hasAuthority('ipd:consultation:list')")
+    @PreAuthorize("hasAnyAuthority('ipd:consultation:list','ipd:nutrition:consult')")
     @GetMapping("/getDetailById")
     public Result<ConsultationVO> getDetailById(@RequestParam Long consultationId) {
         return Result.success(inpatientConsultationService.getDetailById(consultationId));

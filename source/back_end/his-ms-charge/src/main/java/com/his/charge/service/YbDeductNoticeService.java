@@ -4,6 +4,7 @@ package com.his.charge.service;
 import com.his.charge.dto.*;
 import com.his.charge.vo.DeductNoticeDetailVO;
 import com.his.charge.vo.DeductNoticeListVO;
+import com.his.charge.vo.DeductReconcileVO;
 import com.his.charge.vo.DeductSummaryVO;
 import com.his.common.base.PageResult;
 
@@ -26,6 +27,11 @@ public interface YbDeductNoticeService {
      * 台账汇总（卡片数字来自 SQL 聚合）
      */
     DeductSummaryVO summary();
+
+    /**
+     * 局端扣款 × 院内事前预警对账（事后追规则：算漏检率）
+     */
+    DeductReconcileVO reconcile(DeductReconcileQueryDTO queryDTO);
 
     /**
      * 新增/修改草稿（单号服务端生成；仅「待确认」可改）

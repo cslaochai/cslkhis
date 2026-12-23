@@ -36,6 +36,12 @@ export function getTreatmentItemSelectList(params) {
   return request.get('/emr/treatment/item/selectList', { params })
 }
 
+// 代录处置单-本次就诊下拉（按患者取最近挂号，已退号不返回）。
+// 治疗室护士没有挂号/预约权限，不能调 /appoint/listPage（那要 opd:appointments:list、opd:doctorWorkstation:list、opd:todayVisits:list 之一）
+export function getTreatmentRegistSelectList(patientId) {
+  return request.get('/emr/treatment/registSelectList', { params: { patientId } })
+}
+
 // 开单 / 重排疗程（applyId 为空=新开；仅一次卡都没打过时允许重排）
 export function treatmentApplyUpsert(data) {
   return request.post('/emr/treatment/applyUpsert', data)
