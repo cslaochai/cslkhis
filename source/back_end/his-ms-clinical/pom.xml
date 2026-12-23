@@ -31,6 +31,20 @@
             <groupId>com.github.librepdf</groupId>
             <artifactId>openpdf</artifactId>
         </dependency>
+
+        <!-- 死锁重试：@Retryable / @EnableRetry。版本由 spring-boot-starter-parent（3.2.5）托管，
+             故不在此写 <version>、也不用在父 pom dependencyManagement 登记。
+             场景见 EmrServiceImpl#saveMedicalRecord：结诊是一个几十条写语句的长事务，
+             与收费/医技/别的结诊并发时，InnoDB 会挑一个牺牲者回滚（1213），重跑一次即可。 -->
+        <dependency>
+            <groupId>org.springframework.retry</groupId>
+            <artifactId>spring-retry</artifactId>
+        </dependency>
+        <!-- @EnableRetry 需要 AOP 自动代理（PointcutAdvisor 落地），由本 starter 带入 aspectjweaver -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
     </dependencies>
 
     <build>

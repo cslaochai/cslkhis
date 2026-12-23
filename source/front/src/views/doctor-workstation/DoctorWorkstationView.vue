@@ -285,7 +285,7 @@
                   <section ref="chiefSection" class="scroll-mt-3">
                     <div class="mb-2 flex items-center justify-between">
                       <h3 class="text-base font-bold text-slate-800">主诉与病史</h3>
-                      <el-button v-if="!isRecordSubmitted" link type="primary" @click="openExtractDialog">
+                      <el-button :disabled="isRecordSubmitted" link type="primary" @click="openExtractDialog">
                         智能录入
                       </el-button>
                     </div>
@@ -327,13 +327,13 @@
                           <label class="text-sm font-medium text-slate-600">现病史 <span
                               class="text-red-500">*</span></label>
                           <div class="flex items-center gap-1">
-                            <el-button v-if="!isRecordSubmitted" :loading="draftLoading" link type="primary" @click="runDraft">
+                            <el-button :disabled="isRecordSubmitted" :loading="draftLoading" link type="primary" @click="runDraft">
                               AI 草拟
                             </el-button>
-                            <el-button v-if="!isRecordSubmitted" link type="primary" @click="openVoiceDialog">
+                            <el-button :disabled="isRecordSubmitted" link type="primary" @click="openVoiceDialog">
                               语音口述
                             </el-button>
-                            <el-button v-if="!isRecordSubmitted && (!recordForm.presentIllness)" link type="primary"
+                            <el-button :disabled="isRecordSubmitted" v-if="!recordForm.presentIllness" link type="primary"
                                        @click="recordForm.presentIllness = '无'">填写「无」
                             </el-button>
                           </div>
@@ -350,10 +350,10 @@
                             <el-tag v-if="historySources.allergyHistory" size="small" type="info">
                               {{ historySourceLabel('allergyHistory') }}
                             </el-tag>
-                            <el-button v-if="!isRecordSubmitted && (historySources.allergyHistory)" link type="danger"
+                            <el-button :disabled="isRecordSubmitted" v-if="historySources.allergyHistory" link type="danger"
                                        @click="clearPrefilled('allergyHistory')">清除
                             </el-button>
-                            <el-button v-if="!isRecordSubmitted && (!recordForm.allergyHistory)" link type="primary"
+                            <el-button :disabled="isRecordSubmitted" v-if="!recordForm.allergyHistory" link type="primary"
                                        @click="recordForm.allergyHistory = '无'">填写「无」
                             </el-button>
                           </div>
@@ -370,10 +370,10 @@
                               <el-tag v-if="historySources.pastHistory" size="small" type="info">
                                 {{ historySourceLabel('pastHistory') }}
                               </el-tag>
-                              <el-button v-if="!isRecordSubmitted && (historySources.pastHistory)" link type="danger"
+                              <el-button :disabled="isRecordSubmitted" v-if="historySources.pastHistory" link type="danger"
                                          @click="clearPrefilled('pastHistory')">清除
                               </el-button>
-                              <el-button v-if="!isRecordSubmitted && (!recordForm.pastHistory)" link type="primary"
+                              <el-button :disabled="isRecordSubmitted" v-if="!recordForm.pastHistory" link type="primary"
                                          @click="recordForm.pastHistory = '无'">填写「无」
                               </el-button>
                             </div>
@@ -388,10 +388,10 @@
                               <el-tag v-if="historySources.personalHistory" size="small" type="info">
                                 {{ historySourceLabel('personalHistory') }}
                               </el-tag>
-                              <el-button v-if="!isRecordSubmitted && (historySources.personalHistory)" link type="danger"
+                              <el-button :disabled="isRecordSubmitted" v-if="historySources.personalHistory" link type="danger"
                                          @click="clearPrefilled('personalHistory')">清除
                               </el-button>
-                              <el-button v-if="!isRecordSubmitted && (!recordForm.personalHistory)" link type="primary"
+                              <el-button :disabled="isRecordSubmitted" v-if="!recordForm.personalHistory" link type="primary"
                                          @click="recordForm.personalHistory = '无'">填写「无」
                               </el-button>
                             </div>
@@ -406,10 +406,10 @@
                               <el-tag v-if="historySources.familyHistory" size="small" type="info">
                                 {{ historySourceLabel('familyHistory') }}
                               </el-tag>
-                              <el-button v-if="!isRecordSubmitted && (historySources.familyHistory)" link type="danger"
+                              <el-button :disabled="isRecordSubmitted" v-if="historySources.familyHistory" link type="danger"
                                          @click="clearPrefilled('familyHistory')">清除
                               </el-button>
-                              <el-button v-if="!isRecordSubmitted && (!recordForm.familyHistory)" link type="primary"
+                              <el-button :disabled="isRecordSubmitted" v-if="!recordForm.familyHistory" link type="primary"
                                          @click="recordForm.familyHistory = '无'">填写「无」
                               </el-button>
                             </div>
@@ -423,10 +423,10 @@
                               <el-tag v-if="historySources.marriageHistory" size="small" type="info">
                                 {{ historySourceLabel('marriageHistory') }}
                               </el-tag>
-                              <el-button v-if="!isRecordSubmitted && (historySources.marriageHistory)" link type="danger"
+                              <el-button :disabled="isRecordSubmitted" v-if="historySources.marriageHistory" link type="danger"
                                          @click="clearPrefilled('marriageHistory')">清除
                               </el-button>
-                              <el-button v-if="!isRecordSubmitted && (!recordForm.marriageHistory)" link type="primary"
+                              <el-button :disabled="isRecordSubmitted" v-if="!recordForm.marriageHistory" link type="primary"
                                          @click="recordForm.marriageHistory = '无'">填写「无」
                               </el-button>
                             </div>
@@ -445,10 +445,10 @@
                     <div class="mb-2 text-base font-bold text-slate-800">体格检查</div>
                     <div class="space-y-2">
                       <div class="flex items-center justify-end gap-2">
-                        <el-button v-if="!isRecordSubmitted" link size="small" type="primary"
+                        <el-button :disabled="isRecordSubmitted" link size="small" type="primary"
                                    @click="handleExamAllNormal">一键正常
                         </el-button>
-                        <el-button v-if="!isRecordSubmitted" :loading="copyExamLoading" link size="small" type="primary"
+                        <el-button :disabled="isRecordSubmitted" :loading="copyExamLoading" link size="small" type="primary"
                                    @click="handleCopyLastExam">复制上次查体
                         </el-button>
                       </div>
@@ -486,7 +486,7 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">一般情况</label>
-                          <el-button v-if="!isRecordSubmitted && (!recordForm.generalCondition)" link size="small" type="primary"
+                          <el-button :disabled="isRecordSubmitted" v-if="!recordForm.generalCondition" link size="small" type="primary"
                                      @click="recordForm.generalCondition = '正常'">填写「正常」
                           </el-button>
                         </div>
@@ -498,7 +498,7 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">皮肤黏膜</label>
-                          <el-button v-if="!isRecordSubmitted && (!recordForm.skinMucosa)" link size="small" type="primary"
+                          <el-button :disabled="isRecordSubmitted" v-if="!recordForm.skinMucosa" link size="small" type="primary"
                                      @click="recordForm.skinMucosa = '正常'">填写「正常」
                           </el-button>
                         </div>
@@ -510,7 +510,7 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">头颈部</label>
-                          <el-button v-if="!isRecordSubmitted && (!recordForm.headNeck)" link size="small" type="primary"
+                          <el-button :disabled="isRecordSubmitted" v-if="!recordForm.headNeck" link size="small" type="primary"
                                      @click="recordForm.headNeck = '正常'">填写「正常」
                           </el-button>
                         </div>
@@ -522,7 +522,7 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">胸肺</label>
-                          <el-button v-if="!isRecordSubmitted && (!recordForm.chestLung)" link size="small" type="primary"
+                          <el-button :disabled="isRecordSubmitted" v-if="!recordForm.chestLung" link size="small" type="primary"
                                      @click="recordForm.chestLung = '正常'">填写「正常」
                           </el-button>
                         </div>
@@ -534,7 +534,7 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">心脏</label>
-                          <el-button v-if="!isRecordSubmitted && (!recordForm.heart)" link size="small" type="primary"
+                          <el-button :disabled="isRecordSubmitted" v-if="!recordForm.heart" link size="small" type="primary"
                                      @click="recordForm.heart = '正常'">填写「正常」
                           </el-button>
                         </div>
@@ -546,7 +546,7 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">腹部</label>
-                          <el-button v-if="!isRecordSubmitted && (!recordForm.abdomen)" link size="small" type="primary"
+                          <el-button :disabled="isRecordSubmitted" v-if="!recordForm.abdomen" link size="small" type="primary"
                                      @click="recordForm.abdomen = '正常'">填写「正常」
                           </el-button>
                         </div>
@@ -558,7 +558,7 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">脊柱四肢</label>
-                          <el-button v-if="!isRecordSubmitted && (!recordForm.spineLimbs)" link size="small" type="primary"
+                          <el-button :disabled="isRecordSubmitted" v-if="!recordForm.spineLimbs" link size="small" type="primary"
                                      @click="recordForm.spineLimbs = '正常'">填写「正常」
                           </el-button>
                         </div>
@@ -570,7 +570,7 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">神经系统</label>
-                          <el-button v-if="!isRecordSubmitted && (!recordForm.nervousSystem)" link size="small" type="primary"
+                          <el-button :disabled="isRecordSubmitted" v-if="!recordForm.nervousSystem" link size="small" type="primary"
                                      @click="recordForm.nervousSystem = '正常'">填写「正常」
                           </el-button>
                         </div>
@@ -582,7 +582,7 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">专科检查</label>
-                          <el-button v-if="!isRecordSubmitted && (!recordForm.specialistExam)" link size="small" type="primary"
+                          <el-button :disabled="isRecordSubmitted" v-if="!recordForm.specialistExam" link size="small" type="primary"
                                      @click="recordForm.specialistExam = '正常'">填写「正常」
                           </el-button>
                         </div>
@@ -629,14 +629,14 @@
                         <div v-if="recordForm.diagnosisCode"
                              class="mt-1 flex items-center gap-2 text-xs text-slate-400">
                           <span>编码：{{ recordForm.diagnosisCode }}</span>
-                          <el-button v-if="!isRecordSubmitted" link size="small" type="primary" @click="handleAddDiagToTemplate">
+                          <el-button :disabled="isRecordSubmitted" link size="small" type="primary" @click="handleAddDiagToTemplate">
                             <el-icon class="mr-0.5">
                               <Plus/>
                             </el-icon>
                             添加到常用
                           </el-button>
                         </div>
-                        <el-button v-if="!isRecordSubmitted" :loading="icdPredictionLoading" class="mt-1" link size="small" type="primary"
+                        <el-button :disabled="isRecordSubmitted" :loading="icdPredictionLoading" class="mt-1" link size="small" type="primary"
                                    @click="handlePredictIcd">
                           <el-icon class="mr-0.5">
                             <MagicStick/>
@@ -678,7 +678,7 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">辅助检查</label>
-                          <el-button v-if="!isRecordSubmitted && (!recordForm.auxiliaryExam)" link size="small" type="primary"
+                          <el-button :disabled="isRecordSubmitted" v-if="!recordForm.auxiliaryExam" link size="small" type="primary"
                                      @click="recordForm.auxiliaryExam = '暂无'">填写「暂无」
                           </el-button>
                         </div>
@@ -689,7 +689,7 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">治疗方案</label>
-                          <el-button v-if="!isRecordSubmitted && (!recordForm.treatmentPlan)" link size="small" type="primary"
+                          <el-button :disabled="isRecordSubmitted" v-if="!recordForm.treatmentPlan" link size="small" type="primary"
                                      @click="recordForm.treatmentPlan = '遵医嘱'">填写「遵医嘱」
                           </el-button>
                         </div>
@@ -700,7 +700,7 @@
                     </div>
                   </section>
                   <div v-if="isRecordSubmitted"
-                       class="pointer-events-none absolute inset-0 z-20 !mt-0 bg-white/40"></div>
+                       class="pointer-events-none absolute inset-0 z-20 !mt-0 bg-white/25"></div>
                 </div>
               </div>
             </div>

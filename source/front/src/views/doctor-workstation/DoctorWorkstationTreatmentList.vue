@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" destroy-on-close title="我开的处置" width="980px">
+  <el-dialog v-model="visible" destroy-on-close title="我开的处置" width="960px">
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <el-select v-model="query.applyStatus" clearable class="!w-32" placeholder="全部状态">
         <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value"/>
@@ -11,28 +11,22 @@
     </div>
 
     <el-table v-loading="loading" :data="rows" border stripe>
-      <el-table-column label="处置单号" prop="applyNo" min-width="160"/>
-      <el-table-column label="患者" min-width="120">
+      <el-table-column label="处置单号" min-width="200" prop="applyNo" show-overflow-tooltip/>
+      <el-table-column label="患者" min-width="100">
         <template #default="{ row }">{{ row.patientName || '' }}</template>
       </el-table-column>
-      <el-table-column label="项目" prop="itemName" min-width="130" show-overflow-tooltip/>
-      <el-table-column label="部位" prop="bodyPart" min-width="130" show-overflow-tooltip>
+      <el-table-column label="项目" min-width="130" prop="itemName" show-overflow-tooltip/>
+      <el-table-column label="部位" min-width="150" prop="bodyPart" show-overflow-tooltip>
         <template #default="{ row }">{{ row.bodyPart || '—' }}</template>
       </el-table-column>
-      <el-table-column align="center" label="进度" width="80">
+      <el-table-column align="center" label="进度" width="70">
         <template #default="{ row }">{{ row.progressText || '' }}</template>
       </el-table-column>
-      <el-table-column label="开始日期" prop="startDate" width="110"/>
-      <el-table-column label="状态" width="100">
+      <el-table-column label="开始日期" prop="startDate" width="115"/>
+      <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-tag :type="execTag(row.applyStatus)" size="small">{{ row.applyStatusText || '' }}</el-tag>
         </template>
-      </el-table-column>
-      <el-table-column align="center" label="待执行" width="80">
-        <template #default="{ row }">{{ row.pendingTimes ?? '' }}</template>
-      </el-table-column>
-      <el-table-column label="最近执行" min-width="150">
-        <template #default="{ row }">{{ fmtTime(row.executeTime) || '—' }}</template>
       </el-table-column>
     </el-table>
 
@@ -56,7 +50,7 @@ import {computed, reactive, ref, watch} from 'vue';
 import {Search} from '@element-plus/icons-vue';
 import {getMyTreatmentApplyListPage} from '@/api/treatment';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
-import {execTag, fmtTime} from '@/lib/treatment';
+import {execTag} from '@/lib/treatment';
 
 // ------------------------------------------------------------------
 // 我开的处置（门诊医生站）——只读回看：开了哪些处置、做到第几次、还剩几次。

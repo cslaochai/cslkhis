@@ -491,6 +491,7 @@ CREATE TABLE `biz_inspection_apply` (
   KEY `idx_patient_id` (`patient_id`),
   KEY `idx_regist_id` (`regist_id`),
   KEY `idx_record_id` (`record_id`),
+  KEY `idx_regist_record` (`regist_id`, `record_id`),
   KEY `idx_visit_date` (`visit_date`),
   KEY `idx_doctor_id` (`doctor_id`),
   KEY `idx_apply_status` (`apply_status`)

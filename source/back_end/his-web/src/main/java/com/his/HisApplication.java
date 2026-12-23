@@ -4,6 +4,7 @@ import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.metrics.buffering.BufferingApplicationStartup;
+import org.springframework.retry.annotation.EnableRetry;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
@@ -38,6 +39,12 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 })
 @EnableScheduling
 @EnableAsync
+/*
+ * 死锁重试：MySQL 1213（Deadlock found）与 1205（lock wait timeout）是「重跑一次就好」类错误，
+ * 重试拦截器注册在事务拦截器外层（spring-retry 的 order 为 LOWEST_PRECEDENCE-1，事务为 LOWEST_PRECEDENCE），
+ * 所以每次重试都是一次全新的独立事务，不会复用已被 InnoDB 回滚的旧事务。
+ */
+@EnableRetry
 public class HisApplication {
 
     /**

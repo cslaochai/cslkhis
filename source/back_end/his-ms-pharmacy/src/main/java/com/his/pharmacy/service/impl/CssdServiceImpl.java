@@ -23,9 +23,11 @@ import com.his.pharmacy.entity.BizCssdTrace;
 import com.his.common.enums.QualifiedResultEnum;
 import com.his.common.enums.CssdNodeStatusEnum;
 import com.his.pharmacy.mapper.BizCssdPackMapper;
+import com.his.pharmacy.mapper.BizCssdPackTemplateItemMapper;
 import com.his.pharmacy.mapper.BizCssdTraceMapper;
 import com.his.pharmacy.service.CssdService;
 import com.his.pharmacy.vo.CssdApplyResultVO;
+import com.his.pharmacy.vo.CssdPackTemplateItemVO;
 import com.his.pharmacy.vo.CssdPackVO;
 import com.his.pharmacy.vo.CssdTraceVO;
 import com.his.spi.service.DeptScopeService;
@@ -69,11 +71,16 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
     /** 签收能力码：谁能点「签收」谁才收待签收待办，收件人与按钮同源，不另立一套口径 */
     private static final String CSSD_APPLY_PERMISSION = "asset:cssd:apply";
 
+    /** 申请人不在岗时的兜底收件岗位：sys_employee.title 含「护士长」 */
+    private static final String NURSE_HEAD_TITLE = "护士长";
+
     private final DictCacheService dictCacheService;
 
     private final BizCssdPackMapper bizCssdPackMapper;
 
     private final BizCssdTraceMapper bizCssdTraceMapper;
+
+    private final BizCssdPackTemplateItemMapper bizCssdPackTemplateItemMapper;
 
     private final DeptScopeService deptScopeService;
 
@@ -341,7 +348,28 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
 
     public CssdPackVO getDetailById(Long packId) {
         BizCssdPack p = requirePack(packId);
-        return toVo(p, loadTraces(packId));
+        CssdPackVO vo = toVo(p, loadTraces(packId));
+        fillItems(vo);
+        return vo;
+    }
+
+    /**
+     * 详情补包内器械组成：按包名快照反查模板明细，件数合计一并算出。
+     *
+     * <p>只在详情填，列表不填 —— 列表一次几十行，每行多跑一次模板查询纯属浪费。
+     * 模板被删/改名时整块留空（前端显示「未维护器械清单」），不猜、不拿别的包顶上。
+     */
+    private void fillItems(CssdPackVO vo) {
+        if (vo == null || !TextUtil.hasText(vo.getPackName())) {
+            return;
+        }
+        List<CssdPackTemplateItemVO> items = bizCssdPackTemplateItemMapper.selectByPackName(vo.getPackName().trim());
+        if (items == null || items.isEmpty()) {
+            return;
+        }
+        vo.setItems(items);
+        vo.setItemQty(items.stream().map(CssdPackTemplateItemVO::getQuantity)
+                .filter(Objects::nonNull).mapToInt(Integer::intValue).sum());
     }
 
     private BizCssdPack requirePack(Long packId) {
@@ -425,11 +453,15 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
     }
 
     /**
-     * 器械包待签收待办：灭菌合格发放后，投给「包归属科室」的在岗护士，谁当班谁签。
+     * 器械包待签收待办：灭菌合格发放后，一个包只发一条，收件人是「送交这只包的人」。
      *
      * <p>这是跨科室交接的另一端 —— 供应室确认发出、器械车推到病房/手术室门口，
-     * 系统里没有任何人被通知过，包就躺在「已发放」里没人签。收件人按包上的 {@code dept_id} 收口，
-     * 再与 「持 asset:cssd:apply 的人」取交集：页面上谁能点「签收」，谁才收这条待办，按钮与待办同源。
+     * 系统里没有任何人被通知过，包就躺在「已发放」里没人签。
+     *
+     * <p>为什么只发给申请人，不发给全科室：一个手术部在岗且持 {@code asset:cssd:apply} 的有 60 人，
+     * 按科室群发实测一个包就压 60 条待办，科室待办直接淹掉。包是她从台上送出去的，回件也落在她手上，
+     * 她最清楚该交给谁；其余同科室护理岗照旧能在器械包列表里自己签。
+     * 申请人离职或不在岗时退到「本科室在岗的护士长」，再没有人就不发（包状态照常是已发放，日志可查）。
      */
     private boolean sendSignTodo(BizCssdPack p) {
         try {
@@ -449,14 +481,29 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
                 log.warn("[CSSD] 待签收待办未发送：全院没有持 {} 权限的岗位 packNo={}", CSSD_APPLY_PERMISSION, p.getPackNo());
                 return false;
             }
-            List<EmployeeBriefVO> receivers = systemFacadeService.listActiveEmployeesByDept(p.getDeptId())
+            List<EmployeeBriefVO> candidates = systemFacadeService.listActiveEmployeesByDept(p.getDeptId())
                     .stream()
                     .filter(e -> e.getId() != null && Objects.equals(e.getDeptId(), p.getDeptId()))
                     .filter(e -> signers.contains(e.getId()))
                     .toList();
-            if (receivers.isEmpty()) {
+            if (candidates.isEmpty()) {
                 log.warn("[CSSD] 待签收待办未发送：科室 {} 没有人既在岗又持 {} packNo={}",
                         p.getDeptName(), CSSD_APPLY_PERMISSION, p.getPackNo());
+                return false;
+            }
+            EmployeeBriefVO receiver = null;
+            if (TextUtil.hasText(p.getApplyBy())) {
+                String applyBy = p.getApplyBy().trim();
+                receiver = candidates.stream().filter(e -> applyBy.equals(e.getEmpName())).findFirst().orElse(null);
+            }
+            if (receiver == null) {
+                receiver = candidates.stream()
+                        .filter(e -> TextUtil.hasText(e.getTitle()) && e.getTitle().contains(NURSE_HEAD_TITLE))
+                        .findFirst().orElse(null);
+            }
+            if (receiver == null) {
+                log.warn("[CSSD] 待签收待办未发送：申请人 {} 不在 {} 在岗名单，也无在岗护士长 packNo={}",
+                        p.getApplyBy(), p.getDeptName(), p.getPackNo());
                 return false;
             }
             String title = "器械包待签收：" + p.getPackName() + "（" + p.getPackNo() + "）";
@@ -471,11 +518,9 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
             // payload 只装条码：受控值（CSSD+数字），手拼 JSON 不会因包名里的引号串行；
             // 收件箱靠它渲染 chip，点开能一眼看到是哪一只包
             String payload = "{\"packNo\":\"" + p.getPackNo() + "\"}";
-            for (EmployeeBriefVO emp : receivers) {
-                sysMessageService.sendSystemMessage(emp.getId(),
-                        TextUtil.hasText(emp.getEmpName()) ? emp.getEmpName() : "科室",
-                        title, content.toString(), BizTypeEnum.CSSD_SIGN.getType(), bizId, "info", payload, 0);
-            }
+            sysMessageService.sendSystemMessage(receiver.getId(),
+                    TextUtil.hasText(receiver.getEmpName()) ? receiver.getEmpName() : "科室",
+                    title, content.toString(), BizTypeEnum.CSSD_SIGN.getType(), bizId, "info", payload, 0);
             return true;
         } catch (Exception ex) {
             // 同回收待办：投递失败不回滚发放，包状态已经是 6-已发放，科室列表里看得见，收件箱滞后不能把下送卡住

@@ -1,14 +1,27 @@
 <template>
-  <el-dialog v-model="visible" :title="`流转 — ${d.packName || form.packNo}`" width="780px" top="5vh">
+  <el-dialog
+    v-model="visible"
+    :title="`流转 — ${d.packName || form.packName || form.packNo}`"
+    width="900px"
+    top="4vh"
+    class="cssd-adv-dialog">
     <div v-loading="detailLoading">
-      <!-- 包档案：流转的人必须一眼看清「这是谁的包、从哪来、现在到哪了」，否则只能凭条码猜 -->
-      <el-descriptions :column="2" border size="small">
+      <!-- 一、包档案：整只包的身份与去向。流转的人靠它判断这包该不该往下推 -->
+      <div class="cssd-adv-sec-title">
+        <span>包档案</span>
+        <el-tag :type="cssdStatusTag(d.status)" size="small">{{ d.statusText || '—' }}</el-tag>
+      </div>
+      <el-descriptions :column="3" border size="small" class="cssd-adv-desc">
         <el-descriptions-item label="条码">{{ form.packNo }}</el-descriptions-item>
         <el-descriptions-item label="包名">{{ d.packName || '—' }}</el-descriptions-item>
         <el-descriptions-item label="归属科室">{{ d.deptName || '—' }}</el-descriptions-item>
         <el-descriptions-item label="灭菌方式">{{ d.sterilizeMethodText || '—' }}</el-descriptions-item>
-        <el-descriptions-item label="环节">
-          <el-tag :type="cssdStatusTag(d.status)" size="small">{{ d.statusText || '—' }}</el-tag>
+        <el-descriptions-item label="包内器械">
+          <span v-if="d.items && d.items.length">{{ d.items.length }} 项 / {{ d.itemQty }} 件</span>
+          <span v-else class="text-slate-400">未维护清单</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="本环节">
+          <span class="text-slate-500">{{ d.statusText || '—' }}</span>
           <span class="mx-1 text-slate-400">→</span>
           <el-tag type="primary" size="small">{{ form.nextNodeName || '—' }}</el-tag>
         </el-descriptions-item>
@@ -16,20 +29,46 @@
           <span v-if="d.sterilizerNo">{{ d.sterilizerNo }} / {{ d.batchNo || '—' }}</span>
           <span v-else class="text-slate-400">未入灭菌</span>
         </el-descriptions-item>
-        <el-descriptions-item label="来源" :span="2">{{ sourceText }}</el-descriptions-item>
-        <el-descriptions-item v-if="d.diffNote" label="交接差异" :span="2">
+        <el-descriptions-item label="回收批次">
+          <span v-if="d.applyGroupNo">{{ d.applyGroupNo }}</span>
+          <span v-else class="text-slate-400">—</span>
+          <span v-if="d.applyQty" class="ml-2 text-xs text-slate-400">同批 {{ d.applyQty }} 只</span>
+        </el-descriptions-item>
+        <el-descriptions-item label="最近流转">{{ d.lastNodeTime || '—' }}</el-descriptions-item>
+        <el-descriptions-item label="来源" :span="3">{{ sourceText }}</el-descriptions-item>
+        <el-descriptions-item v-if="d.diffNote" label="交接差异" :span="3">
           <span class="text-rose-600">{{ d.diffNote }}</span>
         </el-descriptions-item>
-        <el-descriptions-item label="申请人 / 时间" :span="2">
-          {{ d.applyBy || '—' }}
+        <el-descriptions-item label="送交" :span="d.signBy ? 2 : 3">
+          {{ d.applyBy || '直收' }}
           <span class="ml-2 text-slate-400">{{ d.applyTime || '' }}</span>
+        </el-descriptions-item>
+        <el-descriptions-item v-if="d.signBy" label="签收">
+          {{ d.signBy }}
+          <span class="ml-2 text-slate-400">{{ d.signTime || '' }}</span>
         </el-descriptions-item>
       </el-descriptions>
 
-      <!-- 已走节点：判断能不能往下推的依据，比如灭菌前后、是否曾因不合格退回 -->
-      <div class="mt-4 mb-2 flex items-center gap-2">
-        <span class="text-sm font-medium text-slate-700">已走节点</span>
-        <span class="text-xs text-slate-400">{{ traces.length }} 个</span>
+      <!-- 二、包内器械：回收清点、配包核对都要对着这张单点数 -->
+      <div class="cssd-adv-sec-title mt-4">
+        <span>包内器械</span>
+        <span class="text-xs font-normal text-slate-400">
+          {{ d.items && d.items.length ? `${d.items.length} 项 / 共 ${d.itemQty} 件` : '模板未维护清单' }}
+        </span>
+      </div>
+      <div v-if="d.items && d.items.length" class="cssd-adv-items">
+        <div v-for="it in d.items" :key="it.id" class="cssd-adv-item">
+          <span class="cssd-adv-item-name">{{ it.itemName }}</span>
+          <span v-if="it.spec" class="cssd-adv-item-spec">{{ it.spec }}</span>
+          <span class="cssd-adv-item-qty">×{{ it.quantity }}{{ it.unit || '件' }}</span>
+        </div>
+      </div>
+      <div v-else class="cssd-adv-empty">包名为历史快照，未匹配到模板器械清单；清点以实物为准。</div>
+
+      <!-- 三、已走节点：判断能不能往下推的依据，比如灭菌前后、是否曾因不合格退回 -->
+      <div class="cssd-adv-sec-title mt-4">
+        <span>已走节点</span>
+        <span class="text-xs font-normal text-slate-400">{{ traces.length }} 个</span>
       </div>
       <div class="cssd-adv-trace">
         <div v-for="t in traces" :key="t.id" class="cssd-adv-node">
@@ -42,9 +81,14 @@
             <span class="cssd-adv-node-remark">{{ t.remark }}</span>
           </el-tooltip>
         </div>
+        <div v-if="!traces.length" class="text-xs text-slate-400">尚未产生流转节点</div>
       </div>
 
-      <!-- 本环节：只填这一步真正要写进追溯链的东西 -->
+      <!-- 四、本环节：只填这一步真正要写进追溯链的东西 -->
+      <div class="cssd-adv-sec-title mt-4">
+        <span>本环节</span>
+        <span class="text-xs font-normal text-slate-400">推进到「{{ form.nextNodeName || '—' }}」</span>
+      </div>
       <div class="cssd-adv-form">
         <el-form label-width="96px">
           <el-form-item label="操作人">
@@ -202,6 +246,68 @@ const submitAdvance = async () => {
 </script>
 
 <style scoped>
+.cssd-adv-sec-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+}
+
+/* 标签列宽固定，三列才对齐；否则「灭菌方式」「包内器械」按内容撑开，整块看着东倒西歪 */
+.cssd-adv-desc :deep(.el-descriptions__label) {
+  width: 96px;
+  white-space: nowrap;
+  color: #606266;
+}
+
+.cssd-adv-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  max-height: 108px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border: 1px solid #ebeef5;
+  border-radius: 4px;
+  background: #fafafa;
+}
+
+.cssd-adv-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #e4e7ed;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.cssd-adv-item-name {
+  color: #303133;
+}
+
+.cssd-adv-item-spec {
+  color: #909399;
+}
+
+.cssd-adv-item-qty {
+  color: #1269b5;
+  font-weight: 500;
+}
+
+.cssd-adv-empty {
+  padding: 10px 12px;
+  border: 1px dashed #dcdfe6;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #909399;
+}
+
 .cssd-adv-trace {
   display: flex;
   flex-wrap: wrap;

@@ -135,4 +135,14 @@ public class CssdPackVO {
      * 详情时附带：追溯链（按节点时间正序）
      */
     private List<CssdTraceVO> traces;
+
+    /**
+     * 详情时附带：包内器械组成（按包名取模板明细，模板不存在则为空）
+     */
+    private List<CssdPackTemplateItemVO> items;
+
+    /**
+     * 详情时附带：包内器械合计件数（各行 quantity 之和）
+     */
+    private Integer itemQty;
 }

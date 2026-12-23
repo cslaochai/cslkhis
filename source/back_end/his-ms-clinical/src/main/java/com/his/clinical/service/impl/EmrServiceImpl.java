@@ -42,6 +42,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DeadlockLoserDataAccessException;
+import org.springframework.retry.annotation.Backoff;
+import org.springframework.retry.annotation.Retryable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -1584,7 +1588,18 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
         return names;
     }
 
+    /*
+     * 死锁重试：本方法是一个几十条写语句的长事务（病历/处方/检查检验申请/回填/收费单/病案首页/归档），
+     * 与收费、医技、另一个结诊并发时，InnoDB 会挑一个牺牲者整体回滚（1213），行锁等待超时同理（1205）。
+     * 这类错误重跑即可：事务已整体回滚，重试走的是新事务；重试拦截器在事务拦截器外层，见 HisApplication#@EnableRetry。
+     * 数字列序号（校验、签名、收费单号）会重排，缺号不影响业务。
+     *
+     * 注意：这里只是兜底。2026-12-23 那次死锁的根因是 backfillApplyRecord 的宽 UPDATE 走了 index_merge，
+     * 已由 650 号增量 SQL 的复合索引收敛锁范围（596 把锁 → 8 把），别再退回去。
+     */
     @Override
+    @Retryable(retryFor = {DeadlockLoserDataAccessException.class, CannotAcquireLockException.class},
+            maxAttempts = 3, backoff = @Backoff(delay = 50, multiplier = 2))
     @Transactional(rollbackFor = Exception.class)
     public Long saveMedicalRecord(MedicalRecordSaveDTO recordSaveDTO, boolean isSubmit, String pin) {
         CurrentUser currentUser = UserUtils.getCurrentUser();
