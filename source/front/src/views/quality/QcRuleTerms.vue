@@ -123,4 +123,6 @@ const termActions = (row) => [
   {key: 'del', label: '删除', type: 'danger', danger: true, show: props.canEdit || hasPerm('ipd:qcRule:edit'), on: () => doDelete(row)}
 ];
 
-// 词�
+// 词条保存后由父页面回调刷新（详情/词表两处共用一条刷新入口）
+defineExpose({reload: loadPage});
+</script>

@@ -92,6 +92,7 @@ import {hasPerm} from '@/lib/perm';
 import OpCell from '@/components/his/OpCell.vue';
 import QcRuleEdit from './QcRuleEdit.vue';
 import QcRuleTerms from './QcRuleTerms.vue';
+import QcRuleTermEdit from './QcRuleTermEdit.vue';
 import {listQcRulePage, updateQcRuleStatus} from '@/api/qcRule';
 
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -157,6 +158,19 @@ const openTerms = (row) => {
   termDlg.value = true;
 };
 
+// 词条弹框与词表弹框平级：词表内部不再套 dialog（嵌套 dialog 的关闭动画会卡在 leave 状态）
+const termsRef = ref(null);
+const termEditDlg = ref(false);
+const termEditRow = ref(null);
+const openTermEdit = (row) => {
+  termEditRow.value = row || null;
+  termEditDlg.value = true;
+};
+const onTermSaved = () => {
+  termsRef.value?.reload();
+  loadPage();
+};
+
 // 规则不提供删除：停用即下线，重新启用后原词表照旧生效
 const toggleStatus = (row) => {
   const target = row.status === 1 ? 0 : 1;
@@ -182,4 +196,12 @@ const opActions = (row) => [
   {
     key: 'status',
     label: row.status === 1 ? '停用' : '启用',
-  
+    type: row.status === 1 ? 'danger' : 'success',
+    danger: row.status === 1,
+    show: canEdit.value,
+    on: () => toggleStatus(row)
+  }
+];
+
+onMounted(loadPage);
+</script>
