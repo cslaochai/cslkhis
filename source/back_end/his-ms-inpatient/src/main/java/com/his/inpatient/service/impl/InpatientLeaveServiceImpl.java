@@ -331,6 +331,48 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public void checkOut(InpatientLeaveDTO.CheckOut dto) {
+        BizInpatientLeave leave = requireLeave(dto.getId());
+        if (!Objects.equals(LeaveStatusEnum.APPROVED.getCode(), leave.getLeaveStatus())) {
+            throw new BusinessException("只有「已批准」的请假单能登记离院，当前为「"
+                    + LeaveStatusEnum.getLabel(leave.getLeaveStatus(), "—") + "」");
+        }
+        assertDeptAccessible(leave.getDeptId());
+        // 离院登记发生在患者出门前：人仍在院，已出院的单不能再补登记外出
+        InpatientLeaveVO.Base snapshot = bizInpatientLeaveMapper.selectAdmissionBase(leave.getAdmissionId());
+        if (snapshot == null || !Objects.equals(snapshot.getAdmitStatus(), AdmitStatusEnum.IN_HOSPITAL.getCode())) {
+            throw new BusinessException("患者已不在院，不能登记离院");
+        }
+        leave.setActualLeaveTime(dto.getActualLeaveTime() == null ? TimeUtil.nowSeconds() : dto.getActualLeaveTime());
+        leave.setRemark(TextUtil.cutToNull(dto.getRemark(), REASON_MAX));
+        leave.setLeaveStatus(LeaveStatusEnum.LEFT_HOSPITAL.getCode());
+        saveLeave(leave, false);
+        log.info("住院请假单已登记离院 leaveNo={} actualLeaveTime={}", leave.getLeaveNo(), leave.getActualLeaveTime());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void checkIn(InpatientLeaveDTO.CheckIn dto) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        BizInpatientLeave leave = requireLeave(dto.getId());
+        if (!Objects.equals(LeaveStatusEnum.LEFT_HOSPITAL.getCode(), leave.getLeaveStatus())) {
+            throw new BusinessException("只有「已离院」的请假单能登记回院，当前为「"
+                    + LeaveStatusEnum.getLabel(leave.getLeaveStatus(), "—") + "」");
+        }
+        assertDeptAccessible(leave.getDeptId());
+        leave.setActualReturnTime(dto.getActualReturnTime() == null ? TimeUtil.nowSeconds() : dto.getActualReturnTime());
+        leave.setReturnNote(TextUtil.cutToNull(dto.getReturnNote(), REASON_MAX));
+        leave.setReturnBy(TextUtil.cutToNull(operatorUser.getRealName(), 64));
+        leave.setLeaveStatus(LeaveStatusEnum.RETURNED.getCode());
+        saveLeave(leave, false);
+        log.info("住院请假单已回院销假 leaveNo={} actualReturnTime={}", leave.getLeaveNo(), leave.getActualReturnTime());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public void print(InpatientLeaveDTO.Print dto) {
         CurrentUser operatorUser = UserUtils.getCurrentUser();
         if (operatorUser == null) {
@@ -391,10 +433,13 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
         Integer st = d.getLeaveStatus();
         boolean pending = Objects.equals(LeaveStatusEnum.PENDING.getCode(), st);
         boolean approved = Objects.equals(LeaveStatusEnum.APPROVED.getCode(), st);
+        boolean leftHospital = Objects.equals(LeaveStatusEnum.LEFT_HOSPITAL.getCode(), st);
         d.setCanEdit(pending);
         d.setCanApprove(pending);
         d.setCanCancel(pending || approved);
         d.setCanPrint(approved);
+        d.setCanCheckOut(approved);
+        d.setCanCheckIn(leftHospital);
     }
 
     private void assertDeptAccessible(Long deptId) {

@@ -42,6 +42,16 @@ export function leaveApprove(data) {
   return request.post('/patient/inpatient/leave/approve', data)
 }
 
+/** 登记离院（已批准 → 已离院） */
+export function leaveCheckOut(data) {
+  return request.post('/patient/inpatient/leave/checkOut', data)
+}
+
+/** 登记回院（已离院 → 已返回） */
+export function leaveCheckIn(data) {
+  return request.post('/patient/inpatient/leave/checkIn', data)
+}
+
 export function leaveCancel(data) {
   return request.post('/patient/inpatient/leave/cancel', data)
 }

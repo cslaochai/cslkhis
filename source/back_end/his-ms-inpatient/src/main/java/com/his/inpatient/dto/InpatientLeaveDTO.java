@@ -177,4 +177,46 @@ public class InpatientLeaveDTO {
         @NotNull(message = "缺少请假单ID")
         private Long id;
     }
+
+    /**
+     * 登记离院（已批准 → 已离院）：患者凭批准单外出，护士站/当班登记实际离院时间
+     */
+    @Data
+    public static class CheckOut {
+        /**
+         * 主键（雪花ID）
+         */
+        @NotNull(message = "缺少请假单ID")
+        private Long id;
+        /**
+         * 实际离院时间（留空取服务端当前时间）
+         */
+        @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+        private LocalDateTime actualLeaveTime;
+        /**
+         * 备注
+         */
+        private String remark;
+    }
+
+    /**
+     * 登记回院（已离院 → 已返回）：回院销假闭环，登记实际返回时间与返回情况
+     */
+    @Data
+    public static class CheckIn {
+        /**
+         * 主键（雪花ID）
+         */
+        @NotNull(message = "缺少请假单ID")
+        private Long id;
+        /**
+         * 实际返回时间（留空取服务端当前时间）
+         */
+        @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+        private LocalDateTime actualReturnTime;
+        /**
+         * 返回情况备注
+         */
+        private String returnNote;
+    }
 }

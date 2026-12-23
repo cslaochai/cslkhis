@@ -29,9 +29,14 @@ public class OperationScheduleMatrixVO implements Serializable {
     private List<RoomColumn> others;
 
     /**
-     * 待排期申请（急诊在前，按申请时间升序）
+     * 待排期申请（急诊在前，按申请时间升序；最多 {@code 待排期上限} 条，看 unscheduledTotal 取全量条数）
      */
     private List<OperationApplyVO> unscheduled;
+
+    /**
+     * 待排期总条数（可能大于 unscheduled.size()）—— 池子积压时不会把上千条一次塞进响应
+     */
+    private Integer unscheduledTotal;
 
     /**
      * 当天已排台手术台次（含核对完成/已完成，不含待排期）

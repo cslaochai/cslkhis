@@ -127,6 +127,46 @@
       </template>
     </el-dialog>
 
+    <!-- 登记离院弹框（已批准 → 已离院） -->
+    <el-dialog v-model="coVisible" data-testid="lv-checkout-dialog" title="登记离院" width="520px">
+      <el-form label-width="110px">
+        <el-form-item label="请假单"><span>{{ co.leaveNo }}</span></el-form-item>
+        <el-form-item label="实际离院时间">
+          <el-date-picker v-model="co.actualLeaveTime" data-testid="lv-checkout-time" type="datetime"
+                          value-format="YYYY-MM-DD HH:mm:ss" placeholder="留空取当前时间" style="width:230px"/>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="co.remark" :rows="2" maxlength="500" show-word-limit type="textarea"
+                    placeholder="可选" data-testid="lv-checkout-remark"/>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button :loading="coSaving" type="primary" data-testid="lv-checkout-submit" @click="doCheckOut">确认离院
+        </el-button>
+        <el-button data-testid="lv-checkout-cancel" @click="coVisible = false">取消</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 登记回院弹框（已离院 → 已返回） -->
+    <el-dialog v-model="ciVisible" data-testid="lv-checkin-dialog" title="登记回院" width="520px">
+      <el-form label-width="110px">
+        <el-form-item label="请假单"><span>{{ ci.leaveNo }}</span></el-form-item>
+        <el-form-item label="实际返回时间">
+          <el-date-picker v-model="ci.actualReturnTime" data-testid="lv-checkin-time" type="datetime"
+                          value-format="YYYY-MM-DD HH:mm:ss" placeholder="留空取当前时间" style="width:230px"/>
+        </el-form-item>
+        <el-form-item label="返回情况">
+          <el-input v-model="ci.returnNote" :rows="2" maxlength="500" show-word-limit type="textarea"
+                    placeholder="可选：返院情况、体征等" data-testid="lv-checkin-note"/>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button :loading="ciSaving" type="primary" data-testid="lv-checkin-submit" @click="doCheckIn">确认回院
+        </el-button>
+        <el-button data-testid="lv-checkin-cancel" @click="ciVisible = false">取消</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 详情（只读，行点击打开） -->
     <InpatientLeaveDetail v-model="detailVisible" :dict-relation="dict.relation" :dict-status="dict.status"
                           :dict-type="dict.type" :id="detailId"/>
@@ -144,7 +184,7 @@ import OpCell from '@/components/his/OpCell.vue';
  */
 import {computed, onMounted, reactive, ref} from 'vue'
 import {ElMessage} from 'element-plus'
-import {Plus, Printer, Refresh, Search, CircleClose, CircleCheck, Edit, View} from '@element-plus/icons-vue'
+import {Plus, Printer, Refresh, Search, CircleClose, CircleCheck, Edit, View, Promotion, Checked} from '@element-plus/icons-vue'
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache'
 import {dictLabelText} from '@/lib/utils'
 import {patientGenderText} from '@/lib/patientGender'
@@ -160,11 +200,13 @@ import {
   getLeaveListPage,
   getLeaveStats,
   leaveCancel,
+  leaveCheckIn,
+  leaveCheckOut,
   leavePrint,
 } from '@/api/inpatientLeave'
 import {hasPerm} from '@/lib/perm'
 
-const NS = {PENDING: 1, APPROVED: 2, REJECTED: 5, CANCELLED: 6}
+const NS = {PENDING: 1, APPROVED: 2, LEFT_HOSPITAL: 3, RETURNED: 4, REJECTED: 5, CANCELLED: 6}
 
 const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({
   '&': '&amp;',
@@ -189,7 +231,14 @@ const loadDicts = async () => {
 const typeText = (v) => dictLabelText(dict.type, v)
 const statusText = (v) => dictLabelText(dict.status, v)
 const relationText = (v) => dictLabelText(dict.relation, v)
-const statusTag = (s) => (Number(s) === NS.PENDING ? 'warning' : Number(s) === NS.APPROVED ? 'success' : Number(s) === NS.REJECTED ? 'danger' : 'info')
+const statusTag = (s) => {
+  const n = Number(s)
+  if (n === NS.PENDING) return 'warning'
+  if (n === NS.APPROVED || n === NS.RETURNED) return 'success'
+  if (n === NS.LEFT_HOSPITAL) return 'primary'
+  if (n === NS.REJECTED) return 'danger'
+  return 'info'
+}
 
 const gate = async (p, msg) => {
   try {
@@ -306,6 +355,42 @@ const doCancel = async () => {
   reloadAll()
 }
 
+// ---------------- 登记离院（已批准 → 已离院） ----------------
+const coVisible = ref(false)
+const coSaving = ref(false)
+const co = reactive({id: null, leaveNo: '', actualLeaveTime: '', remark: ''})
+const openCheckOut = (row) => {
+  Object.assign(co, {id: row.id, leaveNo: row.leaveNo, actualLeaveTime: '', remark: ''})
+  coVisible.value = true
+}
+const doCheckOut = async () => {
+  coSaving.value = true
+  const res = await gate(leaveCheckOut({id: co.id, actualLeaveTime: co.actualLeaveTime || null, remark: co.remark || null}), '登记离院失败')
+  coSaving.value = false
+  if (!res) return
+  ElMessage.success(res.message || '已登记离院')
+  coVisible.value = false
+  reloadAll()
+}
+
+// ---------------- 登记回院（已离院 → 已返回） ----------------
+const ciVisible = ref(false)
+const ciSaving = ref(false)
+const ci = reactive({id: null, leaveNo: '', actualReturnTime: '', returnNote: ''})
+const openCheckIn = (row) => {
+  Object.assign(ci, {id: row.id, leaveNo: row.leaveNo, actualReturnTime: '', returnNote: ''})
+  ciVisible.value = true
+}
+const doCheckIn = async () => {
+  ciSaving.value = true
+  const res = await gate(leaveCheckIn({id: ci.id, actualReturnTime: ci.actualReturnTime || null, returnNote: ci.returnNote || null}), '登记回院失败')
+  ciSaving.value = false
+  if (!res) return
+  ElMessage.success(res.message || '已登记回院')
+  ciVisible.value = false
+  reloadAll()
+}
+
 // ---------------- 详情（只读） ----------------
 const detailVisible = ref(false)
 const detailId = ref(null)
@@ -370,6 +455,8 @@ const opActions = (row) => [
   {label: '详情', icon: View, type: 'primary', on: () => showDetail(row)},
   {label: '编辑', icon: Edit, type: 'primary', show: (Number(row.leaveStatus) === NS.PENDING) && (hasPerm('ipd:leave:add')), testid: 'lv-btn-edit', on: () => openForm(row)},
   {label: '审批', icon: CircleCheck, type: 'primary', show: (Number(row.leaveStatus) === NS.PENDING) && (hasPerm('ipd:leave:edit')), testid: 'lv-approve-' + row.leaveNo, on: () => openApprove(row)},
+  {label: '离院登记', icon: Promotion, show: (Number(row.leaveStatus) === NS.APPROVED) && hasPerm('ipd:leave:add'), testid: 'lv-checkout-' + row.leaveNo, on: () => openCheckOut(row)},
+  {label: '回院登记', icon: Checked, show: (Number(row.leaveStatus) === NS.LEFT_HOSPITAL) && hasPerm('ipd:leave:add'), testid: 'lv-checkin-' + row.leaveNo, on: () => openCheckIn(row)},
   {label: '取消', icon: CircleClose, show: ([NS.PENDING, NS.APPROVED].includes(Number(row.leaveStatus))) && hasPerm('ipd:leave:edit'), testid: 'lv-cancel-' + row.leaveNo, on: () => openCancel(row)},
   {label: '备案单', icon: Printer, show: (Number(row.leaveStatus) === NS.APPROVED) && hasPerm('ipd:leave:print'), testid: 'lv-print-' + row.leaveNo, on: () => onPrint(row)},
 ];

@@ -59,6 +59,16 @@ public interface InpatientLeaveService {
     void cancel(InpatientLeaveDTO.Cancel dto);
 
     /**
+     * 登记离院（已批准 → 已离院）：患者凭批准单外出，登记实际离院时间
+     */
+    void checkOut(InpatientLeaveDTO.CheckOut dto);
+
+    /**
+     * 登记回院（已离院 → 已返回）：回院销假闭环，登记实际返回时间与返回情况
+     */
+    void checkIn(InpatientLeaveDTO.CheckIn dto);
+
+    /**
      * 备案单打印计数（已批准可打印）
      */
     void print(InpatientLeaveDTO.Print dto);

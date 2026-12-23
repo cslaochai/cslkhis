@@ -253,6 +253,10 @@ public interface BizOperationApplyMapper extends BaseMapper<BizOperationApply> {
 
     /**
      * 排台总表：待排期申请（矩阵底部「待排期」暂存区，拖进手术间列才算排台）
+     *
+     * <p>限制条数是接口自保：池子积压（造数遗留、科室连着几天不排台）时，
+     * 全量塞进响应会让总表一次背几百条 VO，前端渲染直接卡住。
+     * 排序固定「急诊在前、申请早的在前」，截断后留下的正是最该先排的那批；全量条数另由 countUnscheduled 给。
      */
     @Select("<script>\n" + PROJECTION + """
              WHERE c.del_flag = 0 AND c.operation_status = 0
@@ -261,9 +265,25 @@ public interface BizOperationApplyMapper extends BaseMapper<BizOperationApply> {
                  <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>
                </if>
              ORDER BY c.is_emergency DESC, c.apply_time ASC, c.id ASC
+             LIMIT #{limit}
             </script>
             """)
-    List<OperationApplyVO> selectUnscheduled(@Param("deptIds") List<Long> deptIds);
+    List<OperationApplyVO> selectUnscheduled(@Param("deptIds") List<Long> deptIds,
+                                             @Param("limit") int limit);
+
+    /**
+     * 待排期总条数（矩阵底部标题用，与 selectUnscheduled 同条件、不含 limit）
+     */
+    @Select("<script>\n" + """
+             SELECT COUNT(*) FROM biz_operation_apply c
+             WHERE c.del_flag = 0 AND c.operation_status = 0
+               <if test="deptIds != null">
+                 AND c.apply_dept_id IN
+                 <foreach collection="deptIds" item="d" open="(" separator="," close=")">#{d}</foreach>
+               </if>
+            </script>
+            """)
+    int countUnscheduled(@Param("deptIds") List<Long> deptIds);
 
     /**
      * 手术间利用率聚合：区间内按手术间 group by 的台数/急诊数/占用分钟。

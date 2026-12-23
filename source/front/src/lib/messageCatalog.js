@@ -355,7 +355,7 @@ const CATALOG = {
     },
     // 接通发送方（DeathCertificateServiceImpl.notifyOverdue）：已开具且逾院内上报时限仍未上报
     // → 每日一条提醒病案/防保科补报（定时 09:00 + POST /patient/death/cert/notifyOverdue 补跑）。
-    // 上报动作在死亡证明工作台上报台账完成 → 通知型。
+    // 上报动作在死亡证明工作台「证明台账」行内（第 4 个重复页签已并入台账）→ 通知型。
     'death-cert': {
         label: '死亡证明上报时限', tagClass: 'bg-rose-100 text-rose-700',
         severity: 'warning', kind: 'notify',

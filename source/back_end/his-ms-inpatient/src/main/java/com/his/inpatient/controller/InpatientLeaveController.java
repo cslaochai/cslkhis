@@ -120,6 +120,28 @@ public class InpatientLeaveController {
     }
 
     /**
+     * 登记离院：已批准 → 已离院，护士站/当班登记实际离院时间。
+     */
+    @PreAuthorize("hasAuthority('ipd:leave:add')")
+    @Operation(summary = "登记离院（已批准→已离院）")
+    @PostMapping("/checkOut")
+    public Result<Void> checkOut(@Valid @RequestBody InpatientLeaveDTO.CheckOut dto) {
+        inpatientLeaveService.checkOut(dto);
+        return Result.success("已登记离院", null);
+    }
+
+    /**
+     * 登记回院：已离院 → 已返回，回院销假闭环。
+     */
+    @PreAuthorize("hasAuthority('ipd:leave:add')")
+    @Operation(summary = "登记回院（已离院→已返回）")
+    @PostMapping("/checkIn")
+    public Result<Void> checkIn(@Valid @RequestBody InpatientLeaveDTO.CheckIn dto) {
+        inpatientLeaveService.checkIn(dto);
+        return Result.success("已登记回院", null);
+    }
+
+    /**
      * 备案单打印留痕：打印一次计数一次，仅已批准的单可打。
      * 用于详情弹框出纸前登记打印次数。
      */

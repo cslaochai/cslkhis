@@ -553,7 +553,7 @@ CREATE TABLE `biz_inpatient_leave` (
   `actual_return_time` datetime COMMENT '实际返回时间',
   `return_note` varchar(500) COMMENT '返回情况备注',
   `return_by` varchar(64) COMMENT '销假经办人',
-  `leave_status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-待审批 2-已批准 5-已拒绝 6-已取消）',
+  `leave_status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-待审批 2-已批准 3-已离院 4-已返回 5-已拒绝 6-已取消）',
   `overdue_contact_result` tinyint COMMENT '超期联系结果（1-联系上并约定返回 2-联系不上 3-家属）',
   `overdue_contact_note` varchar(500) COMMENT '超期处置备注',
   `overdue_contact_time` datetime COMMENT '超期处置时间',

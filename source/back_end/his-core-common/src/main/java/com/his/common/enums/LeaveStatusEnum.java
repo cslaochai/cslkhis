@@ -4,13 +4,15 @@ import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * 住院请假备案状态枚举（申请 → 审批备案，系统不追实际离院/返回）
+ * 住院请假备案状态枚举：待审批 → 已批准 → 已离院 → 已返回；可拒绝/取消。
  */
 @Getter
 public enum LeaveStatusEnum {
 
     PENDING(1, "待审批"),
     APPROVED(2, "已批准"),
+    LEFT_HOSPITAL(3, "已离院"),
+    RETURNED(4, "已返回"),
     REJECTED(5, "已拒绝"),
     CANCELLED(6, "已取消");
 

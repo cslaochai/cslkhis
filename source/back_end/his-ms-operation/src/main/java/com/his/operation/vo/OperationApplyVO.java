@@ -7,7 +7,6 @@ import lombok.Data;
 
 import java.io.Serializable;
 import java.time.LocalDateTime;
-import java.util.List;
 
 /**
  * 住院手术申请出参。
@@ -551,11 +550,6 @@ public class OperationApplyVO implements Serializable {
      * 可否取消（待排期 / 已排期）
      */
     private Boolean canCancel;
-
-    /**
-     * 术前核对要点字典（前端渲染勾选框用；键为码值，值为文案）
-     */
-    private List<CheckItem> checkItemOptions;
 
     /**
      * 三方安全核查已完成轮数（0~3）。

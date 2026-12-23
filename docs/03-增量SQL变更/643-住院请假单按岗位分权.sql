@@ -27,6 +27,11 @@ INSERT IGNORE INTO `sys_role_menu` (`id`, `role_id`, `menu_id`, `create_by`, `cr
 VALUES (9223000000006430001, 3, 320, 'sql643', '2026-12-23 10:00:00', 'sql643', '2026-12-23 10:00:00', 1, 1),
        (9223000000006430002, 3, 2623, 'sql643', '2026-12-23 10:00:00', 'sql643', '2026-12-23 10:00:00', 1, 1);
 
+-- 请假状态字典补 3 已离院 / 4 已返回（547 曾下线，本次闭环重新启用）
+INSERT IGNORE INTO `sys_dict_data` (`id`, `dict_type`, `dict_label`, `dict_value`, `dict_sort`, `dict_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `del_flag`, `remark`, `dict_source`, `create_by_id`, `update_by_id`)
+VALUES (891620000000000117, 'his_leave_status', '已离院', '3', 3, NULL, NULL, 0, 1, 'sql643', '2026-12-23 10:00:00', 'sql643', '2026-12-23 10:00:00', 0, NULL, 1, 1, 1),
+       (891620000000000118, 'his_leave_status', '已返回', '4', 4, NULL, NULL, 0, 1, 'sql643', '2026-12-23 10:00:00', 'sql643', '2026-12-23 10:00:00', 0, NULL, 1, 1, 1);
+
 COMMIT;
 
 -- 执行后清权限缓存：his:perm:role:*（role_code 10013 / 10014 / 10021，TTL 10 分钟）。

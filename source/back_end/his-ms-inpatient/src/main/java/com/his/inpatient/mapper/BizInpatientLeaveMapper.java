@@ -26,6 +26,8 @@ public interface BizInpatientLeaveMapper extends BaseMapper<BizInpatientLeave> {
             l.companion_name, l.companion_relation,
             DATE_FORMAT(l.expected_leave_time, '%Y-%m-%d %H:%i:%s') AS expectedLeaveTime,
             DATE_FORMAT(l.expected_return_time, '%Y-%m-%d %H:%i:%s') AS expectedReturnTime,
+            DATE_FORMAT(l.actual_leave_time, '%Y-%m-%d %H:%i:%s') AS actualLeaveTime,
+            DATE_FORMAT(l.actual_return_time, '%Y-%m-%d %H:%i:%s') AS actualReturnTime,
             DATE_FORMAT(l.apply_time, '%Y-%m-%d %H:%i:%s') AS applyTime,
             l.apply_by, l.doctor_name, l.leave_status,
             l.print_count, l.sign_status, l.remark
@@ -86,6 +88,9 @@ public interface BizInpatientLeaveMapper extends BaseMapper<BizInpatientLeave> {
                    l.apply_by, l.doctor_advice,
                    DATE_FORMAT(l.approve_time, '%Y-%m-%d %H:%i:%s') AS approveTime,
                    l.doctor_id, l.doctor_name, l.reject_reason,
+                   DATE_FORMAT(l.actual_leave_time, '%Y-%m-%d %H:%i:%s') AS actualLeaveTime,
+                   DATE_FORMAT(l.actual_return_time, '%Y-%m-%d %H:%i:%s') AS actualReturnTime,
+                   l.return_note, l.return_by,
                    l.leave_status,
                    l.printer_name, l.print_count,
                    DATE_FORMAT(l.last_print_time, '%Y-%m-%d %H:%i:%s') AS lastPrintTime,

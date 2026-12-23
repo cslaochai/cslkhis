@@ -135,8 +135,7 @@
             </el-table-column>
             <el-table-column label="术前核对" min-width="150">
               <template #default="{ row }">
-                <div v-if="!row.preopCheckItems" class="text-[11px] text-slate-400">—</div>
-                <div v-else class="text-[11px] leading-5 text-slate-600">
+                <div v-if="row.preopCheckItems" class="text-[11px] leading-5 text-slate-600">
                   {{ text(row.preopCheckItemsText) }}
                   <div v-if="row.preopCheckDoctorName" class="text-slate-400">
                     由 {{ row.preopCheckDoctorName }} 于 {{ fmt(row.preopCheckTime) }} 核对
@@ -146,8 +145,7 @@
             </el-table-column>
             <el-table-column label="病历回写" min-width="120">
               <template #default="{ row }">
-                <span v-if="!row.recordNo" class="text-[11px] text-slate-400">—</span>
-                <template v-else>
+                <template v-if="row.recordNo">
                   <div class="text-[11px] text-slate-700">{{ row.recordNo }}</div>
                   <div v-if="!row.operationId" class="text-[11px] text-red-600">明细缺失</div>
                 </template>
@@ -205,7 +203,7 @@
           </el-button>
           <span v-if="matrix" class="text-[12px] text-slate-500" data-testid="p134-mx-summary">
             当天已排 {{ matrix.scheduledCount ?? 0 }} 台 · 急诊 {{ matrix.emergencyCount ?? 0 }} 台 ·
-            待排期 {{ (matrix.unscheduled || []).length }} 条 · 未登记手术间 {{ (matrix.others || []).length }} 组
+            待排期 {{ matrix.unscheduledTotal ?? 0 }} 条 · 未登记手术间 {{ (matrix.others || []).length }} 组
           </span>
         </div>
         <div v-loading="matrixLoading" class="overflow-x-auto pb-2">
@@ -312,10 +310,11 @@
               </div>
             </div>
 
-            <div class="w-64 shrink-0 rounded-lg border border-slate-200 bg-white shadow-sm"
+            <div v-if="hasPerm('ipd:surgery:schedule')"
+                 class="w-64 shrink-0 rounded-lg border border-slate-200 bg-white shadow-sm"
                  data-testid="p134-mx-col-pending">
               <div class="border-b border-slate-100 px-3 py-2">
-                <div class="text-sm font-semibold text-slate-900">待排期（{{ (matrix?.unscheduled || []).length }}）</div>
+                <div class="text-sm font-semibold text-slate-900">待排期（{{ matrix?.unscheduledTotal ?? 0 }}）</div>
                 <div class="text-[11px] text-slate-400">点「排台」把手术放进上面的手术间列</div>
               </div>
               <div class="space-y-2 p-2">
@@ -335,7 +334,6 @@
                   </div>
                   <el-button
                       v-if="op.canSchedule"
-                      v-perm="'ipd:surgery:schedule'"
                       class="mt-1"
                       data-testid="p134-mx-schedule"
                       link
@@ -345,10 +343,15 @@
                   >
                     排台
                   </el-button>
-                  <div v-else class="mt-1 text-[11px] text-slate-300">无排台权限/已被锁定</div>
                 </div>
                 <div v-if="!(matrix?.unscheduled || []).length" class="py-4 text-center text-[11px] text-slate-300">
                   没有在等待排台的手术
+                </div>
+                <div
+                    v-if="(matrix?.unscheduledTotal ?? 0) > (matrix?.unscheduled || []).length"
+                    class="pt-1 text-center text-[11px] text-slate-400"
+                >
+                  仅列最该先排的 {{ (matrix?.unscheduled || []).length }} 条
                 </div>
               </div>
             </div>

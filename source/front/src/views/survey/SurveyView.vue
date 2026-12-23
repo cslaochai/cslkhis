@@ -340,7 +340,7 @@
             </div>
           </div>
           <el-table v-loading="tpLoading" :data="tpRows" border data-testid="survey-template-table" size="small" stripe data-fill-table :height="tableMaxHeight" style="width: 100%">
-            <el-table-column label="问卷编号" prop="templateNo" width="150"/>
+            <el-table-column label="问卷编号" min-width="190" prop="templateNo" show-overflow-tooltip/>
             <el-table-column label="问卷名称" min-width="200" prop="templateName" show-overflow-tooltip/>
             <el-table-column label="场景" width="110">
               <template #default="{ row }">{{ sceneText(row.scene) }}</template>
@@ -867,6 +867,11 @@ const opActions = (row) => [
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+/* 查询条件与下方表格之间留出呼吸位，四个页签统一 */
+.query-grid-wrap {
+  margin-bottom: 16px;
 }
 
 /* ================= KPI ================= */

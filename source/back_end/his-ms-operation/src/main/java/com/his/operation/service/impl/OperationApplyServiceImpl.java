@@ -184,6 +184,20 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
      */
     private static final long ROOM_DAILY_CAPACITY_MINUTES = 600L;
 
+    /**
+     * 排台总表「待排期」池子一次最多返回多少条。
+     * <p>排序是「急诊在前、申请早的在前」，截断后留下的正是最该先排的那批；
+     * 全量条数由 {@code unscheduledTotal} 告诉前端，真实业务一天积压几十条，正常触不到这个上限。
+     */
+    private static final int UNSCHEDULED_POOL_LIMIT = 100;
+
+    /**
+     * AI 排台建议一次最多吃多少条待排期。
+     * <p>与总表不同，这里不能只取 100：贪心排台要把池子里的单都过一遍，
+     * 但真到几百条时人也排不完，500 是「给得出建议」与「不把一天算成十分钟」的折中。
+     */
+    private static final int AI_SUGGEST_POOL_LIMIT = 500;
+
     // 查询
     private static String textOr(String value, String fallback) {
         return TextUtil.hasText(value) ? value : fallback;
@@ -645,7 +659,7 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         result.setDate(day.toString());
         result.setCapacityMinutesPerRoom(ROOM_DAILY_CAPACITY_MINUTES);
 
-        List<OperationApplyVO> pending = bizOperationApplyMapper.selectUnscheduled(deptIds);
+        List<OperationApplyVO> pending = bizOperationApplyMapper.selectUnscheduled(deptIds, AI_SUGGEST_POOL_LIMIT);
         for (OperationApplyVO op : pending) {
             int duration = estimateDurationMinutes(op.getOperationLevel());
             AiSuggestionVO best = null;
@@ -814,7 +828,8 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         LocalDateTime to = TimeUtil.dayStart(day.plusDays(1));
         List<Long> deptIds = deptScopeService.scopedDeptIds(null);
         List<OperationApplyVO> scheduled = bizOperationApplyMapper.selectScheduledBetween(from, to, deptIds);
-        List<OperationApplyVO> pending = bizOperationApplyMapper.selectUnscheduled(deptIds);
+        List<OperationApplyVO> pending = bizOperationApplyMapper.selectUnscheduled(deptIds, UNSCHEDULED_POOL_LIMIT);
+        matrix.setUnscheduledTotal(bizOperationApplyMapper.countUnscheduled(deptIds));
         ApprovalGate gate = approvalGate();
         scheduled.forEach(vo -> decorate(vo, gate));
         pending.forEach(vo -> decorate(vo, gate));
@@ -1984,7 +1999,8 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         vo.setGenderText(SysGenderEnum.getLabel(vo.getGender()));
         vo.setAdmitStatusText(AdmitStatusEnum.getLabel(vo.getAdmitStatus()));
         vo.setPreopCheckItemsText(OperationCheckItems.summaryText(vo.getPreopCheckItems()));
-        vo.setCheckItemOptions(checkItems());
+        // 核查项清单由 /checkItemList 单独给（弹框打开时取一次），不再逐行塞进列表/总表 VO：
+        // 一页 200 行、或总表带 100 条待排期时，同一份二十来项的清单要重复两百遍，是响应体最大的单块冗余
 
         boolean pending = Objects.equals(OperationApplyStatusEnum.PENDING_SCHEDULE.getCode(), vo.getOperationStatus());
         boolean scheduled = Objects.equals(OperationApplyStatusEnum.SCHEDULED.getCode(), vo.getOperationStatus());

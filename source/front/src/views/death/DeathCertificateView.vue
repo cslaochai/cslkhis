@@ -1,8 +1,9 @@
 <template>
   <div class="space-y-4 p-4" data-testid="death-cert-page">
-    <!-- 统计卡 -->
+    <!-- 统计卡：待上报/逾期未报可点，直接落到证明台账的直报队列（原来这两个数只在已删除的上报页签里能用） -->
     <div class="grid grid-cols-12 gap-2">
-      <el-card v-for="c in statCards" :key="c.k" class="!rounded-lg !py-1" shadow="never">
+      <el-card v-for="c in statCards" :key="c.k" :class="['!rounded-lg !py-1', c.jump ? 'cursor-pointer' : '']"
+               shadow="never" @click="onStatJump(c.k)">
         <div class="text-center">
           <div :class="['text-xl font-semibold', c.cls]" :data-testid="'stat-' + c.k">{{ stats[c.k] ?? 0 }}</div>
           <div class="mt-0.5 text-[11px] text-slate-400">{{ c.label }}</div>
@@ -133,12 +134,15 @@
               <el-tag :type="certTag(Number(row.certStatus))">{{ certStatusText(row.certStatus) }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="上报" width="100">
+          <el-table-column label="上报" width="120">
             <template #default="{ row }">
               <el-tag :type="reportTag(Number(row.reportStatus))" size="small">{{
                   reportStatusText(row.reportStatus)
                 }}
               </el-tag>
+              <!-- 回执号挂在同格第二行：单开一列会把台账挤到横向滚动，去除后回执信息仍看得到 -->
+              <div v-if="row.reportNo" class="text-[11px] text-slate-500">{{ row.reportNo }}</div>
+              <div v-if="row.reportError" class="text-[11px] text-red-500">{{ row.reportError }}</div>
             </template>
           </el-table-column>
           <el-table-column label="上报时限" min-width="150">
@@ -147,12 +151,6 @@
               <span v-if="row.overdue" class="ml-1 text-xs text-red-600">已逾期</span>
               <span v-else-if="Number(row.certStatus) === CS.ISSUED && row.remainHours != null"
                     class="ml-1 text-xs text-slate-400">余 {{ row.remainHours }}h</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="上报回执" min-width="180">
-            <template #default="{ row }">
-              {{ row.reportTime ? fmt(row.reportTime) : '' }} {{ row.reportNo || '' }}
-              <div v-if="row.reportError" class="text-xs text-red-500">{{ row.reportError }}</div>
             </template>
           </el-table-column>
           <el-table-column label="打印" width="70">
@@ -689,15 +687,27 @@ const statCards = computed(() => [
   {k: 'auditedCount', label: '已审核', cls: 'text-blue-500'},
   {k: 'issuedCount', label: '已开具', cls: 'text-green-600'},
   {k: 'voidCount', label: '已作废', cls: 'text-slate-400'},
-  {k: 'unreportedCount', label: '待上报', cls: 'text-amber-600'},
+  {k: 'unreportedCount', label: '待上报', cls: 'text-amber-600', jump: true},
   {k: 'reportedCount', label: '已上报', cls: 'text-green-600'},
   {k: 'reportFailedCount', label: '上报失败', cls: 'text-red-500'},
-  {k: 'overdueCount', label: '逾期未报', cls: 'text-red-600'},
+  {k: 'overdueCount', label: '逾期未报', cls: 'text-red-600', jump: true},
   {k: 'noRegisterCount', label: '待登记', cls: 'text-amber-600'},
   {k: 'nonDiseaseUnpolicedCount', label: '未报案已登记', cls: 'text-red-700'},
 ])
 
 const tab = ref('pending')
+// 统计卡点进来 = 直报队列：待上报（已开具未报）/ 逾期未报，省掉手工拼两个筛选条件
+const onStatJump = (k) => {
+  if (k === 'unreportedCount') {
+    tab.value = 'cert'
+    Object.assign(cq, {certStatus: CS.ISSUED, reportStatus: RPT.NONE, overdue: 0, pageNum: 1})
+    loadCerts()
+  } else if (k === 'overdueCount') {
+    tab.value = 'cert'
+    Object.assign(cq, {certStatus: CS.ISSUED, reportStatus: null, overdue: 1, pageNum: 1})
+    loadCerts()
+  }
+}
 const reloadAll = () => Promise.all([loadStats(), loadPending(), loadCerts(), loadRegisters()])
 
 // ---------------- 页签 1：待开证榜 ----------------

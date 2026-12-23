@@ -1,23 +1,21 @@
 <template>
   <!-- 详情 -->
-  <el-dialog v-model="visible" data-testid="p4-op-detail-dialog" title="手术详情" width="820px">
+  <el-dialog v-model="visible" class="op-detail-dialog" data-testid="p4-op-detail-dialog" title="手术详情" width="900px">
     <div v-if="detail" class="space-y-4">
       <div class="flex items-center gap-3">
         <el-icon class="text-slate-400">
           <Scissor/>
         </el-icon>
-        <span class="text-base font-semibold text-slate-900">{{ text(detail.applyNo) }}</span>
+        <span class="text-lg font-semibold text-slate-900">{{ text(detail.applyNo) }}</span>
         <el-tag :type="statusTagType(detail.operationStatus)" size="small">
           {{ text(detail.operationStatusText) }}
         </el-tag>
       </div>
-      <el-descriptions :column="2" border size="small">
+      <el-descriptions :column="2" border label-width="112px">
         <el-descriptions-item label="患者">{{ text(detail.patientName) }}</el-descriptions-item>
         <el-descriptions-item label="入院号">{{ text(detail.admissionNo) }}</el-descriptions-item>
         <el-descriptions-item label="申请科室">{{ text(detail.applyDeptName) }}</el-descriptions-item>
-        <el-descriptions-item label="申请时床位">
-          {{ text(detail.applyWardName) }} {{ text(detail.applyBedNo) }}床
-        </el-descriptions-item>
+        <el-descriptions-item label="申请时床位">{{ applyBedText }}</el-descriptions-item>
         <el-descriptions-item label="申请医生">{{ text(detail.applyDoctorName) }}</el-descriptions-item>
         <el-descriptions-item label="申请时间">{{ fmt(detail.applyTime) }}</el-descriptions-item>
         <el-descriptions-item label="拟施手术">{{ text(detail.plannedOperationName) }}</el-descriptions-item>
@@ -35,26 +33,19 @@
         <el-descriptions-item label="主刀医师">{{ text(detail.surgeonName) }}</el-descriptions-item>
         <el-descriptions-item label="助手">{{ text(detail.assistantName) }}</el-descriptions-item>
         <el-descriptions-item label="麻醉医师">{{ text(detail.anesthetistName) }}</el-descriptions-item>
-        <el-descriptions-item label="排台人 / 时间">
-          <span v-if="detail.scheduleDoctorName || detail.scheduleTime">
-            {{ text(detail.scheduleDoctorName) }} / {{ fmt(detail.scheduleTime) }}
-          </span>
-          <span v-else class="text-slate-400">—</span>
-        </el-descriptions-item>
+        <el-descriptions-item label="排台人 / 时间">{{ scheduleText }}</el-descriptions-item>
         <el-descriptions-item :span="2" label="术前核对">
-          <span :class="detail.preopCheckItems ? 'text-slate-700' : 'text-slate-400'">
-            {{ detail.preopCheckItems ? detail.preopCheckItemsText : '尚未核对' }}
+          <span>{{ detail.preopCheckItems ? detail.preopCheckItemsText : '尚未核对' }}</span>
+          <span v-if="detail.preopCheckDoctorName" class="ml-2 text-xs text-slate-400">
+            {{ detail.preopCheckDoctorName }} · {{ fmt(detail.preopCheckTime) }}
           </span>
-          <div v-if="detail.preopCheckDoctorName" class="text-[11px] text-slate-400">
-            由 {{ detail.preopCheckDoctorName }} 于 {{ fmt(detail.preopCheckTime) }} 核对
-          </div>
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.preopNote" :span="2" label="核对异常说明">
           {{ detail.preopNote }}
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.actualOperationName" :span="2" label="实际手术">
           {{ detail.actualOperationName }}
-          <span class="ml-2 text-[11px] text-slate-400">
+          <span class="ml-2 text-xs text-slate-400">
             {{ fmt(detail.operationStartTime) }} ~ {{ fmt(detail.operationEndTime) }}
             （{{ text(detail.durationText) }}）
           </span>
@@ -76,9 +67,8 @@
           {{ detail.postopNote }}
         </el-descriptions-item>
         <el-descriptions-item :span="2" label="病历回写">
-          <span v-if="detail.recordNo" class="text-slate-700">{{ detail.recordNo }}</span>
-          <span v-else class="text-slate-400">—</span>
-          <span v-if="detail.recordNo && !detail.operationId" class="ml-2 text-[11px] text-red-600">明细缺失</span>
+          <span>{{ text(detail.recordNo) }}</span>
+          <span v-if="detail.recordNo && !detail.operationId" class="ml-2 text-xs text-red-600">明细缺失</span>
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.cancelReason" :span="2" label="取消原因">
           {{ detail.cancelReason }}（{{ text(detail.cancelDoctorName) }} {{ fmt(detail.cancelTime) }}）
@@ -127,6 +117,21 @@ const statusTagType = (status) => {
 };
 
 const detail = ref(null);
+
+/** 床位：病区与床号都可能缺，缺哪段就少哪段，不留孤零零的「床」字 */
+const applyBedText = computed(() => {
+  const ward = text(detail.value?.applyWardName);
+  const bed = text(detail.value?.applyBedNo);
+  if (!ward && !bed) return '';
+  return [ward, bed ? `${bed}床` : ''].filter(Boolean).join(' ');
+});
+/** 排台人 / 时间：两边都空时整格留空，不渲染孤立的斜杠 */
+const scheduleText = computed(() => {
+  const who = text(detail.value?.scheduleDoctorName);
+  const when = fmt(detail.value?.scheduleTime);
+  if (!who && !when) return '';
+  return [who, when].filter(Boolean).join(' / ');
+});
 
 watch(visible, async (open) => {
   if (!open) return;

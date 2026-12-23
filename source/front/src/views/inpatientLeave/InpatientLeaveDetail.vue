@@ -16,6 +16,10 @@
           fmt(dv.expectedReturnTime)
         }}
       </el-form-item>
+      <el-form-item v-if="dv.actualLeaveTime" label="实际离院">{{ fmt(dv.actualLeaveTime) }}</el-form-item>
+      <el-form-item v-if="dv.actualReturnTime" label="实际返回">{{ fmt(dv.actualReturnTime)
+        }}{{ dv.returnBy ? ' · ' + dv.returnBy : '' }}{{ dv.returnNote ? ' · ' + dv.returnNote : '' }}
+      </el-form-item>
       <el-form-item label="申请人">{{ dv.applyBy || '' }} · {{ fmt(dv.applyTime) }}</el-form-item>
       <el-form-item v-if="dv.doctorAdvice" label="医师意见"><span data-testid="lv-detail-advice">{{
           dv.doctorAdvice

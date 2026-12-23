@@ -86,6 +86,14 @@ public class InpatientLeaveVO {
          */
         private String expectedReturnTime;
         /**
+         * 实际离院时间
+         */
+        private String actualLeaveTime;
+        /**
+         * 实际返回时间
+         */
+        private String actualReturnTime;
+        /**
          * 申请时间
          */
         private String applyTime;
@@ -237,7 +245,23 @@ public class InpatientLeaveVO {
          */
         private String rejectReason;
         /**
-         * 状态（1-待审批 2-已批准 5-已拒绝 6-已取消）
+         * 实际离院时间
+         */
+        private String actualLeaveTime;
+        /**
+         * 实际返回时间
+         */
+        private String actualReturnTime;
+        /**
+         * 返回情况备注
+         */
+        private String returnNote;
+        /**
+         * 销假经办人
+         */
+        private String returnBy;
+        /**
+         * 状态（1-待审批 2-已批准 3-已离院 4-已返回 5-已拒绝 6-已取消）
          */
         private Integer leaveStatus;
         /**
@@ -298,6 +322,8 @@ public class InpatientLeaveVO {
         private Boolean canApprove;
         private Boolean canCancel;
         private Boolean canPrint;
+        private Boolean canCheckOut;
+        private Boolean canCheckIn;
     }
 
     /**

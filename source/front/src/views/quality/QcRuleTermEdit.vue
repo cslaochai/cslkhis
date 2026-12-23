@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" :title="form.id ? '编辑词条' : '新增词条'" append-to-body width="620px">
+  <el-dialog v-model="visible" :title="form.id ? '编辑词条' : '新增词条'" width="620px">
     <el-form ref="formRef" :model="form" :rules="rules" label-width="100px">
       <el-form-item label="词条" prop="term">
         <el-input v-model="form.term" data-testid="qc-term-edit-term" placeholder="如 乳腺部分切除"/>
