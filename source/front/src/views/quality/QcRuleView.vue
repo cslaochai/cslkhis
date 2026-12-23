@@ -46,8 +46,12 @@
             <el-tag :type="SEVERITY_TAG[row.severity] || 'info'" size="small">{{ row.severityText }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="触发环节" prop="stagesText" width="150" show-overflow-tooltip/>
-        <el-table-column label="适用就诊" prop="encounterScopeText" width="110" show-overflow-tooltip/>
+        <el-table-column label="触发环节" width="150" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.stagesText || '全部环节' }}</template>
+        </el-table-column>
+        <el-table-column label="适用就诊" width="110" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.encounterScopeText || '不限' }}</template>
+        </el-table-column>
         <el-table-column align="center" label="词条" prop="termCount" width="80"/>
         <el-table-column label="状态" width="80">
           <template #default="{ row }">
@@ -56,7 +60,9 @@
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="更新时间" prop="updateTime" width="160"/>
+        <el-table-column label="更新时间" width="160">
+          <template #default="{ row }">{{ fmtTime(row.updateTime) }}</template>
+        </el-table-column>
         <el-table-column fixed="right" label="操作" width="180">
           <template #default="{ row }">
             <OpCell :actions="opActions(row)"/>
@@ -112,6 +118,9 @@ const RULE_TYPE_ITEMS = [
   {value: 'ALLERGY', label: '过敏用药'}
 ];
 const SEVERITY_TAG = {3: 'danger', 2: 'warning', 1: 'info', 0: 'info'};
+
+// 后端若未标 @JsonFormat 会输出 ISO（2026-12-16T00:00:00），这里统一按 "yyyy-MM-dd HH:mm" 呈现
+const fmtTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '—');
 
 // 权限集合是异步到达的（fail-closed：未到即无权限），必须用 computed 跟随 permSet 重算，
 // 写成 ref(hasPerm(...)) 会在集合到达前把操作列锁成空白且永不恢复

@@ -70,6 +70,8 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
      */
     private static final String CONSULT_LIST_PERMISSION = "ipd:consultation:list";
     private static final String NUTRITION_CONSULT_PERMISSION = "ipd:nutrition:consult";
+    /** 科主任岗位编码：科室无人持会诊权限时，会诊至少落到科主任（他是唯一必然持 307 的人） */
+    private static final String DEPARTMENT_HEAD_ROLE_CODE = "10037";
 
     private final SysMessageService sysMessageService;
 
@@ -490,11 +492,12 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
      * 会诊收件人 = 会诊科室里**持该类会诊权限的在职员工**。
      *
      * <p>不能按科室在职员工全量发：会诊是医师（营养会诊是营养师）的职责，病区护士长、住院护士、
-     * 技师收到后既没有接诊权限，点「查看」连会诊详情都 403——消息进了她们的收件箱，却是一条
-     * 只能看正文、点了就报「没有权限访问」的死信（实测 3306 条会诊邀请落在 1548 个收件人头上）。
+     * 技师、排班员收到后既没有接诊权限，点「查看」连会诊详情都 403——消息进了她们的收件箱，却是一条
+     * 只能看正文、点了就报「没有权限访问」的死信（实测 3306 条会诊邀请落在 1548 个收件人头上，
+     * 其中病区护士长 370 条、住院护士 1533 条）。
      *
-     * <p>一个都持不到（新科室尚未授权）时退回该科室医师，宁可少人办也不让会诊静默丢失；
-     * 连医师都没有才算发不出去，由调用方记日志。
+     * <p>一个都持不到（科室还没人会诊工作台）时退回该科室科主任：他是唯一必须持 307 的人，
+     * 会诊落到他手上至少有人能接、能改派。科主任也没有才算发不出去，由调用方记日志。
      */
     private List<EmployeeBriefVO> consultReceiversOf(Long toDeptId, Integer consultCategory) {
         if (toDeptId == null) {
@@ -508,7 +511,7 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
         if (!qualified.isEmpty()) {
             return qualified;
         }
-        return systemFacadeService.listActiveEmployeesByPost(toDeptId, StaffTypeEnum.DOCTOR.getCode(), null);
+        return systemFacadeService.listActiveEmployeesByPost(toDeptId, null, DEPARTMENT_HEAD_ROLE_CODE);
     }
 
     /**

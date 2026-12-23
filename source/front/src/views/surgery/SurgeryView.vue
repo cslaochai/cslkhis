@@ -362,7 +362,7 @@
       <el-tab-pane v-if="hasPerm('ipd:surgery:utilization')" label="利用率" name="utilization">
         <div class="query-grid-wrap" style="margin-bottom: 12px;">
           <div class="query-grid">
-            <el-form-item label="统计区间">
+            <el-form-item class="is-daterange" label="统计区间">
               <el-date-picker
                   v-model="utilRange"
                   type="daterange"
@@ -370,7 +370,6 @@
                   range-separator="至"
                   start-placeholder="开始日期"
                   end-placeholder="结束日期"
-                  style="width: 300px;"
               />
             </el-form-item>
           </div>

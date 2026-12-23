@@ -1,11 +1,13 @@
 package com.his.clinical.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.base.PageResult;
 import com.his.common.enums.CdrPublicHealthReportStatusEnum;
 import com.his.common.enums.CdrPublicHealthReportTypeEnum;
+import com.his.common.enums.ChronicReportIcdEnum;
 import com.his.common.enums.DelFlagEnum;
 import com.his.common.enums.ReportChannelModeEnum;
 import com.his.common.enums.ReportTargetEnum;
@@ -13,11 +15,15 @@ import com.his.common.enums.ReviewStatusEnum;
 import com.his.common.exception.BusinessException;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.util.TextUtil;
+import com.his.clinical.dto.PublicHealthCandidateQueryDTO;
 import com.his.clinical.dto.PublicHealthSubmitDTO;
+import com.his.clinical.entity.BizMedicalRecord;
 import com.his.clinical.entity.BizPublicHealthReport;
+import com.his.clinical.mapper.BizMedicalRecordMapper;
 import com.his.clinical.mapper.BizPublicHealthReportMapper;
 import com.his.clinical.service.PublicHealthReportService;
 import com.his.clinical.vo.BizPublicHealthReportVO;
+import com.his.clinical.vo.PublicHealthCandidateVO;
 import com.his.spi.vo.ReportFieldVO;
 import com.his.spi.vo.ReportPreviewVO;
 import com.his.spi.vo.ReportSectionVO;
@@ -44,6 +50,7 @@ import java.util.stream.Collectors;
 public class PublicHealthReportServiceImpl extends ServiceImpl<BizPublicHealthReportMapper, BizPublicHealthReport> implements PublicHealthReportService {
 
     private final RedisSequenceService redisSequenceService;
+    private final BizMedicalRecordMapper bizMedicalRecordMapper;
 
     @Override
     public PageResult<BizPublicHealthReportVO> selectReportPage(Long patientId, Integer reportType, Integer reportStatus,
@@ -220,6 +227,108 @@ public class PublicHealthReportServiceImpl extends ServiceImpl<BizPublicHealthRe
         vo.setSubmitHint("按「" + target.getLabel() + "」要求的分项逐条录入；上报后把对方回执号回到本页登记，"
                 + "在此之前本单据仅代表院内审核结论。");
         return vo;
+    }
+
+    // ---------------- 慢病发现：门诊病历 → 公卫上报 ----------------
+
+    @Override
+    public PageResult<PublicHealthCandidateVO> listCandidate(PublicHealthCandidateQueryDTO queryDTO) {
+        Page<PublicHealthCandidateVO> page = new Page<>(queryDTO.getPageNum(), queryDTO.getPageSize());
+        IPage<PublicHealthCandidateVO> result = baseMapper.selectCandidatePage(
+                page, ChronicReportIcdEnum.prefixRegex(), TextUtil.trimToNull(queryDTO.getKeyword()));
+        for (PublicHealthCandidateVO item : result.getRecords()) {
+            item.setDiseaseLabel(ChronicReportIcdEnum.labelOfDiagnosisCode(item.getDiagnosisCode()));
+        }
+        return PageResult.of(result.getTotal(), result.getCurrent(), result.getSize(),
+                result.getPages(), result.getRecords());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int batchSubmitCandidate(List<Long> recordIds) {
+        if (recordIds == null || recordIds.isEmpty()) {
+            throw new BusinessException("请至少选择一条候选病历");
+        }
+        // 患者与诊断一律按病历回查：前端传什么不做数，否则上报行里的姓名与病历对不上也没人发现
+        List<BizMedicalRecord> records = bizMedicalRecordMapper.selectBatchIds(recordIds);
+        if (records == null || records.isEmpty()) {
+            return 0;
+        }
+        var current = UserUtils.getCurrentUser();
+        String operator = current == null ? null : current.getRealName();
+        if (!TextUtil.hasText(operator)) {
+            operator = "公卫科";
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int created = 0;
+        for (BizMedicalRecord record : records) {
+            if (record == null || Objects.equals(record.getDelFlag(), DelFlagEnum.DELETED.getCode())) {
+                continue;
+            }
+            // 已报过就跳过：同一条病历重复点「生成上报」不该在台账里长出两张单
+            boolean reported = this.count(new LambdaQueryWrapper<BizPublicHealthReport>()
+                    .eq(BizPublicHealthReport::getRecordId, record.getId())
+                    .eq(BizPublicHealthReport::getDelFlag, DelFlagEnum.NORMAL.getCode())) > 0;
+            if (reported) {
+                continue;
+            }
+            BizPublicHealthReport report = new BizPublicHealthReport();
+            report.setReportNo(redisSequenceService.generatePublicHealthReportNo());
+            report.setPatientId(record.getPatientId());
+            report.setPatientNo(record.getPatientNo());
+            report.setPatientName(record.getPatientName());
+            report.setRecordId(record.getId());
+            report.setReportType(CdrPublicHealthReportTypeEnum.CHRONIC.getCode());
+            report.setDiagnosis(TextUtil.blankToDefault(record.getDiagnosisName(), record.getDiagnosis()));
+            report.setDiagnosisCode(primaryIcd(record.getDiagnosisCode()));
+            report.setReportContent(buildChronicContent(record));
+            report.setReportStatus(ReviewStatusEnum.PENDING.getCode());
+            report.setReportBy(operator);
+            report.setReportTime(now);
+            // delFlag 在实体自身、无 @TableLogic，必须显式写；三列审计字段照 submitReport 的写法一起显式落，不依赖填充器
+            report.setDelFlag(DelFlagEnum.NORMAL.getCode());
+            report.setCreateBy(operator);
+            report.setCreateTime(now);
+            report.setUpdateBy(operator);
+            report.setUpdateTime(now);
+            report.setRemark("慢病发现：由门诊病历 " + TextUtil.nullToEmpty(record.getRecordNo()) + " 生成");
+            this.save(report);
+            created++;
+        }
+        return created;
+    }
+
+    /**
+     * 复合诊断码取主码：{@code A01.002+G01*} → {@code A01.002}。上报按主码归类，附加码留在病历里。
+     */
+    private static String primaryIcd(String diagnosisCode) {
+        if (!TextUtil.hasText(diagnosisCode)) {
+            return null;
+        }
+        String code = diagnosisCode.trim();
+        int plus = code.indexOf('+');
+        if (plus > 0) {
+            code = code.substring(0, plus);
+        }
+        return TextUtil.trimToNull(code.replace("*", ""));
+    }
+
+    /**
+     * 上报正文：慢病条线要求写明诊断、主诉与处置经过。病历里没有的不要编，留空让审核人补齐。
+     */
+    private static String buildChronicContent(BizMedicalRecord record) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("诊断：").append(TextUtil.blankToDefault(record.getDiagnosisName(), record.getDiagnosis()));
+        if (TextUtil.hasText(record.getChiefComplaint())) {
+            sb.append("；主诉：").append(record.getChiefComplaint().trim());
+        }
+        if (TextUtil.hasText(record.getPresentIllness())) {
+            sb.append("；现病史：").append(record.getPresentIllness().trim());
+        }
+        if (TextUtil.hasText(record.getTreatmentPlan())) {
+            sb.append("；处置：").append(record.getTreatmentPlan().trim());
+        }
+        return TextUtil.cut(sb.toString(), 500);
     }
 
     private static ReportSectionVO section(String name, ReportFieldVO... fields) {

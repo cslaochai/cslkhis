@@ -3,10 +3,13 @@ package com.his.clinical.controller;
 import com.his.common.base.PageResult;
 import com.his.common.base.Result;
 import com.his.clinical.dto.PublicHealthAuditDTO;
+import com.his.clinical.dto.PublicHealthCandidateQueryDTO;
+import com.his.clinical.dto.PublicHealthCandidateSubmitDTO;
 import com.his.clinical.dto.PublicHealthPageQueryDTO;
 import com.his.clinical.dto.PublicHealthSubmitDTO;
 import com.his.clinical.service.PublicHealthReportService;
 import com.his.clinical.vo.BizPublicHealthReportVO;
+import com.his.clinical.vo.PublicHealthCandidateVO;
 import com.his.spi.vo.ReportPreviewVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -87,5 +90,28 @@ public class PublicHealthReportController {
     @GetMapping("/preview")
     public Result<ReportPreviewVO> preview(@RequestParam Long id) {
         return Result.success(publicHealthReportService.preview(id));
+    }
+
+    /**
+     * 慢病应报候选：门诊病历里命中慢病口径、且还没建过上报行的那一条。
+     * 只读，用于「慢病发现」弹框的候选列表。
+     */
+    @PreAuthorize("hasAuthority('emr:publicHealth:list')")
+    @Operation(summary = "慢病应报候选分页（门诊病历命中慢病口径且未上报）")
+    @PostMapping("/listCandidate")
+    public Result<PageResult<PublicHealthCandidateVO>> listCandidate(@Valid @RequestBody PublicHealthCandidateQueryDTO queryDTO) {
+        return Result.success(publicHealthReportService.listCandidate(queryDTO));
+    }
+
+    /**
+     * 候选批量转上报：按病历回查患者与诊断，逐条生成「慢性病」类型的待审核上报行。
+     * 已报过的会被跳过，返回值是实际新建条数。
+     */
+    @PreAuthorize("hasAuthority('emr:publicHealth:add')")
+    @Operation(summary = "慢病候选批量转上报（按病历回查，已报过的跳过）")
+    @PostMapping("/batchSubmitCandidate")
+    public Result<Integer> batchSubmitCandidate(@Valid @RequestBody PublicHealthCandidateSubmitDTO submitDTO) {
+        int created = publicHealthReportService.batchSubmitCandidate(submitDTO.getRecordIds());
+        return Result.success(created > 0 ? "已生成 " + created + " 条上报" : "所选病历均已上报过", created);
     }
 }

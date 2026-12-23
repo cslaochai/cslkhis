@@ -87,11 +87,6 @@ public class EmergencyHandoverContextVO {
     private LocalDateTime windowEnd;
 
     /**
-     * 一句话口径说明（含降级原因：本班已交 / 下一班无人 / 不在收尾窗口）
-     */
-    private String hint;
-
-    /**
      * 接班人候选：班次交班只给下一班在岗，班内过户只给此刻在岗
      */
     private List<EmergencyTakeCandidateVO> takerCandidates;

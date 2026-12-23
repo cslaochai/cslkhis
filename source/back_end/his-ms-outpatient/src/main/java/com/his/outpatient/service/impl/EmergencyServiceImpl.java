@@ -1586,7 +1586,6 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         Long scopeDeptId = resolveHandoverDeptId(deptId);
         deptScopeService.assertDeptAccessible(scopeDeptId);
         DeptBriefVO dept = systemFacadeService.findDepartment(scopeDeptId);
-        EmployeeBriefVO self = systemFacadeService.findEmployee(fromEmpId);
         LocalDateTime now = LocalDateTime.now();
         ShiftSlot slot = resolveShift(scopeDeptId, fromEmpId, now);
         HandoverMode mode = decideHandoverMode(scopeDeptId, slot, now);
@@ -1625,16 +1624,6 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
             candidates.putIfAbsent(row.getEmployeeId(), candidate);
         }
         vo.setTakerCandidates(new ArrayList<>(candidates.values()));
-
-        String who = self == null ? "你" : self.getEmpName();
-        if (shiftType) {
-            vo.setHint("班次交班：" + shiftWindowText(mode.slot()) + " 收尾，交的是全科未闭环患者；"
-                    + "接班人须为下一班（" + shortTime(mode.slot().finish()) + " 起）在岗医生，本班次只交一次。");
-        } else {
-            String reason = mode.fallbackReason() == null ? "" : mode.fallbackReason();
-            vo.setHint("班内过户：" + who + " 此刻的责任交接，只交" + who + "名下与无人负责的患者；"
-                    + "接班人须此刻在岗。" + (reason.isEmpty() ? "" : "（" + reason + "）"));
-        }
         return vo;
     }
 
@@ -1865,9 +1854,10 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
             transferResponsibility(emergency, taker, fromEmpId);
         }
         notifyTakers(handover, scope, submitted, takeOf, takers);
-        log.info("[急诊交班] {} 向 {} 移交 {} 科室 {} 人（其中无主 {} 人），单号 {}",
+        log.info("[急诊交班] {} 向 {} 移交 {} 科室 {} 人（其中无主 {} 人），类型 {}，单号 {}{}",
                 fromEmpName, takeEmp.getEmpName(), dept.getDeptName(), scope.size(),
-                handover.getPoolCount(), handover.getHandoverNo());
+                handover.getPoolCount(), mode.type().getLabel(), handover.getHandoverNo(),
+                mode.fallbackReason() == null ? "" : "（降级原因：" + mode.fallbackReason() + "）");
         return handover.getId();
     }
 
