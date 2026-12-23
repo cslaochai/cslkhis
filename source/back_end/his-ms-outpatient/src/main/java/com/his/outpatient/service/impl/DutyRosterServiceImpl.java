@@ -30,6 +30,7 @@ import com.his.outpatient.vo.DutyOfficerVO;
 import com.his.outpatient.vo.DutyRosterVO;
 import com.his.outpatient.vo.DutyTypeVO;
 import com.his.outpatient.vo.DutyWorkloadVO;
+import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.SystemFacadeService;
 import com.his.spi.vo.DeptBriefVO;
 import com.his.spi.vo.EmployeeBriefVO;
@@ -74,6 +75,11 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
     private final BizShiftMapper bizShiftMapper;
 
     private final SystemFacadeService systemFacadeService;
+
+    /**
+     * 科室数据范围：科室岗位只排/只看本科室临床点位，院级岗位不受限
+     */
+    private final DeptScopeService deptScopeService;
 
     /**
      * 值班类型（值班线）：归口科室判定与资质校验的唯一实现方
@@ -243,7 +249,7 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
         if (q.getPostId() != null) {
             w.eq(BizDutyRoster::getPostId, q.getPostId());
         } else if (q.getDutyScope() != null) {
-            List<Long> ids = postIdsOfScope(q.getDutyScope());
+            List<Long> ids = narrowToAllowedDepts(postIdsOfScope(q.getDutyScope()));
             w.in(!ids.isEmpty(), BizDutyRoster::getPostId, ids.isEmpty() ? List.of(0L) : ids);
         } else if (Boolean.TRUE.equals(q.getAdminOnly())) {
             List<Long> adminIds = adminPostIds();
@@ -282,6 +288,24 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
         return ids;
     }
 
+    /**
+     * 科室岗位只看本科室的位：全院 234 个临床位一次铺到科室排班员眼前，
+     * 本科室那几行要翻好几页才找得到（院级岗位不收口，见 {@link DeptScopeService#isScoped()}）。
+     */
+    private List<Long> narrowToAllowedDepts(List<Long> postIds) {
+        if (!deptScopeService.isScoped() || postIds.isEmpty()) {
+            return postIds;
+        }
+        Set<Long> allowed = deptScopeService.allowedDeptIds();
+        List<Long> kept = new ArrayList<>();
+        for (BizDutyPost p : bizDutyPostMapper.selectBatchIds(postIds)) {
+            if (p.getOrgId() != null && allowed.contains(p.getOrgId())) {
+                kept.add(p.getId());
+            }
+        }
+        return kept;
+    }
+
     private List<DutyRosterVO> toRosterVOs(List<BizDutyRoster> rows) {
         // 点位一次捞齐再渲染：一行一个点位会变成 N+1（列表 10 行就是 10 次往返）
         List<Long> postIds = rows.stream().map(BizDutyRoster::getPostId)
@@ -313,6 +337,7 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
         EmployeeBriefVO emp = requireOnDutyEmployee(dto.getEmployeeId());
         BizDutyPost post = resolvePost(dto, roleType);
         if (post != null) {
+            assertPostManageable(post);
             assertPostStaffType(post, emp);
             assertFirstLevelNotLeader(post, emp);
         }
@@ -396,6 +421,12 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
     @Transactional(rollbackFor = Exception.class)
     public void substitute(DutySubstituteDTO dto) {
         BizDutyRoster row = requireRow(dto.getId());
+        if (row.getPostId() != null) {
+            BizDutyPost post = bizDutyPostMapper.selectById(row.getPostId());
+            if (post != null) {
+                assertPostManageable(post);
+            }
+        }
         EmployeeBriefVO emp = requireOnDutyEmployee(dto.getSubstituteEmpId());
         // 在岗事实改到承接的人身上：他真的上了这个班，今日在岗名单与工时就得算他的。
         // 排班行上的 employee_id 原样不动 —— 那是「原本排的是谁」的追责凭据。
@@ -703,8 +734,22 @@ public class DutyRosterServiceImpl extends ServiceImpl<BizDutyRosterMapper, BizD
     }
 
     /**
-     * 科室一线点位不得排科主任。
+     * 科室临床点位按「位所属科室」收口排班权：本科室的人排本科室的位。
      *
+     * <p>总值班点位（{@code duty_scope=9} 行政 / 全院 orgType）仍由值班类型归口科室管
+     * （{@link #assertDutyLineManageable}），这里只管科室级临床位 —— 点位没挂值班类型，
+     * 不另加一道「你只能排自己科的值守」，任何一个有 edit 的科室岗位都能排遍全院的位。
+     */
+    private void assertPostManageable(BizDutyPost post) {
+        if (!Objects.equals(DutyScopeEnum.CLINICAL.getCode(), post.getDutyScope())
+                || !Objects.equals(OrgUnitTypeEnum.DEPT.getCode(), post.getOrgType())) {
+            return;
+        }
+        deptScopeService.assertDeptAccessible(post.getOrgId());
+    }
+
+    /**
+     * 科室一线点位不得排科主任。
      * <p>一线是住院医师驻守病区的岗（{@link DutyLevelEnum#FIRST}），科主任是科室医疗质量第一责任人，
      * 承担的应是三线听班与院级医疗总值班（{@code biz_duty_type.required_roles} 已声明 10037）。
      * 科室一线点位只配了 {@code required_staff_type=1}，科主任的岗位类别也是医生，

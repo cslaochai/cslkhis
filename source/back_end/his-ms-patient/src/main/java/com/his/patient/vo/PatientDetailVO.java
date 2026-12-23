@@ -155,6 +155,14 @@ public class PatientDetailVO {
      */
     private Integer status;
     /**
+     * 死亡标志：0-否 1-是
+     */
+    private Integer deathFlag;
+    /**
+     * 死亡时间
+     */
+    private LocalDateTime deathDate;
+    /**
      * 过敏史列表
      */
     private List<PatientAllergyVO> allergies;

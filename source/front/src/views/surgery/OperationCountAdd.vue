@@ -1,7 +1,7 @@
 <template>
   <!-- 建立清点单 -->
   <el-dialog v-model="visible" data-testid="g15-count-create-dialog" title="建立手术器械清点单"
-             width="760px">
+             width="760px" append-to-body>
     <el-form label-width="120px">
       <el-form-item label="手术申请单" required>
         <el-select v-model="form.applyId" class="!w-full" data-testid="g15-count-create-apply" filterable

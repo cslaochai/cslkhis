@@ -245,7 +245,9 @@
                     @click="recordCollapsed = !recordCollapsed">
               <span :class="recordCollapsed ? '[writing-mode:vertical-rl] text-xs tracking-widest' : ''"
                     class="text-sm font-bold text-slate-700">病历</span>
-              <span v-if="!recordCollapsed" class="truncate text-xs text-slate-400">主诉 / 查体 / 诊断</span>
+              <span v-if="!recordCollapsed && isRecordSubmitted"
+                    class="truncate text-xs font-medium text-amber-600">已提交 · 修改走病历修改流程</span>
+              <span v-else-if="!recordCollapsed" class="truncate text-xs text-slate-400">主诉 / 查体 / 诊断</span>
               <el-icon class="shrink-0 text-slate-400">
                 <ArrowRight v-if="recordCollapsed"/>
                 <ArrowLeft v-else/>
@@ -254,7 +256,8 @@
             <div v-else
                  class="flex w-full shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2">
               <span class="text-sm font-bold text-slate-700">病历</span>
-              <span class="text-xs text-slate-400">主诉 / 查体 / 诊断</span>
+              <span v-if="isRecordSubmitted" class="text-xs font-medium text-amber-600">已提交 · 修改走病历修改流程</span>
+              <span v-else class="text-xs text-slate-400">主诉 / 查体 / 诊断</span>
             </div>
             <div v-if="!recordColCollapsed" class="flex min-h-0 flex-1">
               <div class="relative flex w-10 shrink-0 flex-col border-r border-slate-200 bg-slate-50 px-1.5 py-3">
@@ -274,13 +277,15 @@
               </div>
               <div ref="recordScrollEl" class="min-h-0 flex-1 overflow-y-auto p-4 custom-scrollbar record-form"
                    @scroll="onRecordScroll">
-                <div class="space-y-3">
+                <!-- 已提交只读：表单控件逐个 :disabled，写入类按钮 v-if 掉（新增控件按同口径补）；
+                     遮罩只做视觉，挂内容层随内容滚动，pointer-events-none，不吃滚动条/滚轮/文本选中 -->
+                <div class="relative min-h-full space-y-3">
 
                   <!-- 第一节：主诉与病史 -->
                   <section ref="chiefSection" class="scroll-mt-3">
                     <div class="mb-2 flex items-center justify-between">
                       <h3 class="text-base font-bold text-slate-800">主诉与病史</h3>
-                      <el-button link type="primary" @click="openExtractDialog">
+                      <el-button v-if="!isRecordSubmitted" link type="primary" @click="openExtractDialog">
                         智能录入
                       </el-button>
                     </div>
@@ -322,13 +327,13 @@
                           <label class="text-sm font-medium text-slate-600">现病史 <span
                               class="text-red-500">*</span></label>
                           <div class="flex items-center gap-1">
-                            <el-button :loading="draftLoading" link type="primary" @click="runDraft">
+                            <el-button v-if="!isRecordSubmitted" :loading="draftLoading" link type="primary" @click="runDraft">
                               AI 草拟
                             </el-button>
-                            <el-button link type="primary" @click="openVoiceDialog">
+                            <el-button v-if="!isRecordSubmitted" link type="primary" @click="openVoiceDialog">
                               语音口述
                             </el-button>
-                            <el-button v-if="!recordForm.presentIllness" link type="primary"
+                            <el-button v-if="!isRecordSubmitted && (!recordForm.presentIllness)" link type="primary"
                                        @click="recordForm.presentIllness = '无'">填写「无」
                             </el-button>
                           </div>
@@ -345,10 +350,10 @@
                             <el-tag v-if="historySources.allergyHistory" size="small" type="info">
                               {{ historySourceLabel('allergyHistory') }}
                             </el-tag>
-                            <el-button v-if="historySources.allergyHistory" link type="danger"
+                            <el-button v-if="!isRecordSubmitted && (historySources.allergyHistory)" link type="danger"
                                        @click="clearPrefilled('allergyHistory')">清除
                             </el-button>
-                            <el-button v-if="!recordForm.allergyHistory" link type="primary"
+                            <el-button v-if="!isRecordSubmitted && (!recordForm.allergyHistory)" link type="primary"
                                        @click="recordForm.allergyHistory = '无'">填写「无」
                             </el-button>
                           </div>
@@ -365,10 +370,10 @@
                               <el-tag v-if="historySources.pastHistory" size="small" type="info">
                                 {{ historySourceLabel('pastHistory') }}
                               </el-tag>
-                              <el-button v-if="historySources.pastHistory" link type="danger"
+                              <el-button v-if="!isRecordSubmitted && (historySources.pastHistory)" link type="danger"
                                          @click="clearPrefilled('pastHistory')">清除
                               </el-button>
-                              <el-button v-if="!recordForm.pastHistory" link type="primary"
+                              <el-button v-if="!isRecordSubmitted && (!recordForm.pastHistory)" link type="primary"
                                          @click="recordForm.pastHistory = '无'">填写「无」
                               </el-button>
                             </div>
@@ -383,15 +388,15 @@
                               <el-tag v-if="historySources.personalHistory" size="small" type="info">
                                 {{ historySourceLabel('personalHistory') }}
                               </el-tag>
-                              <el-button v-if="historySources.personalHistory" link type="danger"
+                              <el-button v-if="!isRecordSubmitted && (historySources.personalHistory)" link type="danger"
                                          @click="clearPrefilled('personalHistory')">清除
                               </el-button>
-                              <el-button v-if="!recordForm.personalHistory" link type="primary"
+                              <el-button v-if="!isRecordSubmitted && (!recordForm.personalHistory)" link type="primary"
                                          @click="recordForm.personalHistory = '无'">填写「无」
                               </el-button>
                             </div>
                           </div>
-                          <el-input v-model="recordForm.personalHistory" :rows="2" placeholder="个人史"
+                          <el-input :disabled="isRecordSubmitted" v-model="recordForm.personalHistory" :rows="2" placeholder="个人史"
                                     type="textarea"/>
                         </div>
                         <div>
@@ -401,15 +406,15 @@
                               <el-tag v-if="historySources.familyHistory" size="small" type="info">
                                 {{ historySourceLabel('familyHistory') }}
                               </el-tag>
-                              <el-button v-if="historySources.familyHistory" link type="danger"
+                              <el-button v-if="!isRecordSubmitted && (historySources.familyHistory)" link type="danger"
                                          @click="clearPrefilled('familyHistory')">清除
                               </el-button>
-                              <el-button v-if="!recordForm.familyHistory" link type="primary"
+                              <el-button v-if="!isRecordSubmitted && (!recordForm.familyHistory)" link type="primary"
                                          @click="recordForm.familyHistory = '无'">填写「无」
                               </el-button>
                             </div>
                           </div>
-                          <el-input v-model="recordForm.familyHistory" :rows="2" placeholder="家族史" type="textarea"/>
+                          <el-input :disabled="isRecordSubmitted" v-model="recordForm.familyHistory" :rows="2" placeholder="家族史" type="textarea"/>
                         </div>
                         <div>
                           <div class="mb-1 flex items-center justify-between">
@@ -418,15 +423,15 @@
                               <el-tag v-if="historySources.marriageHistory" size="small" type="info">
                                 {{ historySourceLabel('marriageHistory') }}
                               </el-tag>
-                              <el-button v-if="historySources.marriageHistory" link type="danger"
+                              <el-button v-if="!isRecordSubmitted && (historySources.marriageHistory)" link type="danger"
                                          @click="clearPrefilled('marriageHistory')">清除
                               </el-button>
-                              <el-button v-if="!recordForm.marriageHistory" link type="primary"
+                              <el-button v-if="!isRecordSubmitted && (!recordForm.marriageHistory)" link type="primary"
                                          @click="recordForm.marriageHistory = '无'">填写「无」
                               </el-button>
                             </div>
                           </div>
-                          <el-input v-model="recordForm.marriageHistory" :rows="2"
+                          <el-input :disabled="isRecordSubmitted" v-model="recordForm.marriageHistory" :rows="2"
                                     placeholder="婚育史（如：已婚，生育1子1女；无可填「无」）" type="textarea"/>
                         </div>
                       </div>
@@ -440,10 +445,10 @@
                     <div class="mb-2 text-base font-bold text-slate-800">体格检查</div>
                     <div class="space-y-2">
                       <div class="flex items-center justify-end gap-2">
-                        <el-button link size="small" type="primary"
+                        <el-button v-if="!isRecordSubmitted" link size="small" type="primary"
                                    @click="handleExamAllNormal">一键正常
                         </el-button>
-                        <el-button :loading="copyExamLoading" link size="small" type="primary"
+                        <el-button v-if="!isRecordSubmitted" :loading="copyExamLoading" link size="small" type="primary"
                                    @click="handleCopyLastExam">复制上次查体
                         </el-button>
                       </div>
@@ -457,35 +462,35 @@
                               <span v-if="triagePrefilled"
                                     class="ml-1 rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-600">分诊带入</span>
                             </label>
-                            <el-input v-model="recordForm.temperature" size="small"/>
+                            <el-input :disabled="isRecordSubmitted" v-model="recordForm.temperature" size="small"/>
                           </div>
                           <div>
                             <label class="mb-1 block text-sm font-medium text-slate-600">脉搏（次/分）</label>
-                            <el-input v-model="recordForm.pulse" size="small"/>
+                            <el-input :disabled="isRecordSubmitted" v-model="recordForm.pulse" size="small"/>
                           </div>
                           <div>
                             <label class="mb-1 block text-sm font-medium text-slate-600">呼吸（次/分）</label>
-                            <el-input v-model="recordForm.respiration" size="small"/>
+                            <el-input :disabled="isRecordSubmitted" v-model="recordForm.respiration" size="small"/>
                           </div>
                           <div>
                             <label class="mb-1 block text-sm font-medium text-slate-600">收缩压 <span
                                 class="text-red-500">*</span>（mmHg）</label>
-                            <el-input v-model="recordForm.systolicPressure" size="small"/>
+                            <el-input :disabled="isRecordSubmitted" v-model="recordForm.systolicPressure" size="small"/>
                           </div>
                           <div>
                             <label class="mb-1 block text-sm font-medium text-slate-600">舒张压（mmHg）</label>
-                            <el-input v-model="recordForm.diastolicPressure" size="small"/>
+                            <el-input :disabled="isRecordSubmitted" v-model="recordForm.diastolicPressure" size="small"/>
                           </div>
                         </div>
                       </div>
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">一般情况</label>
-                          <el-button v-if="!recordForm.generalCondition" link size="small" type="primary"
+                          <el-button v-if="!isRecordSubmitted && (!recordForm.generalCondition)" link size="small" type="primary"
                                      @click="recordForm.generalCondition = '正常'">填写「正常」
                           </el-button>
                         </div>
-                        <el-input v-model="recordForm.generalCondition" :autosize="{ minRows: 2, maxRows: 6 }"
+                        <el-input :disabled="isRecordSubmitted" v-model="recordForm.generalCondition" :autosize="{ minRows: 2, maxRows: 6 }"
                                   placeholder="发育、营养、神志等"
                                   type="textarea"
                         />
@@ -493,11 +498,11 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">皮肤黏膜</label>
-                          <el-button v-if="!recordForm.skinMucosa" link size="small" type="primary"
+                          <el-button v-if="!isRecordSubmitted && (!recordForm.skinMucosa)" link size="small" type="primary"
                                      @click="recordForm.skinMucosa = '正常'">填写「正常」
                           </el-button>
                         </div>
-                        <el-input v-model="recordForm.skinMucosa" :autosize="{ minRows: 2, maxRows: 6 }"
+                        <el-input :disabled="isRecordSubmitted" v-model="recordForm.skinMucosa" :autosize="{ minRows: 2, maxRows: 6 }"
                                   placeholder="皮肤颜色、湿度等"
                                   type="textarea"
                         />
@@ -505,11 +510,11 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">头颈部</label>
-                          <el-button v-if="!recordForm.headNeck" link size="small" type="primary"
+                          <el-button v-if="!isRecordSubmitted && (!recordForm.headNeck)" link size="small" type="primary"
                                      @click="recordForm.headNeck = '正常'">填写「正常」
                           </el-button>
                         </div>
-                        <el-input v-model="recordForm.headNeck" :autosize="{ minRows: 2, maxRows: 6 }"
+                        <el-input :disabled="isRecordSubmitted" v-model="recordForm.headNeck" :autosize="{ minRows: 2, maxRows: 6 }"
                                   placeholder="头颅、眼、耳等"
                                   type="textarea"
                         />
@@ -517,11 +522,11 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">胸肺</label>
-                          <el-button v-if="!recordForm.chestLung" link size="small" type="primary"
+                          <el-button v-if="!isRecordSubmitted && (!recordForm.chestLung)" link size="small" type="primary"
                                      @click="recordForm.chestLung = '正常'">填写「正常」
                           </el-button>
                         </div>
-                        <el-input v-model="recordForm.chestLung" :autosize="{ minRows: 2, maxRows: 6 }"
+                        <el-input :disabled="isRecordSubmitted" v-model="recordForm.chestLung" :autosize="{ minRows: 2, maxRows: 6 }"
                                   placeholder="胸廓、叩诊、听诊等"
                                   type="textarea"
                         />
@@ -529,11 +534,11 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">心脏</label>
-                          <el-button v-if="!recordForm.heart" link size="small" type="primary"
+                          <el-button v-if="!isRecordSubmitted && (!recordForm.heart)" link size="small" type="primary"
                                      @click="recordForm.heart = '正常'">填写「正常」
                           </el-button>
                         </div>
-                        <el-input v-model="recordForm.heart" :autosize="{ minRows: 2, maxRows: 6 }"
+                        <el-input :disabled="isRecordSubmitted" v-model="recordForm.heart" :autosize="{ minRows: 2, maxRows: 6 }"
                                   placeholder="心率、心律等"
                                   type="textarea"
                         />
@@ -541,11 +546,11 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">腹部</label>
-                          <el-button v-if="!recordForm.abdomen" link size="small" type="primary"
+                          <el-button v-if="!isRecordSubmitted && (!recordForm.abdomen)" link size="small" type="primary"
                                      @click="recordForm.abdomen = '正常'">填写「正常」
                           </el-button>
                         </div>
-                        <el-input v-model="recordForm.abdomen" :autosize="{ minRows: 2, maxRows: 6 }"
+                        <el-input :disabled="isRecordSubmitted" v-model="recordForm.abdomen" :autosize="{ minRows: 2, maxRows: 6 }"
                                   placeholder="压痛、肝脾等"
                                   type="textarea"
                         />
@@ -553,11 +558,11 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">脊柱四肢</label>
-                          <el-button v-if="!recordForm.spineLimbs" link size="small" type="primary"
+                          <el-button v-if="!isRecordSubmitted && (!recordForm.spineLimbs)" link size="small" type="primary"
                                      @click="recordForm.spineLimbs = '正常'">填写「正常」
                           </el-button>
                         </div>
-                        <el-input v-model="recordForm.spineLimbs" :autosize="{ minRows: 2, maxRows: 6 }"
+                        <el-input :disabled="isRecordSubmitted" v-model="recordForm.spineLimbs" :autosize="{ minRows: 2, maxRows: 6 }"
                                   placeholder="脊柱、关节等"
                                   type="textarea"
                         />
@@ -565,11 +570,11 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">神经系统</label>
-                          <el-button v-if="!recordForm.nervousSystem" link size="small" type="primary"
+                          <el-button v-if="!isRecordSubmitted && (!recordForm.nervousSystem)" link size="small" type="primary"
                                      @click="recordForm.nervousSystem = '正常'">填写「正常」
                           </el-button>
                         </div>
-                        <el-input v-model="recordForm.nervousSystem" :autosize="{ minRows: 2, maxRows: 6 }"
+                        <el-input :disabled="isRecordSubmitted" v-model="recordForm.nervousSystem" :autosize="{ minRows: 2, maxRows: 6 }"
                                   placeholder="生理反射等"
                                   type="textarea"
                         />
@@ -577,11 +582,11 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">专科检查</label>
-                          <el-button v-if="!recordForm.specialistExam" link size="small" type="primary"
+                          <el-button v-if="!isRecordSubmitted && (!recordForm.specialistExam)" link size="small" type="primary"
                                      @click="recordForm.specialistExam = '正常'">填写「正常」
                           </el-button>
                         </div>
-                        <el-input v-model="recordForm.specialistExam" :autosize="{ minRows: 2, maxRows: 6 }"
+                        <el-input :disabled="isRecordSubmitted" v-model="recordForm.specialistExam" :autosize="{ minRows: 2, maxRows: 6 }"
                                   placeholder="专科检查所见"
                                   type="textarea"
                         />
@@ -612,7 +617,8 @@
                           </el-option>
                         </el-select>
                         <!-- 常用诊断快捷选择 -->
-                        <div v-if="myDiagTemplates.length > 0" class="mt-2 flex flex-wrap gap-1.5">
+                        <div v-if="myDiagTemplates.length > 0 && !isRecordSubmitted"
+                             class="mt-2 flex flex-wrap gap-1.5">
                           <span class="text-[10px] text-slate-400 leading-5">常用：</span>
                           <span v-for="tpl in myDiagTemplates" :key="tpl.icdCode"
                                 class="cursor-pointer rounded bg-blue-50 px-1.5 py-0.5 text-[11px] text-blue-600 transition-colors hover:bg-blue-100"
@@ -623,14 +629,14 @@
                         <div v-if="recordForm.diagnosisCode"
                              class="mt-1 flex items-center gap-2 text-xs text-slate-400">
                           <span>编码：{{ recordForm.diagnosisCode }}</span>
-                          <el-button link size="small" type="primary" @click="handleAddDiagToTemplate">
+                          <el-button v-if="!isRecordSubmitted" link size="small" type="primary" @click="handleAddDiagToTemplate">
                             <el-icon class="mr-0.5">
                               <Plus/>
                             </el-icon>
                             添加到常用
                           </el-button>
                         </div>
-                        <el-button :loading="icdPredictionLoading" class="mt-1" link size="small" type="primary"
+                        <el-button v-if="!isRecordSubmitted" :loading="icdPredictionLoading" class="mt-1" link size="small" type="primary"
                                    @click="handlePredictIcd">
                           <el-icon class="mr-0.5">
                             <MagicStick/>
@@ -640,7 +646,8 @@
                       </div>
 
                       <!-- ICD-10预测结果面板 -->
-                      <div v-if="showPrediction" class="rounded-lg border border-blue-200 bg-blue-50 p-2.5">
+                      <div v-if="showPrediction && !isRecordSubmitted"
+                           class="rounded-lg border border-blue-200 bg-blue-50 p-2.5">
                         <div class="mb-1.5 flex items-center justify-between">
                       <span class="text-xs font-bold text-blue-700">
                         <el-icon class="mr-0.5"><MagicStick/></el-icon>预测结果
@@ -671,27 +678,29 @@
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">辅助检查</label>
-                          <el-button v-if="!recordForm.auxiliaryExam" link size="small" type="primary"
+                          <el-button v-if="!isRecordSubmitted && (!recordForm.auxiliaryExam)" link size="small" type="primary"
                                      @click="recordForm.auxiliaryExam = '暂无'">填写「暂无」
                           </el-button>
                         </div>
-                        <el-input v-model="recordForm.auxiliaryExam" :autosize="{ minRows: 2, maxRows: 6 }"
+                        <el-input :disabled="isRecordSubmitted" v-model="recordForm.auxiliaryExam" :autosize="{ minRows: 2, maxRows: 6 }"
                                   placeholder="实验室检查、影像学检查结果等"
                                   type="textarea"/>
                       </div>
                       <div>
                         <div class="mb-1 flex items-center justify-between">
                           <label class="text-sm font-medium text-slate-600">治疗方案</label>
-                          <el-button v-if="!recordForm.treatmentPlan" link size="small" type="primary"
+                          <el-button v-if="!isRecordSubmitted && (!recordForm.treatmentPlan)" link size="small" type="primary"
                                      @click="recordForm.treatmentPlan = '遵医嘱'">填写「遵医嘱」
                           </el-button>
                         </div>
-                        <el-input v-model="recordForm.treatmentPlan" :autosize="{ minRows: 3, maxRows: 8 }"
+                        <el-input :disabled="isRecordSubmitted" v-model="recordForm.treatmentPlan" :autosize="{ minRows: 3, maxRows: 8 }"
                                   placeholder="治疗方案、用药建议等"
                                   type="textarea"/>
                       </div>
                     </div>
                   </section>
+                  <div v-if="isRecordSubmitted"
+                       class="pointer-events-none absolute inset-0 z-20 !mt-0 bg-white/40"></div>
                 </div>
               </div>
             </div>
@@ -1407,9 +1416,14 @@
                 预约复诊
               </el-button>
               <!-- 开处置单：门诊治疗室（换药/拆线/雾化/导尿）的入口。开单即生成待缴费账单，缴费后治疗室才接单 -->
-              <el-button v-if="currentPatient.queueStatus == 3" v-perm="'opd:treatmentStation:add'" plain
+              <el-button v-if="currentPatient.queueStatus == 3" v-perm="'opd:treatmentApply:add'" plain
                          @click="treatmentApplyVisible = true">
                 开处置
+              </el-button>
+              <!-- 我开的处置：只回看执行进度（做到第几次），打卡/改期/计费都在治疗室 -->
+              <el-button v-if="currentPatient.queueStatus == 3" v-perm="'opd:treatmentApply:add'" plain
+                         @click="treatmentListVisible = true">
+                我开的处置
               </el-button>
               <el-button v-if="currentPatient.queueStatus == 3" v-perm="'opd:doctorWorkstation:edit'" :loading="submitting"
                          type="warning" @click="handleComplete">
@@ -2320,6 +2334,9 @@
   <!-- ================= 我开的住院证（本人开证记录 + 自助作废） ================= -->
   <DoctorWorkstationAdmissionList v-model="myAdmissionListVisible"/>
 
+  <!-- ================= 我开的处置（只读回看执行进度） ================= -->
+  <DoctorWorkstationTreatmentList v-model="treatmentListVisible"/>
+
   <!-- ================= 开处置单（门诊治疗室） ================= -->
   <TreatmentApplyEdit
       v-model="treatmentApplyVisible"
@@ -2461,6 +2478,7 @@ import UnsignedSignAlertDialog from '@/components/his/UnsignedSignAlertDialog.vu
 import {getMyPendingSigns, getSignPreCheck, makeupSign} from '@/api/signature';
 import DoctorWorkstationAdmissionAdd from './DoctorWorkstationAdmissionAdd.vue';
 import DoctorWorkstationAdmissionList from './DoctorWorkstationAdmissionList.vue';
+import DoctorWorkstationTreatmentList from './DoctorWorkstationTreatmentList.vue';
 import RxSignDialog from './RxSignDialog.vue';
 import TreatmentApplyEdit from './TreatmentApplyEdit.vue';
 import {
@@ -2527,7 +2545,7 @@ import {
 import {getStockList} from '@/api/pharmacy';
 import {
   addPatientTag,
-  getPatientDetail,
+  getPatientFullDetail,
   getPatientHealthProfile,
   getPatientTags,
   removePatientTag
@@ -2971,7 +2989,10 @@ const prefillHistories = async (row) => {
   // 上次病历 + 患者档案并发拉；单个失败不影响接诊（带入是增强，不是关键路径）
   const [lastRes, profileRes] = await Promise.all([
     getEmrRecordList({patientId}).catch(() => null),
-    getPatientHealthProfile(patientId).catch(() => null),
+    getPatientHealthProfile(patientId).catch((e) => {
+      console.error('健康档案带入失败:', e);
+      return null;
+    }),
   ]);
   // 排除本次就诊（同 registId / 同病历 id），与「复制上次查体」同口径
   const last = (lastRes?.data || []).find((r) => String(r.registId) !== String(recordForm.registId ?? '')
@@ -3860,12 +3881,15 @@ const loadPatientTags = async () => {
     console.error('加载患者标签失败:', error);
   }
 };
+// 患者条与详情区要的身份/参保/联系字段。
+// 不能用 /patient/getById：那是患者管理页建档/改档回显口（明文证件号，权限只给 patient:add/edit），
+// 临床岗必 403。这里走 /patient/getDetailById，同为患者主档但按岗位裁剪、出参已脱敏。
 const patientDetail = ref(null);
 const loadPatientDetail = async () => {
   if (!currentPatient.value?.patientId)
     return;
   try {
-    const res = await getPatientDetail(currentPatient.value.patientId);
+    const res = await getPatientFullDetail(currentPatient.value.patientId);
     patientDetail.value = res.data || null;
   } catch (error) {
     console.error('加载患者详情失败:', error);
@@ -6233,6 +6257,8 @@ const orderDialogVisible = ref(false);
 const myAdmissionListVisible = ref(false);
 // 开处置单（门诊治疗室）：表单与提交都在 TreatmentApplyEdit.vue，这里只控显隐
 const treatmentApplyVisible = ref(false);
+// 我开的处置（只读进度回看，组件见 DoctorWorkstationTreatmentList.vue）
+const treatmentListVisible = ref(false);
 const openOrderDialog = () => {
   if (!currentPatient.value)
     return ElMessage.warning('请先呼叫患者');

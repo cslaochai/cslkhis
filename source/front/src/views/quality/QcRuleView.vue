@@ -184,9 +184,7 @@ const onTermSaved = () => {
 const toggleStatus = (row) => {
   const target = row.status === 1 ? 0 : 1;
   const action = target === 1 ? '启用' : '停用';
-  const tip = target === 1
-      ? `启用规则「${row.ruleName}」？启用后立即参与开单校验。`
-      : `停用规则「${row.ruleName}」？停用后该规则不再拦截任何单据（历史命中记录保留）。`;
+  const tip = `${action}规则「${row.ruleName}」？`;
   ElMessageBox.confirm(tip, action + '规则', {type: 'warning'})
       .then(async () => {
         const res = await updateQcRuleStatus({id: row.id, status: target});

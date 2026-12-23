@@ -246,11 +246,13 @@ public class OperationApplyVO implements Serializable {
     /**
      * 巡回护士 id
      */
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long circulatingNurseId;
 
     /**
      * 洗手护士 id
      */
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long scrubNurseId;
 
     /**

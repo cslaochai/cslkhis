@@ -4,13 +4,14 @@ import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * 抗菌药物处方权授权状态枚举（有效 / 暂停 / 取消）。
+ * 抗菌药物处方权授权状态枚举（有效 / 取消）。
+ * 依据《抗菌药物临床应用管理办法》第二十六条：违规只能「取消处方权」，无「暂停」这一档；
+ * 限制特殊使用级的情形由取消该条授权重新授予低级别表达。码值 3 沿用历史数据，不复用 2。
  */
 @Getter
 public enum AntibioticAuthStatusEnum {
 
     VALID(1, "有效"),
-    PAUSED(2, "暂停"),
     REVOKED(3, "取消");
 
     private final int code;

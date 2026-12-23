@@ -26,6 +26,11 @@ export function getTreatmentApplyListPage(params) {
   return request.post('/emr/treatment/applyListPage', params)
 }
 
+// 我开的处置（门诊医生站）：只回本人开出的疗程与执行进度，开单医生由后端按登录人取，前端不传
+export function getMyTreatmentApplyListPage(params) {
+  return request.post('/emr/treatment/myApplyListPage', params)
+}
+
 // 疗程详情（含全部按次流水）
 export function getTreatmentApplyDetail(applyId) {
   return request.get('/emr/treatment/getDetailById', { params: { applyId } })

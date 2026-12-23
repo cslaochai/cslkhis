@@ -38,6 +38,18 @@ public class TreatmentController {
     }
 
     /**
+     * 本人开出的疗程分页：门诊医生站「我开的处置」专用。
+     * 只给执行进度回看（做到第几次、待执行几次、是否已取消），打卡、改期、计费仍在治疗室。
+     * 开单医生取当前登录员工，前端不传医生参数，避免越权翻别人的单。
+     */
+    @PreAuthorize("hasAuthority('opd:doctorWorkstation:list')")
+    @Operation(summary = "我开的处置分页（门诊医生站）")
+    @PostMapping("/myApplyListPage")
+    public Result<PageResult<TreatmentVO.ApplyVO>> myApplyListPage(@Valid @RequestBody TreatmentDTO.ApplyQuery query) {
+        return Result.success(treatmentService.listPageMyApplies(query));
+    }
+
+    /**
      * 疗程详情：一次开单的项目、排期进度连同全部按次执行流水。
      * 用于「治疗开单」页签疗程列表行点开详情弹框时取数。
      */
@@ -74,9 +86,11 @@ public class TreatmentController {
 
     /**
      * 新开疗程或整体重排疗程：按次数与间隔天数一次落完整排期，已经打过卡的疗程不许重排。
-     * 用于门诊治疗室登记与重排弹框保存时提交。
+     * 用于门诊治疗室登记与重排弹框保存时提交，也是门诊医生站「开处置」的写入口。
+     * 两个入口分开授权：医生站持 {@code opd:treatmentApply:add}，治疗室代录持 {@code opd:treatmentStation:add}，
+     * 医生不再持治疗室码（否则能进治疗室页面看执行与计费）。
      */
-    @PreAuthorize("hasAuthority('opd:treatmentStation:add')")
+    @PreAuthorize("hasAnyAuthority('opd:treatmentApply:add', 'opd:treatmentStation:add')")
     @Operation(summary = "开单/重排疗程（仅在一次卡都没打过时允许重排）")
     @PostMapping("/applyUpsert")
     public Result<TreatmentVO.ApplyDetailVO> applyUpsert(@Valid @RequestBody TreatmentDTO.ApplyUpsertDTO dto) {

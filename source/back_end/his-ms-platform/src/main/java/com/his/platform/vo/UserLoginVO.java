@@ -65,4 +65,10 @@ public class UserLoginVO {
      * 当前激活的角色
      */
     private String currentRole;
+
+    /**
+     * 当前岗位是否被限定在部分科室（true = 科室岗位，只做本科室的事）。
+     * 前端按它决定「科室口径页面的默认视图」，例如值班排班默认落「科室医师值班」而不是全院总值班。
+     */
+    private Boolean dataScoped;
 }

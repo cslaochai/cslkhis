@@ -104,7 +104,7 @@
         </div>
       </div>
 
-      <!-- 状态说明：把「为什么不能在这里改」讲清楚，别让人以为页面坏了 -->
+      <!-- 状态说明：一句说清现在什么状态、下一步能不能办结（成因与归口归代码注释，不进界面） -->
       <p v-if="hint" class="mt-3 rounded border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500">
         {{ hint }}
       </p>
@@ -219,29 +219,26 @@ const hint = computed(() => {
   if (!record.value) return '';
   if (Number(record.value.recordStatus) === RECORD_STATUS_DRAFT) {
     if (editable.value) {
-      return isHandoverReceiver.value && !isOwner.value
-          ? '该草稿已移交本人代补，提交后经治医生仍是原医生，代补事实留痕在病历与移交单上。'
-          : '';
+      return isHandoverReceiver.value && !isOwner.value ? '该草稿已移交本人代补，经治医生不变。' : '';
     }
-    return `本待办由「${record.value.doctorName || '经治医生'}」名下的草稿超时触发，只有经治医生本人（或该草稿的移交承接人）能补写提交；`
-        + '科室上级与质控岗在这里只做知情与督办。';
+    return `该草稿超时，仅「${record.value.doctorName || '经治医生'}」本人或移交承接人可补写提交。`;
   }
   if (Number(record.value.recordStatus) === 3) {
-    return '该病历已归档，这条催办是当时的快照，业务已完成，直接办结即可。';
+    return '该病历已归档，直接办结即可。';
   }
-  return '该病历已提交定稿（催办发出时它还是草稿）。归档由病案管理科在病案管理执行，这里不再跳转。';
+  return '该病历已提交定稿，直接办结即可。';
 });
 
 const canCloseTodo = computed(() => props.message?.handleStatus === 0 && record.value
     && Number(record.value.recordStatus) !== RECORD_STATUS_DRAFT);
 
 const actionHint = computed(() => {
-  if (editable.value) return '补交只定稿病历本身，不改挂号/收费/处方；提交后自动进入待审核与待归档。';
-  if (canCloseTodo.value) return '办结只关掉本人名下这条待办，不改病历与业务单据。';
+  if (editable.value) return '仅定稿病历，不改挂号、收费、处方。';
+  if (canCloseTodo.value) return '仅办结本条待办。';
   return '';
 });
 
-const emptyText = computed(() => '未取到这份病历（可能已被作废或删除）');
+const emptyText = computed(() => '未取到该病历');
 
 const fmtTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
 
@@ -257,7 +254,7 @@ const load = async () => {
   try {
     const recordId = props.message?.bizId;
     if (!recordId) {
-      ElMessage.warning('这条待办缺少病历ID，无法就地处理');
+      ElMessage.warning('待办缺少病历ID');
       return;
     }
     // 当前登录人：判定「是不是经治医生」，只在界面上控制按钮显示，真闸门在后端
@@ -307,7 +304,7 @@ const submitWith = async (forceSubmit, knownPin) => {
       return;
     }
     await submitOverdueRecord({recordId: props.message.bizId, ...form, forceSubmit, pin}, {silent: true});
-    ElMessage.success('已补交，病历进入待审核、待归档');
+    ElMessage.success('已补交');
     emit('processed');
   } catch (error) {
     const message = String(error?.message || '');

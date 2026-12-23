@@ -14,6 +14,7 @@ import com.his.common.enums.FeeSourceTypeEnum;
 import com.his.common.enums.OpdStationKindEnum;
 import com.his.common.enums.PaymentItemTypeEnum;
 import com.his.common.exception.BusinessException;
+import com.his.common.entity.CurrentUser;
 import com.his.common.util.NumUtil;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
@@ -122,8 +123,7 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
         return TextUtil.hasText(s) ? new BigDecimal(s) : null;
     }
 
-    public PageResult<TreatmentVO.ApplyVO> listPageApplies(TreatmentDTO.ApplyQuery q) {
-        // 治疗申请按开单科室收口；执行流水（无科室列）在 execPage 里经申请单收口。
+    public PageResult<TreatmentVO.ApplyVO> listPageApplies(TreatmentDTO.ApplyQuery q) {        // 治疗申请按开单科室收口；执行流水（无科室列）在 execPage 里经申请单收口。
         // 例外：按工位类别（stationKind=7 治疗室）查询时走全院口径 —— 门诊治疗室是公共执行区，
         // 各科门诊患者都来换药/拆线，按护士本科室切会把别科的单整片滤掉（表现为"治疗室永远没单"）。
         boolean stationMode = q.getStationKind() != null;
@@ -144,6 +144,36 @@ public class TreatmentServiceImpl extends ServiceImpl<BizTreatmentRecordMapper, 
                 .in(stationMode, BizTreatmentApply::getItemCode, stationCodes)
                 .eq(q.getApplyStatus() != null, BizTreatmentApply::getApplyStatus, q.getApplyStatus())
                 .eq(q.getTreatmentItemId() != null, BizTreatmentApply::getTreatmentItemId, q.getTreatmentItemId())
+                .ge(q.getStartDate() != null, BizTreatmentApply::getStartDate, q.getStartDate())
+                .le(q.getEndDate() != null, BizTreatmentApply::getStartDate, q.getEndDate())
+                .orderByDesc(BizTreatmentApply::getApplyId);
+        Page<BizTreatmentApply> page = bizTreatmentApplyMapper.selectPage(new Page<>(q.getPageNum(), q.getPageSize()), w);
+        List<TreatmentVO.ApplyVO> records = new ArrayList<>();
+        for (BizTreatmentApply a : page.getRecords()) {
+            records.add(toApplyVo(a));
+        }
+        return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
+    }
+
+    /**
+     * 本人开出的疗程分页（门诊医生站「我开的处置」）。
+     * 过滤维度只有「开单医生 = 当前登录员工」+ 页面上的状态/关键字，不做科室收口：
+     * 医生跨科会诊开出的单也要能看到；执行护士、计费、打卡状态不在这里改，只读回看不落写接口。
+     */
+    public PageResult<TreatmentVO.ApplyVO> listPageMyApplies(TreatmentDTO.ApplyQuery q) {
+        CurrentUser current = UserUtils.getCurrentUser();
+        if (current == null || current.getEmployeeId() == null) {
+            return PageResult.of(0, q.getPageNum(), q.getPageSize(), 0, new ArrayList<>());
+        }
+        LambdaQueryWrapper<BizTreatmentApply> w = new LambdaQueryWrapper<>();
+        String kw = TextUtil.trim(q.getKeyword());
+        w.eq(BizTreatmentApply::getDoctorId, current.getEmployeeId())
+                .and(TextUtil.hasText(kw), x -> x.like(BizTreatmentApply::getPatientName, kw)
+                        .or().like(BizTreatmentApply::getPatientNo, kw)
+                        .or().like(BizTreatmentApply::getApplyNo, kw)
+                        .or().like(BizTreatmentApply::getItemName, kw))
+                .eq(q.getPatientId() != null, BizTreatmentApply::getPatientId, q.getPatientId())
+                .eq(q.getApplyStatus() != null, BizTreatmentApply::getApplyStatus, q.getApplyStatus())
                 .ge(q.getStartDate() != null, BizTreatmentApply::getStartDate, q.getStartDate())
                 .le(q.getEndDate() != null, BizTreatmentApply::getStartDate, q.getEndDate())
                 .orderByDesc(BizTreatmentApply::getApplyId);

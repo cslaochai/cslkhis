@@ -76,7 +76,7 @@
       <SignPinDialog ref="pinDialogRef" v-model="pinVisible"/>
     </template>
 
-    <el-empty v-else-if="!loading" description="未取到这份住院文书（可能已被删除）" :image-size="70"/>
+    <el-empty v-else-if="!loading" description="未取到该文书" :image-size="70"/>
   </div>
 </template>
 
@@ -195,18 +195,18 @@ const canCloseTodo = computed(() => props.message?.handleStatus === 0
 const hint = computed(() => {
   if (!record.value) return '';
   if (Number(record.value.recordStatus) !== 1) {
-    return '该文书已提交（催办发出时它还是草稿），这条待办是存量快照，直接办结即可。';
+    return '该文书已提交，直接办结即可。';
   }
   if (!editable.value) {
     return record.value.signLockHint
-        || `本文书由「${record.value.doctorName || '书写医生'}」书写；当前账号无住院文书书写权限或文书已签名锁定，只能知情与督办。`;
+        || `本文书由「${record.value.doctorName || '书写医生'}」书写，当前账号只能查看。`;
   }
   return '';
 });
 
 const actionHint = computed(() => {
-  if (editable.value) return '提交会走电子签名与临床规则校验；保存只写到这份文书，不动医嘱与费用。';
-  if (canCloseTodo.value) return '办结只关掉本人名下这条待办，不改文书。';
+  if (editable.value) return '仅保存本份文书，不动医嘱与费用。';
+  if (canCloseTodo.value) return '仅办结本条待办。';
   return '';
 });
 
@@ -223,7 +223,7 @@ const load = async () => {
   try {
     const id = props.message?.bizId;
     if (!id) {
-      ElMessage.warning('这条待办缺少文书ID，无法就地处理');
+      ElMessage.warning('待办缺少文书ID');
       return;
     }
     const res = await getInpatientRecordDetail(id);

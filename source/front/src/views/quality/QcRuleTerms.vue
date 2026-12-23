@@ -1,10 +1,6 @@
 <template>
   <el-dialog v-model="visible" :title="`规则词表 · ${rule?.ruleName || ''}`" width="1000px">
-    <div class="mb-3 flex items-start justify-between gap-3">
-      <p class="text-xs leading-5 text-slate-500">
-        编码 {{ rule?.ruleCode }}｜命中口径由词条决定：性别限定看「词 + 性别」，适应证看「词 + 关系右值」，
-        年龄看「词 + 年龄区间」。保存即生效。
-      </p>
+    <div class="mb-3 flex justify-end">
       <el-button v-perm="'ipd:qcRule:edit'" data-testid="qc-term-add" type="primary" @click="openEdit()">
         新增词条
       </el-button>
@@ -106,7 +102,7 @@ const openEdit = (row) => {
 };
 
 const doDelete = (row) => {
-  ElMessageBox.confirm(`删除词条「${row.term}」？删掉后该词不再参与本规则命中。`, '删除词条', {type: 'warning'})
+  ElMessageBox.confirm(`删除词条「${row.term}」？`, '删除词条', {type: 'warning'})
       .then(async () => {
         const res = await deleteQcRuleTerm(row.id);
         if (res?.code === 200) {

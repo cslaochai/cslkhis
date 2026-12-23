@@ -56,6 +56,14 @@ public class PatientIndexVO {
      * 状态：0-停用 1-启用
      */
     private Integer status;
+    /**
+     * 死亡标志：0-否 1-是
+     */
+    private Integer deathFlag;
+    /**
+     * 死亡时间
+     */
+    private LocalDateTime deathDate;
 
     // 主索引归属
     @JsonSerialize(using = ToStringSerializer.class)

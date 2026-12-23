@@ -19,3 +19,13 @@ export function auditPublicHealth(id, params) {
 export function getPublicHealthPreview(id) {
   return request.get('/charge/publicHealth/preview', { params: { id } })
 }
+
+// 慢病应报候选：门诊病历里命中慢病口径、且尚未建过上报行的那一条（只读）
+export function getPublicHealthCandidateList(params) {
+  return request.post('/charge/publicHealth/listCandidate', params)
+}
+
+// 慢病候选批量转上报：按病历回查患者与诊断，生成「慢性病」类型的待审核上报行
+export function batchSubmitPublicHealthCandidate(data) {
+  return request.post('/charge/publicHealth/batchSubmitCandidate', data)
+}

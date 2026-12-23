@@ -154,8 +154,8 @@ const submitOrder = async () => {
       patientName: p.patientName,
       gender: p.gender ?? null,
       age: p.age ?? null,
-      phone: props.patientDetail?.phone || null,
-      idCard: props.patientDetail?.idCard || null,
+      // 联系电话 / 证件号 / 医保不从这里传：它们与患者主档同源，服务端 create 已按 patientId 兜底补全，
+      // 前端再传一遍只是把明文在浏览器里搬一次。
       sourceDeptId: p.deptId || null,
       sourceDeptName: p.deptName || null,
       sourceDoctorId: p.doctorId || null,
@@ -165,8 +165,6 @@ const submitOrder = async () => {
       diagnosisCode: orderForm.diagnosisCode || null,
       diagnosisName: orderForm.diagnosisName,
       diagnosisNote: orderForm.diagnosisNote || null,
-      insuranceType: props.patientDetail?.medicalInsuranceType || null,
-      medicalInsuranceNo: props.patientDetail?.medicalInsuranceNo || null,
       expectAdmitTime: orderForm.expectAdmitTime || null,
       remark: orderForm.remark || null,
     });

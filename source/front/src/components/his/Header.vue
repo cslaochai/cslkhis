@@ -1133,6 +1133,8 @@ const loadUserInfo = async () => {
       localStorage.setItem('deptName', res.data.deptName || '')
       // 本人员工ID：出院「主管医师本人才能开」这类归属判断要用（雪花ID，已按字符串返回）
       localStorage.setItem('employeeId', String(res.data.employeeId ?? ''))
+      // 数据范围：科室岗位（真）= 只看本科室，页面据此落「科室口径」默认视图
+      localStorage.setItem('dataScoped', res.data.dataScoped === true ? '1' : '0')
       // 获取用户角色列表（带角色名称）
       userRoleCodes.value = res.data.roles || []
       // 我自己的角色码→名称，顶栏标签与切换角色弹窗都用它（不用再请求全院角色字典）

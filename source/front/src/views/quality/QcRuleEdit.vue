@@ -4,7 +4,6 @@
       <el-form-item label="规则编码" prop="ruleCode">
         <el-input v-model="form.ruleCode" :disabled="!!form.id" data-testid="qc-rule-edit-code"
                   placeholder="如 QC-GENDER-OP-001"/>
-        <p v-if="form.id" class="mt-1 text-xs text-slate-500">编码是校验程序的寻址键，建档后不可修改。</p>
       </el-form-item>
       <el-form-item label="规则名称" prop="ruleName">
         <el-input v-model="form.ruleName" data-testid="qc-rule-edit-name" placeholder="如 性别与手术操作矛盾"/>
@@ -44,7 +43,7 @@
         </el-checkbox-group>
       </el-form-item>
       <el-form-item label="排除科室">
-        <DeptTreeSelect v-model="deptArr" mode="LEAF" multiple scope="ALL" width="100%" placeholder="不排除则留空"/>
+        <DeptTreeSelect v-model="deptArr" mode="LEAF" multiple scope="ALL" width="100%" placeholder="可留空"/>
       </el-form-item>
       <div class="grid grid-cols-2 gap-x-4">
         <el-form-item label="生效日期">
@@ -55,7 +54,7 @@
         </el-form-item>
       </div>
       <el-form-item label="评价标准">
-        <el-input v-model="form.standard" :rows="2" type="textarea" placeholder="规则依据（制度条款/指南出处）"/>
+        <el-input v-model="form.standard" :rows="2" type="textarea" placeholder="规则依据"/>
       </el-form-item>
       <el-form-item label="备注">
         <el-input v-model="form.remark" :rows="2" type="textarea"/>
@@ -173,7 +172,7 @@ const save = async () => {
     };
     const res = await upsertQcRule(payload);
     if (res?.code === 200) {
-      ElMessage.success('规则已保存，即时生效');
+      ElMessage.success('已保存');
       visible.value = false;
       emit('saved');
     }

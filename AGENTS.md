@@ -119,6 +119,10 @@
 - 前端验证用 playwright-core + Edge 真浏览器，**必须断言真实接口数据**，控制台零报错。依赖不在 `source/front/package.json`：
   脚本一律 `import pkg from '../.workbuddy/node_modules/playwright-core/index.js'`（`.workbuddy` 不入库，换机器先 `npm i playwright-core`）。
 - **变量必须先声明后使用；就地 `catch (e) {}` 只允许吞「后端已提示」的接口异常**：写进 `catch` 的本地异常（TDZ `ReferenceError` 等）零报错，功能整段静默失效——挂号收款弹框就因 `if (data.insuranceWarning)` 写在 `const data = res.data` 之前炸了两天，页面照旧提示「挂号成功」但不弹缴费窗。catch 里必须留 `console.error`。判据：`node workspace/_scan_tdz_use_before_decl.mjs` → `TDZ 命中 = 0`（覆盖 `.vue` 的 `<script setup>` 与 miniapp；脚本自带 self-test）。
+- **界面文案只写「状态 + 动作」，禁止解释（去 AI 腔）**：`hint` / `ElMessage` / 空态 / 按钮旁注一律 ≤30 字，只说「现在是什么、下一步点什么」。下面三类一句都不要，**搬进代码注释**：① 解释历史成因（「催办发出时它还是草稿」「这条待办是当时的快照」）；② 解释内部流转与归口（「归档由病案管理科在病案管理执行」「这里不再跳转」「字段与后端口径一致」）；③ 自证清白（「仅关本人名下这条待办，不改业务单据」「操作已留痕」「别让人以为页面坏了」）。
+  - 括号只留单位与格式（`次/分`、`（yyyy-MM-dd）`、`ICD-10`）。**括号里跟一句解释是重灾区**：「（可能已被作废或删除）」「（不知道给的什么药是不能接受的）」「（取消是一个临床决定，必须有人负责）」——解释性从句进注释，toast 只留主句。
+  - 对照（`components/his/EmrTodoHandle.vue`）：`该病历已提交定稿（催办发出时它还是草稿）。归档由病案管理科在病案管理执行，这里不再跳转。` → `该病历已提交定稿，直接办结即可。`；权限类只说缺什么 → `本文书由「张医生」书写，当前账号只能查看。`；动作旁注 ≤12 字 → `仅办结本条待办。`
+  - 判据：`grep -rnE "ElMessage\.(success|warning|info|error)\('[^']*（[^）]{4,}" --include=*.vue source/front/src` —— 存量 **101** 条（多为解释性括号），按页顺手收敛、新代码禁新增，降到 0 转硬门禁；`hint` / 空态 / 按钮旁注同口径人工核。
 
 ## 3. 数据与 SQL 铁律
 

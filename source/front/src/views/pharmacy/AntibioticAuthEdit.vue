@@ -12,7 +12,7 @@
             :disabled="!!authForm.id"
             placeholder="输入姓名搜索（在职医师）"
             style="width: 100%">
-            <el-option v-for="d in doctorOptions" :key="d.id" :label="`${d.doctorName}（${d.deptName || ''} / ${d.title || ''}）`" :value="d.id" />
+            <el-option v-for="d in doctorOptions" :key="d.id" :label="doctorLabel(d)" :value="d.id" />
           </el-select>
         </div>
       </el-form-item>
@@ -22,7 +22,8 @@
             <el-option v-for="code in [1, 2, 3]" :key="code" :label="ANTIBIOTIC_LEVEL[code]" :value="code" />
           </el-select>
         </div>
-        <div v-if="authForm.id" class="form-tip">换级别请另立一条授权记录（覆盖掉就查不到中间那次取消）</div>
+        <div class="form-tip">授权上限：医士不授，医师 1 级，主治 2 级，副主任/主任医师 3 级</div>
+        <div v-if="authForm.id" class="form-tip">换级别请另立一条授权记录</div>
       </el-form-item>
       <el-form-item label="授权依据">
         <el-input v-model="authForm.authBasis" placeholder="如：高级专业技术职务任职资格，经抗菌药物培训考核合格" />
@@ -50,17 +51,16 @@
       <el-form-item label="状态" required>
         <el-radio-group v-model="authForm.status">
           <el-radio :value="1">有效</el-radio>
-          <el-radio :value="2">暂停</el-radio>
           <el-radio :value="3">取消</el-radio>
         </el-radio-group>
       </el-form-item>
-      <el-form-item v-if="authForm.status !== 1" label="暂停/取消原因" required>
+      <el-form-item v-if="authForm.status === 3" label="取消原因" required>
         <el-input v-model="authForm.revokeReason" type="textarea" :rows="2" maxlength="500" placeholder="如：考核不合格 / 连续超常处方" />
       </el-form-item>
       <el-form-item label="授权人 / 部门">
         <div class="inline-pair">
-          <el-input v-model="authForm.authorizer" placeholder="授权人" />
-          <el-input v-model="authForm.authorizeOrg" placeholder="授权部门（医务科）" />
+          <el-input v-model="authForm.authorizer" disabled placeholder="授权人" />
+          <el-input v-model="authForm.authorizeOrg" disabled placeholder="授权部门" />
         </div>
       </el-form-item>
     </el-form>
@@ -79,13 +79,16 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ANTIBIOTIC_LEVEL } from '@/lib/antibiotic'
+import { getTitleLabel } from '@/lib/scheduleTitle'
 import { upsertAntibioticAuth } from '@/api/antibiotic'
-import { getEmployeeList } from '@/api/system'
+import { getEmployeeList, getUserInfo } from '@/api/system'
 import { STAFF_TYPE_DOCTOR } from '@/lib/staffLabel'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
-  row: { type: Object, default: null }
+  row: { type: Object, default: null },
+  // 职称字典（sys_hospital_title），主页面加载一次下传：下拉里不能再露 101 这种码值
+  titleMap: { type: Object, default: () => ({}) }
 })
 const emit = defineEmits(['update:modelValue', 'saved'])
 
@@ -98,6 +101,9 @@ const authForm = reactive({
   id: null, doctorId: null, authLevel: 1, authBasis: '', authDate: '', expireDate: '',
   status: 1, authorizer: '', authorizeOrg: '', revokeReason: ''
 })
+
+/** 下拉文案：姓名 · 科室 · 职称（职称走字典翻译，禁止直接拼 101/201 这种码值） */
+const doctorLabel = (d) => [d.doctorName, d.deptName, getTitleLabel(props.titleMap, d.title)].filter(Boolean).join(' · ');
 
 async function searchDoctors(keyword) {
   doctorLoading.value = true
@@ -117,7 +123,25 @@ function defaultDates() {
   return [d(now), d(new Date(now.getFullYear() + 1, now.getMonth(), now.getDate()))]
 }
 
-watch(visible, (open) => {
+/** 授权人 = 签发人本人：先读本地缓存，缺了直接问后端，不能让这个格子空着或让人手填 */
+async function fillIssuer() {
+  if (authForm.authorizer && authForm.authorizeOrg) return
+  let realName = localStorage.getItem('realName') || ''
+  let deptName = localStorage.getItem('deptName') || ''
+  if (!realName || !deptName) {
+    try {
+      const res = await getUserInfo()
+      realName = realName || res?.data?.realName || ''
+      deptName = deptName || res?.data?.deptName || ''
+    } catch (e)  /* 后端也取不到就留空——后端 upsert 会按当前登录人补写，不阻断授权 */{
+      console.error('读取当前登录人失败', e)
+    }
+  }
+  authForm.authorizer = realName
+  authForm.authorizeOrg = deptName
+}
+
+watch(visible, async (open) => {
   if (!open) return
   const row = props.row
   const [d1, d2] = defaultDates()
@@ -129,16 +153,18 @@ watch(visible, (open) => {
     })
     doctorOptions.value = [{ id: row.doctorId, doctorName: row.doctorName, deptName: row.deptName, title: row.title }]
   } else {
+    // 授权人 = 签发人本人（能进这个弹框的只有医务部经办人），部门取当前岗位科室，两格都只读
     Object.assign(authForm, {
       id: null, doctorId: null, authLevel: 1, authBasis: '', authDate: d1, expireDate: d2,
-      status: 1, authorizer: '', authorizeOrg: '医务科', revokeReason: ''
+      status: 1, authorizer: '', authorizeOrg: '', revokeReason: ''
     })
+    await fillIssuer()
   }
 })
 
 async function saveAuth() {
   if (!authForm.doctorId) { ElMessage.warning('请选择医师'); return }
-  if (authForm.status !== 1 && !authForm.revokeReason.trim()) { ElMessage.warning('暂停或取消必须填写原因'); return }
+  if (authForm.status === 3 && !authForm.revokeReason.trim()) { ElMessage.warning('取消必须填写原因'); return }
   saving.value = true
   try {
     await upsertAntibioticAuth({ ...authForm })

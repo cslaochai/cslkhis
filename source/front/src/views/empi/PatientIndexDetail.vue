@@ -4,6 +4,7 @@
       <div class="rounded-lg border border-slate-200 p-4">
         <p class="text-base font-semibold text-slate-900">
           {{ detail.patientNo }} {{ detail.patientName }}
+          <span v-if="detail.deathFlag === 1" class="ps-chip-death ml-1 rounded px-1.5 py-0.5 text-xs">已死亡</span>
           <span class="ml-2 text-sm font-normal text-slate-500">{{ detail.genderText }} / {{
               detail.age ?? ''
             }}岁</span>

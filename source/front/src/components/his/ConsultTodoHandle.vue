@@ -95,11 +95,14 @@ const acceptRemark = ref('');
 const conclusion = ref('');
 
 /**
- * 会诊单挂在业务模块下：没有会诊工作台权限的角色（病区护士长、住院护士等）
+ * 会诊单挂在业务模块下：没有会诊权限的角色（病区护士长、住院护士等）
  * 不发这次请求——否则弹框一开就先弹「没有权限访问」，而消息正文与 payload 本来够看。
- * 收件人已按「持会诊权限」收口，这条只是存量消息与越权场景的兜底。
+ * 收件人已按「能承接该类会诊」收口，这条只是存量消息与越权场景的兜底。
+ * ipd:consultation:read 是急诊医生、临床药师、营养师这类没有会诊工作台页的岗位用的隐藏按钮码。
  */
-const canReadConsult = computed(() => hasPerm('ipd:consultation:list') || hasPerm('ipd:nutrition:consult'));
+const canReadConsult = computed(() => hasPerm('ipd:consultation:list')
+  || hasPerm('ipd:nutrition:consult')
+  || hasPerm('ipd:consultation:read'));
 /** 营养会诊（category=2）由营养师承接，接诊/完成走营养会诊自己的接口与权限码 */
 const isNutrition = computed(() => detail.value?.consultCategory === 2);
 const editPerm = computed(() => (isNutrition.value ? 'ipd:nutrition:consultEdit' : 'ipd:consultation:edit'));

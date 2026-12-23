@@ -1,7 +1,13 @@
 <template>
   <div class="p-4">
-    <!-- 查询卡 -->
-    <el-card class="mb-3" shadow="never">      <!-- 码表页签的查询条件 -->
+    <el-tabs v-model="activeTab" class="icd-tabs" data-testid="icd-tabs" @tab-change="onTabChange">
+      <el-tab-pane label="手术操作 ICD-9-CM-3" name="op"/>
+      <el-tab-pane label="诊断 ICD-10" name="diag"/>
+      <el-tab-pane label="医保对照" name="map"/>
+    </el-tabs>
+
+    <!-- 查询卡：关键字固定在首位，三个页签位置不变 -->
+    <el-card class="mb-3" shadow="never">
       <div v-if="!isMapTab" class="flex flex-wrap items-center gap-3">
         <div class="flex items-center gap-2">
           <span class="text-xs text-slate-500">关键字</span>
@@ -50,32 +56,6 @@
 
       <!-- 医保对照页签的查询条件 -->
       <div v-else class="flex flex-wrap items-center gap-3">
-        <el-radio-group v-model="mapView" size="small" data-testid="icdmap-view" @change="onMapViewChange">
-          <el-radio-button value="pending">待维护</el-radio-button>
-          <el-radio-button value="ledger">全部码表</el-radio-button>
-          <el-radio-button value="done">已维护</el-radio-button>
-        </el-radio-group>
-        <div v-if="mapView === 'ledger'" class="flex items-center gap-2">
-          <el-checkbox v-model="mapQuery.onlyUnmapped" data-testid="icdmap-only-unmapped" size="small"
-                       @change="onSearch">只看未对照
-          </el-checkbox>
-        </div>
-        <span v-if="coverageText" class="text-xs text-slate-500" data-testid="icdmap-coverage">{{ coverageText }}</span>
-        <div class="flex items-center gap-2">
-          <span class="text-xs text-slate-500">码类别</span>
-          <el-select v-model="mapQuery.srcKind" class="!w-40" clearable data-testid="icdmap-kind" placeholder="全部"
-                     size="small" @change="onMapKindChange">
-            <el-option :value="1" label="诊断 ICD-10"/>
-            <el-option :value="2" label="手术操作 ICD-9-CM-3"/>
-          </el-select>
-        </div>
-        <div v-if="mapView === 'done'" class="flex items-center gap-2">
-          <span class="text-xs text-slate-500">核对状态</span>
-          <el-select v-model="mapQuery.verified" class="!w-32" clearable placeholder="全部" size="small">
-            <el-option :value="1" label="已核对"/>
-            <el-option :value="0" label="候选待核"/>
-          </el-select>
-        </div>
         <div class="flex items-center gap-2">
           <span class="text-xs text-slate-500">关键字</span>
           <el-input
@@ -88,6 +68,31 @@
               size="small"
               @keyup.enter="onSearch"
           />
+        </div>
+        <el-radio-group v-model="mapView" size="small" data-testid="icdmap-view" @change="onMapViewChange">
+          <el-radio-button value="pending">待维护</el-radio-button>
+          <el-radio-button value="ledger">全部码表</el-radio-button>
+          <el-radio-button value="done">已维护</el-radio-button>
+        </el-radio-group>
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-slate-500">码类别</span>
+          <el-select v-model="mapQuery.srcKind" class="!w-40" clearable data-testid="icdmap-kind" placeholder="全部"
+                     size="small" @change="onMapKindChange">
+            <el-option :value="1" label="诊断 ICD-10"/>
+            <el-option :value="2" label="手术操作 ICD-9-CM-3"/>
+          </el-select>
+        </div>
+        <div v-if="mapView === 'ledger'" class="flex items-center gap-2">
+          <el-checkbox v-model="mapQuery.onlyUnmapped" data-testid="icdmap-only-unmapped" size="small"
+                       @change="onSearch">只看未对照
+          </el-checkbox>
+        </div>
+        <div v-if="mapView === 'done'" class="flex items-center gap-2">
+          <span class="text-xs text-slate-500">核对状态</span>
+          <el-select v-model="mapQuery.verified" class="!w-32" clearable placeholder="全部" size="small">
+            <el-option :value="1" label="已核对"/>
+            <el-option :value="0" label="候选待核"/>
+          </el-select>
         </div>
         <div class="ml-auto flex items-center gap-2">
           <el-button :icon="Search" data-testid="icdmap-query" size="small" type="primary" @click="onSearch">查询
@@ -120,12 +125,6 @@
 
     <!-- 表格卡 -->
     <el-card shadow="never">
-      <el-tabs v-model="activeTab" data-testid="icd-tabs" @tab-change="onTabChange">
-        <el-tab-pane label="手术操作 ICD-9-CM-3" name="op"/>
-        <el-tab-pane label="诊断 ICD-10" name="diag"/>
-        <el-tab-pane label="医保对照" name="map"/>
-      </el-tabs>
-
       <el-table
           v-if="isOpTab"
           v-loading="loading"
@@ -350,8 +349,7 @@
         </template>
       </el-table>
 
-      <div class="mt-3 flex items-center justify-between">
-        <span class="text-xs text-slate-400">{{ tabHint }}</span>
+      <div class="mt-3 flex items-center justify-end">
         <el-pagination
             v-model:current-page="pageState.pageNum"
             v-model:page-size="pageState.pageSize"
@@ -396,7 +394,6 @@ import {
   deleteIcdMappingById,
   getIcd10Page,
   getIcd9cm3Page,
-  getIcdCoverage,
   getIcdLedgerPage,
   getIcdMappingPage,
   getIcdMappingPendingPage,
@@ -420,15 +417,6 @@ const canDelete = computed(() => hasPerm('system:icd:delete'));
 /** 医保对照的录入/编辑与删除走同一套按钮码 */
 const canMapWrite = computed(() => hasPerm('system:icd:add'));
 const canMapDelete = computed(() => hasPerm('system:icd:delete'));
-const tabHint = computed(() => {
-  if (isOpTab.value) {
-    return '手术申请单的「拟施手术」下拉取本表；停用的术式不再出现在下拉里，历史单据不受影响';
-  }
-  if (isDiagTab.value) {
-    return '门诊/急诊/住院诊断下拉取本表；停用的诊断不再出现在下拉里，历史诊断不受影响';
-  }
-  return '报盘时按本表换码：一对一且已核对才自动换；一对多需编码员逐条选定；无对应码整单拦截，不回退临床码';
-});
 
 /** 三个页签各带表格，同一时刻只显示一个：按表格自身位置量下方占位，分页才不会被挤出视口 */
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
@@ -440,19 +428,6 @@ const diagRows = ref([]);
 const mapRows = ref([]);
 const pendingRows = ref([]);
 const ledgerRows = ref([]);
-/** 两张码表的对照覆盖率：待维护清单只有一百多条，不能让人误以为对照已经做完 */
-const coverage = ref([]);
-const coverageText = computed(() => {
-  if (!isMapTab.value) return '';
-  const kind = mapQuery.srcKind ?? 1;
-  const c = coverage.value.find((x) => x.srcKind === kind);
-  if (!c) return '';
-  const name = kind === 2 ? '手术操作码' : '诊断码';
-  // 三个数必须能对上：可报盘（已核对）+ 候选待核 + 官方表里没有的 = 总数
-  const pending = c.pending || 0;
-  const extra = pending > 0 ? `，候选待核 ${pending} 条` : '';
-  return `${name}表 ${c.total} 条，可报盘 ${c.mapped} 条${extra}，未维护 ${c.unmapped} 条`;
-});
 /** 医保对照的两个视图：待维护（默认，打开就有东西可做）/ 已维护 */
 const mapView = ref('pending');
 const query = reactive({
@@ -550,38 +525,24 @@ const onReset = () => {
   }
   loadList();
 };
-/** 覆盖率只在切到对照页签时拉一次，码表或对照变动后由 loadCoverage 刷新 */
-const loadCoverage = async () => {
-  try {
-    const res = await getIcdCoverage();
-    coverage.value = res?.data || [];
-  } catch (e) {
-    console.error(e);
-  }
-};
 // Tab 切换要重置页码：三种列表总量不同，沿用上一页页码会落到空页
 const onTabChange = () => {
   query.pageNum = 1;
   mapQuery.pageNum = 1;
   total.value = 0;
-  if (isMapTab.value) {
-    loadCoverage();
-  }
   loadList();
 };
 
-/** 切视图：台账必须落到一张码表，没选类别时默认诊断；切换后页码归 1，覆盖率一起刷 */
+/** 切视图：台账必须落到一张码表，没选类别时默认诊断；切换后页码归 1 */
 const onMapViewChange = () => {
   if (mapView.value === 'ledger' && !mapQuery.srcKind) {
     mapQuery.srcKind = 1;
   }
-  loadCoverage();
   onSearch();
 };
 
-/** 切码类别：台账和覆盖率都只认一张码表，不重查会留着上一张表的行 */
+/** 切码类别：台账只认一张码表，不重查会留着上一张表的行 */
 const onMapKindChange = () => {
-  loadCoverage();
   onSearch();
 };
 
@@ -673,14 +634,14 @@ const openMapFromPending = (row) => {
   mapEditRow.value = {srcKind: row.srcKind, srcCode: row.srcCode, srcName: row.srcName};
   mapEditVisible.value = true;
 };
-/** 对照保存后列表与覆盖率一起刷：新增一条对照就少一条未维护 */
+/** 对照保存后列表一起刷 */
 const onMapSaved = () => {
   loadList();
-  loadCoverage();
 };
-const removeMap = async (row) => {  try {
+const removeMap = async (row) => {
+  try {
     await ElMessageBox.confirm(
-        `删除后「${row.srcCode} ${row.srcName || ''}」将回到「未维护对照」，报盘时会被拦下。确认删除？`,
+        `删除医保对照「${row.srcCode} ${row.srcName || ''}」？`,
         '删除医保对照',
         {type: 'warning'},
     );
@@ -698,6 +659,5 @@ const removeMap = async (row) => {  try {
 
 onMounted(() => {
   loadList();
-  loadCoverage();
 });
 </script>

@@ -18,6 +18,13 @@ public interface TreatmentService {
     PageResult<TreatmentVO.ApplyVO> listPageApplies(TreatmentDTO.ApplyQuery q);
 
     /**
+     * 本人开出的治疗申请分页（门诊医生站「我开的处置」）。
+     * 开单医生取挂号单的接诊医生，这里按当前登录员工过滤，不收前端医生参数、也不按科室收口——
+     * 医生要看的是「我给哪些患者开了处置、做到第几次」，执行与计费留在治疗室。
+     */
+    PageResult<TreatmentVO.ApplyVO> listPageMyApplies(TreatmentDTO.ApplyQuery q);
+
+    /**
      * 疗程详情：疗程头信息连名下全部按次执行流水一起给出，按次序升序。
      * 用于「治疗开单」页签疗程行点开的详情弹框，开单与重排保存后也回读这一份。
      */

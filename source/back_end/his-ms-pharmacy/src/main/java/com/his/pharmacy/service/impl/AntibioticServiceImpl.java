@@ -192,9 +192,12 @@ public class AntibioticServiceImpl extends ServiceImpl<BizAntibioticAliasMapper,
             throw new BusinessException("有效期至不能早于授权日期");
         }
         Integer status = dto.getStatus() == null ? AntibioticAuthStatusEnum.VALID.getCode() : dto.getStatus();
-        // B 类：只有暂停/取消（status=2/3）才必填原因，条件必填下沉成 @NotBlank 会挡死正常新授权
-        if (status != AntibioticAuthStatusEnum.VALID.getCode() && !TextUtil.hasText(dto.getRevokeReason())) {
-            throw new BusinessException("暂停或取消授权必须填写原因");
+        if (!AntibioticAuthStatusEnum.isValid(status)) {
+            throw new BusinessException("授权状态取值不合法");
+        }
+        // B 类：取消（status=3）才必填原因，条件必填下沉成 @NotBlank 会挡死正常新授权
+        if (status == AntibioticAuthStatusEnum.REVOKED.getCode() && !TextUtil.hasText(dto.getRevokeReason())) {
+            throw new BusinessException("取消授权必须填写原因");
         }
         AntibioticDoctorSelectListVO doctor = antibioticEmployeeMapper.selectDoctorById(dto.getDoctorId());
         if (doctor == null) {
@@ -240,7 +243,9 @@ public class AntibioticServiceImpl extends ServiceImpl<BizAntibioticAliasMapper,
         auth.setAuthDate(dto.getAuthDate());
         auth.setExpireDate(dto.getExpireDate());
         auth.setStatus(status);
-        auth.setAuthorizer(TextUtil.hasText(dto.getAuthorizer()) ? dto.getAuthorizer().trim() : null);
+        // 授权人 = 签发人：前端只读带出当前登录人，接口直调也不能留空（谁签发谁留名）
+        auth.setAuthorizer(TextUtil.hasText(dto.getAuthorizer()) ? dto.getAuthorizer().trim()
+                : UserUtils.getCurrentUser().getRealName());
         auth.setAuthorizeOrg(TextUtil.hasText(dto.getAuthorizeOrg()) ? dto.getAuthorizeOrg().trim() : null);
         auth.setRevokeReason(TextUtil.hasText(dto.getRevokeReason()) ? dto.getRevokeReason().trim() : null);
         auth.setRemark(TextUtil.hasText(dto.getRemark()) ? dto.getRemark().trim() : null);

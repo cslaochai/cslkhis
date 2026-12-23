@@ -64,11 +64,13 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
     private static final int NORMAL_RESPONSE_MINUTES = 24 * 60;
 
     /**
-     * 会诊邀请的准入门槛：持这个码才打得开会诊工作台、接得了这张会诊单。
-     * <p>普通/急会诊看 {@code ipd:consultation:list}（医师、科主任），营养会诊看
-     * {@code ipd:nutrition:consult}（营养科由营养师承接）。
+     * 会诊邀请的准入门槛：持这个码才打得开会诊单、接得了这张会诊。
+     * <p>普通/急会诊看 {@code ipd:consultation:list}（会诊工作台页），或 {@code ipd:consultation:read}
+     * （隐藏按钮码，给急诊医生、临床药师这类没有会诊工作台、但会被请会诊的岗位）；
+     * 营养会诊看 {@code ipd:nutrition:consult}（营养科由营养师承接）。
      */
     private static final String CONSULT_LIST_PERMISSION = "ipd:consultation:list";
+    private static final String CONSULT_READ_PERMISSION = "ipd:consultation:read";
     private static final String NUTRITION_CONSULT_PERMISSION = "ipd:nutrition:consult";
     /** 科主任岗位编码：科室无人持会诊权限时，会诊至少落到科主任（他是唯一必然持 307 的人） */
     private static final String DEPARTMENT_HEAD_ROLE_CODE = "10037";
@@ -489,15 +491,19 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
     }
 
     /**
-     * 会诊收件人 = 会诊科室里**持该类会诊权限的在职员工**。
+     * 会诊收件人 = 会诊科室里**接得下这类会诊的在职员工**。
      *
      * <p>不能按科室在职员工全量发：会诊是医师（营养会诊是营养师）的职责，病区护士长、住院护士、
      * 技师、排班员收到后既没有接诊权限，点「查看」连会诊详情都 403——消息进了她们的收件箱，却是一条
      * 只能看正文、点了就报「没有权限访问」的死信（实测 3306 条会诊邀请落在 1548 个收件人头上，
      * 其中病区护士长 370 条、住院护士 1533 条）。
      *
-     * <p>一个都持不到（科室还没人会诊工作台）时退回该科室科主任：他是唯一必须持 307 的人，
-     * 会诊落到他手上至少有人能接、能改派。科主任也没有才算发不出去，由调用方记日志。
+     * <p>准入两码取或：会诊工作台 {@code ipd:consultation:list}，或隐藏按钮码
+     * {@code ipd:consultation:read}（急诊医生、临床药师、营养师这类没有工作台页、但会被请会诊的岗位，
+     * 只有该码时只在统一待办里就地接诊）。营养会诊另有营养会诊页码。
+     *
+     * <p>一个都不符合时退回该科室科主任：他是唯一必须持 307 的人，会诊落到他手上至少有人能接、
+     * 能改派。科主任也没有才算发不出去，由调用方记日志。
      */
     private List<EmployeeBriefVO> consultReceiversOf(Long toDeptId, Integer consultCategory) {
         if (toDeptId == null) {
@@ -506,7 +512,8 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
         String requiredPerm = Objects.equals(ConsultCategoryEnum.NUTRITION.getCode(), consultCategory)
                 ? NUTRITION_CONSULT_PERMISSION : CONSULT_LIST_PERMISSION;
         List<EmployeeBriefVO> qualified = systemFacadeService.listActiveEmployeesByDept(toDeptId).stream()
-                .filter(employee -> systemFacadeService.hasPermission(employee.getId(), requiredPerm))
+                .filter(employee -> systemFacadeService.hasPermission(employee.getId(), requiredPerm)
+                        || systemFacadeService.hasPermission(employee.getId(), CONSULT_READ_PERMISSION))
                 .toList();
         if (!qualified.isEmpty()) {
             return qualified;

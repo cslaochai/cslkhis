@@ -176,6 +176,7 @@ VALUES
 (2012, '门诊治疗室-新增', 206, 1, 3, NULL, NULL, 'opd.treatmentStation:add', NULL, 'opd:treatmentStation:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'sql503', '2026-12-14 15:20:58', 0, NULL, 1, 1),
 (2013, '门诊治疗室-修改', 206, 2, 3, NULL, NULL, 'opd.treatmentStation:edit', NULL, 'opd:treatmentStation:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'sql503', '2026-12-14 15:20:58', 0, NULL, 1, 1),
 (2014, '门诊治疗室-删除', 206, 3, 3, NULL, NULL, 'opd.treatmentStation:delete', NULL, 'opd:treatmentStation:delete', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'sql503', '2026-12-14 15:20:58', 0, NULL, 1, 1),
+(9210000000000076003, '医生工作站-开处置', 203, 4, 3, NULL, NULL, 'opd.treatmentApply:add', NULL, 'opd:treatmentApply:add', 0, 1, 1, 0, 1, 'sql649', '2026-12-23 00:00:00', 'sql649', '2026-12-23 00:00:00', 0, '门诊医生站开处置/我开的处置；不含治疗室执行与计费', 1, 1),
 (2015, '入出院管理-新增', 301, 1, 3, NULL, NULL, 'ipd.inpatient:add', NULL, 'ipd:inpatient:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2016, '入出院管理-修改', 301, 2, 3, NULL, NULL, 'ipd.inpatient:edit', NULL, 'ipd:inpatient:edit', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),
 (2017, '住院医生站-新增', 302, 1, 3, NULL, NULL, 'ipd.order:add', NULL, 'ipd:order:add', 0, 1, 1, 0, 1, 'admin', '2026-05-08 00:00:00', 'admin', '2026-05-08 00:00:00', 0, NULL, 1, 1),

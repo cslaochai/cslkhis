@@ -10,16 +10,14 @@ export const ANTIBIOTIC_LEVEL = {
   3: '特殊使用级'
 }
 
-/** 授权状态（biz_antibiotic_auth.status，字典 his_antibiotic_auth_status） */
+/** 授权状态（biz_antibiotic_auth.status，字典 his_antibiotic_auth_status）：只有有效/取消，法规无「暂停」 */
 export const ANTIBIOTIC_AUTH_STATUS = {
   1: '有效',
-  2: '暂停',
   3: '取消'
 }
 
 export const ANTIBIOTIC_STATUS_TAG = {
   1: 'success',
-  2: 'warning',
   3: 'danger'
 }
 

@@ -1,6 +1,6 @@
 <template>
   <!-- 三阶段清点 -->
-  <el-dialog v-model="visible" :title="phaseTitle" data-testid="g15-count-phase-dialog" width="760px">
+  <el-dialog v-model="visible" :title="phaseTitle" data-testid="g15-count-phase-dialog" width="760px" append-to-body>
     <div v-if="row" class="space-y-3">
       <div class="rounded border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
         {{ text(row.countNo) }} · {{ text(row.patientName) }} · {{ text(row.plannedOperationName) }}
@@ -76,13 +76,16 @@ const visible = computed({
 
 const submitting = ref(false);
 const form = reactive({phase: 1, nurseId: '', diffNote: '', qtys: {}});
+// 下一阶段以「当前清点单 row.phase」现算：弹框常驻不重建时 form.phase 会停在旧值，
+// 用 computed 保证登记阶段与标题永远跟随最新清点单（否则第二次登记仍提交 phase=1 被后端打回）
+const nextPhase = computed(() => (Number(props.row?.phase) || 0) + 1);
 watch(visible, (v) => {
   if (!v)
     return;
   const c = props.row;
   if (!c)
     return;
-  form.phase = (c.phase || 0) + 1;
+  form.phase = nextPhase.value;
   form.nurseId = '';
   form.diffNote = '';
   form.qtys = {};
@@ -90,7 +93,7 @@ watch(visible, (v) => {
     form.qtys[String(it.id)] = Number(it.beforeQty ?? 0);
   });
 });
-const phaseTitle = computed(() => '登记' + countPhaseText(form.phase));
+const phaseTitle = computed(() => '登记' + countPhaseText(nextPhase.value));
 const submit = async () => {
   const c = props.row;
   if (!c)
@@ -99,6 +102,7 @@ const submit = async () => {
     ElMessage.warning('请选择核对人（清点必须留名）');
     return;
   }
+  form.phase = nextPhase.value;
   const quantities = (c.items || []).map((it) => ({
     itemId: String(it.id),
     qty: Number(form.qtys[String(it.id)] ?? 0),

@@ -14,6 +14,7 @@ import com.his.platform.service.EmployeePostService;
 import com.his.platform.service.SysLoginLogService;
 import com.his.platform.service.SysUserService;
 import com.his.platform.support.PasswordCipherService;
+import com.his.spi.service.DeptScopeService;
 import com.his.common.util.JwtUtils;
 import com.his.common.utils.UserUtils;
 import com.his.platform.vo.*;
@@ -47,6 +48,8 @@ public class AuthServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impleme
     private final AuthenticationManager authenticationManager;
 
     private final SysUserMapper sysUserMapper;
+
+    private final DeptScopeService deptScopeService;
 
     @Override
     public LoginVO login(LoginRequestDTO loginRequestDTO, HttpServletRequest request) {
@@ -131,6 +134,13 @@ public class AuthServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impleme
         vo.setRoleNames(sysUserService.selectRoleNames(currentUser.getRoles()));
         vo.setPermissions(currentUser.getPermissions());
         vo.setCurrentRole(currentUser.getCurrentRole());
+        // 科室岗位（data_scope≠全部）在前端要落「科室口径」的默认视图，院级岗位落全院口径
+        try {
+            vo.setDataScoped(deptScopeService.isScoped());
+        } catch (BusinessException e) {
+            // 患者身份等取不到数据范围时按全院口径渲染，不把「/auth/info」整条打挂
+            vo.setDataScoped(false);
+        }
         return vo;
     }
 

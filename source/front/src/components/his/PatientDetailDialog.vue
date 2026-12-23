@@ -11,8 +11,12 @@
          shell 吃掉 body 剩余高度，fixed 的部分（身份卡/概览/警告）固定不压缩，
          剩下的高度留给内容区自己滚（否则会出现「弹框一条 + 内容区一条」两个滚动条） -->
     <div class="patient-detail-shell">
-      <!-- 身份卡 -->
-      <div class="patient-detail-fixed mb-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
+      <!-- 身份卡；已死亡患者的整卡换淡玫瑰底 —— 详情页是"看人"的地方，
+           一张卡片把生死说出来，比在角落加一行小字可靠 -->
+      <div
+          class="patient-detail-fixed mb-4 rounded-lg border p-4"
+          :class="headPatient.deathFlag === 1 ? 'border-rose-200 bg-rose-50' : 'border-slate-200 bg-slate-50'"
+      >
         <div class="flex items-start gap-4">
           <!-- 头像用姓名首字（性别符号换成首字：性别下方文字已给出，重复占位不如放姓名缩写）；
                底色与形状走全局 style.css 的 .patient-avatar-*，与搜索下拉项同一组色值、同一种圆角 -->
@@ -52,9 +56,9 @@
                 已并入主档 {{ freeText(cdrPatient.masterNo) }}
               </span>
               <span v-if="headPatient.deathFlag === 1"
-                    class="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-600"
-                    :title="headPatient.deathDate ? '死亡时间 ' + headPatient.deathDate : '已登记死亡'">
-                已死亡{{ headPatient.deathDate ? ' · ' + String(headPatient.deathDate).replace('T', ' ').slice(0, 16) : '' }}
+                    class="ps-chip-death rounded px-2 py-0.5 text-xs"
+                    :title="headPatient.deathDate ? '死亡时间 ' + fmtDeathTime(headPatient.deathDate) : '已登记死亡'">
+                已死亡{{ headPatient.deathDate ? ' · ' + fmtDeathTime(headPatient.deathDate) : '' }}
               </span>
             </div>
             <!-- 手机号 / 身份证由**后端**出参时就打码（getDetailById 走 maskDetailSensitiveFields，
@@ -684,6 +688,9 @@ const reloadAll = () => load()
 const headPatient = computed(() => detail.value || props.patient || {})
 
 const headName = computed(() => headPatient.value.patientName || '')
+
+// 死亡时间：主档存的是 LocalDateTime，到分钟就够（家属核对死亡时间是核到分，秒没意义）
+const fmtDeathTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '')
 
 // 头像：显示姓名首字（此前放的是性别符号 ♂/♀，那是「身份属性」不是「头像」，
 // 而且旁边一行已经写了「男 · 38岁」，性别重复出现两次还占掉了唯一能放姓名缩写的位置）

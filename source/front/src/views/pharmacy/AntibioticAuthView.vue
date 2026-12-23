@@ -50,7 +50,9 @@
       <el-table-column prop="authNo" label="授权编号" width="150" />
       <el-table-column prop="doctorName" label="医师" width="100" />
       <el-table-column prop="deptName" label="科室" width="130" show-overflow-tooltip />
-      <el-table-column prop="title" label="职称" width="120" />
+      <el-table-column label="职称" width="120">
+        <template #default="{ row }">{{ getTitleLabel(titleMap, row.title) }}</template>
+      </el-table-column>
       <el-table-column label="授权级别" width="130">
         <template #default="{ row }">
           <el-tag :type="levelTagType(row.authLevel)" data-testid="cell-auth-level">{{ antibioticLevelText(row.authLevel) }}</el-tag>
@@ -87,7 +89,7 @@
     </el-card>
 
     <!-- ============ 授予/编辑处方权 ============ -->
-    <AntibioticAuthEdit v-model="authDialogVisible" :row="authRow" @saved="loadAuth" />
+    <AntibioticAuthEdit v-model="authDialogVisible" :row="authRow" :title-map="titleMap" @saved="loadAuth" />
   </div>
 </template>
 
@@ -112,6 +114,8 @@ import {
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from '@/lib/pagination'
 import { useTableMaxHeight } from '@/lib/useTableMaxHeight'
 import { listAntibioticAuthPage } from '@/api/antibiotic'
+import { getDictDataMapList } from '@/api/system'
+import { getTitleLabel } from '@/lib/scheduleTitle'
 import AntibioticAuthEdit from './AntibioticAuthEdit.vue'
 import {Edit} from '@element-plus/icons-vue'
 
@@ -123,6 +127,8 @@ const { queryCardRef, footerRef, tableMaxHeight } = useTableMaxHeight()
 const authRows = ref([])
 const authTotal = ref(0)
 const authLoading = ref(false)
+// 职称列与弹框下拉共用一份字典（sys_hospital_title：101 医士 … 401 主任医师），不在行内反复查
+const titleMap = ref({})
 
 async function loadAuth() {
   authLoading.value = true
@@ -148,7 +154,18 @@ function openAuthDialog(row) {
   authDialogVisible.value = true
 }
 
+async function loadTitleMap() {
+  try {
+    const res = await getDictDataMapList('sys_hospital_title')
+    const list = res?.data?.['sys_hospital_title'] || []
+    titleMap.value = Object.fromEntries(list.map((d) => [String(d.dictValue), d.dictLabel]))
+  } catch (e)  /* 字典取不到时列上回退显示原始码值，不阻断列表 */{
+    console.error('加载职称字典失败', e)
+  }
+}
+
 onMounted(() => {
+  loadTitleMap()
   loadAuth()
 })
 </script>

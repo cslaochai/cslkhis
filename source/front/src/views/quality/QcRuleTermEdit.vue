@@ -23,19 +23,20 @@
           </el-select>
         </el-form-item>
         <el-form-item label="排序">
-          <el-input-number v-model="form.sortOrder" :min="0" :step="10" controls-position="right"/>
+          <el-input-number v-model="form.sortOrder" :min="0" :step="10" class="!w-32" controls-position="right"/>
         </el-form-item>
       </div>
       <el-form-item label="关系右值">
-        <el-input v-model="form.targetTerm" data-testid="qc-term-edit-target"
-                  placeholder="适应证规则填目标诊断词（如 乳腺）；性别/年龄规则留空"/>
+        <el-input v-model="form.targetTerm" data-testid="qc-term-edit-target" placeholder="可留空"/>
       </el-form-item>
       <el-form-item label="年龄区间">
         <div class="flex items-center gap-2">
-          <el-input-number v-model="form.ageMin" :max="150" :min="0" controls-position="right" placeholder="下限"/>
+          <el-input-number v-model="form.ageMin" :max="150" :min="0" class="!w-32" controls-position="right"
+                           placeholder="下限"/>
           <span class="text-slate-400">~</span>
-          <el-input-number v-model="form.ageMax" :max="150" :min="0" controls-position="right" placeholder="上限"/>
-          <el-select v-model="form.ageUnit" class="w-20" placeholder="单位">
+          <el-input-number v-model="form.ageMax" :max="150" :min="0" class="!w-32" controls-position="right"
+                           placeholder="上限"/>
+          <el-select v-model="form.ageUnit" class="!w-24" placeholder="单位">
             <el-option :value="1" label="岁"/>
             <el-option :value="2" label="月"/>
             <el-option :value="3" label="天"/>

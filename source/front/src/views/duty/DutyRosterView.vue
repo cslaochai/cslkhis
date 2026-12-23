@@ -292,7 +292,8 @@ const loadDutyTypes = async () => {
 // 值班种类：全院总值班（行政位）vs 科室医师值班（sql/202 铺的临床位，39 个科室 × 一线/二线/三线）。
 // 两者同居 biz_duty_roster 一张表，靠 post_id 挂的点位分开 —— 页面必须让排班员先选是哪一类，
 // 否则「今日全院谁负责」那张表会被 234 个科室值班行冲垮，谁也看不懂。
-const dutyKind = ref('admin')
+// 默认落哪一类看数据范围：科室岗位（科主任/科室排班员）进来就是本科室的值守，院级岗位（医务科/院办/护理部）落全院总值班。
+const dutyKind = ref(localStorage.getItem('dataScoped') === '1' ? 'clinical' : 'admin')
 const onDutyKindChange = () => {
   pagination.value.pageNum = 1
   loadData()

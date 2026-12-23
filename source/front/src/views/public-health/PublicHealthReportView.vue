@@ -32,6 +32,9 @@
           </el-form-item>
         </el-form>
         <div class="flex shrink-0 items-start gap-3">
+          <el-button v-perm="'emr:publicHealth:add'" :icon="Search" data-testid="ph-discover-btn"
+                     @click="candidateVisible = true">慢病发现
+          </el-button>
           <el-button v-perm="'emr:publicHealth:add'" :icon="Plus" data-testid="ph-create-btn" type="primary"
                      @click="onCreate">新建上报
           </el-button>
@@ -95,8 +98,11 @@
     <!-- 详情：只读弹框（已拆至 PublicHealthReportDetail.vue），修改走列表里的「通过/驳回」等动作 -->
     <PublicHealthReportDetail v-model="detailVisible" :row="detailRow" :status-dict="statusDict" :type-dict="typeDict"/>
 
-    <!-- 填报（已拆至 PublicHealthReportAdd.vue） -->
+    <!-- 填表（已拆至 PublicHealthReportAdd.vue） -->
     <PublicHealthReportAdd v-model="openVisible" :type-dict="typeDict" @saved="loadRows"/>
+
+    <!-- 慢病发现：门诊慢病诊断 → 公卫上报候选（已拆至 PublicHealthReportCandidate.vue） -->
+    <PublicHealthReportCandidate v-model="candidateVisible" @saved="loadRows"/>
 
     <!-- 报文预览：分段字段 + 可复制等宽全文，人工带到公卫/疾控系统照抄 -->
     <ReportPayloadPreview v-model="payloadVisible" :preview="payloadData" :loading="payloadLoading"/>
@@ -129,6 +135,7 @@ import {dictLabelText} from '@/lib/utils'
 import {auditPublicHealth, getPublicHealthList, getPublicHealthPreview} from '@/api/publicHealth'
 import PublicHealthReportDetail from './PublicHealthReportDetail.vue'
 import PublicHealthReportAdd from './PublicHealthReportAdd.vue'
+import PublicHealthReportCandidate from './PublicHealthReportCandidate.vue'
 import ReportPayloadPreview from '@/components/his/ReportPayloadPreview.vue'
 
 const fmtTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '')
@@ -204,6 +211,9 @@ const openVisible = ref(false)
 const onCreate = () => {
   openVisible.value = true
 }
+
+// ---------------- 慢病发现（候选列表与生成在 PublicHealthReportCandidate.vue，这里只管开关） ----------------
+const candidateVisible = ref(false)
 
 // ---------------- 报文预览（只读；可复制文本由 ReportPayloadPreview 内部拼） ----------------
 const payloadVisible = ref(false)

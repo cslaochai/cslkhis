@@ -466,7 +466,7 @@ const loadDetail = async () => {
 const loadCritical = async (id) => {
   const res = await getCriticalValueDetail(id);
   if (!res.data) {
-    ElMessage.warning('未找到该危急值记录（可能已被作废或删除）');
+    ElMessage.warning('未找到该危急值记录');
     return;
   }
   criticalDetail.value = res.data;
@@ -475,7 +475,7 @@ const loadCritical = async (id) => {
 const loadDutyCall = async (id) => {
   const res = await getDutyCallDetail(id);
   if (!res.data) {
-    ElMessage.warning('未找到该听班呼叫单（可能已被删除）');
+    ElMessage.warning('未找到该听班呼叫单');
     return;
   }
   dutyCallDetail.value = res.data;
