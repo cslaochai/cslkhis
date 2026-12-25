@@ -245,6 +245,8 @@ const legacyAssistantName = computed(() => {
   const row = scheduleTarget.value;
   return row && !row.assistantIds && row.assistantName ? row.assistantName : '';
 });
+// 三、四级手术必须有助手（后端 schedule 同口径校验）；一、二级允许单人主刀
+const assistantRequired = computed(() => Number(scheduleTarget.value?.operationLevel) >= 3);
 
 const scheduleForm = reactive({
   operationRoom: '',
@@ -288,6 +290,14 @@ const submitSchedule = async () => {
   }
   if (!scheduleForm.surgeonId) {
     ElMessage.warning('请选择主刀医师');
+    return;
+  }
+  if (!scheduleForm.circulatingNurseId || !scheduleForm.scrubNurseId) {
+    ElMessage.warning('巡回护士与洗手（器械）护士必须派人');
+    return;
+  }
+  if (assistantRequired.value && !scheduleForm.assistantIds.length) {
+    ElMessage.warning('三/四级手术至少需要 1 名助手');
     return;
   }
   scheduleSubmitting.value = true;
