@@ -78,4 +78,9 @@ public interface OperationCatalogService {
      * <p>排台定版时按这句带出器械包需求单：手术域不知道包里装什么，只按目录配置转述给供应室。
      */
     String packTemplateIdsOf(String itemCode);
+
+    /**
+     * 按术式名称反查默认器械包编码（历史单只填名称、编码为空的兜底）。
+     */
+    String packTemplateIdsByName(String itemName);
 }

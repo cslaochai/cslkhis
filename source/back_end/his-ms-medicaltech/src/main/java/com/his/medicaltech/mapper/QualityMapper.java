@@ -1,7 +1,10 @@
 package com.his.medicaltech.mapper;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.his.medicaltech.dto.QualityIssuePageQueryDTO;
 import com.his.medicaltech.vo.QualityIssueVO;
 import com.his.medicaltech.vo.QualityRuleTotalVO;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -192,6 +195,58 @@ public interface QualityMapper {
             </script>
             """)
     int upsertRuleStat(@Param("rows") List<QualityRuleTotalVO> rows, @Param("statTime") LocalDateTime statTime);
+
+    // 明细快照：重算时整表覆盖，接口按 SQL 分页读，不再逐规则全量拉
+    @Delete("DELETE FROM biz_quality_issue")
+    int deleteIssueStat();
+
+    @Select("SELECT COUNT(*) FROM biz_quality_issue")
+    long countIssueStat();
+
+    @Insert("""
+            <script>
+            INSERT INTO biz_quality_issue
+                (rule_code, dimension, severity, table_name, record_id, record_no, patient_id,
+                 patient_no, patient_name, dept_name, doctor_name, detail, occurred_time, stat_time)
+            VALUES
+            <foreach collection="rows" item="v" separator=",">
+                (#{v.ruleCode}, #{v.dimension}, #{v.severity}, #{v.tableName}, #{v.recordId}, #{v.recordNo},
+                 #{v.patientId}, #{v.patientNo}, #{v.patientName}, #{v.deptName}, #{v.doctorName},
+                 #{v.detail}, #{v.occurredTime}, #{statTime})
+            </foreach>
+            </script>
+            """)
+    int insertIssues(@Param("rows") List<QualityIssueVO> rows, @Param("statTime") LocalDateTime statTime);
+
+    @Select("""
+            <script>
+            SELECT rule_code     AS ruleCode,
+                   table_name    AS tableName,
+                   record_id     AS recordId,
+                   record_no     AS recordNo,
+                   patient_id    AS patientId,
+                   patient_no    AS patientNo,
+                   patient_name  AS patientName,
+                   dept_name     AS deptName,
+                   doctor_name   AS doctorName,
+                   detail        AS detail,
+                   occurred_time AS occurredTime
+            FROM biz_quality_issue
+            <where>
+                <if test="dto.ruleCode != null and dto.ruleCode != ''">AND rule_code = #{dto.ruleCode}</if>
+                <if test="dto.dimension != null and dto.dimension != ''">AND dimension = #{dto.dimension}</if>
+                <if test="dto.severity != null">AND severity = #{dto.severity}</if>
+                <if test="dto.keyword != null and dto.keyword != ''">
+                    AND (patient_no LIKE CONCAT('%', #{dto.keyword}, '%')
+                      OR patient_name LIKE CONCAT('%', #{dto.keyword}, '%')
+                      OR record_no LIKE CONCAT('%', #{dto.keyword}, '%')
+                      OR detail LIKE CONCAT('%', #{dto.keyword}, '%'))
+                </if>
+            </where>
+            ORDER BY severity DESC, rule_code ASC, occurred_time DESC
+            </script>
+            """)
+    IPage<QualityIssueVO> selectIssuePage(IPage<QualityIssueVO> page, @Param("dto") QualityIssuePageQueryDTO dto);
 
     // 三、明细：每条规则一个方法，必须能定位到具体行
 

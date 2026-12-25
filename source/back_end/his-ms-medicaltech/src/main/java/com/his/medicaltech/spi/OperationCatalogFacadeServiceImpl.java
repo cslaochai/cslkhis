@@ -33,4 +33,9 @@ public class OperationCatalogFacadeServiceImpl implements OperationCatalogFacade
     public String packTemplateIdsOf(String itemCode) {
         return operationCatalogService.packTemplateIdsOf(itemCode);
     }
+
+    @Override
+    public String packTemplateIdsByName(String itemName) {
+        return operationCatalogService.packTemplateIdsByName(itemName);
+    }
 }

@@ -93,4 +93,7 @@ public class BizCssdDemand extends BaseEntity {
     private String cancelReason;
     /** 备注 */
     private String remark;
+
+    /** 删除标志（0-正常 1-删除） */
+    private Integer delFlag;
 }

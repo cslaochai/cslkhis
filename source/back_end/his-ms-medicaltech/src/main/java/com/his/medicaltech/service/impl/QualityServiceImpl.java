@@ -4,6 +4,8 @@ import com.his.common.base.PageResult;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.DateFormats;
 import com.his.common.util.TextUtil;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.his.medicaltech.dto.QualityIssuePageQueryDTO;
 import com.his.common.enums.QualityDimension;
 import com.his.common.enums.QualityRule;
@@ -36,18 +38,17 @@ public class QualityServiceImpl implements QualityService {
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     /**
-     * 单条规则明细的安全上限：超出说明数据已严重跑偏，先截断保证接口可用并在日志里告警
+     * 明细快照总行数上限：正常量级（当前 23 条规则合计 1.4 万行）远低于此，只有数据严重跑偏才会顶到。
+     * 刻意不按「单条规则」设限——那样明细总数会小于总览报的问题数，同一张报表两个数字自相矛盾。
      */
-    private static final int MAX_ROWS_PER_RULE = 2000;
+    private static final int MAX_ISSUE_ROWS = 200000;
+    /** 明细落表分批大小：一次 12000 行会顶到 max_allowed_packet */
+    private static final int ISSUE_BATCH_SIZE = 500;
     private final QualityMapper qualityMapper;
     /**
      * 规则 → 明细查询。启动时构建并自检
      */
     private Map<QualityRule, Supplier<List<QualityIssueVO>>> registry;
-
-    private static boolean contains(String src, String k) {
-        return src != null && src.contains(k);
-    }
 
     // 对外接口
 
@@ -102,9 +103,41 @@ public class QualityServiceImpl implements QualityService {
         if (rows.isEmpty()) {
             throw new BusinessException("数据质量统计未返回任何规则，快照未更新");
         }
-        qualityMapper.upsertRuleStat(rows, LocalDateTime.now());
-        log.info("======数据质量规则统计重算完成：{} 条规则，耗时 {}ms======", rows.size(), System.currentTimeMillis() - begin);
+        LocalDateTime statTime = LocalDateTime.now();
+        qualityMapper.upsertRuleStat(rows, statTime);
+        int issueCount = refreshIssueStat(statTime);
+        log.info("======数据质量规则统计重算完成：{} 条规则 / {} 条明细，耗时 {}ms======",
+                rows.size(), issueCount, System.currentTimeMillis() - begin);
         return rows.size();
+    }
+
+    @Override
+    public boolean statSnapshotReady() {
+        return !qualityMapper.selectRuleStat().isEmpty() && qualityMapper.countIssueStat() > 0;
+    }
+
+    /**
+     * 明细快照整表覆盖：23 条规则的明细各自都要全表扫 source 表，只能在重算里跑，接口直连就是 58s
+     */
+    private int refreshIssueStat(LocalDateTime statTime) {
+        List<QualityIssueVO> all = new ArrayList<>();
+        for (QualityRule rule : QualityRule.values()) {
+            List<QualityIssueVO> rows = loadIssues(rule);
+            if (!rows.isEmpty() && all.size() + rows.size() > MAX_ISSUE_ROWS) {
+                log.warn("数据质量明细已累计 {} 条，顶到总上限 {}，规则 {} 的 {} 条明细本次未落表",
+                        all.size(), MAX_ISSUE_ROWS, rule.getCode(), rows.size());
+                continue;
+            }
+            for (QualityIssueVO v : rows) {
+                decorate(v, rule, 0L);
+                all.add(v);
+            }
+        }
+        qualityMapper.deleteIssueStat();
+        for (int i = 0; i < all.size(); i += ISSUE_BATCH_SIZE) {
+            qualityMapper.insertIssues(all.subList(i, Math.min(i + ISSUE_BATCH_SIZE, all.size())), statTime);
+        }
+        return all.size();
     }
 
     @Override
@@ -192,57 +225,25 @@ public class QualityServiceImpl implements QualityService {
     // 内部
     @Override
     public PageResult<QualityIssueVO> listIssuePage(QualityIssuePageQueryDTO dto) {
-        QualityRule only = null;
-        QualityDimension dim = null;
-        if (TextUtil.hasText(dto.getRuleCode())) {
-            only = QualityRule.fromCode(dto.getRuleCode());
-            if (only == null) {
-                throw new BusinessException("未知的数据质量规则：" + dto.getRuleCode());
-            }
+        if (TextUtil.hasText(dto.getRuleCode()) && QualityRule.fromCode(dto.getRuleCode()) == null) {
+            throw new BusinessException("未知的数据质量规则：" + dto.getRuleCode());
         }
-        if (TextUtil.hasText(dto.getDimension())) {
-            dim = QualityDimension.fromCode(dto.getDimension());
-            if (dim == null) {
-                throw new BusinessException("未知的数据质量维度：" + dto.getDimension());
-            }
+        if (TextUtil.hasText(dto.getDimension()) && QualityDimension.fromCode(dto.getDimension()) == null) {
+            throw new BusinessException("未知的数据质量维度：" + dto.getDimension());
         }
 
-        final QualityDimension dimFilter = dim;
-        List<QualityRule> targets;
-        if (only != null) {
-            targets = List.of(only);
-        } else if (dimFilter != null) {
-            targets = Arrays.stream(QualityRule.values()).filter(r -> r.getDimension() == dimFilter).toList();
-        } else {
-            targets = Arrays.asList(QualityRule.values());
-        }
-
+        // 读明细快照做 SQL 分页：原先按 23 条规则逐条全量查再内存过滤排序，实测 58s
         Map<String, QualityRuleTotalVO> totals = loadTotals();
-        List<QualityIssueVO> all = new ArrayList<>();
-        for (QualityRule rule : targets) {
-            List<QualityIssueVO> rows = loadIssues(rule);
-            long checked = checkedOf(totals, rule.getCode());
-            for (QualityIssueVO v : rows) {
-                decorate(v, rule, checked);
-                all.add(v);
+        IPage<QualityIssueVO> page = new Page<>(dto.getPageNum(), dto.getPageSize());
+        IPage<QualityIssueVO> result = qualityMapper.selectIssuePage(page, dto);
+        for (QualityIssueVO v : result.getRecords()) {
+            QualityRule rule = QualityRule.fromCode(v.getRuleCode());
+            if (rule != null) {
+                decorate(v, rule, checkedOf(totals, rule.getCode()));
             }
         }
-
-        // 严重度 / 关键字过滤
-        List<QualityIssueVO> filtered = all.stream()
-                .filter(v -> dto.getSeverity() == null || dto.getSeverity().equals(v.getSeverity()))
-                .filter(v -> matchKeyword(v, dto.getKeyword()))
-                .sorted(Comparator.comparingInt((QualityIssueVO v) -> v.getSeverity() == null ? 0 : -v.getSeverity())
-                        .thenComparing(QualityIssueVO::getRuleCode)
-                        .thenComparing(v -> v.getOccurredTime() == null ? "" : v.getOccurredTime(), Comparator.reverseOrder()))
-                .collect(Collectors.toList());
-
-        int pageNum = dto.getPageNum();
-        int pageSize = dto.getPageSize();
-        int from = Math.min((pageNum - 1) * pageSize, filtered.size());
-        int to = Math.min(from + pageSize, filtered.size());
-        long pages = (filtered.size() + pageSize - 1) / pageSize;
-        return PageResult.of(filtered.size(), pageNum, pageSize, pages, filtered.subList(from, to));
+        return PageResult.of(result.getTotal(), dto.getPageNum(), dto.getPageSize(),
+                result.getPages(), result.getRecords());
     }
 
     /**
@@ -281,15 +282,7 @@ public class QualityServiceImpl implements QualityService {
             throw new BusinessException("规则 " + rule.getCode() + " 没有对应的取数实现");
         }
         List<QualityIssueVO> rows = supplier.get();
-        if (rows == null) {
-            return List.of();
-        }
-        if (rows.size() > MAX_ROWS_PER_RULE) {
-            log.warn("数据质量规则 {} 命中 {} 条，超过单规则上限 {}，已截断明细（总览数字仍为全量）",
-                    rule.getCode(), rows.size(), MAX_ROWS_PER_RULE);
-            return rows.subList(0, MAX_ROWS_PER_RULE);
-        }
-        return rows;
+        return rows == null ? List.of() : rows;
     }
 
     /**
@@ -307,15 +300,6 @@ public class QualityServiceImpl implements QualityService {
         if (!TextUtil.hasText(v.getTableName())) {
             v.setTableName(rule.getTableName());
         }
-    }
-
-    private boolean matchKeyword(QualityIssueVO v, String keyword) {
-        if (!TextUtil.hasText(keyword)) {
-            return true;
-        }
-        String k = keyword.trim();
-        return contains(v.getPatientNo(), k) || contains(v.getPatientName(), k)
-                || contains(v.getRecordNo(), k) || contains(v.getDetail(), k);
     }
 
     private List<QualityRuleVO> ruleVOs(Map<String, QualityRuleTotalVO> totals) {

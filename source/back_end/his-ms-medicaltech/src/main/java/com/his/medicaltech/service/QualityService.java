@@ -35,7 +35,12 @@ public interface QualityService {
     PageResult<QualityIssueVO> listIssuePage(QualityIssuePageQueryDTO dto);
 
     /**
-     * 重算全部分母 / 命中并覆盖快照，返回规则条数（定时任务用，耗时 20s 量级）
+     * 重算全部分母 / 命中并覆盖快照，返回规则条数（定时任务用，耗时 80s 量级）
      */
     int refreshStat();
+
+    /**
+     * 快照是否已就绪（规则统计 + 问题明细都有数据）。供启动兜底判断要不要补算
+     */
+    boolean statSnapshotReady();
 }

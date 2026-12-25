@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" :title="form.id ? '口腔牙位图-修改' : '口腔牙位图-新增'" width="980px" @close="onClose">
+  <el-dialog v-model="visible" :title="form.id ? '口腔牙位图-修改' : '口腔牙位图-新增'" width="1160px" @close="onClose">
     <el-form v-loading="formLoading" :model="form" label-width="86px">
       <div class="grid grid-cols-3 gap-x-4">
         <el-form-item label="患者" required>

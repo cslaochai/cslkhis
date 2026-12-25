@@ -53,8 +53,11 @@ public class IcdStdMappingServiceImpl extends ServiceImpl<SysIcdMappingMapper, S
 
     /**
      * 解析缓存时长。对照是人工核对结果，变更频率低；报盘时会逐条调，必须缓存。
+     *
+     * <p>取 30 分钟：整表 3.7 万条映射装一次 1s（SQL 207ms + 建 Map），5 分钟一过期就是每 5 分钟卡一个请求。
+     * 新增/删除对照都会走 {@link #refreshCache()} 主动失效，这个 TTL 只是兜底，不怕改完看不到。
      */
-    private static final long CACHE_TTL_MS = 300_000L;
+    private static final long CACHE_TTL_MS = 1_800_000L;
 
     private final SysIcd10Mapper sysIcd10Mapper;
     private final SysIcd9cm3Mapper sysIcd9cm3Mapper;

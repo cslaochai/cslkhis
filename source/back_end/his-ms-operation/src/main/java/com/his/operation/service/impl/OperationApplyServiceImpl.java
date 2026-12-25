@@ -50,6 +50,7 @@ import com.his.operation.vo.RoomUtilizationStatVO;
 import com.his.operation.vo.RoomUtilizationVO;
 import com.his.common.enums.InpatientRecordTypeEnum;
 import com.his.spi.dto.ClosedLoopRecordDTO;
+import com.his.spi.dto.CssdDemandGenerateDTO;
 import com.his.spi.dto.SurgeryOperationDTO;
 import com.his.spi.service.PatientFacadeService;
 import com.his.spi.service.InpatientFacadeService;
@@ -63,6 +64,7 @@ import com.his.spi.dto.TechAuthGateDTO;
 import com.his.common.entity.CurrentUser;
 import com.his.spi.service.DictCacheService;
 import com.his.spi.service.EmployeeTechAuthFacadeService;
+import com.his.spi.service.CssdDemandFacadeService;
 import com.his.spi.service.OperationCatalogFacadeService;
 import com.his.common.utils.UserUtils;
 import com.his.spi.service.DeptScopeService;
@@ -164,6 +166,12 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
      * 目录维护归医务科，手术域只读。
      */
     private final OperationCatalogFacadeService operationCatalogFacadeService;
+
+    /**
+     * 器械包需求端口：排台定版后按术式目录挂的默认器械包，在消毒供应侧落备包任务。
+     * <p>器械包不归手术域管——包里装什么、怎么灭菌、哪台锅，全在供应室；手术域只报「这台手术、这个术式」。
+     */
+    private final CssdDemandFacadeService cssdDemandFacadeService;
 
     /**
      * 清点登记权限码（手术室护士角色持有）：排台未指派洗手/巡回护士时，按此权限找清点待办的兜底收件人。
@@ -1727,6 +1735,33 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         }
         log.info("排台定版 applyNo={} 手术间={} 定版人={}",
                 entity.getApplyNo(), entity.getOperationRoom(), operatorUser.getRealName());
+        generateCssdDemand(entity);
+    }
+
+    /**
+     * 定版后按术式带出器械包需求（消毒供应侧落备包任务）。
+     *
+     * <p>为什么挂在定版而不是排台：占位阶段随时会被释放、术式也可能改，只有定版才是对供应室的承诺。
+     * 失败不回滚定版——定版是临床事实，备包任务滞后可以由供应室手工补单，不能把手术台次卡住。
+     */
+    private void generateCssdDemand(BizOperationApply entity) {
+        try {
+            CssdDemandGenerateDTO dto = new CssdDemandGenerateDTO();
+            dto.setApplyId(entity.getId());
+            dto.setApplyNo(entity.getApplyNo());
+            dto.setAdmissionId(entity.getAdmissionId());
+            dto.setPatientId(entity.getPatientId());
+            dto.setPatientName(entity.getPatientName());
+            dto.setApplyDeptId(entity.getApplyDeptId());
+            dto.setApplyDeptName(entity.getApplyDeptName());
+            dto.setOperationRoom(entity.getOperationRoom());
+            dto.setPlannedOperationCode(entity.getPlannedOperationCode());
+            dto.setPlannedOperationName(entity.getPlannedOperationName());
+            dto.setPlannedStartTime(entity.getPlannedStartTime());
+            cssdDemandFacadeService.generateByApply(dto);
+        } catch (Exception ex) {
+            log.warn("[手术] 排台定版带出器械包需求失败 applyNo={}", entity.getApplyNo(), ex);
+        }
     }
 
     @Override
@@ -2231,6 +2266,19 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         }
         log.info("取消手术 applyNo={} 原因={} 操作人={}",
                 entity.getApplyNo(), dto.getCancelReason(), operatorUser.getRealName());
+        cancelCssdDemand(entity.getId(), dto.getCancelReason());
+    }
+
+    /**
+     * 停台后撤掉还没到台上的备包任务（已签收的包不动 —— 那几只已经在手术间了，撤单会让回收单找不着来处）。
+     * 失败不回滚取消：停台是临床决定，备包任务滞后由供应室手工撤。
+     */
+    private void cancelCssdDemand(Long applyId, String reason) {
+        try {
+            cssdDemandFacadeService.cancelByApply(applyId, reason);
+        } catch (Exception ex) {
+            log.warn("[手术] 停台撤销器械包需求失败 applyId={}", applyId, ex);
+        }
     }
 
 

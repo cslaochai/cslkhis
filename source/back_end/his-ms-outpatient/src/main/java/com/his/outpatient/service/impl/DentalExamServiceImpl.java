@@ -117,9 +117,9 @@ public class DentalExamServiceImpl extends ServiceImpl<BizDentalExamMapper, BizD
             if (Objects.isNull(exam)) {
                 throw new BusinessException("检查单不存在");
             }
-            // 业务规则（非单字段校验）：已确认是本次检查的定稿，要改先退回草稿
+            // 业务规则（非单字段校验）：已确认是本次检查的定稿，要改先退回草稿；400 让前端当校验提示，不报成服务端错误
             if (DentalExamStatusEnum.CONFIRMED.getCode() == exam.getStatus()) {
-                throw new BusinessException("该检查单已确认，不能修改");
+                throw new BusinessException(400, "该检查单已确认，不能修改");
             }
             exam.setStatus(Objects.isNull(upsertDTO.getStatus())
                     ? exam.getStatus() : upsertDTO.getStatus());

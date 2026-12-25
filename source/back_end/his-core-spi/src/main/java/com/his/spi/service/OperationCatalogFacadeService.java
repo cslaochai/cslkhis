@@ -41,4 +41,15 @@ public interface OperationCatalogFacadeService {
      * @param itemCode 术式编码
      */
     String packTemplateIdsOf(String itemCode);
+
+    /**
+     * 按术式名称反查默认器械包编码。
+     *
+     * <p>历史手术单大量只填了术式名称、编码为空（排台造数与老数据都是这样），
+     * 只按编码查会让备包任务整批落空，所以补一条按名称精确匹配的兜底。
+     *
+     * @param itemName 术式名称（与目录 item_name 精确比对）
+     * @return 器械包编码；没匹配上返回 null
+     */
+    String packTemplateIdsByName(String itemName);
 }

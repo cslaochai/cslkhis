@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" title="口腔牙位图-详情" width="900px">
+  <el-dialog v-model="visible" title="口腔牙位图-详情" width="1120px">
     <div v-loading="loading">
       <el-descriptions :column="3" border size="small">
         <el-descriptions-item label="检查单号">{{ detail.examNo }}</el-descriptions-item>
@@ -11,7 +11,7 @@
         <el-descriptions-item label="检查医师">{{ detail.doctorName }}</el-descriptions-item>
         <el-descriptions-item label="状态">{{ detail.statusLabel }}</el-descriptions-item>
         <el-descriptions-item label="异常牙数">{{ detail.abnormalCount }}</el-descriptions-item>
-        <el-descriptions-item label="备注" :span="3">{{ detail.remark }}</el-descriptions-item>
+        <el-descriptions-item v-if="detail.remark" label="备注" :span="3">{{ detail.remark }}</el-descriptions-item>
       </el-descriptions>
 
       <div class="mt-4">

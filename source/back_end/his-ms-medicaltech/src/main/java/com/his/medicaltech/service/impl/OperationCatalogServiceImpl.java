@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.base.PageResult;
+import com.his.common.enums.EnableStatusEnum;
 import com.his.common.enums.TechAuthCategoryEnum;
 import com.his.common.enums.TechAuthStatusEnum;
 import com.his.common.enums.TechLevelEnum;
@@ -187,6 +188,19 @@ public class OperationCatalogServiceImpl extends ServiceImpl<SysOperationCatalog
     @Override
     public String packTemplateIdsOf(String itemCode) {
         SysOperationCatalog row = findEnabledByCode(itemCode);
+        return row == null ? null : row.getPackTemplateIds();
+    }
+
+    @Override
+    public String packTemplateIdsByName(String itemName) {
+        String name = TextUtil.trimToNull(itemName);
+        if (name == null) {
+            return null;
+        }
+        SysOperationCatalog row = getBaseMapper().selectOne(new LambdaQueryWrapper<SysOperationCatalog>()
+                .eq(SysOperationCatalog::getItemName, name)
+                .eq(SysOperationCatalog::getStatus, EnableStatusEnum.ENABLED.getCode())
+                .last("LIMIT 1"));
         return row == null ? null : row.getPackTemplateIds();
     }
 

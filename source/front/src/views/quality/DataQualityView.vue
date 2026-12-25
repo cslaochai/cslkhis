@@ -60,7 +60,7 @@
       <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <p class="text-xs text-slate-500">统计时间</p>
         <p class="mt-1 text-sm font-medium text-slate-700" data-testid="p5-dq-stat-time">{{ summary.generatedAt }}</p>
-        <p class="mt-1 text-xs text-slate-400">每次打开页面实时计算</p>
+        <p class="mt-1 text-xs text-slate-400">快照口径，每天 02:40 重算</p>
       </div>
     </div>
 

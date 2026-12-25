@@ -109,15 +109,19 @@ public interface PatientIndexMapper {
      * <p>只统计页面真渲染的两项（总量 / 已合并 / 缺证件 / 强重复组）。
      * 曾顺带算"缺电话、缺过敏史"，但前端两张卡片从来不用，而过敏史是 text 列，
      * 为两个不展示的数字把 27.8 万行的正文全读一遍（实测多花 0.23 秒）不值得。
+     *
+     * <p>三处都要钉 FORCE INDEX(idx_empi_idcard)（699 号 SQL 的 (id_card, del_flag, merge_status) 覆盖索引）：
+     * 不钉时优化器走主键扫 29.4 万行宽行做聚合、再对整表 GROUP BY id_card 建临时表，实测 24324ms；
+     * 钉到覆盖索引后全索引扫，聚合 405ms、重复组分组 326ms，结果（294226 / 0 / 77 / 1）逐字一致。
      */
     @Select("SELECT " +
             " COUNT(*) AS patientTotal, " +
             " CAST(COALESCE(SUM(merge_status = 1), 0) AS SIGNED) AS mergedCount, " +
             " CAST(COALESCE(SUM(id_card IS NULL OR id_card = ''), 0) AS SIGNED) AS idCardMissing, " +
-            " (SELECT COUNT(*) FROM (SELECT id_card FROM biz_patient " +
+            " (SELECT COUNT(*) FROM (SELECT id_card FROM biz_patient FORCE INDEX(idx_empi_idcard) " +
             "    WHERE del_flag = 0 AND id_card IS NOT NULL AND id_card <> '' " +
             "    GROUP BY id_card HAVING COUNT(*) > 1) t) AS strongDupGroups " +
-            "FROM biz_patient WHERE del_flag = 0")
+            "FROM biz_patient FORCE INDEX(idx_empi_idcard) WHERE del_flag = 0")
     PatientIndexStatVO selectIndexStats();
 
     /**

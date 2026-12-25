@@ -51,8 +51,9 @@ public class DentalExamController {
     @PreAuthorize("hasAuthority('opd:dental:edit')")
     @Operation(summary = "新增或修改牙位检查单")
     @PostMapping("/upsert")
-    public Result<Long> upsert(@Valid @RequestBody DentalExamUpsertDTO upsertDTO) {
-        return Result.success(dentalExamService.upsert(upsertDTO));
+    public Result<String> upsert(@Valid @RequestBody DentalExamUpsertDTO upsertDTO) {
+        // 主键出参走字符串：19 位雪花直接回数字，JS 侧会丢掉末几位
+        return Result.success(String.valueOf(dentalExamService.upsert(upsertDTO)));
     }
 
     @PreAuthorize("hasAuthority('opd:dental:delete')")

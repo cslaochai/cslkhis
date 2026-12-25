@@ -75,6 +75,21 @@
         </el-descriptions-item>
         <el-descriptions-item v-if="detail.remark" :span="2" label="备注">{{ detail.remark }}</el-descriptions-item>
       </el-descriptions>
+
+      <!-- 器械包：排台定版按术式带出，供应室配包/发放，手术间签收；没有包时整块不显示 -->
+      <div v-if="demandRows.length" class="rounded-lg border border-slate-200 px-3 py-2" data-testid="p4-op-cssd-packs">
+        <div class="mb-2 flex items-center gap-2 text-sm font-medium text-slate-700">
+          <el-icon class="text-slate-400">
+            <Box/>
+          </el-icon>
+          器械包
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <el-tag v-for="d in demandRows" :key="d.id" :type="demandTagType(d.status)" effect="plain">
+            {{ text(d.packName) }} · {{ text(d.statusText) }}<template v-if="d.packNo"> · {{ d.packNo }}</template>
+          </el-tag>
+        </div>
+      </div>
     </div>
     <template #footer>
       <el-button @click="visible = false">关闭</el-button>
@@ -85,8 +100,9 @@
 <script setup>
 import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {Scissor} from '@element-plus/icons-vue';
+import {Box, Scissor} from '@element-plus/icons-vue';
 import {getOperationApplyDetail} from '@/api/inpatientOperation';
+import {cssdDemandListByApply} from '@/api/cssdDemand';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -118,6 +134,24 @@ const statusTagType = (status) => {
 
 const detail = ref(null);
 
+// 器械包需求单：这台手术该备哪几只包、到没到、谁签的
+const demandRows = ref([]);
+const demandTagType = (status) => {
+  if (status === 0) return 'info';
+  if (status === 1 || status === 2) return 'warning';
+  if (status === 3) return 'success';
+  return 'info';
+};
+const loadDemand = async () => {
+  try {
+    const res = await cssdDemandListByApply(props.id);
+    demandRows.value = res.code === 200 ? (res.data || []) : [];
+  } catch (e) {
+    console.error('加载器械包失败', e);
+    demandRows.value = [];
+  }
+};
+
 /** 床位：病区与床号都可能缺，缺哪段就少哪段，不留孤零零的「床」字 */
 const applyBedText = computed(() => {
   const ward = text(detail.value?.applyWardName);
@@ -136,6 +170,7 @@ const scheduleText = computed(() => {
 watch(visible, async (open) => {
   if (!open) return;
   detail.value = props.row || null;
+  demandRows.value = [];
   if (!props.id) return;
   try {
     const res = await getOperationApplyDetail(props.id);
@@ -143,5 +178,6 @@ watch(visible, async (open) => {
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
     
   }
+  loadDemand();
 });
 </script>

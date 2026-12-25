@@ -55,6 +55,13 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
     private final PatientIndexMapper patientIndexMapper;
     private final ObjectMapper objectMapper;
 
+    /** 概览统计是秒级无所谓的口径指标（全表聚合单次 0.6s、质量问题 1.0s），60 秒内复用上一次结果 */
+    private static final long STAT_CACHE_MS = 60_000L;
+    private volatile PatientIndexStatVO statCache;
+    private volatile long statCacheAt;
+    private volatile List<PatientQualityIssueVO> issueCache;
+    private volatile long issueCacheAt;
+
     // 列表 / 详情
 
     private static double rate(long hit, long total) {
@@ -64,32 +71,44 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
         return Math.round(hit * 1000D / total) / 10D;
     }
 
+    /** 合并/撤销会改变档案数、重复组与治理进度，缓存当场作废，不让页面显示旧数字 */
+    private void evictStatCache() {
+        statCache = null;
+        issueCache = null;
+    }
+
     // 重复检测
 
     @Override
     public PageResult<PatientIndexVO> selectIndexPage(PatientIndexQueryDTO dto) {
-        LambdaQueryWrapper<BizPatient> w = new LambdaQueryWrapper<>();
-        // 默认只看在册主档：日常查患者时影子档案冒出来，会诱导人去重复建档
-        if (!Boolean.TRUE.equals(dto.getIncludeShadow())) {
-            w.eq(BizPatient::getMergeStatus, PatientMergeStatusEnum.NORMAL.getCode());
+        String kw = TextUtil.hasText(dto.getKeyword()) ? dto.getKeyword().trim() : null;
+        // 总数单独查（UNION 各分支走索引）再取当前页主键：两段都各走自己的索引，
+        // 不把四列 OR 塞进同一条语句——排序键是主键时优化器会按 PRIMARY 逆序扫全表过滤，命中率越低越慢
+        // （「P0001」0 条 6193ms）。口径与 countIndexPage 完全一致，行数与总数才对得上。
+        long total = bizPatientMapper.countIndexPage(kw, dto.getMissingIdCard(), dto.getIncludeShadow());
+        Page<Long> idPg = new Page<>(dto.getPageNum(), dto.getPageSize());
+        idPg.setSearchCount(false);
+        idPg.setTotal(total);
+        List<Long> ids = bizPatientMapper.selectIndexIdPage(idPg, kw, dto.getMissingIdCard(), dto.getIncludeShadow())
+                .getRecords();
+        List<BizPatient> rows = ids.isEmpty() ? new ArrayList<>() : bizPatientMapper.selectBatchIds(ids);
+        if (rows.size() > 1) {
+            // selectBatchIds 不保证顺序，列表必须保持「id 倒序」这一页序
+            Map<Long, BizPatient> byId = new HashMap<>(rows.size() * 2);
+            rows.forEach(r -> byId.put(r.getId(), r));
+            List<BizPatient> ordered = new ArrayList<>(rows.size());
+            for (Long id : ids) {
+                BizPatient r = byId.get(id);
+                if (r != null) {
+                    ordered.add(r);
+                }
+            }
+            rows = ordered;
         }
-        if (TextUtil.hasText(dto.getKeyword())) {
-            String kw = dto.getKeyword().trim();
-            w.and(q -> q.like(BizPatient::getPatientName, kw)
-                    .or().like(BizPatient::getPatientNo, kw)
-                    .or().like(BizPatient::getPhone, kw)
-                    .or().like(BizPatient::getIdCard, kw));
-        }
-        // 「质量问题」清单里"缺身份证"点进来走这里；只查无证件的档，与 keyword 可叠加
-        if (Boolean.TRUE.equals(dto.getMissingIdCard())) {
-            w.and(q -> q.isNull(BizPatient::getIdCard).or().eq(BizPatient::getIdCard, ""));
-        }
-        w.orderByDesc(BizPatient::getId);
-        Page<BizPatient> page = bizPatientMapper.selectPage(new Page<>(dto.getPageNum(), dto.getPageSize()), w);
         // 列表不带"业务数据量"：那一列要对 10 张业务表各发一条 IN 统计，
         // 27.8 万份档案规模下每次翻页都白跑一遍；要看分项去详情抽屉。
-        return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(),
-                enrich(page.getRecords(), false));
+        return PageResult.of(total, idPg.getCurrent(), idPg.getSize(), idPg.getPages(),
+                enrich(rows, false));
     }
 
     @Override
@@ -327,6 +346,7 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
         log.info("患者档案合并 master={}({}) 合并 merged={}({}) 级别={} 补全字段={} 操作人={}",
                 master.getPatientNo(), master.getId(), merged.getPatientNo(), merged.getId(),
                 PatientMatchLevelEnum.getLabel(level), filledFields, logEntity.getOperatorName());
+        evictStatCache();
         return toLogVO(logEntity, true);
     }
 
@@ -374,6 +394,7 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
 
         log.info("撤销患者档案合并 mergeNo={} merged={} 理由={}",
                 logEntity.getMergeNo(), merged.getPatientNo(), dto.getRevertReason());
+        evictStatCache();
         return toLogVO(logEntity, false);
     }
 
@@ -418,6 +439,10 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
 
     @Override
     public PatientIndexStatVO stats() {
+        PatientIndexStatVO cached = statCache;
+        if (cached != null && System.currentTimeMillis() - statCacheAt < STAT_CACHE_MS) {
+            return cached;
+        }
         // 标量子查询恒返回一行且 COUNT(*) 不会为 null，直接取值
         PatientIndexStatVO vo = patientIndexMapper.selectIndexStats();
         long total = vo.getPatientTotal();
@@ -429,11 +454,17 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
         vo.setIdCardCompleteRate(rate(total - idCardMissing, total));
         // 合并动作本身也是"唯一性治理"的进展指标
         vo.setMergeActions(bizPatientMergeLogMapper.selectCount(null));
+        statCache = vo;
+        statCacheAt = System.currentTimeMillis();
         return vo;
     }
 
     @Override
     public List<PatientQualityIssueVO> qualityIssues() {
+        List<PatientQualityIssueVO> cached = issueCache;
+        if (cached != null && System.currentTimeMillis() - issueCacheAt < STAT_CACHE_MS) {
+            return cached;
+        }
         PatientQualityIssueStatVO stat = patientIndexMapper.selectQualityIssueStats();
         List<PatientQualityIssueVO> list = new ArrayList<>(4);
         // 提示文案直接取 tipOf(级别)：清单与检测页说同一句话，不各写一份
@@ -453,6 +484,8 @@ public class PatientIndexServiceImpl extends ServiceImpl<BizPatientMapper, BizPa
         missing.setHint("没有证件号就进不了「强重复」判定，也无法与医保、病案对上人；"
                 + "建档/挂号时应作为必填项补采。");
         list.add(missing);
+        issueCache = list;
+        issueCacheAt = System.currentTimeMillis();
         return list;
     }
 
