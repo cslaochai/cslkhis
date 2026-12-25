@@ -1251,6 +1251,11 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                         start, end, entity.getId(), personGap);
             }
         }
+        // 三、四级手术必须有助手：一、二级（包皮环切、膀胱镜检等）允许单人主刀
+        if (isAssistantRequired(entity.getOperationLevel()) && !TextUtil.hasText(entity.getAssistantIds())) {
+            throw new BusinessException("手术单 " + entity.getApplyNo()
+                    + " 是三/四级手术，至少需要 1 名助手，请选择助手后再排台");
+        }
         entity.setAnesthetistId(dto.getAnesthetistId());
         entity.setAnesthetistName(employeeNameOf(dto.getAnesthetistId()));
         entity.setCirculatingNurseId(dto.getCirculatingNurseId());
@@ -1473,6 +1478,7 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
             throw new BusinessException("手术单 " + entity.getApplyNo()
                     + " 尚未指派麻醉医师，定版前必须先派麻醉（麻醉科派工是定版的前置条件）");
         }
+        assertTeamComplete(entity, "定版");
         if (entity.getOccupyExpireTime() != null && entity.getOccupyExpireTime().isBefore(TimeUtil.nowSeconds()) && !emergency) {
             throw new BusinessException("手术单 " + entity.getApplyNo() + " 占位已超时释放，请重新排台");
         }
@@ -1658,6 +1664,7 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                     + "」，未定版不能做术前核对（避免核对完占位被释放、台不存在）");
         }
         assertLatestGenderAllowed(entity);
+        assertTeamComplete(entity, "做术前核对");
 
         Set<Integer> codes;
         try {
