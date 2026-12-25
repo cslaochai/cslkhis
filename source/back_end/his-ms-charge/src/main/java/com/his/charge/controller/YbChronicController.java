@@ -55,7 +55,7 @@ public class YbChronicController {
      * 病种目录新增或修改：病种编码唯一，只启停不删除，保证历史备案能追溯回病种。
      * 用于病种目录页的编辑弹框保存。
      */
-    @PreAuthorize("hasAuthority('finance:insuranceChronic:add')")
+    @PreAuthorize("hasAuthority('finance:chronicCatalog:edit')")
     @Operation(summary = "病种目录新增/修改（编码唯一，只启停不删）")
     @PostMapping("/catalogUpsert")
     public Result<ChronicCatalogVO> catalogUpsert(@Valid @RequestBody ChronicCatalogUpsertDTO dto) {
@@ -66,7 +66,7 @@ public class YbChronicController {
      * 病种目录启停：停用后不再出现在备案下拉里，已备案的关系不受影响。
      * 用于病种目录页行内的启停开关。
      */
-    @PreAuthorize("hasAuthority('finance:insuranceChronic:add')")
+    @PreAuthorize("hasAuthority('finance:chronicCatalog:edit')")
     @Operation(summary = "病种目录启停")
     @PostMapping("/changeCatalogStatus")
     public Result<Void> changeCatalogStatus(@RequestParam Long id, @RequestParam Integer status) {

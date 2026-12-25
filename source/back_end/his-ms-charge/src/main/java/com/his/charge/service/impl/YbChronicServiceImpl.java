@@ -15,17 +15,25 @@ import com.his.charge.service.YbChronicService;
 import com.his.charge.vo.ChronicCatalogVO;
 import com.his.charge.vo.ChronicRegListVO;
 import com.his.charge.vo.ChronicRegSummaryVO;
+import com.his.common.enums.BizTypeEnum;
 import com.his.common.enums.EnableStatusEnum;
+import com.his.common.enums.YbChronicApplySourceEnum;
 import com.his.common.enums.YbChronicDisplayStatusEnum;
 import com.his.common.enums.YbChronicRegStatusEnum;
+import com.his.spi.service.SystemFacadeService;
+import com.his.spi.service.SysMessageService;
+import com.his.spi.vo.EmployeeBriefVO;
 import com.his.spi.vo.PatientBriefVO;
 import com.his.common.base.PageResult;
+import com.his.common.entity.CurrentUser;
 import com.his.common.exception.BusinessException;
 import com.his.spi.service.RedisSequenceService;
 import com.his.common.util.SensitiveMaskUtil;
 import com.his.common.util.TextUtil;
 import com.his.common.utils.UserUtils;
+import cn.hutool.json.JSONUtil;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,15 +41,20 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
  * 门诊慢特病服务实现。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class YbChronicServiceImpl extends ServiceImpl<BizYbChronicRegMapper, BizYbChronicReg> implements YbChronicService {
+
+    private static final String AUDIT_PERMISSION = "finance:insuranceChronic:audit";
 
     private final BizYbChronicCatalogMapper bizYbChronicCatalogMapper;
 
@@ -50,6 +63,10 @@ public class YbChronicServiceImpl extends ServiceImpl<BizYbChronicRegMapper, Biz
     private final PatientFacadeService patientFacadeService;
 
     private final RedisSequenceService redisSequenceService;
+
+    private final SystemFacadeService systemFacadeService;
+
+    private final SysMessageService sysMessageService;
 
     @Override
     public PageResult<ChronicCatalogVO> catalogListPage(ChronicCatalogPageQueryDTO queryDTO) {
@@ -124,15 +141,18 @@ public class YbChronicServiceImpl extends ServiceImpl<BizYbChronicRegMapper, Biz
                 .eq(queryDTO.getDiseaseType() != null, BizYbChronicReg::getDiseaseType, queryDTO.getDiseaseType())
                 .eq(queryDTO.getCatalogId() != null, BizYbChronicReg::getCatalogId, queryDTO.getCatalogId())
                 .eq(queryDTO.getPatientId() != null, BizYbChronicReg::getPatientId, queryDTO.getPatientId())
+                .eq(queryDTO.getApplicantEmpId() != null, BizYbChronicReg::getApplicantEmpId, queryDTO.getApplicantEmpId())
                 .and(TextUtil.hasText(queryDTO.getKeyword()), w -> w
                         .like(BizYbChronicReg::getRegNo, queryDTO.getKeyword())
                         .or().like(BizYbChronicReg::getPatientName, queryDTO.getKeyword())
                         .or().like(BizYbChronicReg::getPatientNo, queryDTO.getKeyword())
                         .or().like(BizYbChronicReg::getDiseaseName, queryDTO.getKeyword())
+                        .or().like(BizYbChronicReg::getApplicantName, queryDTO.getKeyword())
                         .or().like(BizYbChronicReg::getRegisterEmpName, queryDTO.getKeyword()))
-                // 台账先看有没有在用，再看登记时间；诊断依据是长文本，列表不捞
+                // 列表不捞诊断依据长文本；待审核按提交时间置顶，台账按备案日期倒序。
                 .select(BizYbChronicReg.class, field -> !"certifyBasis".equals(field.getProperty()))
                 .orderByAsc(BizYbChronicReg::getRegStatus)
+                .orderByDesc(BizYbChronicReg::getSubmitTime)
                 .orderByDesc(BizYbChronicReg::getRegisterDate)
                 .orderByDesc(BizYbChronicReg::getId);
         if (Boolean.TRUE.equals(queryDTO.getOnlyExpired())) {
@@ -166,7 +186,136 @@ public class YbChronicServiceImpl extends ServiceImpl<BizYbChronicRegMapper, Biz
     @Override
     public ChronicRegSummaryVO regSummary() {
         ChronicRegSummaryVO vo = bizYbChronicRegMapper.summary();
-        return vo == null ? new ChronicRegSummaryVO() : vo;
+        if (vo == null) {
+            vo = new ChronicRegSummaryVO();
+        }
+        if (vo.getPendingCount() == null) {
+            vo.setPendingCount(0);
+        }
+        return vo;
+    }
+
+    @Override
+    public PageResult<ChronicRegListVO> applyMyPage(ChronicRegPageQueryDTO queryDTO) {
+        CurrentUser user = requireUser();
+        queryDTO.setApplicantEmpId(user.getEmployeeId());
+        return regListPage(queryDTO);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ChronicRegListVO applySubmit(ChronicApplySubmitDTO dto, Integer sourceType) {
+        CurrentUser user = requireUser();
+        YbChronicApplySourceEnum source = YbChronicApplySourceEnum.fromCode(sourceType);
+        if (source == null) {
+            throw new BusinessException("申请来源不合法");
+        }
+        BizYbChronicCatalog catalog = requireCatalog(dto.getCatalogId());
+        if (!Objects.equals(EnableStatusEnum.ENABLED.getCode(), catalog.getStatus())) {
+            throw new BusinessException("病种「" + catalog.getDiseaseName() + "」已停用");
+        }
+        PatientBriefVO patient = patientFacadeService.findPatient(dto.getPatientId());
+        if (patient == null) {
+            throw new BusinessException("患者不存在或已删除");
+        }
+        assertNoOpenApply(patient.getId(), catalog.getDiseaseCode());
+        assertNoActiveDuplicate(patient.getId(), catalog.getDiseaseCode(), BizYbChronicReg.LONG_TERM_KEY, null);
+
+        LocalDateTime now = LocalDateTime.now();
+        BizYbChronicReg entity = new BizYbChronicReg();
+        entity.setRegNo(redisSequenceService.generateChronicRegNo());
+        entity.setRegStatus(YbChronicRegStatusEnum.PENDING.getCode());
+        entity.setSourceType(source.getCode());
+        entity.setPatientId(patient.getId());
+        entity.setPatientName(TextUtil.cut(patient.getPatientName(), 50));
+        entity.setPatientNo(TextUtil.cut(patient.getPatientNo(), 32));
+        entity.setMedicalInsuranceNo(TextUtil.cut(patient.getMedicalInsuranceNo(), 32));
+        entity.setCatalogId(catalog.getId());
+        entity.setDiseaseCode(catalog.getDiseaseCode());
+        entity.setDiseaseName(catalog.getDiseaseName());
+        entity.setDiseaseType(catalog.getDiseaseType());
+        entity.setCertifyDate(dto.getCertifyDate());
+        entity.setCertifyBasis(TextUtil.cut(dto.getCertifyBasis(), 500));
+        entity.setRemark(TextUtil.cut(dto.getRemark(), 500));
+        entity.setApplicantEmpId(user.getEmployeeId());
+        entity.setApplicantName(TextUtil.cut(user.getRealName(), 64));
+        entity.setSubmitTime(now);
+        if (source == YbChronicApplySourceEnum.DOCTOR) {
+            entity.setApplyDeptId(user.getDeptId());
+            entity.setApplyDeptName(TextUtil.cut(user.getDeptName(), 100));
+            entity.setCertifyDeptId(user.getDeptId());
+            entity.setCertifyDeptName(TextUtil.cut(user.getDeptName(), 100));
+            entity.setCertifyDoctorName(TextUtil.cut(user.getRealName(), 64));
+        } else {
+            entity.setApplyDeptId(user.getDeptId());
+            entity.setApplyDeptName(TextUtil.cut(user.getDeptName(), 100));
+            entity.setCertifyDeptName(TextUtil.cut(dto.getCertifyDeptName(), 100));
+            entity.setCertifyDoctorName(TextUtil.cut(dto.getCertifyDoctorName(), 64));
+        }
+        entity.setUpdateBy(user.getRealName());
+        bizYbChronicRegMapper.insert(entity);
+        notifyApplySubmitted(entity);
+        return toRegVO(entity, LocalDate.now());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public ChronicRegListVO applyApprove(ChronicApplyApproveDTO dto) {
+        CurrentUser user = requireUser();
+        if (dto.getValidEnd() != null && dto.getValidEnd().isBefore(dto.getValidStart())) {
+            throw new BusinessException("待遇终止日不能早于生效日");
+        }
+        BizYbChronicReg entity = requireReg(dto.getId());
+        if (!Objects.equals(YbChronicRegStatusEnum.PENDING.getCode(), entity.getRegStatus())) {
+            throw new BusinessException("仅待审核申请可通过");
+        }
+        LocalDate validEndKey = dto.getValidEnd() == null ? BizYbChronicReg.LONG_TERM_KEY : dto.getValidEnd();
+        assertNoActiveDuplicate(entity.getPatientId(), entity.getDiseaseCode(), validEndKey, entity.getId());
+
+        String operator = user.getRealName();
+        entity.setRegStatus(YbChronicRegStatusEnum.VALID.getCode());
+        entity.setRegisterDeptId(user.getDeptId());
+        entity.setRegisterDeptName(TextUtil.cut(user.getDeptName(), 100));
+        entity.setRegisterEmpId(user.getEmployeeId());
+        entity.setRegisterEmpName(TextUtil.cut(operator, 64));
+        entity.setRegisterDate(dto.getRegisterDate());
+        entity.setValidStart(dto.getValidStart());
+        entity.setValidEnd(dto.getValidEnd());
+        entity.setValidEndKey(validEndKey);
+        if (TextUtil.hasText(dto.getRemark())) {
+            entity.setRemark(TextUtil.cut(dto.getRemark(), 500));
+        }
+        entity.setUpdateBy(operator);
+        int rows = bizYbChronicRegMapper.update(entity, new LambdaUpdateWrapper<BizYbChronicReg>()
+                .eq(BizYbChronicReg::getId, entity.getId())
+                .eq(BizYbChronicReg::getRegStatus, YbChronicRegStatusEnum.PENDING.getCode()));
+        if (rows == 0) {
+            throw new BusinessException("申请状态已变更，请刷新后重试");
+        }
+        closeApplyTodo(entity.getId());
+        return toRegVO(entity, LocalDate.now());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void applyReject(ChronicRegTerminalDTO dto) {
+        BizYbChronicReg entity = requireReg(dto.getId());
+        if (!Objects.equals(YbChronicRegStatusEnum.PENDING.getCode(), entity.getRegStatus())) {
+            throw new BusinessException("仅待审核申请可驳回");
+        }
+        String operator = requireUser().getRealName();
+        entity.setRegStatus(YbChronicRegStatusEnum.REJECTED.getCode());
+        entity.setRejectReason(TextUtil.cut(dto.getReason(), 500));
+        entity.setRejectBy(operator);
+        entity.setRejectTime(LocalDateTime.now());
+        entity.setUpdateBy(operator);
+        int rows = bizYbChronicRegMapper.update(entity, new LambdaUpdateWrapper<BizYbChronicReg>()
+                .eq(BizYbChronicReg::getId, entity.getId())
+                .eq(BizYbChronicReg::getRegStatus, YbChronicRegStatusEnum.PENDING.getCode()));
+        if (rows == 0) {
+            throw new BusinessException("申请状态已变更，请刷新后重试");
+        }
+        closeApplyTodo(entity.getId());
     }
 
     @Override
@@ -233,9 +382,9 @@ public class YbChronicServiceImpl extends ServiceImpl<BizYbChronicRegMapper, Biz
     public void regCancel(ChronicRegTerminalDTO dto) {
         BizYbChronicReg entity = requireReg(dto.getId());
         if (!Objects.equals(YbChronicRegStatusEnum.VALID.getCode(), entity.getRegStatus())) {
-            throw new BusinessException("仅「有效」的备案可注销，已注销/已驳回是终态");
+            throw new BusinessException("仅有效待遇可终止，已终止/已驳回是终态");
         }
-        String operator = UserUtils.getCurrentUser().getRealName();
+        String operator = requireUser().getRealName();
         entity.setRegStatus(YbChronicRegStatusEnum.CANCELLED.getCode());
         entity.setCancelReason(TextUtil.cut(dto.getReason(), 500));
         entity.setCancelBy(operator);
@@ -246,7 +395,7 @@ public class YbChronicServiceImpl extends ServiceImpl<BizYbChronicRegMapper, Biz
                 .eq(BizYbChronicReg::getId, entity.getId())
                 .eq(BizYbChronicReg::getRegStatus, YbChronicRegStatusEnum.VALID.getCode()));
         if (rows == 0) {
-            throw new BusinessException("仅「有效」的备案可注销，已注销/已驳回是终态（状态已被并发变更，请刷新后重试）");
+            throw new BusinessException("待遇状态已变更，请刷新后重试");
         }
     }
 
@@ -255,9 +404,9 @@ public class YbChronicServiceImpl extends ServiceImpl<BizYbChronicRegMapper, Biz
     public void regReject(ChronicRegTerminalDTO dto) {
         BizYbChronicReg entity = requireReg(dto.getId());
         if (!Objects.equals(YbChronicRegStatusEnum.VALID.getCode(), entity.getRegStatus())) {
-            throw new BusinessException("仅「有效」的备案可驳回，已注销/已驳回是终态");
+            throw new BusinessException("仅有效备案可驳回，已终止/已驳回是终态");
         }
-        String operator = UserUtils.getCurrentUser().getRealName();
+        String operator = requireUser().getRealName();
         entity.setRegStatus(YbChronicRegStatusEnum.REJECTED.getCode());
         entity.setRejectReason(TextUtil.cut(dto.getReason(), 500));
         entity.setRejectBy(operator);
@@ -268,7 +417,56 @@ public class YbChronicServiceImpl extends ServiceImpl<BizYbChronicRegMapper, Biz
                 .eq(BizYbChronicReg::getId, entity.getId())
                 .eq(BizYbChronicReg::getRegStatus, YbChronicRegStatusEnum.VALID.getCode()));
         if (rows == 0) {
-            throw new BusinessException("仅「有效」的备案可驳回，已注销/已驳回是终态（状态已被并发变更，请刷新后重试）");
+            throw new BusinessException("备案状态已变更，请刷新后重试");
+        }
+    }
+
+    private CurrentUser requireUser() {
+        CurrentUser user = UserUtils.getCurrentUser();
+        if (user == null || user.getEmployeeId() == null) {
+            throw new BusinessException("登录状态已失效，请重新登录");
+        }
+        return user;
+    }
+
+    private void assertNoOpenApply(Long patientId, String diseaseCode) {
+        Long count = bizYbChronicRegMapper.selectCount(new LambdaQueryWrapper<BizYbChronicReg>()
+                .eq(BizYbChronicReg::getPatientId, patientId)
+                .eq(BizYbChronicReg::getDiseaseCode, diseaseCode)
+                .eq(BizYbChronicReg::getRegStatus, YbChronicRegStatusEnum.PENDING.getCode()));
+        if (count != null && count > 0) {
+            throw new BusinessException("该患者在此病种下已有待审核申请，请勿重复提交");
+        }
+    }
+
+    private void notifyApplySubmitted(BizYbChronicReg entity) {
+        try {
+            List<EmployeeBriefVO> receivers = systemFacadeService.listEmployeesByPermission(AUDIT_PERMISSION);
+            if (receivers == null || receivers.isEmpty()) {
+                return;
+            }
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("patientId", String.valueOf(entity.getPatientId()));
+            payload.put("patientName", entity.getPatientName());
+            payload.put("regNo", entity.getRegNo());
+            payload.put("diseaseName", entity.getDiseaseName());
+            String content = entity.getPatientName() + " 申请「" + entity.getDiseaseName() + "」待遇认定";
+            for (EmployeeBriefVO receiver : receivers) {
+                sysMessageService.sendSystemMessage(receiver.getId(), receiver.getEmpName(),
+                        "慢特病待遇申请待审核", content,
+                        BizTypeEnum.INSURANCE_CHRONIC_APPLY.getType(), entity.getId(),
+                        "warning", JSONUtil.toJsonStr(payload), 0);
+            }
+        } catch (Exception e) {
+            log.warn("[慢特病申请] 审核待办发送失败 applyId={}：{}", entity.getId(), e.getMessage());
+        }
+    }
+
+    private void closeApplyTodo(Long applyId) {
+        try {
+            sysMessageService.closeTodoByBiz(BizTypeEnum.INSURANCE_CHRONIC_APPLY.getType(), applyId, 1);
+        } catch (Exception e) {
+            log.warn("[慢特病申请] 审核待办闭环失败 applyId={}：{}", applyId, e.getMessage());
         }
     }
 
@@ -359,6 +557,7 @@ public class YbChronicServiceImpl extends ServiceImpl<BizYbChronicRegMapper, Biz
     private ChronicRegListVO toRegVO(BizYbChronicReg entity, LocalDate today) {
         ChronicRegListVO vo = new ChronicRegListVO();
         BeanUtils.copyProperties(entity, vo);
+        vo.setSourceText(YbChronicApplySourceEnum.getLabel(entity.getSourceType()));
         // 医保卡号是纯展示字段，出参一律遮码；编辑回显走 getById 之外的明文入口不存在，故这里直接遮
         vo.setMedicalInsuranceNoMasked(SensitiveMaskUtil.maskCardNo(entity.getMedicalInsuranceNo()));
         boolean expired = Objects.equals(YbChronicRegStatusEnum.VALID.getCode(), entity.getRegStatus())
