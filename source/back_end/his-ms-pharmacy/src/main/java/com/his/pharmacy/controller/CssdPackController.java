@@ -23,7 +23,9 @@ import java.util.List;
 /**
  * CSSD 消毒供应追溯控制器。
  *
- * <p>权限按岗位分两段：{@code asset:cssd:list} 看全量台账（供应室/管理员），
+ * <p>权限按岗位分三段：{@code asset:cssd:list} 是进入消毒供应台账/追溯页的菜单码，
+ * 但列表与详情的数据范围在 service 按职能二次收口——供应室流转岗（{@code asset:cssd:edit}）
+ * 与管理员看全院，临床 list 岗（手术室护士、护士长）只能看本科室；
  * {@code asset:cssd:apply} 是临床科室的发起与签收（护士站），
  * {@code asset:cssd:edit} 是供应室的回收确认与流转。类上不再挂注解——类级注解会静默覆盖
  * 方法级授权，临床角色没有 list 码会被整类挡成 403。

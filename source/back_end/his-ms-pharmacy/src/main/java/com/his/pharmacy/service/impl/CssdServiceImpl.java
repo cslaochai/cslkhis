@@ -191,6 +191,17 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
                         .or().like(BizCssdPack::getSourceNo, kw))
                 .orderByDesc(BizCssdPack::getLastNodeTime)
                 .orderByDesc(BizCssdPack::getId);
+        // 数据范围：供应室流转岗/超管看全院台账；临床岗位（手术室护士、病区护士长）虽持有 list
+        // 菜单码，也只能看本科室申领的包。不能用角色 data_scope 判定——手术室护士为跨科手术协作
+        // 被配成全院 data_scope=1，但 CSSD 追溯仍应按申领科室隔离（与 myListPage、sign 同口径）。
+        CurrentUser listUser = UserUtils.getCurrentUser();
+        if (!isSupplyWideScope(listUser)) {
+            Long scopeDeptId = listUser == null ? null : listUser.getDeptId();
+            if (scopeDeptId == null) {
+                throw new BusinessException("当前岗位未绑定科室，无法查看器械包台账");
+            }
+            w.eq(BizCssdPack::getDeptId, scopeDeptId);
+        }
         return bizCssdPackMapper.selectPage(new Page<>(q.getPageNum(), q.getPageSize()), w)
                 .convert(p -> toVo(p, null));
     }
@@ -353,6 +364,12 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
 
     public CssdPackVO getDetailById(Long packId) {
         BizCssdPack p = requirePack(packId);
+        // 详情同样按申领科室收口，防止临床岗位改 packId 越权翻看别科全链路追溯节点
+        CurrentUser detailUser = UserUtils.getCurrentUser();
+        if (!isSupplyWideScope(detailUser)
+                && (detailUser == null || !Objects.equals(p.getDeptId(), detailUser.getDeptId()))) {
+            throw new BusinessException("这不是本科室的器械包，无权查看追溯链");
+        }
         CssdPackVO vo = toVo(p, loadTraces(packId));
         fillItems(vo);
         return vo;
@@ -375,6 +392,21 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
         vo.setItems(items);
         vo.setItemQty(items.stream().map(CssdPackTemplateItemVO::getQuantity)
                 .filter(Objects::nonNull).mapToInt(Integer::intValue).sum());
+    }
+
+    /**
+     * CSSD 全院台账 / 全链路视野：供应室流转岗（持 {@link #CSSD_EDIT_PERMISSION}）与系统管理员。
+     * 其余持 {@code asset:cssd:list} 的临床岗位（手术室护士、病区护士长）只看本科室，
+     * 见 {@link #listPage} 与 {@link #getDetailById} 的收口。
+     */
+    private boolean isSupplyWideScope(CurrentUser user) {
+        if (user == null) {
+            return false;
+        }
+        if (SYSTEM_ADMIN_ROLE_CODE.equals(user.getCurrentRole())) {
+            return true;
+        }
+        return user.getPermissions() != null && user.getPermissions().contains(CSSD_EDIT_PERMISSION);
     }
 
     private BizCssdPack requirePack(Long packId) {
