@@ -26,7 +26,7 @@
           </el-form-item>
         </el-form>
         <div class="flex shrink-0 items-start gap-3">
-          <el-button v-perm="'finance:insuranceChronic:add'" :icon="Plus" data-testid="catalog-create-btn"
+          <el-button v-perm="'finance:chronicCatalog:edit'" :icon="Plus" data-testid="catalog-create-btn"
                      type="primary" @click="openCatCreate">新增病种
           </el-button>
         </div>
@@ -63,10 +63,10 @@
             <el-button :icon="View" link type="primary" :data-testid="`catalog-drill-${row.diseaseCode}`"
                        @click="drillRegsOfCatalog(row)">看备案
             </el-button>
-            <el-button link v-perm="'finance:insuranceChronic:add'" :data-testid="`catalog-edit-${row.diseaseCode}`" :icon="Edit"
+            <el-button link v-perm="'finance:chronicCatalog:edit'" :data-testid="`catalog-edit-${row.diseaseCode}`" :icon="Edit"
                        type="primary" @click="openCatEdit(row)">编辑
             </el-button>
-            <el-button :icon="row.status === 1 ? CircleClose : CircleCheck" link v-perm="'finance:insuranceChronic:add'" :data-testid="`catalog-toggle-${row.diseaseCode}`" :type="row.status === 1 ? 'danger' : 'success'" @click="toggleCatStatus(row)">
+            <el-button :icon="row.status === 1 ? CircleClose : CircleCheck" link v-perm="'finance:chronicCatalog:edit'" :data-testid="`catalog-toggle-${row.diseaseCode}`" :type="row.status === 1 ? 'danger' : 'success'" @click="toggleCatStatus(row)">
               {{ row.status === 1 ? '停用' : '启用' }}
             </el-button>
           </template>
@@ -159,7 +159,7 @@ const toggleCatStatus = (row) => {
 };
 /** 看该病种的备案台账：跳回备案页并带上病种筛选（原为页签内切 tab） */
 const drillRegsOfCatalog = (row) => {
-  router.push({path: '/insurance-chronic', query: {catalogId: String(row.id)}});
+  router.push({path: '/insurance-chronic', query: {tab: 'record', catalogId: String(row.id)}});
 };
 onMounted(async () => {
   dicts.value = await loadDictDataMap(DICT_TYPE.CHRONIC_DISEASE_TYPE);

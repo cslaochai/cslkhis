@@ -339,6 +339,11 @@ const CATALOG = {
         severity: 'warning', kind: 'task',
         owner: '医保结算经办岗', permissions: ['finance:insurance:edit'],
     },
+    'ins-chronic-apply': {
+        label: '慢特病待遇申请', tagClass: 'bg-amber-100 text-amber-700',
+        severity: 'warning', kind: 'task',
+        owner: '医保审核岗', permissions: ['finance:insuranceChronic:audit'],
+    },
     // 接通发送方（DrgRegroupTrigger，charge，每 5 分钟扫已出院病案）：主诊断未编码 / 编码未命中病组 / 官方歧义组
     // → 投「补编码」待办给持编码处置权的病案编码员（按权限码圈人，排除系统管理员）。
     // 待办型：就地补录 ICD 后由首页保存链路立即重跑入组，出组即 closeTodoByBiz 自动闭环；
@@ -647,6 +652,8 @@ export function messageHandleStatusMeta(handleStatus) {
 /** payload 里值得渲染成摘要 chip 的已知键（后端新增键时在这里登记，未知键一律忽略） */
 const PAYLOAD_KEYS = [
     ['patientName', '患者'],
+    ['diseaseName', '病种'],
+    ['regNo', '申请单号'],
     ['emergencyNo', '急诊号'],
     ['applyNo', '手术单号'],
     ['operationRoom', '手术间'],

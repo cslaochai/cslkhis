@@ -64,6 +64,12 @@ public enum BizTypeEnum {
     // bizId 取器械包条码的数字段（CSSD20261222004 → 20261222004，11 位，避开雪花 id 的 JS 精度坑）；
     // 签收后由 CssdServiceImpl 按同一 bizId 闭环，包没签就一直挂着——这正是「东西到门口没人接」该被催的地方。
     CSSD_SIGN("cssd-sign", "器械包待签收"),
+    // cssd-demand：排台定版 → 按术式目录挂的默认器械包带出需求单 → 投「待配包」待办给供应室。
+    // bizId 取需求批次号（demand_group_no）的数字段，同一台手术多只包共用一条；
+    // 该批次每只包都配好（status 不再是 0-待配包）后由 CssdDemandServiceImpl 闭环。
+    // 与 cssd-recycle/cssd-sign 分码：那两条是「用完往回送」「送到了接一下」，这条是「手术还没开始，包得先备出来」，
+    // 三者网关不同（术前需求 / 术后回收 / 到货签收），混成一码收件箱里会互相顶掉。
+    CSSD_DEMAND("cssd-demand", "器械包待配包"),
 
     /* ---------- 病历域 ---------- */
     EMR_ARCHIVE("emr-arch", "病历归档超期"),

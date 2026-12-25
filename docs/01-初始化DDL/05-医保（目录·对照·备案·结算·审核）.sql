@@ -178,7 +178,13 @@ CREATE TABLE `biz_yb_chronic_catalog` (
 -- ----------------------------
 CREATE TABLE `biz_yb_chronic_reg` (
   `id` bigint NOT NULL COMMENT '主键',
-  `reg_no` varchar(32) NOT NULL COMMENT '备案单号',
+  `reg_no` varchar(32) NOT NULL COMMENT '申请/备案单号',
+  `source_type` tinyint NOT NULL DEFAULT '2' COMMENT '申请来源（1-医生申请 2-窗口受理）',
+  `applicant_emp_id` bigint DEFAULT NULL COMMENT '申请人ID',
+  `applicant_name` varchar(64) DEFAULT NULL COMMENT '申请人姓名',
+  `apply_dept_id` bigint DEFAULT NULL COMMENT '申请科室ID',
+  `apply_dept_name` varchar(100) DEFAULT NULL COMMENT '申请科室名称',
+  `submit_time` datetime DEFAULT NULL COMMENT '申请提交时间',
   `patient_id` bigint NOT NULL COMMENT '患者ID',
   `patient_name` varchar(50) NOT NULL COMMENT '患者姓名快照',
   `patient_no` varchar(32) COMMENT '患者编号快照',
@@ -195,12 +201,12 @@ CREATE TABLE `biz_yb_chronic_reg` (
   `register_dept_id` bigint COMMENT '备案经办机构ID',
   `register_dept_name` varchar(100) COMMENT '备案经办机构名称',
   `register_emp_id` bigint COMMENT '备案经办人ID',
-  `register_emp_name` varchar(64) NOT NULL COMMENT '备案经办人姓名',
-  `register_date` date NOT NULL DEFAULT (curdate()) COMMENT '备案日期',
-  `valid_start` date NOT NULL DEFAULT (curdate()) COMMENT '待遇生效日',
+  `register_emp_name` varchar(64) DEFAULT NULL COMMENT '备案经办人姓名',
+  `register_date` date DEFAULT NULL COMMENT '备案日期',
+  `valid_start` date DEFAULT NULL COMMENT '待遇生效日',
   `valid_end` date COMMENT '待遇终止日',
-  `valid_end_key` date NOT NULL COMMENT '唯一键辅助列 = COALESCE',
-  `reg_status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-有效 2-已注销 3-已驳回）',
+  `valid_end_key` date DEFAULT NULL COMMENT '唯一键辅助列 = COALESCE(valid_end,9999-12-31)',
+  `reg_status` tinyint NOT NULL DEFAULT '0' COMMENT '状态（0-待审核 1-有效 2-已终止 3-已驳回）',
   `cancel_reason` varchar(500) COMMENT '注销原因',
   `cancel_by` varchar(64) COMMENT '注销经办人',
   `cancel_time` datetime COMMENT '注销时间',
@@ -219,6 +225,7 @@ CREATE TABLE `biz_yb_chronic_reg` (
   UNIQUE KEY `uk_chronic_reg_no` (`reg_no`),
   UNIQUE KEY `uk_chronic_active` (`patient_id`,`disease_code`,`reg_status`,`valid_end_key`) COMMENT '同患者同病种在有效窗口内只许一条 status=1；valid_end_key 由服务端填 COALESCE(valid_end,''9999-12-31'')',
   KEY `idx_chronic_patient` (`patient_id`,`reg_status`),
+  KEY `idx_chronic_applicant` (`applicant_emp_id`,`reg_status`),
   KEY `idx_chronic_catalog` (`catalog_id`,`reg_status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='门诊慢特病备案';
 

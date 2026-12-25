@@ -51,7 +51,9 @@
         <!-- 主操作区：新增/批量等动作统一靠右，与查询条件视觉分离 -->
         <div class="flex shrink-0 items-start gap-3">
           <span class="muted">本页有效档案 {{ activeInPage }} 条<template v-if="expiringInPage > 0"> · 30 天内到期 {{ expiringInPage }} 条</template></span>
-          <!-- 常规建档在医生站/急诊站结诊就地完成；这里是补录（外院已确诊、历史病人入组）与复审 -->
+          <el-button v-perm="'opd:chronicRecord:add'" data-testid="chronic-yb-apply-btn" plain
+                     @click="myApplyVisible = true">医保申请
+          </el-button>
           <el-tooltip content="常规路径：医生站/急诊站诊断命中慢病病种时点「去建档认定」就地完成；此处用于补录与复审" placement="bottom">
             <el-button v-perm="'opd:chronicRecord:add'" :icon="Plus" data-testid="chronic-create-btn" plain
                        @click="onCreate">补录建档
@@ -143,6 +145,9 @@
       </div>
     </el-card>
 
+    <!-- 医保慢特病申请 -->
+    <ChronicMyApplyDialog v-model="myApplyVisible"/>
+
     <!-- 建档（表单与提交已拆至 ChronicRecordAdd.vue） -->
     <ChronicRecordAdd v-model="openVisible" @saved="onSaved"/>
 
@@ -219,6 +224,7 @@ import OpCell from '@/components/his/OpCell.vue'
 import ChronicRecordAdd from './ChronicRecordAdd.vue'
 import ChronicRecordReview from './ChronicRecordReview.vue'
 import ChronicRecordReviews from './ChronicRecordReviews.vue'
+import ChronicMyApplyDialog from './ChronicMyApplyDialog.vue'
 
 const fmtTime = (t) => (t ? String(t).replace('T', ' ').slice(0, 16) : '')
 const route = useRoute()
@@ -282,7 +288,8 @@ const resetQuery = () => {
   loadRows()
 }
 
-// ---------------- 建档（表单与提交已拆至 ChronicRecordAdd.vue，这里只管开关） ----------------
+// ---------------- 医保申请 / 建档 ----------------
+const myApplyVisible = ref(false)
 const openVisible = ref(false)
 const onCreate = () => {
   openVisible.value = true

@@ -113,6 +113,13 @@ const routes = [
                 component: () => import('@/views/emergency/EmergencyDoctorView.vue'),
                 meta: {title: '急诊医生工作站', patientWorkspace: true}
             },
+            {
+                // 口腔牙位图：菜单 9210000000000081001（module_code=dental，只给开通该模块的科室）
+                path: 'dental',
+                name: 'DentalChart',
+                component: () => import('@/views/dental/DentalChartView.vue'),
+                meta: {title: '口腔牙位图'}
+            },
             {path: 'inpatient', name: 'Inpatient', component: () => import('@/views/inpatient/InpatientView.vue')},
             {
                 path: 'inpatient-ward',

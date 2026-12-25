@@ -1,35 +1,31 @@
 <template>
   <div data-testid="yb-chronic-page">
     <!-- 台账汇总：数字全部来自后端 SQL 聚合 -->
-    <el-row :gutter="12" class="mb-3">
-      <el-col :span="6">
-        <el-card class="!rounded-lg" data-testid="chronic-sum-valid" shadow="never">
-          <div class="text-xs text-slate-500">在有效期的备案</div>
-          <div class="text-2xl font-semibold mt-1">{{ summary.validCount ?? 0 }}</div>
-        </el-card>
-      </el-col>
-      <el-col :span="6">
-        <el-card class="!rounded-lg cursor-pointer" data-testid="chronic-sum-expired" shadow="never"
-                 @click="filterExpiredOnly">
-          <div class="text-xs text-slate-500">已过期待续备</div>
-          <div :class="(summary.expiredCount ?? 0) > 0 ? 'text-red-600' : ''" class="text-2xl font-semibold mt-1">
-            {{ summary.expiredCount ?? 0 }}
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :span="6">
-        <el-card class="!rounded-lg" shadow="never">
-          <div class="text-xs text-slate-500">已注销</div>
-          <div class="text-2xl font-semibold mt-1 text-slate-500">{{ summary.cancelledCount ?? 0 }}</div>
-        </el-card>
-      </el-col>
-      <el-col :span="6">
-        <el-card class="!rounded-lg" shadow="never">
-          <div class="text-xs text-slate-500">已驳回</div>
-          <div class="text-2xl font-semibold mt-1 text-amber-600">{{ summary.rejectedCount ?? 0 }}</div>
-        </el-card>
-      </el-col>
-    </el-row>
+    <div class="mb-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+      <el-card class="!rounded-lg cursor-pointer" shadow="never" @click="filterPending">
+        <div class="text-xs text-slate-500">待审核</div>
+        <div class="mt-1 text-2xl font-semibold text-amber-600">{{ summary.pendingCount ?? 0 }}</div>
+      </el-card>
+      <el-card class="!rounded-lg" data-testid="chronic-sum-valid" shadow="never">
+        <div class="text-xs text-slate-500">有效待遇</div>
+        <div class="mt-1 text-2xl font-semibold">{{ summary.validCount ?? 0 }}</div>
+      </el-card>
+      <el-card class="!rounded-lg cursor-pointer" data-testid="chronic-sum-expired" shadow="never"
+               @click="filterExpiredOnly">
+        <div class="text-xs text-slate-500">已过期</div>
+        <div :class="(summary.expiredCount ?? 0) > 0 ? 'text-red-600' : ''" class="mt-1 text-2xl font-semibold">
+          {{ summary.expiredCount ?? 0 }}
+        </div>
+      </el-card>
+      <el-card class="!rounded-lg" shadow="never">
+        <div class="text-xs text-slate-500">已终止</div>
+        <div class="mt-1 text-2xl font-semibold text-slate-500">{{ summary.cancelledCount ?? 0 }}</div>
+      </el-card>
+      <el-card class="!rounded-lg" shadow="never">
+        <div class="text-xs text-slate-500">已驳回</div>
+        <div class="mt-1 text-2xl font-semibold text-amber-600">{{ summary.rejectedCount ?? 0 }}</div>
+      </el-card>
+    </div>
 
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
       <!-- ==================== 备案台账筛选 ==================== -->
@@ -72,12 +68,9 @@
           </el-form-item>
         </el-form>
         <div class="flex shrink-0 items-start gap-3">
-          <span v-if="expiringSoonCount > 0" class="text-xs text-amber-600 mr-2" data-testid="chronic-expiring-hint">
+          <span v-if="expiringSoonCount > 0" class="mr-2 text-xs text-amber-600" data-testid="chronic-expiring-hint">
             本页 {{ expiringSoonCount }} 条 30 天内到期
           </span>
-          <el-button v-perm="'finance:insuranceChronic:add'" :icon="Plus" data-testid="chronic-create-btn"
-                     type="primary" @click="openRegCreate">登记备案
-          </el-button>
         </div>
       </div>
     </el-card>
@@ -108,10 +101,10 @@
             <div class="text-xs text-slate-400">{{ row.certifyDate }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="备案经办人" show-overflow-tooltip width="130">
+        <el-table-column label="申请/经办" show-overflow-tooltip width="150">
           <template #default="{row}">
-            <div data-testid="chronic-emp-name">{{ row.registerEmpName }}</div>
-            <div class="text-xs text-slate-400">{{ row.registerDeptName || '' }}</div>
+            <div data-testid="chronic-emp-name">{{ row.applicantName || row.registerEmpName || '—' }}</div>
+            <div class="text-xs text-slate-400">{{ row.sourceText || row.registerDeptName || '' }}</div>
           </template>
         </el-table-column>
         <el-table-column label="待遇有效期" width="180">
@@ -148,10 +141,7 @@
       </div>
     </el-card>
 
-    <!-- ==================== 备案 新建/编辑（拆到 InsuranceChronicEdit） ==================== -->
-    <InsuranceChronicEdit v-model="regFormVisible" :row="regEditRow" @saved="refreshAfterSave"/>
-
-    <!-- ==================== 备案详情（只读）（拆到 InsuranceChronicDetail） ==================== -->
+    <!-- ==================== 备案详情（只读） ==================== -->
     <InsuranceChronicDetail v-model="regDetailVisible" :id="regDetailId" :dicts="dicts"
                             :status-tag-type="statusTagType" :status-text="statusText" :valid-period="validPeriod"/>
 
@@ -160,18 +150,13 @@
 
 <script setup>
 /**
- * 慢特病医保备案（菜单 1011，sql/163；sql/188 由「慢特病人员备案」更名 —— 加「医保」二字与
- * 门诊的「慢病档案台账」（菜单 208，临床口径）区分：本页只管待遇资格，不管临床建档）
- *
- * 这张台账只回答一个问题：「这个人的门特资格是谁办的、还在不在有效期内」。
- * 经办人留空由服务端回填当前登录人（谁点保存就是谁办的）；改成外部机构经办人必须在备注写明原因。
- * 过期是展示态（服务端按当天现算，库里只有 1有效/2已注销/3已驳回），页面据此提示续备；
- * 注销/驳回是终态不可逆，要改内容只能另起新单——所以这两个动作只做状态流转，不提供编辑。
+ * 慢特病待遇台账：只展示已登记资格、终止和驳回记录。
+ * 待审核申请在「待遇审核」页签处理。
  */
 import {computed, onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Edit, Plus, Refresh, Search, View, CircleClose} from '@element-plus/icons-vue'
+import {Refresh, Search, View, CircleClose} from '@element-plus/icons-vue'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {DICT_TYPE, loadDictDataMap} from '@/lib/dict-cache';
 import {dictLabelText} from '@/lib/utils';
@@ -179,11 +164,9 @@ import {
   cancelChronicReg,
   getChronicCatalogList,
   getChronicRegList,
-  getChronicRegSummary,
-  rejectChronicReg
+  getChronicRegSummary
 } from '@/api/insuranceChronic';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
-import InsuranceChronicEdit from './InsuranceChronicEdit.vue';
 import InsuranceChronicDetail from './InsuranceChronicDetail.vue';
 import OpCell from '@/components/his/OpCell.vue';
 
@@ -191,7 +174,7 @@ import {hasPerm} from '@/lib/perm';
 
 const route = useRoute();
 // 库里只有三态，4-已过期 是服务端现算的展示态，只用于标签配色与筛选提示
-const ST_VALID = 1, ST_CANCELLED = 2, ST_REJECTED = 3, ST_EXPIRED = 4;
+const ST_PENDING = 0, ST_VALID = 1, ST_CANCELLED = 2, ST_REJECTED = 3, ST_EXPIRED = 4;
 const CHRONIC_DICT_TYPES = [DICT_TYPE.CHRONIC_DISEASE_TYPE, DICT_TYPE.YB_CHRONIC_STATUS];
 const dicts = ref({});
 const dictOptions = (type) => dicts.value[type] || [];
@@ -202,8 +185,8 @@ const loadSummary = async () => {
   try {
     const res = await getChronicRegSummary();
     summary.value = res.data || {};
-  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
+  } catch (error) {
+    console.error('加载慢特病汇总失败', error);
   }
 };
 // ==================== 备案台账 ====================
@@ -228,8 +211,8 @@ const loadRegs = async () => {
     });
     regRows.value = res.data?.records || [];
     regPage.total = res.data?.total || 0;
-  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
+  } catch (error) {
+    console.error('加载慢特病台账失败', error);
   } finally {
     regLoading.value = false;
   }
@@ -243,29 +226,17 @@ const resetRegQuery = () => {
   regPage.pageNum = 1;
   loadRegs();
 };
-const statusTagType = (s) => s === ST_VALID ? 'success' : s === ST_EXPIRED ? 'danger' : s === ST_REJECTED ? 'warning' : 'info';
+const statusTagType = (s) => s === ST_VALID ? 'success' : s === ST_PENDING || s === ST_REJECTED ? 'warning' : s === ST_EXPIRED ? 'danger' : 'info';
 const statusText = (row) => {
   if (!row)
     return '';
   return row.displayStatus === ST_EXPIRED ? '已过期' : dictText(DICT_TYPE.YB_CHRONIC_STATUS, row.regStatus);
 };
-const validPeriod = (row) => `${row.validStart} ~ ${row.longTerm ? '长期' : row.validEnd || ''}`;
-// 终态不可逆：只有「有效」的单能改、能注销、能驳回
-const canEditReg = (row) => row.regStatus === ST_VALID;
+const validPeriod = (row) => {
+  if (!row.validStart) return '—';
+  return `${row.validStart} ~ ${row.longTerm ? '长期' : row.validEnd || ''}`;
+};
 const canCancelReg = (row) => row.regStatus === ST_VALID;
-const canRejectReg = (row) => row.regStatus === ST_VALID;
-// ==================== 备案 新建/编辑（表单与候选加载已拆到 InsuranceChronicEdit，row 为空＝登记） ====================
-const regFormVisible = ref(false);
-const regEditRow = ref(null);
-const refreshAfterSave = () => Promise.all([loadRegs(), loadSummary()]);
-const openRegCreate = () => {
-  regEditRow.value = null;
-  regFormVisible.value = true;
-};
-const openRegEdit = (row) => {
-  regEditRow.value = row;
-  regFormVisible.value = true;
-};
 // ==================== 备案详情（只读，取数在 InsuranceChronicDetail 内） ====================
 const regDetailVisible = ref(false);
 const regDetailId = ref('');
@@ -273,27 +244,21 @@ const openRegDetail = (row) => {
   regDetailId.value = row.id;
   regDetailVisible.value = true;
 };
-// ==================== 注销 / 驳回 ====================
-const terminalReg = (row, kind) => {
-  const label = kind === 'cancel' ? '注销' : '驳回';
-  const hint = kind === 'cancel'
-      ? `注销备案「${row.regNo}」？注销后该患者此病种不能再走门特，终态不可逆，需重新备案。`
-      : `驳回备案「${row.regNo}」？驳回是认定这次备案不成立，终态不可逆，补材料后另起新单。`;
-  ElMessageBox.prompt(hint, `${label}确认`, {
-    inputPlaceholder: `${label}原因（必填）`,
-    inputValidator: (v) => (v && v.trim() ? true : `${label}原因不能为空`),
+// ==================== 终止待遇 ====================
+const terminalReg = (row) => {
+  ElMessageBox.prompt(`终止「${row.patientName}」的${row.diseaseName}待遇？`, '终止待遇', {
+    inputPlaceholder: '终止原因（必填）',
+    inputValidator: (v) => (v && v.trim() ? true : '终止原因不能为空'),
     type: 'warning'
   }).then(async ({value}) => {
-    const payload = {id: row.id, reason: value.trim()};
     try {
-      await (kind === 'cancel' ? cancelChronicReg(payload) : rejectChronicReg(payload));
-      ElMessage.success(`已${label}`);
+      await cancelChronicReg({id: row.id, reason: value.trim()});
+      ElMessage.success('已终止');
       await Promise.all([loadRegs(), loadSummary()]);
-    } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-      
+    } catch (error) {
+      console.error('终止慢特病待遇失败', error);
     }
-  }).catch(() => {
-  });
+  }).catch(() => {});
 };
 // ==================== 病种目录 ====================
 // 台账筛选里按病种过滤要带停用病种的历史单，候选这里单独捞全量（一次性，不是分页查询）
@@ -302,14 +267,20 @@ const loadCatFilterOptions = async () => {
   try {
     const res = await getChronicCatalogList({pageNum: 1, pageSize: 200});
     catFilterOptions.value = res.data?.records || [];
-  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
+  } catch (error) {
+    console.error('加载病种筛选项失败', error);
   }
 };
 /** 待续备名单：点汇总卡片直接把台账筛成「有效但已过期」 */
 const filterExpiredOnly = () => {
   regQuery.regStatus = undefined;
   regQuery.onlyExpired = true;
+  regPage.pageNum = 1;
+  loadRegs();
+};
+const filterPending = () => {
+  regQuery.regStatus = ST_PENDING;
+  regQuery.onlyExpired = false;
   regPage.pageNum = 1;
   loadRegs();
 };
@@ -327,8 +298,10 @@ onMounted(async () => {
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
 const opActions = (row) => [
   {label: '详情', icon: View, type: 'primary', testid: `chronic-view-${row.regNo}`, on: () => openRegDetail(row)},
-  {label: '编辑', icon: Edit, type: 'primary', show: (canEditReg(row)) && (hasPerm('finance:insuranceChronic:add')), testid: `chronic-edit-${row.regNo}`, on: () => openRegEdit(row)},
-  {label: '驳回', icon: CircleClose, type: 'warning', show: (canRejectReg(row)) && (hasPerm('finance:insuranceChronic:cancel')), testid: `chronic-reject-${row.regNo}`, on: () => terminalReg(row, 'reject')},
-  {label: '注销', icon: CircleClose, show: (canCancelReg(row)) && hasPerm('finance:insuranceChronic:cancel'), testid: `chronic-cancel-${row.regNo}`, on: () => terminalReg(row, 'cancel')},
+  {
+    label: '终止待遇', icon: CircleClose, type: 'danger',
+    show: canCancelReg(row) && (hasPerm('finance:insuranceChronic:audit') || hasPerm('finance:insuranceChronic:cancel')),
+    testid: `chronic-cancel-${row.regNo}`, on: () => terminalReg(row)
+  },
 ];
 </script>

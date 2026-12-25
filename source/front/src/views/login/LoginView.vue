@@ -25,7 +25,7 @@
               v-model="loginForm.username"
               :prefix-icon="User"
               class="login-input"
-              placeholder="请输入姓名全拼"
+              placeholder="请输入账号"
               size="large"
           />
         </el-form-item>
@@ -590,7 +590,7 @@ onMounted(() => {
 const handleLogin = async () => {
   if (loading.value) return
   if (!loginForm.username) {
-    ElMessage.warning('请输入姓名全拼')
+    ElMessage.warning('请输入账号')
     return
   }
   if (!loginForm.password) {
@@ -635,7 +635,7 @@ const handleLogin = async () => {
       refreshCaptcha()
     }
   } catch (error) {
-    loginError.value = error.message || '登录失败，请检查用户名和密码'
+    loginError.value = error.message || '登录失败，请检查账号和密码'
     refreshCaptcha()
   } finally {
     loading.value = false

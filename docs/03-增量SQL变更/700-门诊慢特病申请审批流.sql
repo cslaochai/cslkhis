@@ -17,11 +17,11 @@ ALTER TABLE `biz_yb_chronic_reg`
     ADD KEY `idx_chronic_applicant` (`applicant_emp_id`, `reg_status`);
 
 INSERT INTO `sys_dict_data`
-(`id`, `dict_type`, `dict_label`, `dict_value`, `dict_sort`, `css_class`, `list_class`, `is_default`, `status`,
- `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `create_by_id`, `update_by_id`, `del_flag`, `is_builtin`)
+(`id`, `dict_type`, `dict_label`, `dict_value`, `dict_sort`, `dict_class`, `list_class`, `is_default`, `status`,
+ `create_by`, `create_time`, `update_by`, `update_time`, `del_flag`, `remark`, `dict_source`, `create_by_id`, `update_by_id`)
 VALUES
-(891630000000000194, 'his_yb_chronic_status', '待审核', '0', 0, NULL, 'warning', 1, 1,
- 'sql700', now(), 'sql700', now(), NULL, 1, 1, 0, 1)
+(891630000000000194, 'his_yb_chronic_status', '待审核', '0', 0, NULL, 'warning', 0, 1,
+ 'sql700', now(), 'sql700', now(), 0, NULL, 1, 1, 1)
 ON DUPLICATE KEY UPDATE `dict_label` = VALUES(`dict_label`),
                         `dict_sort` = VALUES(`dict_sort`),
                         `list_class` = VALUES(`list_class`),
@@ -34,13 +34,16 @@ WHERE `dict_type` = 'his_yb_chronic_status' AND `dict_value` = '2';
 
 UPDATE `sys_menu`
 SET `menu_name` = '慢特病申请-窗口受理',
+    `menu_key` = 'finance.insuranceChronic.register',
     `permission` = 'finance:insuranceChronic:register',
+    `is_visible` = 0,
     `update_by` = 'sql700',
     `update_time` = now()
 WHERE `id` = 2628;
 
 UPDATE `sys_menu`
 SET `menu_name` = '慢特病申请-驳回/待遇终止',
+    `is_visible` = 0,
     `update_by` = 'sql700',
     `update_time` = now()
 WHERE `id` = 2629;

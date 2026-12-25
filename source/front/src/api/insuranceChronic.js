@@ -17,6 +17,31 @@ export function upsertChronicCatalog(data) {
     return request.post('/charge/ybChronic/catalogUpsert', data)
 }
 
+// 医生提交慢特病待遇申请
+export function submitDoctorChronicApply(data) {
+    return request.post('/charge/ybChronic/doctorApplySubmit', data)
+}
+
+// 医保窗口受理外部纸质申请
+export function acceptWindowChronicApply(data) {
+    return request.post('/charge/ybChronic/windowAccept', data)
+}
+
+// 我的慢特病申请
+export function getMyChronicApplyList(params) {
+    return request.get('/charge/ybChronic/applyMyPage', {params})
+}
+
+// 医保审核通过
+export function approveChronicApply(data) {
+    return request.post('/charge/ybChronic/applyApprove', data)
+}
+
+// 医保驳回申请
+export function rejectChronicApply(data) {
+    return request.post('/charge/ybChronic/applyReject', data)
+}
+
 // 病种目录启停
 export function changeChronicCatalogStatus(id, status) {
     return request.post('/charge/ybChronic/changeCatalogStatus', null, {params: {id, status}})
@@ -39,17 +64,17 @@ export function getChronicRegSummary() {
     return request.get('/charge/ybChronic/regSummary')
 }
 
-// 备案新增/修改（经办人不传则服务端落当前登录人；仅有效可改）
+// 兼容旧入口：直接维护有效待遇
 export function upsertChronicReg(data) {
     return request.post('/charge/ybChronic/regUpsert', data)
 }
 
-// 备案注销（终态不可逆）
+// 终止有效待遇
 export function cancelChronicReg(data) {
     return request.post('/charge/ybChronic/regCancel', data)
 }
 
-// 备案驳回（终态不可逆）
+// 驳回备案
 export function rejectChronicReg(data) {
     return request.post('/charge/ybChronic/regReject', data)
 }

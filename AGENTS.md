@@ -444,7 +444,7 @@ public enum XxxEnum {
   **登录页「测试账号」凭据是前端快照，改名/改账号必须跟着重导**：`source/front/src/views/login/credAccounts.js` 由
   `node workspace/_gen_login_cred_accounts.mjs` 从 dev 库导出（2421 行/一行一岗位），忘了重跑就是「库里叫 jiangwenyan、
   弹框里还写着 jianghuilan1」；姓名出现新汉字还要同步首拼字典 `source/front/src/lib/pinyinData.js`
-  （`workspace/_gen_pinyin_dict.java`，缺字则该人按首拼搜不到）。登录框 placeholder 与校验提示统一「请输入姓名全拼」。
+  （`workspace/_gen_pinyin_dict.java`，缺字则该人按首拼搜不到）。登录框 placeholder 与空值校验统一写「请输入账号」，**不在登录框里解释账号格式**（「姓名全拼」是库里的生成口径，不是给操作员看的提示语）。
 
 ### 8.1 权限
 
