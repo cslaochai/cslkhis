@@ -59,6 +59,9 @@ public class StaffScheduleVO {
     /** 员工姓名 */
     private String employeeName;
 
+    /** 员工手机号（急诊值班公开表联系电话） */
+    private String phone;
+
     /** 所依据的岗位（角色 × 科室） */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long employeePostId;

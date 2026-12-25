@@ -18,8 +18,6 @@
       <el-form-item label="拟收治科室" required>
         <DeptTreeSelect v-model="orderForm.applyDeptId" mode="LEAF" dept-type="1" node-type="2,7"
                         width="100%" placeholder="选择收治科室"/>
-
-        <p class="mt-1 text-xs text-slate-400">住哪个科是临床决策；入院处收治时可以调科，调科会被系统标记出来</p>
       </el-form-item>
       <div class="grid grid-cols-2 gap-x-4">
         <el-form-item label="拟诊" required>
@@ -29,13 +27,13 @@
               placeholder="输入诊断名称 / 编码搜索"/>
         </el-form-item>
       </div>
-      <el-form-item label="预计入院时间">
+      <el-form-item label="预计入院日期">
         <el-date-picker
             v-model="orderForm.expectAdmitTime"
             class="!w-full"
-            placeholder="不填表示由患者自行择期"
-            type="datetime"
-            value-format="YYYY-MM-DD HH:mm:ss"
+            placeholder="不填由患者自行择期"
+            type="date"
+            value-format="YYYY-MM-DD"
         />
       </el-form-item>
       <el-form-item label="收治说明">
@@ -43,7 +41,8 @@
                   type="textarea"/>
       </el-form-item>
       <el-form-item label="备注">
-        <el-input v-model="orderForm.remark"/>
+        <el-input v-model="orderForm.remark" :rows="3" maxlength="500" show-word-limit
+                  placeholder="其他需入院处知晓的事项" type="textarea"/>
       </el-form-item>
     </el-form>
     <template #footer>
@@ -135,7 +134,7 @@ const submitOrder = async () => {
   if (!orderForm.applyDeptId)
     return ElMessage.warning('请选择拟收治科室');
   if (!orderForm.diagnosisName)
-    return ElMessage.warning('请填写拟诊（住院证的诊断是入院处排床的依据，不能空着）');
+    return ElMessage.warning('请填写拟诊');
   if (!props.patient)
     return;
   orderSubmitting.value = true;
@@ -165,7 +164,8 @@ const submitOrder = async () => {
       diagnosisCode: orderForm.diagnosisCode || null,
       diagnosisName: orderForm.diagnosisName,
       diagnosisNote: orderForm.diagnosisNote || null,
-      expectAdmitTime: orderForm.expectAdmitTime || null,
+      // 后端字段是 LocalDateTime（yyyy-MM-dd HH:mm:ss），日期选择器只到日，补零点
+      expectAdmitTime: orderForm.expectAdmitTime ? `${orderForm.expectAdmitTime} 00:00:00` : null,
       remark: orderForm.remark || null,
     });
     ElMessage.success(`住院证已开具（${res.data}），患者持证到入院处排床即可`);

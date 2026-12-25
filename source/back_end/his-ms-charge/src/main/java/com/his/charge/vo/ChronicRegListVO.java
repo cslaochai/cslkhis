@@ -18,9 +18,41 @@ public class ChronicRegListVO {
     private Long id;
 
     /**
-     * 备案单号
+     * 申请/备案单号
      */
     private String regNo;
+
+    /**
+     * 申请来源（1-医生申请 2-窗口受理）
+     */
+    private Integer sourceType;
+
+    /**
+     * 申请来源文案
+     */
+    private String sourceText;
+
+    /**
+     * 申请人ID
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long applicantEmpId;
+
+    /**
+     * 申请人姓名
+     */
+    private String applicantName;
+
+    /**
+     * 申请科室名称
+     */
+    private String applyDeptName;
+
+    /**
+     * 提交时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime submitTime;
 
     /**
      * 患者ID
@@ -129,7 +161,7 @@ public class ChronicRegListVO {
     private LocalDate validEnd;
 
     /**
-     * 状态（字典 his_yb_chronic_status：1-有效 2-已注销 3-已驳回）
+     * 状态（字典 his_yb_chronic_status：0-待审核 1-有效 2-已终止 3-已驳回）
      */
     private Integer regStatus;
 

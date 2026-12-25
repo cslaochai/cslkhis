@@ -4,7 +4,7 @@ import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * 门诊慢特病备案状态枚举（1-有效 2-已注销 3-已驳回）。
+ * 门诊慢特病申请/备案状态枚举（0-待审核 1-有效 2-已终止 3-已驳回）。
  * <p>
  * 只有 1-有效 参与「同患者同病种只许一条在有效期内」的判重与待遇计算；
  * 与慢病档案的认定状态是两个不同口径，不要互相套用。
@@ -12,8 +12,9 @@ import org.apache.commons.lang3.StringUtils;
 @Getter
 public enum YbChronicRegStatusEnum {
 
+    PENDING(0, "待审核"),
     VALID(1, "有效"),
-    CANCELLED(2, "已注销"),
+    CANCELLED(2, "已终止"),
     REJECTED(3, "已驳回");
 
     private final int code;

@@ -24,6 +24,7 @@ import com.his.common.enums.BillStatusEnum;
 import com.his.common.enums.BillTypeEnum;
 import com.his.common.enums.EncounterTypeEnum;
 import com.his.common.enums.IcdCodeKindEnum;
+import com.his.common.enums.InpatientPatientScopeEnum;
 import com.his.common.enums.InpatientSettleStatusEnum;
 import com.his.common.enums.InsuranceMedTypeEnum;
 import com.his.common.enums.InpatientRecordTypeEnum;
@@ -275,6 +276,21 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         boolean chief = InpatientOpsRoleConst.CHIEF_DOCTOR.equals(role);
         boolean nurse = InpatientOpsRoleConst.BED_OPS_ROLES.contains(role);
         if (chief || nurse) {
+            // 科主任默认看「我主管」，需要全科时由页面切到 DEPT：科主任本人管床少，
+            // 一进站就把全科 20+ 患者铺满面，没法直达自己的人。
+            if (chief && InpatientPatientScopeEnum.MINE == InpatientPatientScopeEnum.fromCode(query.getScope())) {
+                Long employeeId = user.getEmployeeId();
+                if (employeeId == null) {
+                    throw new BusinessException("当前账号未绑定员工，无法查看主管患者");
+                }
+                query.setCareOnly(true);
+                query.setCareDoctorId(employeeId);
+                query.setCareAdmissionIds(wardDutyQueryFacadeService.listActiveAdmissionIdsByDoctor(employeeId));
+                // 我主管 = 自己的患者，不能再叠加科室子树，否则跨科代管患者会被滤掉
+                IPage<InpatientVO> mine = executeInpatientPage(query);
+                inpatientCareAuthSupport.fillOrderWritable(mine.getRecords(), user);
+                return mine;
+            }
             // 科主任/护士站按科室子树（含子病区）看在院患者； wardId 仍可由页面病区筛选传入。
             Set<Long> deptIds = deptScopeService.descendantDeptIds(deptId);
             query.setDeptIds(deptIds.isEmpty() ? List.of(deptId) : List.copyOf(deptIds));

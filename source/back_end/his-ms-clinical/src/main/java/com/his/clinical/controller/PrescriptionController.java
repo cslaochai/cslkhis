@@ -64,10 +64,8 @@ public class PrescriptionController {
      * 处方审核：签审方意见并落药师电子签名，通过置已审核、退回带意见通知开方医生。
      * 用于审方工作台表格行的「审方」通过与退回两个动作；签名后处方内容锁定。
      */
-    // 审方动作两套码并存：药师用审方菜单自己的 pharmacy:prescriptionAudit:edit（与前端按钮 v-perm 同源），
-    // 医生站回看处方时若从工作站侧触发审方动作仍走 opd:doctorWorkstation:edit。只认后者会把「有审方菜单、
-    // 无工作站编辑权」的临床药师挡在 403。
-    @PreAuthorize("hasAnyAuthority('pharmacy:prescriptionAudit:edit', 'opd:doctorWorkstation:edit')")
+    // 仅开放审方菜单权限；Service 再按药学岗位和开审分离做硬校验，避免医生工作站权限被用于自审。
+    @PreAuthorize("hasAuthority('pharmacy:prescriptionAudit:edit')")
     @Operation(summary = "处方审核（审方药师签名；处方状态置「已审核」）")
     @PostMapping("/audit")
     public Result<BizPrescriptionVO> audit(@Valid @RequestBody PrescriptionAuditDTO dto) {

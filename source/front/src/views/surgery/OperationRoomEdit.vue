@@ -27,7 +27,7 @@
     </el-form>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
-      <el-button v-perm="'ipd:surgery:add'" :loading="submitting" type="primary" @click="submit">保存</el-button>
+      <el-button v-perm="'ipd:surgery:roomMaintain'" :loading="submitting" type="primary" @click="submit">保存</el-button>
     </template>
   </el-dialog>
 </template>

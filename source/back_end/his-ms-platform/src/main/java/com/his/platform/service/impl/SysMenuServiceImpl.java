@@ -65,9 +65,11 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
             return Collections.emptyList();
         }
         String roleCode = user.getCurrentRole();
+        // 专科菜单按「当前岗位科室」判开通，与权限码同一口径（见 SysMenuMapper#DEPT_MODULE_COND）
+        Long deptId = user.getDeptId();
         List<SysMenu> menus = TextUtil.hasText(roleCode)
-                ? sysMenuMapper.selectMenusByEmployeeIdAndRole(user.getEmployeeId(), roleCode)
-                : sysMenuMapper.selectMenusByEmployeeId(user.getEmployeeId());
+                ? sysMenuMapper.selectMenusByEmployeeIdAndRole(user.getEmployeeId(), roleCode, deptId)
+                : sysMenuMapper.selectMenusByEmployeeId(user.getEmployeeId(), deptId);
         List<MenuVO> voList = mergeWithPortalEntries(menus).stream().map(this::toVO).collect(Collectors.toList());
         return buildMenuTree(voList, 0L);
     }
@@ -83,9 +85,10 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
             return Collections.emptyList();
         }
         String roleCode = user.getCurrentRole();
+        Long deptId = user.getDeptId();
         List<String> perms = TextUtil.hasText(roleCode)
-                ? sysMenuMapper.selectPermsByEmployeeIdAndRole(user.getEmployeeId(), roleCode)
-                : sysMenuMapper.selectPermsByEmployeeId(user.getEmployeeId());
+                ? sysMenuMapper.selectPermsByEmployeeIdAndRole(user.getEmployeeId(), roleCode, deptId)
+                : sysMenuMapper.selectPermsByEmployeeId(user.getEmployeeId(), deptId);
         return perms.stream().filter(TextUtil::hasText).distinct().sorted().collect(Collectors.toList());
     }
 

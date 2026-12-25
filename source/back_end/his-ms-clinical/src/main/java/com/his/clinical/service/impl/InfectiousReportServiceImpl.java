@@ -26,6 +26,7 @@ import com.his.spi.vo.ReportSectionVO;
 import com.his.common.enums.ReportChannelModeEnum;
 import com.his.common.enums.ReportTargetEnum;
 import com.his.common.enums.SysGenderEnum;
+import com.his.common.entity.CurrentUser;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +54,14 @@ public class InfectiousReportServiceImpl extends ServiceImpl<BizInfectiousReport
     private final RedisSequenceService redisSequenceService;
     private final com.his.spi.service.SysMessageService sysMessageService;
     private final DeptScopeService deptScopeService;
+
+    /** 公卫科归口码：审核/退报/直报，持它才不受「只能改本人卡」限制 */
+    private static final String AUDIT_PERM = "emr:infectiousReport:audit";
+
+    private boolean hasAuditPerm() {
+        CurrentUser user = UserUtils.getCurrentUser();
+        return user != null && user.getPermissions() != null && user.getPermissions().contains(AUDIT_PERM);
+    }
 
     // 查询
 
@@ -191,6 +200,10 @@ public class InfectiousReportServiceImpl extends ServiceImpl<BizInfectiousReport
             throw new BusinessException("报卡不存在或已删除");
         }
         deptScopeService.assertDeptAccessible(exists.getVisitDeptId());
+        // 医师持 edit 只用于改自己开的卡（退报后重报）；改他人卡属公卫科职责
+        if (!hasAuditPerm() && !Objects.equals(exists.getReportBy(), operatorId)) {
+            throw new BusinessException("只能修改本人填写的报告卡，他人报卡由公卫科处理");
+        }
         if (exists.getReportStatus() == InfectiousReportStatusEnum.DIRECT.getCode()) {
             throw new BusinessException("已直报的卡是法定留痕凭证，不能修改");
         }

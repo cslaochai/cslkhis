@@ -9,7 +9,12 @@ import lombok.Data;
 public class ChronicRegSummaryVO {
 
     /**
-     * 当前有效（含已过期未注销的单据数按展示态拆开）
+     * 待审核申请数
+     */
+    private Integer pendingCount;
+
+    /**
+     * 当前有效（含已过期未终止的单据数按展示态拆开）
      */
     private Integer validCount;
 

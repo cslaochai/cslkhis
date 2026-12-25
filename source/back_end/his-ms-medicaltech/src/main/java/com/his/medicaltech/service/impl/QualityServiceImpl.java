@@ -90,13 +90,36 @@ public class QualityServiceImpl implements QualityService {
         log.info("======数据质量规则注册完成，共 {} 条======", m.size());
     }
 
+    /**
+     * 重算全部规则的分母 / 命中并覆盖快照，返回写入的规则条数。
+     *
+     * <p>耗时 20s 量级（要扫全库大表），只走定时任务与首屏兜底，不给前端按钮直连。
+     */
+    @Override
+    public int refreshStat() {
+        long begin = System.currentTimeMillis();
+        List<QualityRuleTotalVO> rows = qualityMapper.selectRuleTotals();
+        if (rows.isEmpty()) {
+            throw new BusinessException("数据质量统计未返回任何规则，快照未更新");
+        }
+        qualityMapper.upsertRuleStat(rows, LocalDateTime.now());
+        log.info("======数据质量规则统计重算完成：{} 条规则，耗时 {}ms======", rows.size(), System.currentTimeMillis() - begin);
+        return rows.size();
+    }
+
     @Override
     public QualitySummaryVO getSummary() {
         Map<String, QualityRuleTotalVO> totals = loadTotals();
         List<QualityRuleVO> allRules = ruleVOs(totals);
 
         QualitySummaryVO summary = new QualitySummaryVO();
-        summary.setGeneratedAt(LocalDateTime.now().format(DateFormats.DATETIME));
+        // 报出快照截止时刻，不是查询时刻：数字是上次重算的结果，标成"现在"会让人以为刚算过
+        LocalDateTime statTime = totals.values().stream()
+                .map(QualityRuleTotalVO::getStatTime)
+                .filter(Objects::nonNull)
+                .max(LocalDateTime::compareTo)
+                .orElse(LocalDateTime.now());
+        summary.setGeneratedAt(statTime.format(DateFormats.DATETIME));
         summary.setRuleCount(allRules.size());
         summary.setCheckedTotal(sum(allRules, QualityRuleVO::getCheckedTotal));
         summary.setIssueCount(sum(allRules, QualityRuleVO::getIssueCount));
@@ -224,9 +247,17 @@ public class QualityServiceImpl implements QualityService {
 
     /**
      * 取全部分母 / 命中，并做双向自检（少了规则、多了未定义规则都要炸）
+     *
+     * <p>读的是定时预聚合快照 biz_quality_rule_stat：这 23 条规则要扫 biz_patient 29.4 万行、
+     * biz_fee_record 44 万行，整条同步跑 20s 以上，挂在接口里必然请求超时。
      */
     private Map<String, QualityRuleTotalVO> loadTotals() {
-        List<QualityRuleTotalVO> rows = qualityMapper.selectRuleTotals();
+        List<QualityRuleTotalVO> rows = qualityMapper.selectRuleStat();
+        if (rows.isEmpty()) {
+            // 快照表还没被定时任务填过（首次部署）：同步重算一次兜住首屏，之后都读快照
+            refreshStat();
+            rows = qualityMapper.selectRuleStat();
+        }
         Map<String, QualityRuleTotalVO> map = new HashMap<>();
         for (QualityRuleTotalVO t : rows) {
             map.put(t.getRuleCode(), t);

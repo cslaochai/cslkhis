@@ -18,7 +18,7 @@
               @change="load"
           />
           <el-button :icon="Printer" :loading="printing" data-testid="er-duty-print" @click="printDuty">打印</el-button>
-          <el-button :icon="Refresh" :loading="loading" @click="load">刷新</el-button>
+          <el-button :icon="Search" :loading="loading" @click="load">查询</el-button>
         </div>
       </div>
       <el-table :data="rows" v-loading="loading" border stripe empty-text="当日暂无已发布的急诊值班排班" data-fill-table :height="tableMaxHeight">
@@ -46,7 +46,7 @@
 
 <script setup>
 import {onMounted, ref} from 'vue'
-import {Printer, Refresh} from '@element-plus/icons-vue'
+import {Printer, Search} from '@element-plus/icons-vue'
 import {ElMessage} from 'element-plus'
 import {getErDutyPdf, getErDutyPublic} from '@/api/staffSchedule'
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';

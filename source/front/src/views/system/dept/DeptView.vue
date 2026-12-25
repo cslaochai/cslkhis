@@ -139,6 +139,17 @@
           <el-form-item label="排序">
             <el-input-number v-model="formData.sortOrder" :max="999" :min="0"/>
           </el-form-item>
+          <!-- 已开通专科模块：决定本科室人员能看到哪些专科工作台，见 docs/03-增量SQL变更/698、699 -->
+          <el-form-item label="专科模块">
+            <el-select v-model="moduleScopeList" class="w-full" clearable multiple placeholder="不选=不开通任何专科工作台">
+              <el-option
+                  v-for="item in moduleOptions"
+                  :key="item.dictValue"
+                  :label="item.dictLabel"
+                  :value="item.dictValue"
+              />
+            </el-select>
+          </el-form-item>
           <el-form-item label="状态">
             <el-radio-group v-model="formData.status">
               <el-radio :value="1">启用</el-radio>
@@ -167,6 +178,7 @@ import {
   deleteDepartment,
   getDepartmentDetail,
   getDepartmentTree,
+  getDictDataList,
   getUserList,
   updateDepartment
 } from '@/api/system'
@@ -199,12 +211,29 @@ const formData = reactive({
   email: '',
   sortOrder: 0,
   status: 1,
+  moduleScope: '',
 })
 
 const formLoading = ref(false)
 
+// 专科模块：下拉候选来自字典 his_specialty_module，选中项回写成逗号串提交
+const moduleOptions = ref([])
+const moduleScopeList = ref([])
+
+const loadModuleOptions = async () => {
+  try {
+    const res = await getDictDataList(['his_specialty_module'])
+    if (res.code === 200) {
+      moduleOptions.value = res.data || []
+    }
+  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
+    
+  }
+}
+
 onMounted(() => {
   loadData()
+  loadModuleOptions()
 })
 
 const loadData = async () => {
@@ -283,6 +312,7 @@ const handleNodeClick = async (data) => {
     const res = await getDepartmentDetail(data.id)
     if (res.code === 200) {
       Object.assign(formData, res.data)
+      moduleScopeList.value = (res.data.moduleScope || '').split(',').filter(Boolean)
       // 如果有负责人，加载用户列表以显示名称
       if (formData.leaderId) {
         await loadUserList('')
@@ -312,6 +342,8 @@ const handleAdd = (parentId = 0) => {
   formData.email = ''
   formData.sortOrder = 0
   formData.status = 1
+  formData.moduleScope = ''
+  moduleScopeList.value = []
 }
 
 // 保存
@@ -323,6 +355,7 @@ const handleSave = async () => {
 
   formLoading.value = true
   try {
+    formData.moduleScope = moduleScopeList.value.join(',')
     let res
     if (formData.id) {
       res = await updateDepartment(formData)

@@ -122,6 +122,17 @@
             <el-input v-model="formData.permission" data-testid="g5-menu-permission"
                       placeholder="如: opd:appointments:list（模块:页面:动作）"/>
           </el-form-item>
+          <!-- 专科模块：留空即通用菜单；填了以后还要岗位科室开通同码模块才可见 -->
+          <el-form-item label="专科模块">
+            <el-select v-model="formData.moduleCode" class="w-full" clearable placeholder="留空=通用菜单">
+              <el-option
+                  v-for="item in moduleOptions"
+                  :key="item.dictValue"
+                  :label="item.dictLabel"
+                  :value="item.dictValue"
+              />
+            </el-select>
+          </el-form-item>
           <el-form-item label="排序">
             <el-input-number v-model="formData.sortOrder" :max="999" :min="0"/>
           </el-form-item>
@@ -155,7 +166,7 @@
 import {onMounted, reactive, ref} from 'vue'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {Check, Delete, Expand, Fold, Plus, Refresh, Search} from '@element-plus/icons-vue'
-import {createMenu, deleteMenu, getMenuDetail, getMenuTree, updateMenu} from '@/api/system'
+import {createMenu, deleteMenu, getDictDataList, getMenuDetail, getMenuTree, updateMenu} from '@/api/system'
 
 const loading = ref(false)
 const menuTree = ref([])
@@ -179,10 +190,25 @@ const formData = reactive({
   path: '',
   component: '',
   permission: '',
+  moduleCode: '',
   sortOrder: 0,
   isVisible: 1,
   status: 1,
 })
+
+// 专科模块码值（字典 his_specialty_module）
+const moduleOptions = ref([])
+
+const loadModuleOptions = async () => {
+  try {
+    const res = await getDictDataList(['his_specialty_module'])
+    if (res.code === 200) {
+      moduleOptions.value = res.data || []
+    }
+  } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
+    
+  }
+}
 
 const formLoading = ref(false)
 
@@ -195,6 +221,7 @@ const menuTypeOptions = [
 
 onMounted(() => {
   loadData()
+  loadModuleOptions()
 })
 
 const loadData = async () => {
@@ -264,6 +291,7 @@ const handleAdd = (parentId = 0) => {
   formData.path = ''
   formData.component = ''
   formData.permission = ''
+  formData.moduleCode = ''
   formData.sortOrder = 0
   formData.isVisible = 1
   formData.status = 1

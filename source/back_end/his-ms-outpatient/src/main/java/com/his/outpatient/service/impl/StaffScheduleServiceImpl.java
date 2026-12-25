@@ -1081,9 +1081,19 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
                         PublishStatusEnum.PUBLISHED.getCode(), PublishStatusEnum.CHANGED.getCode())
                 .orderByAsc(BizSchedule::getStartTime).orderByAsc(BizSchedule::getId));
         Map<Long, BizShift> shifts = shiftService.mapByIds(shiftIdsOf(rows));
+        Set<Long> employeeIds = rows.stream().map(BizSchedule::getEmployeeId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, EmployeeBriefVO> employeeMap = employeeIds.isEmpty() ? Collections.emptyMap()
+                : systemFacadeService.listEmployeesByIds(employeeIds).stream()
+                .collect(Collectors.toMap(EmployeeBriefVO::getId, employee -> employee, (a, b) -> a));
         List<StaffScheduleVO> vos = new ArrayList<>();
         for (BizSchedule row : rows) {
-            vos.add(toOnDutyVO(row, shifts.get(row.getShiftId())));
+            StaffScheduleVO vo = toOnDutyVO(row, shifts.get(row.getShiftId()));
+            EmployeeBriefVO employee = employeeMap.get(row.getEmployeeId());
+            if (employee != null) {
+                vo.setPhone(employee.getPhone());
+            }
+            vos.add(vo);
         }
         return vos;
     }

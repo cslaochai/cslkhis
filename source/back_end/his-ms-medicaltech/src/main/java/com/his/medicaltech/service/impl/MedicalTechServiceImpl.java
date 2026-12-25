@@ -208,7 +208,8 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
         if (record == null) {
             throw new BusinessException("检查记录不存在");
         }
-        deptScopeService.assertDeptAccessible(record.getInspectionDeptId());
+        // 读口径：执行科室 / 开单医师本人 / 申请科室 三者之一即可（技师站与医生站共用此入口）
+        assertReportReadable(record.getInspectionDeptId(), record.getApplyDoctorId(), record.getApplyDeptId());
 
         // 查询关联报告
         LambdaQueryWrapper<BizReport> reportWrapper = new LambdaQueryWrapper<>();
@@ -502,7 +503,8 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
         if (record == null) {
             throw new BusinessException("检验记录不存在");
         }
-        deptScopeService.assertDeptAccessible(record.getLaboratoryDeptId());
+        // 读口径：执行科室 / 开单医师本人 / 申请科室 三者之一即可（技师站与医生站共用此入口）
+        assertReportReadable(record.getLaboratoryDeptId(), record.getApplyDoctorId(), record.getApplyDeptId());
 
         // 查询检验结果
         LambdaQueryWrapper<BizLabResult> resultWrapper = new LambdaQueryWrapper<>();
@@ -941,9 +943,55 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
     }
 
     /**
-     * 报告单本身无科室ID列（只有科室名称快照），沿 recordId 回溯执行记录的执行科室做校验
+     * 报告读门禁（检验/检查执行记录共用）。
+     *
+     * <p><b>为什么不能只按执行科室收口</b>：执行科室是检验科/放射科，而站内信是按
+     * {@code apply_doctor_id} 投给开单医师的。data_scope=3 的临床医师只有本科室，
+     * 永远不在执行科室集合里 —— 于是「报告已出，请查看」点开必抛「不在当前岗位的数据范围内」，
+     * 全院开单医师都读不到自己申请的检验/检查结果。危急值签收已按同一理由放开
+     * （{@code CriticalValueServiceImpl#requireForClosure}），这里对齐。
+     *
+     * <p>三条放行口径：①执行科室在岗位范围内（技师读本科室报告）；②开单医师是本人
+     * （医师读自己申请的报告）；③申请科室在岗位范围内（科主任/护士站看本科患者已出的报告）。
+     * 写操作（录结果、审核、发布、回写状态）只认执行科室，走 {@link #assertReportWritable}。
      */
-    private void assertReportAccessible(BizReport report) {
+    private void assertReportReadable(Long execDeptId, Long applyDoctorId, Long applyDeptId) {
+        CurrentUser current = UserUtils.getCurrentUser();
+        if (current != null && current.getEmployeeId() != null
+                && applyDoctorId != null && applyDoctorId.equals(current.getEmployeeId())) {
+            return;
+        }
+        if (deptScopeService.canAccessDept(execDeptId) || deptScopeService.canAccessDept(applyDeptId)) {
+            return;
+        }
+        throw new BusinessException("该数据所属科室不在当前岗位的数据范围内");
+    }
+
+    /**
+     * 报告单（biz_report）读门禁：报告单没有科室ID列，沿 recordId 回溯执行记录，
+     * 按执行记录的三条读口径放行。
+     */
+    private void assertReportReadable(BizReport report) {
+        if (report == null || report.getRecordId() == null) {
+            return;
+        }
+        if (ReportTypeEnum.LAB_TEST.getCode().equals(report.getReportType())) {
+            BizLaboratoryRecord lab = bizLaboratoryRecordMapper.selectById(report.getRecordId());
+            if (lab != null) {
+                assertReportReadable(lab.getLaboratoryDeptId(), lab.getApplyDoctorId(), lab.getApplyDeptId());
+            }
+            return;
+        }
+        BizInspectionRecord ins = bizInspectionRecordMapper.selectById(report.getRecordId());
+        if (ins != null) {
+            assertReportReadable(ins.getInspectionDeptId(), ins.getApplyDoctorId(), ins.getApplyDeptId());
+        }
+    }
+
+    /**
+     * 报告单写门禁（发布）：报告归执行科室，只有该科室能改发布状态
+     */
+    private void assertReportWritable(BizReport report) {
         if (report == null || report.getRecordId() == null) {
             return;
         }
@@ -1060,7 +1108,7 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
     @Override
     public BizReport getReportDetail(Long reportId) {
         BizReport report = bizReportMapper.selectById(reportId);
-        assertReportAccessible(report);
+        assertReportReadable(report);
         return report;
     }
 
@@ -1100,7 +1148,7 @@ public class MedicalTechServiceImpl extends ServiceImpl<BizInspectionRecordMappe
         if (report == null) {
             throw new BusinessException("报告不存在");
         }
-        assertReportAccessible(report);
+        assertReportWritable(report);
         report.setReportStatus(4);
         report.setPublishBy(publishBy);
         report.setPublishTime(LocalDateTime.now());

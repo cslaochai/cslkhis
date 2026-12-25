@@ -32,9 +32,39 @@ public class BizYbChronicReg extends BaseEntity {
     public static final LocalDate LONG_TERM_KEY = LocalDate.of(9999, 12, 31);
 
     /**
-     * 备案单号（MT+yyyyMMdd+4位）
+     * 申请/备案单号（MT+yyyyMMdd+4位）
      */
     private String regNo;
+
+    /**
+     * 申请来源（1-医生申请 2-窗口受理）
+     */
+    private Integer sourceType;
+
+    /**
+     * 申请人ID
+     */
+    private Long applicantEmpId;
+
+    /**
+     * 申请人姓名
+     */
+    private String applicantName;
+
+    /**
+     * 申请科室ID
+     */
+    private Long applyDeptId;
+
+    /**
+     * 申请科室名称
+     */
+    private String applyDeptName;
+
+    /**
+     * 提交时间
+     */
+    private LocalDateTime submitTime;
 
     /**
      * 患者ID
@@ -102,7 +132,7 @@ public class BizYbChronicReg extends BaseEntity {
     private String certifyBasis;
 
     /**
-     * 备案经办机构ID
+     * 审核/备案经办机构ID
      */
     private Long registerDeptId;
 
@@ -142,7 +172,7 @@ public class BizYbChronicReg extends BaseEntity {
     private LocalDate validEndKey;
 
     /**
-     * 状态（字典 his_yb_chronic_status：1-有效 2-已注销 3-已驳回）
+     * 状态（字典 his_yb_chronic_status：0-待审核 1-有效 2-已终止 3-已驳回）
      */
     private Integer regStatus;
 

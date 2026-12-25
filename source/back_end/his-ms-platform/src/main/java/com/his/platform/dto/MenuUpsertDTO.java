@@ -61,6 +61,11 @@ public class MenuUpsertDTO {
     private String permission;
 
     /**
+     * 所属专科模块编码（空-通用菜单）；码值见字典 his_specialty_module
+     */
+    private String moduleCode;
+
+    /**
      * 是否外链：0-否 1-是
      */
     @AllowedValues(values = {"0", "1"}, message = "是否外链取值不合法")

@@ -1,62 +1,49 @@
 <template>
   <div>
-    <!-- 统一待办：一张列表包住「待办」与「全部消息」两个视图，范围与来源都进查询条件。
-         数据范围=待办时聚合「消息待办(handle_status=0) + 流程待办(PENDING)」；
-         数据范围=全部消息时只列消息（含已读、通知型、已处理），交给后端分页。
-         处置按来源走各自弹框：消息 → MessageProcessDialog（危急值/听班呼叫/检查报告/检验报告/会诊
-         在组件内各自成页），流程 → FlowTaskHandleEdit（通过/驳回）。 -->
+    <!-- 统一消息列表：待办/待阅/我发起的/全部消息收进「消息范围」查询条件，默认全部消息。
+         待办聚合「消息待办(handle_status=0) + 流程待办(PENDING)」；其余范围按各自口径查询。
+         处置按来源走各自弹框：消息 → MessageProcessDialog，流程 → FlowTaskHandleEdit。 -->
     <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
-      <!-- 顶部两个页签照厂商医生工作站的口径（东华 iMedical 是「待办工作 / 待阅工作 / 在途申请 / 我的消息」）：
-           「待办 / 全部消息」是视图身份，不该混进查询条件下拉 -->
-      <div class="mb-3 flex items-center justify-between gap-4">
-        <div class="flex items-center gap-1.5">
-          <button :class="tabClass('TODO')" type="button" @click="switchScope('TODO')">待办</button>
-          <button :class="tabClass('READ')" type="button" @click="switchScope('READ')">待阅</button>
-          <button :class="tabClass('MINE')" type="button" @click="switchScope('MINE')">我发起</button>
-          <button :class="tabClass('ALL')" type="button" @click="switchScope('ALL')">全部消息</button>
-        </div>
-        <div class="flex shrink-0 items-center gap-3 text-xs text-slate-500">
-          <template v-if="isTodo">
-            <span>待办 <strong class="text-slate-800">{{ todoMerged.length }}</strong></span>
-            <span :class="overdueTotal ? 'text-red-600' : ''">超时 <strong>{{ overdueTotal }}</strong></span>
-            <span :class="urgentTotal ? 'text-amber-600' : ''">紧急 <strong>{{ urgentTotal }}</strong></span>
-          </template>
-          <span class="text-slate-400">共 {{ totalCount }} 条</span>
-        </div>
-      </div>
-      <el-form :model="searchForm" class="flex flex-wrap items-center gap-2" inline>
-        <!-- 「已办」不单独做页签：同一张表按办理状态切，签过的单还在原位，不必在两个入口之间找 -->
-        <el-form-item v-if="isTodo || isDone" label="办理状态">
-            <el-select v-model="searchForm.todoState" class="!w-28" @change="handleTodoStateChange">
+      <div class="query-grid-wrap">
+        <el-form :model="searchForm" class="query-grid" label-width="70px" @submit.prevent>
+          <el-form-item label="消息范围">
+            <el-select v-model="searchForm.scope" @change="handleScopeChange">
+              <el-option v-for="opt in SCOPE_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value"/>
+            </el-select>
+          </el-form-item>
+          <!-- 「已办」不单独做分类：同一张表按办理状态切，签过的单还在原位，不必在两个入口之间找 -->
+          <el-form-item v-if="isTodo || isDone" label="办理状态">
+            <el-select v-model="searchForm.todoState" @change="handleTodoStateChange">
               <el-option label="待办理" value="PENDING"/>
               <el-option label="已处理" value="DONE"/>
             </el-select>
           </el-form-item>
-        <el-form-item label="来源">
+          <el-form-item label="来源">
             <!-- 来源 = 消息的业务类型（急诊候诊超时 / 危急值 / 听班呼叫 …）+ 流程待办；
                  不同类型点「处理」弹的是不同页面，这里选哪一类就只看哪一类 -->
-            <el-select v-model="searchForm.source" class="!w-44" clearable filterable placeholder="全部"
+            <el-select v-model="searchForm.source" clearable filterable placeholder="全部"
                        @change="handleConditionChange">
               <el-option v-if="isTodo || isDone || isMine" label="流程" value="FLOW"/>
               <el-option v-for="opt in MESSAGE_TYPE_OPTIONS" :key="opt.value" :label="opt.label" :value="opt.value"/>
             </el-select>
           </el-form-item>
           <el-form-item label="关键字">
-            <el-input v-model="searchForm.keyword" class="!w-52" clearable placeholder="标题/内容/流程/单据号"
+            <el-input v-model="searchForm.keyword" clearable placeholder="标题/内容/流程/单据号"
                       @keyup.enter="handleSearch"/>
           </el-form-item>
-          <el-form-item v-if="isArchive" label="阅读状态">
-            <el-select v-model="searchForm.readStatus" class="!w-28" clearable placeholder="全部"
+          <el-form-item v-if="showReadFilter" label="阅读状态">
+            <el-select v-model="searchForm.readStatus" clearable placeholder="全部"
                        @change="handleConditionChange">
               <el-option label="未读" value="0"/>
               <el-option label="已读" value="1"/>
             </el-select>
           </el-form-item>
-          <el-form-item>
-            <el-button :icon="Search" type="primary" @click="handleSearch">搜索</el-button>
-            <el-button :icon="Refresh" @click="handleReset">重置</el-button>
-          </el-form-item>
         </el-form>
+        <div class="query-grid-ops">
+          <el-button :icon="Search" type="primary" @click="handleSearch">搜索</el-button>
+          <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+        </div>
+      </div>
     </el-card>
 
     <el-card v-loading="loading" class="table-card" shadow="never">
@@ -155,9 +142,14 @@
         </el-table-column>
       </el-table>
       <div v-if="displayRows.length === 0 && !loading" class="py-12 text-center text-sm text-slate-400">
-        {{ isDone ? '暂无已办' : (isMine ? '暂无发起的流程' : (isArchive ? '暂无消息' : '暂无待办')) }}
+        {{ emptyText }}
       </div>
-      <div ref="footerRef" class="list-footer flex items-center justify-end">
+      <div ref="footerRef" class="list-footer flex items-center justify-end gap-4">
+        <div v-if="isTodo" class="mr-auto flex shrink-0 items-center gap-3 text-xs text-slate-500">
+          <span>待办 <strong class="text-slate-800">{{ todoMerged.length }}</strong></span>
+          <span :class="overdueTotal ? 'text-red-600' : ''">超时 <strong>{{ overdueTotal }}</strong></span>
+          <span :class="urgentTotal ? 'text-amber-600' : ''">紧急 <strong>{{ urgentTotal }}</strong></span>
+        </div>
         <el-pagination
             v-model:current-page="pagination.pageNum"
             v-model:page-size="pagination.pageSize"
@@ -285,10 +277,21 @@ const {queryCardRef, footerRef, tableMaxHeight} = useTableMaxHeight()
 const route = useRoute()
 const loading = ref(false)
 const pagination = ref({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0})
+
+const SCOPE_OPTIONS = [
+  {label: '待办', value: 'TODO'},
+  {label: '待阅', value: 'READ'},
+  {label: '我发起的', value: 'MINE'},
+  {label: '全部消息', value: 'ALL'},
+]
+const SCOPE_VALUES = SCOPE_OPTIONS.map(item => item.value)
+const queryScope = String(route.query.scope || '').toUpperCase()
+const defaultScope = SCOPE_VALUES.includes(queryScope) ? queryScope : 'ALL'
+
 const searchForm = ref({
-  // 数据范围：TODO 待办（默认）/ ALL 全部消息；/messages 老链接重定向过来带 scope=ALL
-  scope: String(route.query.scope || '').toUpperCase() === 'ALL' ? 'ALL' : 'TODO',
-  // 办理状态：待办理 / 已处理——「已办」不再是独立页签，它只是待办表的另一种状态
+  // 消息范围默认全部，避免从铃铛进入后落在空待办；老链接可通过 scope 指定档位
+  scope: defaultScope,
+  // 办理状态：待办理 / 已处理——「已办」只是待办范围的另一种状态
   todoState: 'PENDING',
   source: '',
   keyword: '',
@@ -298,10 +301,23 @@ const isTodo = computed(() => searchForm.value.scope === 'TODO' && searchForm.va
 const isMine = computed(() => searchForm.value.scope === 'MINE')
 // 已处理 = 我签过字的流程（后端按流转轨迹取），与消息档案是两套数据源
 const isDone = computed(() => searchForm.value.scope === 'TODO' && searchForm.value.todoState === 'DONE')
-// 非「待办」档且非「已办」档（待阅 / 我发起 / 全部消息）都是消息档案，走后端分页
+// 非「待办」档且非「已办」档（待阅 / 我发起 / 全部消息）都是消息档案
 const isArchive = computed(() => !isTodo.value && !isDone.value)
+// 「我发起的」混合消息与流程，阅读状态只对纯消息档案展示，避免筛选条件对流程行无效
+const showReadFilter = computed(() => ['READ', 'ALL'].includes(searchForm.value.scope))
 // 后端分页的档位：纯消息档案 + 已办；「我发起」要合流程行，走内存分页
 const isPaged = computed(() => isDone.value || (isArchive.value && !isMine.value))
+const emptyText = computed(() => {
+  if (isDone.value)
+    return '暂无已办'
+  if (isMine.value)
+    return '暂无发起内容'
+  if (searchForm.value.scope === 'READ')
+    return '暂无待阅'
+  if (searchForm.value.scope === 'ALL')
+    return '暂无消息'
+  return '暂无待办'
+})
 
 const rows = ref([])
 const todoMerged = ref([])
@@ -477,29 +493,6 @@ const onRowClick = (row, column) => {
   if (isMine.value)
     return
   openMessage(row.raw)
-}
-
-/** 顶部页签样式：选中态用主色，非选中态浅底 —— 与厂商工作站的「待办/消息」标签一致 */
-const tabClass = (scope) => [
-  'rounded-md px-4 py-1.5 text-sm transition',
-  searchForm.value.scope === scope
-    ? 'bg-[#1269B5] font-medium text-white shadow-sm'
-    : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
-]
-
-/* ---------- 页签切换 ---------- */
-const switchScope = (scope) => {
-  // 点「待办」页签时，若当前停在已处理就先退回待办理——页签点的是身份，不是上一次的筛选
-  if (scope === 'TODO' && searchForm.value.scope === 'TODO') {
-    if (searchForm.value.todoState === 'DONE') {
-      searchForm.value.todoState = 'PENDING'
-      handleTodoStateChange()
-    }
-    return
-  }
-  searchForm.value.scope = scope
-  searchForm.value.todoState = 'PENDING'
-  handleScopeChange()
 }
 
 const handleTodoStateChange = () => {
@@ -702,17 +695,16 @@ const handleConditionChange = () => {
   loadData()
 }
 const handleScopeChange = () => {
-  // 流程待办只存在于「待办」范围，切到全部消息时清掉这个来源
-  if (isArchive.value && searchForm.value.source === 'FLOW')
-    searchForm.value.source = ''
-  // 已办只有流程一种来源，消息类型筛选带过来会让下拉显示的条件与实际查询不符
-  if (isDone.value && searchForm.value.source && searchForm.value.source !== 'FLOW')
+  const scope = searchForm.value.scope
+  searchForm.value.todoState = 'PENDING'
+  // 流程来源只存在于待办、已处理和我发起的；待阅/全部消息是纯消息档案
+  if ((scope === 'READ' || scope === 'ALL') && searchForm.value.source === 'FLOW')
     searchForm.value.source = ''
   pagination.value.pageNum = 1
   loadData()
 }
 const handleReset = () => {
-  searchForm.value = {scope: 'TODO', todoState: 'PENDING', source: '', keyword: '', readStatus: ''}
+  searchForm.value = {scope: 'ALL', todoState: 'PENDING', source: '', keyword: '', readStatus: ''}
   pagination.value.pageNum = 1
   loadData()
 }

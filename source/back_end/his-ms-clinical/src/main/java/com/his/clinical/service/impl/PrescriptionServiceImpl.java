@@ -14,6 +14,7 @@ import com.his.common.enums.*;
 import com.his.common.exception.BusinessException;
 import com.his.clinical.service.EmrSignatureService;
 import com.his.common.constant.LongPrescriptionConst;
+import com.his.common.constant.PharmacyRoleConst;
 import com.his.common.util.TextUtil;
 import com.his.common.util.TimeUtil;
 import com.his.spi.vo.SignatureVO;
@@ -28,6 +29,7 @@ import com.his.spi.dto.DrugRationalCheckItemDTO;
 import com.his.spi.vo.DrugRationalCheckHitVO;
 import com.his.common.enums.BizTypeEnum;
 import com.his.spi.service.DrugRationalCheckFacadeService;
+import com.his.spi.service.SystemFacadeService;
 import com.his.spi.vo.DrugRationalCheckHitVO;
 import com.his.spi.service.SysMessageService;
 import lombok.RequiredArgsConstructor;
@@ -59,6 +61,7 @@ public class PrescriptionServiceImpl extends ServiceImpl<BizMedicalRecordMapper,
     private final SysMessageService sysMessageService;
     private final BizPrescriptionAuditLogMapper bizPrescriptionAuditLogMapper;
     private final DrugRationalCheckFacadeService drugRationalCheckFacadeService;
+    private final SystemFacadeService systemFacadeService;
 
     @Override
     public List<BizPrescriptionVO> getByPatientId(PrescriptionQueryDTO queryDTO) {
@@ -164,6 +167,14 @@ public class PrescriptionServiceImpl extends ServiceImpl<BizMedicalRecordMapper,
         BizPrescription p = bizPrescriptionMapper.selectById(dto.getPrescriptionId());
         if (p == null) {
             throw new BusinessException("处方不存在或已被删除");
+        }
+        boolean pharmacist = PharmacyRoleConst.RX_AUDIT_ROLES.stream()
+                .anyMatch(roleCode -> systemFacadeService.hasRoleCode(auditorId, roleCode));
+        if (!pharmacist) {
+            throw new BusinessException("仅药学岗位可审核处方");
+        }
+        if (Objects.equals(auditorId, p.getDoctorId())) {
+            throw new BusinessException("不能审核本人开具的处方");
         }
         // 服务端硬准入：已签发过的不能再审（重复审会重复签名）；已发药/已作废/已退药的终态也不允许
         if (p.getAuditSignId() != null) {

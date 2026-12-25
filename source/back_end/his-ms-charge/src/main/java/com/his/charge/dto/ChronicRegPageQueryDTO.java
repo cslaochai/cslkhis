@@ -12,7 +12,12 @@ import lombok.EqualsAndHashCode;
 public class ChronicRegPageQueryDTO extends PageParam {
 
     /**
-     * 状态（1-有效 2-已注销 3-已驳回；空=全部）
+     * 申请人ID（医生端「我的申请」由服务端强制写入）
+     */
+    private Long applicantEmpId;
+
+    /**
+     * 状态（0-待审核 1-有效 2-已终止 3-已驳回；空=全部）
      */
     private Integer regStatus;
 

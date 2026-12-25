@@ -50,7 +50,8 @@
           </el-form-item>
         </el-form>
         <div class="flex shrink-0 items-start gap-3">
-          <el-button :loading="notifying" data-testid="btn-notify" type="warning" @click="onNotify">
+          <el-button v-perm="'emr:infectiousReport:audit'" :loading="notifying" data-testid="btn-notify" type="warning"
+                     @click="onNotify">
             <el-icon class="mr-1">
               <Warning/>
             </el-icon>
@@ -317,7 +318,6 @@ const loadDiseases = async (keyword) => {
 }
 const loadRegists = async (patientId) => {
   openForm.registOptions = []
-  openForm.registId = null
   if (!patientId) return
   try {
     const res = await request.get('/appoint/listPage', {params: {patientId, pageNum: 1, pageSize: 20}})
@@ -328,6 +328,8 @@ const loadRegists = async (patientId) => {
 }
 const onPatientSelect = async (p) => {
   openForm.patientName = p?.patientName || '';
+  // 换患者才清就诊锚点；修改态回填时不能清，否则退报重报会丢本次就诊
+  openForm.registId = null;
   await loadRegists(p?.id)
 }
 const onOpenCreate = async () => {
@@ -455,8 +457,10 @@ const showPayload = async (row) => {
  */
 const openFormFromQuery = async () => {
   const q = route.query || {}
-  const registId = q.registId ? Number(q.registId) : null
-  const patientId = q.patientId ? Number(q.patientId) : null
+  // 雪花 ID 一律按字符串流转：Number("2136020106298294273") 会变成 ...300，
+  // 后端拿着这个号查患者档案必然「患者不存在」，且报错长得像数据缺失
+  const registId = q.registId ? String(q.registId) : null
+  const patientId = q.patientId ? String(q.patientId) : null
   if (!registId && !patientId) return
   await onOpenCreate()
   if (!patientId) return
@@ -502,12 +506,14 @@ watch(() => route.query.registId, (v) => {
 })
 
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
+// 审核/退报/直报是公卫科的归口动作，只认 audit 码；医师进本页能看能开卡能改卡，三个动作对他不出现
+// 权限判定必须写在函数内每次求值：setup 期 auth/info 还没回来，取一次得固定在 false，按钮永远不出
 const opActions = (row) => [
   {label: '详情', icon: View, testid: 'detail-' + row.reportNo, on: () => showDetail(row)},
   {label: '报文', icon: Document, testid: 'payload-' + row.reportNo, on: () => showPayload(row)},
-  {label: '审核', icon: CircleCheck, type: 'primary', show: Number(row.reportStatus) === 1, testid: 'audit-' + row.reportNo, on: () => onAudit(row)},
-  {label: '退报', icon: RefreshLeft, type: 'danger', show: [1, 2].includes(Number(row.reportStatus)), testid: 'return-' + row.reportNo, on: () => onReturn(row)},
-  {label: '直报', icon: Upload, type: 'success', show: Number(row.reportStatus) === 2, testid: 'direct-' + row.reportNo, on: () => onDirect(row)},
+  {label: '审核', icon: CircleCheck, type: 'primary', show: hasPerm('emr:infectiousReport:audit') && Number(row.reportStatus) === 1, testid: 'audit-' + row.reportNo, on: () => onAudit(row)},
+  {label: '退报', icon: RefreshLeft, type: 'danger', show: hasPerm('emr:infectiousReport:audit') && [1, 2].includes(Number(row.reportStatus)), testid: 'return-' + row.reportNo, on: () => onReturn(row)},
+  {label: '直报', icon: Upload, type: 'success', show: hasPerm('emr:infectiousReport:audit') && Number(row.reportStatus) === 2, testid: 'direct-' + row.reportNo, on: () => onDirect(row)},
   {label: '修改', icon: Edit, show: ([1, 4].includes(Number(row.reportStatus))) && hasPerm('emr:infectiousReport:edit'), testid: 'edit-' + row.reportNo, on: () => onEdit(row)},
 ];
 </script>

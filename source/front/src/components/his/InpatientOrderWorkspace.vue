@@ -9,6 +9,14 @@
         <span class="text-xs text-slate-400" data-testid="p1-admission-total">{{ admissionTotal }} 人</span>
       </div>
 
+      <!-- 科主任默认「我主管」，要全科再切一下：科主任自己管床少，一进站铺满全科 20+ 患者反而找不到自己的人 -->
+      <div v-if="showScopeSwitch" class="border-b border-slate-100 px-2 py-1.5">
+        <el-radio-group v-model="admissionScope" size="small" @change="searchAdmissions">
+          <el-radio-button value="MINE">我/本组</el-radio-button>
+          <el-radio-button value="DEPT">本科室</el-radio-button>
+        </el-radio-group>
+      </div>
+
       <div class="space-y-2 border-b border-slate-100 p-2">
         <el-input
             v-model="admissionKeyword"
@@ -43,6 +51,12 @@
           </div>
           <div class="mt-0.5 truncate text-xs text-slate-400">
             {{ a.diagnosis || a.mainDiagnosisName || '未录诊断' }} · {{ fmtDate(a.admitTime) }} 入院
+          </div>
+          <!-- 主管医师必须逐行露出：科主任按科室子树看全科患者，不写清"这是谁的患者"就得逐个点开确认 -->
+          <div class="mt-0.5 truncate text-[11px]" data-testid="p1-admission-doctor">
+            <span class="text-slate-400">主管</span>
+            <span class="ml-1 font-medium text-slate-600">{{ a.doctorName || '未指定' }}</span>
+            <span v-if="isMine(a)" class="ml-1.5 rounded bg-[#1269B5]/10 px-1 text-[#1269B5]">我主管</span>
           </div>
         </button>
 
@@ -1501,12 +1515,20 @@ const currentRole = localStorage.getItem('currentRole') || '';
 const isAdmin = computed(() => (localStorage.getItem('currentRole') || '') === '10012');
 const admissionListTitle = computed(() => {
   if (isNurse.value) return '本病区在院患者';
+  if (showScopeSwitch.value && admissionScope.value === 'MINE') return '我/本组的在院患者';
   return currentRole === CHIEF_DOCTOR_ROLE ? '本科室在院患者' : '我的在院患者';
 });
 const admissionEmptyText = computed(() => {
   if (isNurse.value) return '本病区暂无在院患者';
+  if (showScopeSwitch.value && admissionScope.value === 'MINE') return '本组暂无在院患者，可切到「本科室」查看';
   return currentRole === CHIEF_DOCTOR_ROLE ? '本科室暂无在院患者' : '暂无主管或同组患者';
 });
+/** 科主任可以「只看自己的人 / 看全科」，其他医师岗固定按主管关系，护士站按病区 */
+const showScopeSwitch = computed(() => !isNurse.value && currentRole === CHIEF_DOCTOR_ROLE);
+const admissionScope = ref('MINE');
+/** 这一行是不是本人主管（科主任按科室子树看全科时，用来把自己的人挑出来） */
+const myEmployeeId = String(localStorage.getItem('employeeId') || '');
+const isMine = (a) => !!myEmployeeId && !!a?.doctorId && String(a.doctorId) === myEmployeeId;
 // 只有「校对/执行」按 mode 切码：护士站用 ipd:nurse:edit（后端 /verify、/exec/complete 两侧都认）。
 // 开立、停止、作废是医生动作，码固定 ipd:order:*——历史上把它们映射成 ipd:nurse:edit，
 // 护士点了必 403（护士站没有 ipd:order:edit，两个码不是一回事）。
@@ -1640,6 +1662,8 @@ const loadAdmissions = async () => {
     const res = await loadPage({
       admitStatus: 1,
       patientName: admissionKeyword.value.trim() || undefined,
+      // 只有科主任这档后端认 scope（MINE/DEPT），其他岗位传了也走各自固定口径
+      scope: showScopeSwitch.value ? admissionScope.value : undefined,
       pageNum: 1,
       pageSize: ADMISSION_PAGE_SIZE,
     });
@@ -1907,7 +1931,7 @@ const loadPathwayEnroll = async () => {
   if (isNurse.value || !admissionId.value)
     return;
   try {
-    const res = await getActiveEnrollByAdmission(admissionId.value);
+    const res = await getActiveEnrollByAdmission(admissionId.value, {silent: true});
     pathEnroll.value = res?.data || null;
     if (!pathEnroll.value) {
       try {

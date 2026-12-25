@@ -293,7 +293,7 @@ public class RadiologyReportServiceImpl extends ServiceImpl<BizReportMapper, Biz
             sysMessageService.sendSystemMessage(record.getApplyDoctorId(), record.getApplyDoctorName(),
                     "检查报告", "患者 " + record.getPatientName() + " 的"
                             + record.getInspectionItemName() + "放射报告已发布，请查看。",
-                    BizTypeEnum.REPORT.getType(), record.getId());
+                    BizTypeEnum.INSPECTION.getType(), record.getId());
         }
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), UserUtils.getCurrentUser().getRealName(),
                 OperModuleEnum.MEDTECH, "发布报告", "biz_report", report.getId(),

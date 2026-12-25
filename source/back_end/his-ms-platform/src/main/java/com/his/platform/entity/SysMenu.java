@@ -70,6 +70,13 @@ public class SysMenu extends BaseEntity {
     private String permission;
 
     /**
+     * 所属专科模块编码（空-通用菜单）</br>
+     * 非空时该菜单还要求当前岗位科室在 sys_department.module_scope 里开通了同码模块，
+     * 判断在 SysMenuMapper.DEPT_MODULE_COND，见 docs/03-增量SQL变更/698、699
+     */
+    private String moduleCode;
+
+    /**
      * 是否外链：0-否 1-是
      */
     private Integer isFrame;

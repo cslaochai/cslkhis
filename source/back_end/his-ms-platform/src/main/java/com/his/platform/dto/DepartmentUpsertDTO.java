@@ -33,6 +33,11 @@ public class DepartmentUpsertDTO {
     private String deptType;
 
     /**
+     * 已开通专科模块编码（逗号分隔，空-不开通）；码值见字典 his_specialty_module
+     */
+    private String moduleScope;
+
+    /**
      * 节点类型（0-医疗机构 1-管理片区 2-临床科室 3-医技科室 4-药剂科室 5-行政后勤 6-医疗辅助 7-其他）
      * <p>必填且单值：决定这个节点能不能被当成排班单元/收治科室，漏填等于让片区混进科室。
      */

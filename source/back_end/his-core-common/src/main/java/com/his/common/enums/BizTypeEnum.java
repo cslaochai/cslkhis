@@ -114,6 +114,7 @@ public enum BizTypeEnum {
     // settle 是单笔结算的结果通知，这里是整账口径的差异；混成一码会让单笔结算消息把日对账顶掉。
     // bizId 取账期日 yyyyMMdd —— 同一账期反复告警归同一条，补平后按同一 bizId 闭环。
     INSURANCE_RECONCILE("ins-reconcile", "医保对账差异"),
+    INSURANCE_CHRONIC_APPLY("ins-chronic-apply", "慢特病待遇申请"),
 
     /* ---------- 系统域 ---------- */
     NOTICE("notice", "系统公告"),

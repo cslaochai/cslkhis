@@ -558,7 +558,10 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
         if (enroll == null) {
             return null;
         }
-        checkDeptAccess(enroll.getDeptId());
+        // 权限跟「患者现在在哪个科室」走：enroll.dept_id 是入径当时的科室快照，
+        // 转科（以及历史迁移数据）后与入院记录当前科室不一致时，只按旧科室判会把本科室患者挡在门外。
+        PathwayAdmissionVO snap = bizPathwayEnrollMapper.selectAdmissionSnapshot(admissionId);
+        checkDeptAccess(snap != null ? snap.getDeptId() : null, enroll.getDeptId());
         PathwayEnrollVO vo = bizPathwayEnrollMapper.selectEnrollById(enroll.getId());
         vo.setCurrentDay(deriveCurrentDay(vo.getStatus(), vo.getEnrollDate(), vo.getFinishDate(), vo.getTotalDays()));
         fillTimely(vo);
@@ -708,6 +711,21 @@ public class PathwayServiceImpl extends ServiceImpl<BizPathwayMapper, BizPathway
     private void checkDeptAccess(Long deptId) {
         Set<Long> allowed = deptScopeService.allowedDeptIds();
         if (allowed != null && (deptId == null || !allowed.contains(deptId))) {
+            throw new BusinessException("无权访问该科室患者的路径数据");
+        }
+    }
+
+    /**
+     * 患者当前科室与入径快照科室任一在授权范围内即放行：转科后入径记录仍挂着旧科室。
+     */
+    private void checkDeptAccess(Long currentDeptId, Long enrollDeptId) {
+        Set<Long> allowed = deptScopeService.allowedDeptIds();
+        if (allowed == null) {
+            return;
+        }
+        boolean currentOk = currentDeptId != null && allowed.contains(currentDeptId);
+        boolean enrollOk = enrollDeptId != null && allowed.contains(enrollDeptId);
+        if (!currentOk && !enrollOk) {
             throw new BusinessException("无权访问该科室患者的路径数据");
         }
     }

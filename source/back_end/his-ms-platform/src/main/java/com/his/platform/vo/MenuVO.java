@@ -99,6 +99,11 @@ public class MenuVO {
     private String permission;
 
     /**
+     * 所属专科模块编码（空-通用菜单）
+     */
+    private String moduleCode;
+
+    /**
      * 是否外链：0-否 1-是
      */
     private Integer isFrame;

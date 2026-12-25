@@ -16,11 +16,11 @@ public class RolePermissionServiceImpl implements RolePermissionService {
     private final RolePermissionCache rolePermissionCache;
 
     @Override
-    public List<String> permissionsOfRole(String roleCode) {
+    public List<String> permissionsOfRole(String roleCode, Long deptId) {
         if (!TextUtil.hasText(roleCode)) {
             return Collections.emptyList();
         }
-        List<String> permissions = rolePermissionCache.permissionsOfRole(roleCode);
+        List<String> permissions = rolePermissionCache.permissionsOfRole(roleCode, deptId);
         return permissions == null ? Collections.emptyList() : permissions;
     }
 }

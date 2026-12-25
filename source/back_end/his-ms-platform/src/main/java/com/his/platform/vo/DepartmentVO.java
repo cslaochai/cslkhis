@@ -84,6 +84,11 @@ public class DepartmentVO {
     private String deptType;
 
     /**
+     * 已开通专科模块编码（逗号分隔，空-未开通）
+     */
+    private String moduleScope;
+
+    /**
      * 节点类型（1-管理片区 2-临床科室 3-医技科室 4-药剂科室 5-行政后勤 6-医疗辅助 7-其他）
      */
     private String nodeType;

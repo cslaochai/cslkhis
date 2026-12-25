@@ -124,6 +124,18 @@
         <Headset v-else class="h-5 w-5"/>
       </button>
 
+      <!-- 急诊值班表：谁在值班是"现在就要看"的信息，做成顶栏图标弹框（可查询/打印），
+           不再占侧栏一个菜单项。显隐按权限码 schedule:erDuty:view。 -->
+      <button
+          v-if="canViewErDuty"
+          class="rounded-lg p-2 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+          data-testid="er-duty-entry"
+          title="急诊值班表"
+          @click="erDutyVisible = true"
+      >
+        <FirstAidKit class="h-5 w-5"/>
+      </button>
+
       <!-- 监控大屏：原侧栏「监控大屏」整目录移到顶栏，登录即可看 -->
       <BoardConsole ref="boardConsoleRef"/>
 
@@ -395,6 +407,9 @@
       :patient="selectedPatient"
       :patient-id="selectedPatientId"
   />
+
+  <!-- 急诊值班表弹框：顶栏图标入口，与 /er-duty 页面同一份接口与打印逻辑 -->
+  <ErDutyDialog v-model="erDutyVisible"/>
 </template>
 
 <script lang="js" setup>
@@ -410,6 +425,7 @@ import {
   Clock,
   Close,
   Expand,
+  FirstAidKit,
   Fold,
   Headset,
   HomeFilled,
@@ -445,6 +461,8 @@ import {sidebarCollapsed, toggleSidebar} from '@/lib/sidebarState'
 import {setPermList} from '@/lib/perm'
 import {clearSessionCaches} from '@/lib/session-cache'
 import {loadPermissions} from '@/lib/permission'
+// 顶栏急诊值班表入口按按钮码显隐（权限集合异步到达，必须用 computed 跟随）
+import {hasPerm} from '@/lib/perm'
 // 站内信类型目录单点在 messageCatalog（消息工作台）；toast 标题取类型文案
 import {
   messageLabel,
@@ -457,6 +475,7 @@ import PatientSelect from './PatientSelect.vue'
 import PatientDetailDialog from './PatientDetailDialog.vue'
 import BoardConsole from './BoardConsole.vue'
 import RobotCallEntry from './RobotCallEntry.vue'
+import ErDutyDialog from './ErDutyDialog.vue'
 import {useCurrentPatientStore} from '@/stores/currentPatient'
 
 const router = useRouter()
@@ -937,6 +956,11 @@ const userDeptName = computed(() => userInfo.value.deptName || '')
 // 那是管理岗接口，非管理岗进首页就会被拦成 403。
 // roleNameMap 只在拿不到时兜底；字典里没有的码值渲染成「未知(n)」，不静显示成某个看起来合法的角色名。
 const roleDict = ref([])
+
+// 顶栏「急诊值班表」：按按钮码显隐（隐藏菜单仍保留该码），点开是弹框不是跳页
+const erDutyVisible = ref(false)
+const canViewErDuty = computed(() => hasPerm('schedule:erDuty:view'))
+
 const roleNameMap = {
   '10012': '系统管理员',
   '10013': '医生',

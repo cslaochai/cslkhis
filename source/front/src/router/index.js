@@ -94,7 +94,8 @@ const routes = [
                 meta: {title: '传染病待报自查'}
             },
             {
-                // 我开的处置：门诊医生台账，结诊离院后仍可回溯（医生站里的同名弹框只管接诊中那一位患者）
+                // 我开的处置：已并入「我的就诊」第二个页签（661），菜单 9210000000000078001 隐藏只留权限码。
+                // 路由保留供深链/旧收藏直接落地，不再出现在侧栏。
                 path: 'my-treatment-applies',
                 name: 'MyTreatmentApplies',
                 component: () => import('@/views/treatment/MyTreatmentAppliesView.vue'),
@@ -1031,19 +1032,19 @@ const routes = [
                 path: 'cssd',
                 name: 'Cssd',
                 component: () => import('@/views/cssd/CssdView.vue'),
-                meta: {title: '消毒供应作业'}
+                meta: {title: '消毒供应-供应作业'}
             },
             {
                 path: 'cssd-my',
                 name: 'CssdMy',
                 component: () => import('@/views/nurse/CssdWorkspace.vue'),
-                meta: {title: '我的器械包'}
+                meta: {title: '消毒供应-申领签收'}
             },
             {
                 path: 'cssd-template',
                 name: 'CssdTemplate',
                 component: () => import('@/views/cssd/CssdTemplateView.vue'),
-                meta: {title: '器械包模板'}
+                meta: {title: '消毒供应-器械模板'}
             },
             {
                 path: 'waste',

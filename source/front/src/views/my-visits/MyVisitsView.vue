@@ -1,105 +1,117 @@
 <template>
-  <div v-loading="loading">
-    <!-- 查询卡：就诊医生由后端按登录人收口，页面不提供医生/科室筛选 -->
-    <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
-      <el-form :inline="true" label-width="70px">
-        <el-form-item label="就诊日期">
-          <el-date-picker v-model="searchForm.visitDate" class="!w-40" data-testid="mv-date"
-                          placeholder="就诊日期" type="date" value-format="YYYY-MM-DD"
-                          @change="handleSearch"/>
-        </el-form-item>
-        <el-form-item label="病历状态">
-          <el-select v-model="searchForm.recordStatus" class="!w-32" clearable data-testid="mv-record-status"
-                     placeholder="全部" @change="handleSearch">
-            <el-option v-for="s in RECORD_STATUS_OPTIONS" :key="s.value" :label="s.label" :value="s.value"/>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="患者">
-          <el-input v-model="searchForm.keyword" class="!w-56" clearable data-testid="mv-keyword"
-                    placeholder="姓名 / 患者号 / 挂号单号" @keyup.enter="handleSearch"/>
-        </el-form-item>
-        <el-form-item class="ml-auto">
-          <el-button :icon="Search" type="primary" @click="handleSearch">查询</el-button>
-          <el-button :icon="Refresh" @click="handleReset">重置</el-button>
-        </el-form-item>
-      </el-form>
-    </el-card>
+  <div class="my-visits-page">
+    <el-tabs v-model="activeTab">
+      <!-- 按患者：本人当日接诊清单，下班前逐个核对缺什么（默认视图） -->
+      <el-tab-pane label="按患者" name="visit">
+        <div v-loading="loading">
+          <!-- 查询卡：就诊医生由后端按登录人收口，页面不提供医生/科室筛选 -->
+          <el-card ref="queryCardRef" class="query-card mb-3" shadow="never">
+            <el-form :inline="true" label-width="70px">
+              <el-form-item label="就诊日期">
+                <el-date-picker v-model="searchForm.visitDate" class="!w-40" data-testid="mv-date"
+                                placeholder="就诊日期" type="date" value-format="YYYY-MM-DD"
+                                @change="handleSearch"/>
+              </el-form-item>
+              <el-form-item label="病历状态">
+                <el-select v-model="searchForm.recordStatus" class="!w-32" clearable data-testid="mv-record-status"
+                           placeholder="全部" @change="handleSearch">
+                  <el-option v-for="s in RECORD_STATUS_OPTIONS" :key="s.value" :label="s.label" :value="s.value"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="患者">
+                <el-input v-model="searchForm.keyword" class="!w-56" clearable data-testid="mv-keyword"
+                          placeholder="姓名 / 患者号 / 挂号单号" @keyup.enter="handleSearch"/>
+              </el-form-item>
+              <el-form-item class="ml-auto">
+                <el-button :icon="Search" type="primary" @click="handleSearch">查询</el-button>
+                <el-button :icon="Refresh" @click="handleReset">重置</el-button>
+              </el-form-item>
+            </el-form>
+          </el-card>
 
-    <el-card class="table-card" shadow="never">
-      <el-table :data="rows" :height="tableMaxHeight" border data-testid="mv-table" stripe
-                @row-click="openRecord">
-        <el-table-column align="center" label="序号" width="60">
-          <template #default="{ row }">{{ row.sequenceNo ?? '—' }}</template>
-        </el-table-column>
-        <el-table-column label="患者" min-width="140">
-          <template #default="{ row }">
-            <div class="font-medium text-slate-800">{{ row.patientName || '' }}</div>
-            <div class="font-mono text-xs text-slate-400">{{ row.patientNo || '' }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="性别/年龄" width="100">
-          <template #default="{ row }">
-            <span class="text-xs text-slate-600">{{ genderText(row.gender) }} {{ row.age ?? '' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="科室" min-width="110" prop="deptName" show-overflow-tooltip/>
-        <el-table-column align="center" label="号别" width="80">
-          <template #default="{ row }">{{ row.registTypeText || '—' }}</template>
-        </el-table-column>
-        <el-table-column align="center" label="状态" width="90">
-          <template #default="{ row }">
-            <el-tag :type="queueTag(row.queueStatus)" effect="plain" size="small">
-              {{ row.queueStatusText || '' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="就诊时间" width="150">
-          <template #default="{ row }">
-            <span class="text-slate-600">{{ timeText(row.startTime) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="诊断" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">{{ row.diagnosisName || '—' }}</template>
-        </el-table-column>
-        <el-table-column align="center" label="病历" width="110">
-          <template #default="{ row }">
-            <el-tag v-if="row.recordStatus" :type="recordStatusTagType(row.recordStatus)" effect="plain" size="small">
-              {{ row.recordStatusText || recordStatusText(row.recordStatus) }}
-            </el-tag>
-            <span v-else class="text-xs text-slate-400">未书写</span>
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="处置" width="70">
-          <template #default="{ row }">
-            <span :class="row.treatmentCount ? 'font-medium text-slate-800' : 'text-slate-400'">
-              {{ row.treatmentCount || 0 }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column align="center" label="处方" width="70">
-          <template #default="{ row }">
-            <span :class="row.prescriptionCount ? 'font-medium text-slate-800' : 'text-slate-400'">
-              {{ row.prescriptionCount || 0 }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column fixed="right" label="操作" width="280">
-          <template #default="{ row }">
-            <OpCell :actions="opActions(row)"/>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <span class="text-slate-400">当天没有你接诊的患者</span>
-        </template>
-      </el-table>
-      <div ref="footerRef" class="list-footer flex items-center justify-end">
-        <el-pagination
-            v-model:current-page="pagination.pageNum" v-model:page-size="pagination.pageSize"
-            :page-sizes="PAGE_SIZES" :total="pagination.total" background
-            layout="total, sizes, prev, pager, next, jumper"
-            @size-change="handleSizeChange" @current-change="handleCurrentChange"/>
-      </div>
-    </el-card>
+          <el-card class="table-card" shadow="never">
+            <el-table :data="rows" :height="tableMaxHeight" border data-testid="mv-table" stripe
+                      @row-click="openRecord">
+              <el-table-column align="center" label="序号" width="60">
+                <template #default="{ row }">{{ row.sequenceNo ?? '—' }}</template>
+              </el-table-column>
+              <el-table-column label="患者" min-width="140">
+                <template #default="{ row }">
+                  <div class="font-medium text-slate-800">{{ row.patientName || '' }}</div>
+                  <div class="font-mono text-xs text-slate-400">{{ row.patientNo || '' }}</div>
+                </template>
+              </el-table-column>
+              <el-table-column align="center" label="性别/年龄" width="100">
+                <template #default="{ row }">
+                  <span class="text-xs text-slate-600">{{ genderText(row.gender) }} {{ row.age ?? '' }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="科室" min-width="110" prop="deptName" show-overflow-tooltip/>
+              <el-table-column align="center" label="号别" width="80">
+                <template #default="{ row }">{{ row.registTypeText || '—' }}</template>
+              </el-table-column>
+              <el-table-column align="center" label="状态" width="90">
+                <template #default="{ row }">
+                  <el-tag :type="queueTag(row.queueStatus)" effect="plain" size="small">
+                    {{ row.queueStatusText || '' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="就诊时间" width="150">
+                <template #default="{ row }">
+                  <span class="text-slate-600">{{ timeText(row.startTime) }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column label="诊断" min-width="150" show-overflow-tooltip>
+                <template #default="{ row }">{{ row.diagnosisName || '—' }}</template>
+              </el-table-column>
+              <el-table-column align="center" label="病历" width="110">
+                <template #default="{ row }">
+                  <el-tag v-if="row.recordStatus" :type="recordStatusTagType(row.recordStatus)" effect="plain" size="small">
+                    {{ row.recordStatusText || recordStatusText(row.recordStatus) }}
+                  </el-tag>
+                  <span v-else class="text-xs text-slate-400">未书写</span>
+                </template>
+              </el-table-column>
+              <el-table-column align="center" label="处置" width="70">
+                <template #default="{ row }">
+                  <span :class="row.treatmentCount ? 'font-medium text-slate-800' : 'text-slate-400'">
+                    {{ row.treatmentCount || 0 }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column align="center" label="处方" width="70">
+                <template #default="{ row }">
+                  <span :class="row.prescriptionCount ? 'font-medium text-slate-800' : 'text-slate-400'">
+                    {{ row.prescriptionCount || 0 }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column fixed="right" label="操作" width="280">
+                <template #default="{ row }">
+                  <OpCell :actions="opActions(row)"/>
+                </template>
+              </el-table-column>
+              <template #empty>
+                <span class="text-slate-400">当天没有你接诊的患者</span>
+              </template>
+            </el-table>
+            <div ref="footerRef" class="list-footer flex items-center justify-end">
+              <el-pagination
+                  v-model:current-page="pagination.pageNum" v-model:page-size="pagination.pageSize"
+                  :page-sizes="PAGE_SIZES" :total="pagination.total" background
+                  layout="total, sizes, prev, pager, next, jumper"
+                  @size-change="handleSizeChange" @current-change="handleCurrentChange"/>
+            </div>
+          </el-card>
+        </div>
+      </el-tab-pane>
+
+      <!-- 我开的处置：跨日期按处置单回溯（原独立菜单 9210000000000078001 已并入本页签） -->
+      <el-tab-pane v-if="canViewTreatment" label="我开的处置" lazy name="treatment">
+        <MyTreatmentAppliesView/>
+      </el-tab-pane>
+    </el-tabs>
 
     <!-- 病历只读回看：结诊后病历已定稿，这里不改任何字段 -->
     <el-dialog v-model="recordVisible" :title="recordTitle" data-testid="mv-record-dialog" top="5vh" width="820px">
@@ -158,6 +170,10 @@
  * 本页是**医生视角**，只装本人当天接诊的人，一行带齐「病历 / 我开的处置 / 处方数」三个回看入口，
  * 外加质控退回整改与更正申请两个改病历的出口。
  * 数据医生由后端按登录人强制收口（MyVisitServiceImpl），页面不提供医生筛选。
+ *
+ * 页签：按患者（当日逐个核查）/ 我开的处置（跨日期按处置单回溯）。
+ * 后者原来是独立菜单 9210000000000078001，产品复核后并入本页——同一对象两种查法不占两个菜单；
+ * 菜单行保留 is_visible=0 只为承载权限码 opd:treatmentApply:myList（医生站按钮也用它）。
  */
 import {computed, onMounted, ref} from 'vue';
 import {useRouter} from 'vue-router';
@@ -166,6 +182,7 @@ import {getMyVisitPage} from '@/api/myVisit';
 import {getByRegistId} from '@/api/emr';
 import OpCell from '@/components/his/OpCell.vue';
 import DoctorWorkstationTreatmentList from '@/views/doctor-workstation/DoctorWorkstationTreatmentList.vue';
+import MyTreatmentAppliesView from '@/views/treatment/MyTreatmentAppliesView.vue';
 import EmrCorrectionApplyDialog from '@/views/medical-record/EmrCorrectionApplyDialog.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {hasPerm} from '@/lib/perm';
@@ -173,6 +190,10 @@ import {RECORD_STATUS_OPTIONS, recordStatusTagType, recordStatusText} from '@/li
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 
 const router = useRouter();
+// 两个页签是同一工作对象的两种查法：按患者（当日逐个核查）/ 按处置单（跨日期回溯执行进度）
+const activeTab = ref('visit');
+// 处置页签复用原「我开的处置」页面；没有该权限码的角色只看患者视图
+const canViewTreatment = computed(() => hasPerm('opd:treatmentApply:myList'));
 const loading = ref(false);
 const rows = ref([]);
 const pagination = ref({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0});

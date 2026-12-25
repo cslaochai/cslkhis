@@ -482,7 +482,7 @@ public class EcgServiceImpl extends ServiceImpl<BizInspectionRecordMapper, BizIn
             sysMessageService.sendSystemMessage(record.getApplyDoctorId(), record.getApplyDoctorName(),
                     "心电报告", "患者 " + record.getPatientName() + " 的"
                             + record.getInspectionItemName() + "报告已发布，请查看。",
-                    BizTypeEnum.REPORT.getType(), record.getId());
+                    BizTypeEnum.INSPECTION.getType(), record.getId());
         }
         sysAuditLogService.record(UserUtils.getCurrentUser().getEmployeeId(), UserUtils.getCurrentUser().getRealName(),
                 OperModuleEnum.MEDTECH, "发布报告", "biz_report", report.getId(),

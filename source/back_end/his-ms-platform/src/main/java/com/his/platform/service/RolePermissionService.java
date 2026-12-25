@@ -13,5 +13,8 @@ public interface RolePermissionService {
      * @param roleCode 角色编码
      * @return 权限码列表，永不返回 null
      */
-    List<String> permissionsOfRole(String roleCode);
+    /**
+     * 「角色 + 岗位科室」的权限码集合（专科模块按科室开通，同角色不同科室码不同）。
+     */
+    List<String> permissionsOfRole(String roleCode, Long deptId);
 }

@@ -4,16 +4,17 @@ import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * 门诊慢特病备案的展示态枚举（1-有效 2-已注销 3-已驳回 4-已过期）。
+ * 门诊慢特病申请/备案的展示态枚举（0-待审核 1-有效 2-已终止 3-已驳回 4-已过期）。
  * <p>
- * 4-已过期是读取时按待遇终止日现算的派生档：库里只存 1-3，写侧一律不许用本枚举落库，
+ * 4-已过期是读取时按待遇终止日现算的派生档：库里只存 0-3，写侧一律不许用本枚举落库，
  * 否则「已过期」会变成一个人工可写的状态，判重闸与待遇计算都会被骗过去。
  */
 @Getter
 public enum YbChronicDisplayStatusEnum {
 
+    PENDING(0, "待审核"),
     VALID(1, "有效"),
-    CANCELLED(2, "已注销"),
+    CANCELLED(2, "已终止"),
     REJECTED(3, "已驳回"),
     EXPIRED(4, "已过期");
 

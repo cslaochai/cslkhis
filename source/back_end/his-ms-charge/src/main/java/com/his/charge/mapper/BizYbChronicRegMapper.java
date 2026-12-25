@@ -17,6 +17,7 @@ public interface BizYbChronicRegMapper extends BaseMapper<BizYbChronicReg> {
      * 「已过期」是展示态（reg_status=1 且 valid_end 早于当天），由这里现算，库里不落状态列。
      */
     @Select("SELECT "
+            + "SUM(CASE WHEN reg_status = 0 THEN 1 ELSE 0 END) AS pendingCount, "
             + "SUM(CASE WHEN reg_status = 1 AND (valid_end IS NULL OR valid_end >= CURDATE()) THEN 1 ELSE 0 END) AS validCount, "
             + "SUM(CASE WHEN reg_status = 1 AND valid_end IS NOT NULL AND valid_end < CURDATE() THEN 1 ELSE 0 END) AS expiredCount, "
             + "SUM(CASE WHEN reg_status = 2 THEN 1 ELSE 0 END) AS cancelledCount, "

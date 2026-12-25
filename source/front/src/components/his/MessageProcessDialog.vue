@@ -796,7 +796,7 @@ const renderLaboratory = async (recordId) => {
           <tbody>
             ${results.map((r) => `
               <tr>
-                <td class="border border-slate-300 px-3 py-2">${r.itemName || ''}</td>
+                <td class="border border-slate-300 px-3 py-2">${r.laboratoryItemName || ''}</td>
                 <td class="border border-slate-300 px-3 py-2 ${r.abnormalFlag === 1 ? 'text-red-600 font-bold' : ''}">${r.resultValue || ''}</td>
                 <td class="border border-slate-300 px-3 py-2">${r.resultUnit || ''}</td>
                 <td class="border border-slate-300 px-3 py-2">${r.referenceRange || ''}</td>

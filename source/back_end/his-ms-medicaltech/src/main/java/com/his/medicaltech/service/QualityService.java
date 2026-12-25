@@ -33,4 +33,9 @@ public interface QualityService {
      * 问题清单（分页，可按维度 / 规则 / 严重度 / 关键字过滤）
      */
     PageResult<QualityIssueVO> listIssuePage(QualityIssuePageQueryDTO dto);
+
+    /**
+     * 重算全部分母 / 命中并覆盖快照，返回规则条数（定时任务用，耗时 20s 量级）
+     */
+    int refreshStat();
 }

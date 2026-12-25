@@ -35,9 +35,29 @@ public interface YbChronicService {
     void changeCatalogStatus(Long id, Integer status);
 
     /**
-     * 备案台账分页（附展示态：有效/已过期/已注销/已驳回）
+     * 备案台账分页（附展示态：待审核/有效/已过期/已终止/已驳回）
      */
     PageResult<ChronicRegListVO> regListPage(ChronicRegPageQueryDTO queryDTO);
+
+    /**
+     * 当前医生提交的申请分页。
+     */
+    PageResult<ChronicRegListVO> applyMyPage(ChronicRegPageQueryDTO queryDTO);
+
+    /**
+     * 医生申请或医保窗口受理。
+     */
+    ChronicRegListVO applySubmit(ChronicApplySubmitDTO dto, Integer sourceType);
+
+    /**
+     * 医保审核通过并登记待遇。
+     */
+    ChronicRegListVO applyApprove(ChronicApplyApproveDTO dto);
+
+    /**
+     * 医保驳回待审核申请。
+     */
+    void applyReject(ChronicRegTerminalDTO dto);
 
     /**
      * 备案详情

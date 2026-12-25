@@ -56,6 +56,12 @@ public class SysDepartment extends BaseEntity {
     private String deptType;
 
     /**
+     * 已开通专科模块编码（逗号分隔，空-未开通任何专科工作台）</br>
+     * 与 sys_menu.module_code 取交集决定专科菜单与权限码可见性，见 SysMenuMapper.DEPT_MODULE_COND
+     */
+    private String moduleScope;
+
+    /**
      * 节点类型（1-管理片区 2-临床科室 3-医技科室 4-药剂科室 5-行政后勤 6-医疗辅助 7-其他）
      * <p>与 deptType（服务范围）正交：片区只做组织归集与审核权落点，不能当排班单元或收治科室。
      */

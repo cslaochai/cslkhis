@@ -1096,3 +1096,36 @@ CREATE TABLE `biz_vte_stats` (
   UNIQUE KEY `uk_vte_stats` (`stat_month`,`scope_type`,`dept_id`) COMMENT '一月一范围一条；重复生成覆盖同一行；本表无 del_flag，删除走物理删',
   KEY `idx_vte_stat_month` (`stat_month`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='VTE 防控月度指标';
+
+-- ----------------------------
+-- biz_dental_exam  口腔牙位检查
+-- ----------------------------
+CREATE TABLE `biz_dental_exam` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `exam_no` varchar(32) COMMENT '检查单号',
+  `patient_id` bigint NOT NULL COMMENT '患者ID',
+  `patient_no` varchar(32) COMMENT '患者编号（快照）',
+  `patient_name` varchar(50) COMMENT '患者姓名（快照）',
+  `visit_id` bigint COMMENT '就诊ID（门诊就诊或住院记录，可空）',
+  `dept_id` bigint COMMENT '科室ID（快照）',
+  `dept_name` varchar(100) COMMENT '科室名称（快照）',
+  `dentition` tinyint NOT NULL DEFAULT '1' COMMENT '牙列（1-恒牙 2-乳牙）',
+  `exam_time` datetime NOT NULL DEFAULT (now()) COMMENT '检查时间',
+  `teeth_json` text COMMENT '牙位明细 JSON（toothCode/status/note）',
+  `abnormal_count` int NOT NULL DEFAULT '0' COMMENT '异常牙数（保存时按牙位状态汇总）',
+  `doctor_id` bigint COMMENT '检查医师（员工ID）',
+  `doctor_name` varchar(50) COMMENT '检查医师姓名（快照）',
+  `status` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-草稿 2-已确认）',
+  `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
+  `update_time` datetime NOT NULL DEFAULT (now()) COMMENT '更新时间',
+  `remark` varchar(500) COMMENT '备注',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-已删除）',
+  `create_by` varchar(64) NOT NULL COMMENT '创建人',
+  `update_by` varchar(64) NOT NULL COMMENT '更新人',
+  `create_by_id` bigint NOT NULL COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL COMMENT '更新人ID',
+  PRIMARY KEY (`id`),
+  KEY `idx_dental_patient` (`patient_id`, `exam_time`),
+  KEY `idx_dental_dept_time` (`dept_id`, `exam_time`),
+  KEY `idx_dental_exam_no` (`exam_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='口腔牙位检查';

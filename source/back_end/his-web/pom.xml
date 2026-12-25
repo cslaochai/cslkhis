@@ -124,6 +124,13 @@
             <artifactId>his-ms-iot</artifactId>
         </dependency>
 
+        <!-- ===== AOP：定时任务多实例调度锁切面（com.his.support.ScheduledJobLockAspect） =====
+             编译期需要 org.aspectj.lang 连接点 API，运行期由 aspectjweaver 做代理织入。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aop</artifactId>
+        </dependency>
+
         <!-- ===== 运维观测 =====
              actuator：健康检查与就绪探针（/actuator/health），容器与发包脚本的存活判据；
              prometheus registry：把指标暴露成 /actuator/prometheus 供采集。

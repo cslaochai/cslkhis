@@ -90,9 +90,10 @@ export function getPathwayAnalysis(params) {
   return request({ url: '/emr/pathway/analysis', method: 'get', params })
 }
 
-/** 医生站横幅：按住院号查在径记录（不在径返回 data=null） */
-export function getActiveEnrollByAdmission(admissionId) {
-  return request({ url: '/emr/pathway/activeEnrollByAdmission', method: 'get', params: { admissionId } })
+/** 医生站横幅：按住院号查在径记录（不在径返回 data=null）
+ *  silent=true 时业务/HTTP 报错不弹全局提示——横幅属附带信息，拉不到就不显示，不打断医嘱主线 */
+export function getActiveEnrollByAdmission(admissionId, config = {}) {
+  return request({ url: '/emr/pathway/activeEnrollByAdmission', method: 'get', params: { admissionId }, ...config })
 }
 
 /** 开单偏离预检（软约束：报偏差不拦截） */

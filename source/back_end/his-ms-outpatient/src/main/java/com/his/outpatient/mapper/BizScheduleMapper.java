@@ -125,32 +125,45 @@ public interface BizScheduleMapper extends BaseMapper<BizSchedule> {
      */
     @Select("""
             <script>
-            SELECT e.id AS employeeId, e.emp_code AS empCode, e.emp_name AS nurseName,
-                   e.title AS nurseTitle, e.dept_id AS deptId, e.dept_name AS deptName
-              FROM sys_employee e
-             WHERE """ + NURSE_WHERE + """
-            <if test="deptId != null">
-              <choose>
-                <when test="date != null">
-                  AND (
-                    EXISTS (SELECT 1 FROM sys_employee_post p
-                             WHERE p.employee_id = e.id AND p.dept_id = #{deptId}
-                               AND (p.effective_date IS NULL OR p.effective_date &lt;= #{date})
-                               AND (p.expire_date IS NULL OR p.expire_date &gt;= #{date}))
-                    OR (e.dept_id = #{deptId}
-                        AND NOT EXISTS (SELECT 1 FROM sys_employee_post p2 WHERE p2.employee_id = e.id))
-                  )
-                </when>
-                <otherwise>
+            <choose>
+              <when test="deptId != null and date != null">
+                <!-- 带日期：从科室岗位行驱动。原写法把 sys_employee 当基表、对每行跑两层 EXISTS，
+                     优化器转成 semi-join 后又冒出一张 1590 行的去重临时表 + filesort，
+                     实测 EXPLAIN ANALYZE 里 join 只花 155ms、去重排序吃掉 840ms（最深那条 1s）。
+                     改成 post(科室索引) → role → employee 顺序后只剩 144 行岗位、97 个去重结果，实测 97ms。
+                     原来的「无岗位老员工按主科室兜底」分支已删：护理岗口径本身就要求有护理岗岗位行，
+                     与「一个岗位都没有」互斥，该分支恒不成立（实测该科室命中 0 行）。 -->
+                SELECT DISTINCT e.id AS employeeId, e.emp_code AS empCode, e.emp_name AS nurseName,
+                       e.title AS nurseTitle, e.dept_id AS deptId, e.dept_name AS deptName
+                  FROM sys_employee_post p FORCE INDEX (idx_dept_id)
+                  JOIN sys_role r ON r.id = p.role_id
+                                AND r.del_flag = 0 AND r.status = 1 AND r.staff_type IN (2, 7)
+                  JOIN sys_employee e ON e.id = p.employee_id
+                                     AND e.del_flag = 0 AND e.status = 1
+                 WHERE p.dept_id = #{deptId}
+                   AND (p.effective_date IS NULL OR p.effective_date &lt;= #{date})
+                   AND (p.expire_date IS NULL OR p.expire_date &gt;= #{date})
+                <if test="keyword != null and keyword != ''">
+                   AND (e.emp_name LIKE CONCAT('%', #{keyword}, '%') OR e.emp_code LIKE CONCAT('%', #{keyword}, '%'))
+                </if>
+                 ORDER BY e.emp_code, e.id
+                 LIMIT #{limit}
+              </when>
+              <otherwise>
+                SELECT e.id AS employeeId, e.emp_code AS empCode, e.emp_name AS nurseName,
+                       e.title AS nurseTitle, e.dept_id AS deptId, e.dept_name AS deptName
+                  FROM sys_employee e
+                 WHERE """ + NURSE_WHERE + """
+                <if test="deptId != null">
                   AND e.dept_id = #{deptId}
-                </otherwise>
-              </choose>
-            </if>
-            <if test="keyword != null and keyword != ''">
-              AND (e.emp_name LIKE CONCAT('%', #{keyword}, '%') OR e.emp_code LIKE CONCAT('%', #{keyword}, '%'))
-            </if>
-             ORDER BY e.emp_code, e.id
-             LIMIT #{limit}
+                </if>
+                <if test="keyword != null and keyword != ''">
+                  AND (e.emp_name LIKE CONCAT('%', #{keyword}, '%') OR e.emp_code LIKE CONCAT('%', #{keyword}, '%'))
+                </if>
+                 ORDER BY e.emp_code, e.id
+                 LIMIT #{limit}
+              </otherwise>
+            </choose>
             </script>
             """)
     List<NurseScheduleVO.Nurse> selectNurses(@Param("deptId") Long deptId,

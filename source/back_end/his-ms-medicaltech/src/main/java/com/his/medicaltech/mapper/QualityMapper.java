@@ -2,9 +2,12 @@ package com.his.medicaltech.mapper;
 
 import com.his.medicaltech.vo.QualityIssueVO;
 import com.his.medicaltech.vo.QualityRuleTotalVO;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -13,17 +16,59 @@ import java.util.List;
 @Mapper
 public interface QualityMapper {
 
-    // 一、分母 / 命中：一条 SQL 拿全部规则的 checked 与 issue，供总览页使用
+    // 一、分母 / 命中：一次扫描出全部规则的 checked 与 hit（只给定时预聚合用，接口不直连本方法）
+    // 改造前 23 条规则各扫各的表：biz_patient（29.4 万行）被 6 条规则全表扫 6 遍、
+    // biz_settlement_bill（4.4 万张）逐行跑 3 个相关子查询（44429 轮），整条实测 107s。
+    // 现在：大表一次扫描出多指标（条件聚合）、明细聚合物化后连接，22s，23 条结果逐条对拍一致。
+    // 结果落 biz_quality_rule_stat，总览页读快照，见 QualityServiceImpl#loadTotals。
     @Select("""
+            WITH
+            -- biz_patient 29.4 万行：原先 6 条规则各自全表扫一遍（PT-IDENTITY / PT-IDCARD-DUP / GENDER-IDCARD /
+            -- IDCARD-FORMAT / ALLERGY-DUAL / CODE-VALUE），合计 76s。改成一次扫描出全部指标。
+            -- FORCE INDEX(PRIMARY)：走 idx_patient_create 是 29.4 万次随机回表（17s），主键顺序扫明显更快。
+            pt AS (
+                SELECT COUNT(*)                                                                                        AS total,
+                       COALESCE(SUM(id_card IS NULL OR TRIM(id_card) = '' OR address IS NULL OR TRIM(address) = '' OR birth_date IS NULL), 0) AS identity_miss,
+                       COALESCE(SUM(id_card IS NOT NULL AND TRIM(id_card) <> ''), 0)                                  AS idcard_filled,
+                       COUNT(DISTINCT CASE WHEN id_card IS NOT NULL AND TRIM(id_card) <> '' THEN id_card END)          AS idcard_distinct,
+                       COALESCE(SUM(id_card IS NOT NULL AND TRIM(id_card) <> '' AND TRIM(id_card) NOT REGEXP '^[0-9]{17}[0-9Xx]$'), 0) AS idcard_bad_fmt,
+                       COALESCE(SUM(TRIM(id_card) REGEXP '^[0-9]{17}[0-9Xx]$'), 0)                                     AS idcard_strict,
+                       COALESCE(SUM(TRIM(id_card) REGEXP '^[0-9]{17}[0-9Xx]$'
+                                 AND ((gender = 1 AND CAST(SUBSTRING(TRIM(id_card), 17, 1) AS UNSIGNED) % 2 = 0)
+                                   OR (gender = 2 AND CAST(SUBSTRING(TRIM(id_card), 17, 1) AS UNSIGNED) % 2 = 1))), 0) AS gender_idcard_conflict,
+                       COALESCE(SUM(allergy_history IS NOT NULL AND TRIM(allergy_history) <> '' AND allergy_history <> '无'), 0) AS allergy_filled,
+                       COALESCE(SUM(allergy_history IS NOT NULL AND TRIM(allergy_history) <> '' AND allergy_history <> '无'
+                                 AND NOT EXISTS (SELECT 1 FROM biz_patient_allergy a WHERE a.patient_id = p.id AND a.del_flag = 0)), 0) AS allergy_miss,
+                       COALESCE(SUM(gender NOT IN (1, 2, 3)), 0)                                                       AS gender_bad
+                FROM biz_patient p FORCE INDEX (PRIMARY)
+                WHERE p.del_flag = 0
+            ),
+            -- biz_fee_record 44 万行：原先分母/命中各扫一遍，合并成一次
+            fee AS (
+                SELECT COUNT(*) AS total,
+                       COALESCE(SUM(price < 0 OR quantity = 0 OR amount = 0 OR SIGN(amount) <> SIGN(quantity)), 0) AS bad
+                FROM biz_fee_record FORCE INDEX (PRIMARY)
+                WHERE del_flag = 0
+            ),
+            -- CHARGE-SUM-MISMATCH：原先对 4.4 万张账单逐行跑 3 个相关子查询（44429 轮，48s），
+            -- 改成先按 bill_id 物化聚合，再一次哈希连接
+            bill_item_agg AS (
+                SELECT bill_id, SUM(amount) AS amt, COUNT(*) AS cnt
+                FROM biz_settlement_bill_item
+                WHERE del_flag = 0
+                GROUP BY bill_id
+            ),
+            bill_txn_agg AS (
+                SELECT bill_id, SUM(amount) AS amt
+                FROM biz_payment_txn
+                WHERE del_flag = 0 AND txn_status = 1
+                GROUP BY bill_id
+            )
             SELECT t.ruleCode                                   AS ruleCode,
                    CAST(SUM(t.checkedTotal) AS SIGNED)          AS checkedTotal,
                    CAST(SUM(t.hitTotal) AS SIGNED)              AS hitTotal
             FROM (
-                SELECT 'PT-IDENTITY-MISS' AS ruleCode,
-                       (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0) AS checkedTotal,
-                       (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0 AND (
-                           id_card IS NULL OR TRIM(id_card) = '' OR address IS NULL OR TRIM(address) = ''
-                           OR birth_date IS NULL)) AS hitTotal
+                SELECT 'PT-IDENTITY-MISS' AS ruleCode, pt.total AS checkedTotal, pt.identity_miss AS hitTotal FROM pt
                 UNION ALL SELECT 'IPR-ADMIT-DOC-MISS',
                        (SELECT COUNT(*) FROM biz_admission WHERE del_flag = 0),
                        (SELECT COUNT(*) FROM biz_admission a WHERE a.del_flag = 0 AND NOT EXISTS (
@@ -51,21 +96,16 @@ public interface QualityMapper {
                        (SELECT COUNT(*) FROM biz_settlement_bill sb WHERE sb.del_flag = 0 AND sb.discount_amount > 0
                            AND NOT EXISTS (SELECT 1 FROM biz_settlement_bill_item i WHERE i.del_flag = 0
                              AND i.bill_id = sb.id AND i.discount_amount > 0))
-                UNION ALL SELECT 'ALLERGY-DUAL-MISS',
-                       (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0
-                           AND allergy_history IS NOT NULL AND TRIM(allergy_history) <> '' AND allergy_history <> '无'),
-                       (SELECT COUNT(*) FROM biz_patient p WHERE p.del_flag = 0
-                           AND p.allergy_history IS NOT NULL AND TRIM(p.allergy_history) <> '' AND p.allergy_history <> '无'
-                           AND NOT EXISTS (SELECT 1 FROM biz_patient_allergy a WHERE a.patient_id = p.id AND a.del_flag = 0))
+                UNION ALL SELECT 'ALLERGY-DUAL-MISS', pt.allergy_filled, pt.allergy_miss FROM pt
                 UNION ALL SELECT 'CHARGE-SUM-MISMATCH',
                        (SELECT COUNT(*) FROM biz_settlement_bill WHERE del_flag = 0 AND bill_status <> 4),
-                       (SELECT COUNT(*) FROM biz_settlement_bill sb WHERE sb.del_flag = 0 AND sb.bill_status <> 4
-                           AND (ABS(sb.total_amount - IFNULL((SELECT SUM(i.amount) FROM biz_settlement_bill_item i
-                                 WHERE i.del_flag = 0 AND i.bill_id = sb.id), 0)) > 0.01
-                             OR sb.fee_count <> (SELECT COUNT(*) FROM biz_settlement_bill_item i2
-                                 WHERE i2.del_flag = 0 AND i2.bill_id = sb.id)
-                             OR ABS(IFNULL(sb.paid_amount, 0) - IFNULL((SELECT SUM(t.amount) FROM biz_payment_txn t
-                                 WHERE t.del_flag = 0 AND t.txn_status = 1 AND t.bill_id = sb.id), 0)) > 0.01))
+                       (SELECT COUNT(*) FROM biz_settlement_bill sb
+                          LEFT JOIN bill_item_agg i ON i.bill_id = sb.id
+                          LEFT JOIN bill_txn_agg t ON t.bill_id = sb.id
+                         WHERE sb.del_flag = 0 AND sb.bill_status <> 4
+                           AND (ABS(sb.total_amount - IFNULL(i.amt, 0)) > 0.01
+                             OR sb.fee_count <> IFNULL(i.cnt, 0)
+                             OR ABS(IFNULL(sb.paid_amount, 0) - IFNULL(t.amt, 0)) > 0.01))
                 UNION ALL SELECT 'CRITICAL-OVERDUE-HANDLE',
                        (SELECT COUNT(*) FROM biz_critical_value WHERE del_flag = 0),
                        (SELECT COUNT(*) FROM biz_critical_value WHERE del_flag = 0 AND status IN (1, 2)
@@ -100,52 +140,60 @@ public interface QualityMapper {
                        (SELECT COALESCE(SUM(n - 1), 0) FROM (SELECT COUNT(*) n FROM biz_lab_result
                            WHERE del_flag = 0 GROUP BY record_id, laboratory_item_code HAVING COUNT(*) > 1) x)
                 UNION ALL SELECT 'PT-IDCARD-DUP',
-                       (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0 AND id_card IS NOT NULL AND TRIM(id_card) <> ''),
-                       (SELECT COALESCE(SUM(n - 1), 0) FROM (SELECT COUNT(*) n FROM biz_patient
-                           WHERE del_flag = 0 AND id_card IS NOT NULL AND TRIM(id_card) <> ''
-                           GROUP BY id_card HAVING COUNT(*) > 1) x)
+                       pt.idcard_filled, pt.idcard_filled - pt.idcard_distinct FROM pt
                 UNION ALL SELECT 'REGIST-DUP-SAME-DAY',
                        (SELECT COUNT(*) FROM biz_appoint_info WHERE del_flag = 0 AND regist_status <> 5),
                        (SELECT COALESCE(SUM(n - 1), 0) FROM (SELECT COUNT(*) n FROM biz_appoint_info
                            WHERE del_flag = 0 AND regist_status <> 5
                            GROUP BY patient_id, dept_id, visit_date HAVING COUNT(*) > 1) x)
-                UNION ALL SELECT 'GENDER-IDCARD-CONFLICT',
-                       (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0 AND TRIM(id_card) REGEXP '^[0-9]{17}[0-9Xx]$'),
-                       (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0 AND TRIM(id_card) REGEXP '^[0-9]{17}[0-9Xx]$'
-                           AND ((gender = 1 AND CAST(SUBSTRING(TRIM(id_card), 17, 1) AS UNSIGNED) % 2 = 0)
-                             OR (gender = 2 AND CAST(SUBSTRING(TRIM(id_card), 17, 1) AS UNSIGNED) % 2 = 1)))
-                UNION ALL SELECT 'IDCARD-FORMAT-INVALID',
-                       (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0 AND id_card IS NOT NULL AND TRIM(id_card) <> ''),
-                       (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0 AND id_card IS NOT NULL AND TRIM(id_card) <> ''
-                           AND TRIM(id_card) NOT REGEXP '^[0-9]{17}[0-9Xx]$')
+                UNION ALL SELECT 'GENDER-IDCARD-CONFLICT', pt.idcard_strict, pt.gender_idcard_conflict FROM pt
+                UNION ALL SELECT 'IDCARD-FORMAT-INVALID', pt.idcard_filled, pt.idcard_bad_fmt FROM pt
                 UNION ALL SELECT 'CODE-VALUE-INVALID',
-                       (SELECT (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0)
-                             + (SELECT COUNT(*) FROM biz_inpatient_record WHERE del_flag = 0)
-                             + (SELECT COUNT(*) FROM biz_emergency WHERE del_flag = 0)
-                             + (SELECT COUNT(*) FROM biz_settlement_bill
-                                WHERE del_flag = 0 AND encounter_type = 2 AND bill_type = 4)),
-                       (SELECT (SELECT COUNT(*) FROM biz_patient WHERE del_flag = 0 AND gender NOT IN (1, 2, 3))
-                             + (SELECT COUNT(*) FROM biz_inpatient_record WHERE del_flag = 0
-                                 AND record_type NOT IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11))
-                             + (SELECT COUNT(*) FROM biz_emergency WHERE del_flag = 0
-                                 AND (triage_level IS NULL OR triage_level NOT BETWEEN 1 AND 4))
-                             + (SELECT COUNT(*) FROM biz_settlement_bill WHERE del_flag = 0
-                                 AND encounter_type = 2 AND bill_type = 4
-                                 AND bill_status NOT IN (1, 2, 3, 4, 5)))
+                       pt.total
+                         + (SELECT COUNT(*) FROM biz_inpatient_record WHERE del_flag = 0)
+                         + (SELECT COUNT(*) FROM biz_emergency WHERE del_flag = 0)
+                         + (SELECT COUNT(*) FROM biz_settlement_bill WHERE del_flag = 0 AND encounter_type = 2 AND bill_type = 4),
+                       pt.gender_bad
+                         + (SELECT COUNT(*) FROM biz_inpatient_record WHERE del_flag = 0
+                             AND record_type NOT IN (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11))
+                         + (SELECT COUNT(*) FROM biz_emergency WHERE del_flag = 0
+                             AND (triage_level IS NULL OR triage_level NOT BETWEEN 1 AND 4))
+                         + (SELECT COUNT(*) FROM biz_settlement_bill WHERE del_flag = 0 AND encounter_type = 2 AND bill_type = 4
+                             AND bill_status NOT IN (1, 2, 3, 4, 5)) FROM pt
                 UNION ALL SELECT 'DATE-REVERSE',
                        (SELECT COUNT(*) FROM biz_admission WHERE del_flag = 0 AND discharge_time IS NOT NULL),
                        (SELECT COUNT(*) FROM biz_admission WHERE del_flag = 0 AND discharge_time IS NOT NULL
                            AND discharge_time < admit_time)
-                UNION ALL SELECT 'AMOUNT-INVALID',
-                       (SELECT COUNT(*) FROM biz_fee_record WHERE del_flag = 0),
-                       (SELECT COUNT(*) FROM biz_fee_record WHERE del_flag = 0
-                           AND (price < 0 OR quantity = 0 OR amount = 0 OR SIGN(amount) <> SIGN(quantity)))
+                UNION ALL SELECT 'AMOUNT-INVALID', fee.total, fee.bad FROM fee
             ) t
             GROUP BY t.ruleCode
             """)
     List<QualityRuleTotalVO> selectRuleTotals();
 
-    // 二、明细：每条规则一个方法，必须能定位到具体行
+    // 二、快照读写：总览页读这张小表（23 行），重算由 QualityStatTrigger 定时触发
+    @Select("""
+            SELECT rule_code     AS ruleCode,
+                   checked_total AS checkedTotal,
+                   hit_total     AS hitTotal,
+                   stat_time     AS statTime
+            FROM biz_quality_rule_stat
+            """)
+    List<QualityRuleTotalVO> selectRuleStat();
+
+    @Insert("""
+            <script>
+            INSERT INTO biz_quality_rule_stat (rule_code, checked_total, hit_total, stat_time) VALUES
+            <foreach collection="rows" item="r" separator=",">
+                (#{r.ruleCode}, #{r.checkedTotal}, #{r.hitTotal}, #{statTime})
+            </foreach>
+            ON DUPLICATE KEY UPDATE checked_total = VALUES(checked_total),
+                                    hit_total = VALUES(hit_total),
+                                    stat_time = VALUES(stat_time)
+            </script>
+            """)
+    int upsertRuleStat(@Param("rows") List<QualityRuleTotalVO> rows, @Param("statTime") LocalDateTime statTime);
+
+    // 三、明细：每条规则一个方法，必须能定位到具体行
 
     @Select("""
             SELECT 'PT-IDENTITY-MISS'   AS ruleCode,

@@ -69,11 +69,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     }
                 }
 
-                if (TextUtil.hasText(currentRole)) {
-                    currentUser.setCurrentRole(currentRole);
-                    applyRolePermissions(currentUser, currentRole);
-                }
-
+                // 「当前科室」先落地：下面按「角色 + 科室」算权限，专科模块是按科室开通的，
+                // 顺序反过来会拿到上一次的科室（或库里主科室），专科菜单当场丢。
                 // 「当前科室」同理：切换科室也会重签 token。**必须在这里覆盖**，
                 // 否则 UserDetailsServiceImpl 每次从库里读出来的员工主科室会把用户当场
                 // 切换的选择顶掉（现象：切了科室、界面上也变了，但接口一律还按原科室算，
@@ -85,6 +82,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     if (TextUtil.hasText(deptName)) {
                         currentUser.setDeptName(deptName);
                     }
+                }
+
+                if (TextUtil.hasText(currentRole)) {
+                    currentUser.setCurrentRole(currentRole);
+                    applyRolePermissions(currentUser, currentRole, currentUser.getDeptId());
                 }
             }
 
@@ -114,14 +116,17 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
      *       <b>仍限于"这个人本来就持有的其他角色"</b>，不是任意提权，属于可接受的降级；</li>
      *   <li>查询成功（**包括空集合**）→ 覆盖。空集合是合法结果：该角色确实没配任何权限码。</li>
      * </ul>
+     *
+     * <p>deptId 是「当前岗位科室」：专科菜单按科室开通（sys_department.module_scope），
+     * 所以要按「角色 + 科室」取码。deptId 为空时专科码一律不出现，通用码不受影响。
      */
-    private void applyRolePermissions(CurrentUser currentUser, String currentRole) {
+    private void applyRolePermissions(CurrentUser currentUser, String currentRole, Long deptId) {
         try {
-            List<String> permissions = rolePermissionService.permissionsOfRole(currentRole);
+            List<String> permissions = rolePermissionService.permissionsOfRole(currentRole, deptId);
             currentUser.setPermissions(permissions == null ? Collections.emptyList() : permissions);
         } catch (Exception e) {
-            log.error("按角色重算权限失败，本次沿用员工级权限并集（role={}, user={}）—— 注解鉴权结果可能偏宽",
-                    currentRole, currentUser.getUsername(), e);
+            log.error("按角色重算权限失败，本次沿用员工级权限并集（role={}, dept={}, user={}）—— 注解鉴权结果可能偏宽",
+                    currentRole, deptId, currentUser.getUsername(), e);
         }
     }
 

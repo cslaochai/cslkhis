@@ -94,16 +94,16 @@
       <!-- 只读：不是经治医生（科室上级/质控岗看到的催办），或病历已定稿 -->
       <div v-else class="mt-3 space-y-2 text-sm">
         <div class="grid grid-cols-2 gap-x-4 gap-y-2">
-          <p class="col-span-2"><strong>主诉：</strong>{{ record.chiefComplaint || '—' }}</p>
-          <p class="col-span-2 break-words"><strong>现病史：</strong>{{ record.presentIllness || '—' }}</p>
-          <p><strong>过敏史：</strong>{{ record.allergyHistory || '—' }}</p>
-          <p><strong>既往史：</strong>{{ record.pastHistory || '—' }}</p>
-          <p><strong>个人史：</strong>{{ record.personalHistory || '—' }}</p>
-          <p><strong>家族史：</strong>{{ record.familyHistory || '—' }}</p>
-          <p><strong>生命体征：</strong>{{ vitalText }}</p>
-          <p><strong>诊断：</strong>{{ record.diagnosis || record.diagnosisName || '—' }}</p>
-          <p class="col-span-2 break-words"><strong>专科检查：</strong>{{ record.specialistExam || '—' }}</p>
-          <p class="col-span-2 break-words"><strong>处理意见：</strong>{{ record.treatmentPlan || '—' }}</p>
+          <p v-if="record.chiefComplaint" class="col-span-2"><strong>主诉：</strong>{{ record.chiefComplaint }}</p>
+          <p v-if="record.presentIllness" class="col-span-2 break-words"><strong>现病史：</strong>{{ record.presentIllness }}</p>
+          <p v-if="record.allergyHistory"><strong>过敏史：</strong>{{ record.allergyHistory }}</p>
+          <p v-if="record.pastHistory"><strong>既往史：</strong>{{ record.pastHistory }}</p>
+          <p v-if="record.personalHistory"><strong>个人史：</strong>{{ record.personalHistory }}</p>
+          <p v-if="record.familyHistory"><strong>家族史：</strong>{{ record.familyHistory }}</p>
+          <p v-if="vitalText"><strong>生命体征：</strong>{{ vitalText }}</p>
+          <p v-if="record.diagnosis || record.diagnosisName"><strong>诊断：</strong>{{ record.diagnosis || record.diagnosisName }}</p>
+          <p v-if="record.specialistExam" class="col-span-2 break-words"><strong>专科检查：</strong>{{ record.specialistExam }}</p>
+          <p v-if="record.treatmentPlan" class="col-span-2 break-words"><strong>处理意见：</strong>{{ record.treatmentPlan }}</p>
           <p v-if="record.submitTime" class="col-span-2"><strong>定稿时间：</strong>{{ fmtTime(record.submitTime) }}</p>
         </div>
       </div>
@@ -201,9 +201,10 @@ const vitalText = computed(() => {
   if (r.pulse) parts.push(`P ${r.pulse}次/分`);
   if (r.respiration) parts.push(`R ${r.respiration}次/分`);
   if (r.systolicPressure || r.diastolicPressure) {
-    parts.push(`BP ${r.systolicPressure || '—'}/${r.diastolicPressure || '—'}mmHg`);
+    const pressure = [r.systolicPressure, r.diastolicPressure].filter(Boolean).join('/');
+    if (pressure) parts.push(`BP ${pressure}mmHg`);
   }
-  return parts.join('  ') || '—';
+  return parts.join('  ');
 });
 
 /** 经治医生本人，或该草稿待代补移交单的承接人（后端按同一口径复核） */

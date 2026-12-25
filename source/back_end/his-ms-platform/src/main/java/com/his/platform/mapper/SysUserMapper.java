@@ -56,14 +56,22 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
     List<String> selectPermissionsByEmployeeId(@Param("employeeId") Long employeeId);
 
     /**
-     * 通过角色编码查询权限（= 该角色被授的菜单里配了权限码的那些）。
+     * 通过角色编码查询权限（= 该角色被授的菜单里配了权限码的那些），并按「岗位科室」过滤专科模块。
+     *
+     * <p>带 module_code 的菜单要求 deptId 对应科室在 sys_department.module_scope 里开通了同码模块；
+     * deptId 为 null（老 token 无科室声明）时专科菜单与权限码一律不出现，通用菜单不受影响。
+     * 系统管理员（10012）豁免该过滤，与 {@code SysMenuMapper.SYSTEM_ADMIN_ROLE_CODE} 同源。
      */
     @Select("SELECT DISTINCT m.permission FROM sys_menu m " +
             "INNER JOIN sys_role_menu rm ON m.id = rm.menu_id " +
             "INNER JOIN sys_role r ON r.id = rm.role_id " +
             "WHERE r.role_code = #{roleCode} AND r.del_flag = 0 AND m.del_flag = 0 " +
-            "AND m.permission IS NOT NULL AND m.permission != ''")
-    List<String> selectPermissionsByRoleCode(@Param("roleCode") String roleCode);
+            "AND m.permission IS NOT NULL AND m.permission != '' " +
+            "AND (r.role_code = '10012' OR m.module_code IS NULL OR m.module_code = '' OR EXISTS ("
+            + "SELECT 1 FROM sys_department md WHERE md.id = #{deptId} AND md.del_flag = 0 "
+            + "AND FIND_IN_SET(m.module_code, IFNULL(md.module_scope, '')) > 0))")
+    List<String> selectPermissionsByRoleCode(@Param("roleCode") String roleCode,
+                                             @Param("deptId") Long deptId);
 
     /**
      * 持有指定权限码的全部员工ID（去重）。

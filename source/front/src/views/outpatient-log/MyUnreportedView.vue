@@ -280,9 +280,24 @@ const openDetail = async (row) => {
     detailLoading.value = false;
   }
 };
-/** 去报卡：只跳转到传染病报告卡页，本页面零写逻辑 */
+/**
+ * 去报卡：只跳转到传染病报告卡页，本页面零写逻辑。
+ * 预填要求 patientId 必带——报卡页的患者下拉选项来自搜索结果集，只给 registId
+ * 会得到一个空表单（患者/就诊/病种三项全空），医生得从头再搜一遍患者。
+ */
 const goReport = (row) => {
-  router.push({path: '/infectious-report', query: {registId: String(row.registId), patientName: row.patientName}});
+  router.push({
+    path: '/infectious-report',
+    query: {
+      registId: String(row.registId),
+      patientId: String(row.patientId),
+      patientName: row.patientName || '',
+      patientNo: row.patientNo || '',
+      visitDate: row.visitDate || '',
+      deptName: row.deptName || '',
+      diseaseName: row.matchedDiseaseName || ''
+    }
+  });
 };
 onMounted(() => {
   loadData();

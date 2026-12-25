@@ -29,10 +29,6 @@
         <el-input v-model="form.remark" maxlength="200" placeholder="如：隔日换药，观察切口"/>
       </el-form-item>
     </el-form>
-    <div class="rounded bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-500">
-      处置类一次一单（本弹框固定开 1 次）。换药、拆线按创面大小选「小/中/大」档，单价不同。
-      开单即生成待缴费账单，患者到收费窗口或自助机缴费后，治疗室才能接单执行；退费请到收费窗口，不要在这里重开一张。
-    </div>
     <template #footer>
       <el-button @click="visible = false">取消</el-button>
       <el-button :loading="saving" type="primary" @click="submit">开单</el-button>
