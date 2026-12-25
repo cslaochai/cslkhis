@@ -1008,18 +1008,6 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
 
     @Override
     public List<StaffScheduleVO> onDutyAt(LocalDateTime at, Integer orgType, Long orgId, Integer staffType) {
-        return onDutyAtInternal(at, orgType, orgId, null, staffType);
-    }
-
-    @Override
-    public List<StaffScheduleVO> onDutyAtByDept(LocalDateTime at, Long deptId, Integer staffType) {
-        // 不传 orgType/orgId：同一科室的行可能落在科室单元(1)与病区单元(2)两种类型上，
-        // 只认 dept_id 才拿得全（急诊护理全挂在病区单元，按科室单元查会整段空）
-        return onDutyAtInternal(at, null, null, deptId, staffType);
-    }
-
-    private List<StaffScheduleVO> onDutyAtInternal(LocalDateTime at, Integer orgType, Long orgId,
-                                                   Long deptId, Integer staffType) {
         LocalDate today = at.toLocalDate();
         LocalTime now = at.toLocalTime();
         // 跨零点班归开始日：凌晨两点在岗的人是「昨天夜班」的那一行，只查今天会查不到责任人
@@ -1031,7 +1019,6 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
                         PublishStatusEnum.PUBLISHED.getCode(), PublishStatusEnum.CHANGED.getCode())
                 .eq(orgType != null, BizSchedule::getOrgType, orgType)
                 .eq(orgId != null, BizSchedule::getOrgId, orgId)
-                .eq(deptId != null, BizSchedule::getDeptId, deptId)
                 .eq(staffType != null, BizSchedule::getStaffType, staffType)
                 .orderByAsc(BizSchedule::getStartTime).orderByAsc(BizSchedule::getId));
         Map<Long, BizShift> shifts = shiftService.mapByIds(shiftIdsOf(rows));
@@ -1496,11 +1483,10 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
         }
         if (StaffDutyStatusEnum.isWorking(schedule.getDutyStatus())) {
             throw new BusinessException("「" + schedule.getEmployeeName() + "」在 " + schedule.getScheduleDate()
-                    + " 已排休息/请假");
+                    + " 当天已有休息/请假安排，不能再接这个班");
         }
         throw new BusinessException("「" + schedule.getEmployeeName() + "」在 " + schedule.getScheduleDate()
-                + " 已经排了班，改成" + StaffDutyStatusEnum.getLabel(schedule.getDutyStatus())
-        );
+                + " 当天已有上班安排，请在该班记录上直接转休或停诊");
     }
 
     /**

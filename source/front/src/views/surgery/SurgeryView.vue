@@ -521,7 +521,7 @@
 import {computed, onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Setting, Warning, View, CircleCheck, CircleClose, Edit, Calendar, Lock, List} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Setting, Warning, View, CircleCheck, CircleClose, Edit, Calendar, Lock, List, VideoPlay} from '@element-plus/icons-vue'
 import {
   cancelOperation,
   confirmOperationSchedule,
@@ -529,6 +529,7 @@ import {
   getOperationRoomList,
   getOperationRoomUtilization,
   getOperationScheduleMatrix,
+  startOperation,
 } from '@/api/inpatientOperation';
 import {getInpatientListPage} from '@/api/inpatient';
 import {getEmployeeList} from '@/api/system';
@@ -694,6 +695,27 @@ const openFinish = (row) => {
   finishRow.value = row;
   finishVisible.value = true;
 };
+// 开台只登记实际开始时间（不改状态）；已开台的行后端 canStart=false，按钮不出现
+const handleStart = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+        `确认 ${row.patientName || ''} 这台已开始？将登记实际开台时间。`,
+        '开台确认',
+        {confirmButtonText: '确认开台', cancelButtonText: '取消', type: 'info'},
+    );
+  } catch (action) {
+    if (action === 'cancel' || action === 'close') return;
+    throw action;
+  }
+  try {
+    await startOperation({applyId: row.id});
+    ElMessage.success('已登记开台时间');
+    await refreshAfterChange();
+  } catch (error) {
+    // 业务错误（未核对/已取消/并发变化）已由全局拦截器提示
+    console.error('开台失败:', error);
+  }
+};
 /** 弹框里任何一次写库之后，列表 + 未完成数 + 打开着的总表都要跟着刷 */
 const refreshAfterChange = async () => {
   await Promise.all([loadList(), loadMatrixIfOpen()]);
@@ -855,6 +877,9 @@ const opActions = (row) => [
   {label: '定版', icon: Lock, type: 'success', show: (row.canConfirm) && (hasPerm('ipd:surgery:confirm')), testid: 'p4-op-confirm', on: () => handleConfirm(row)},
   {label: row.operationStatus === 0 ? '排台' : '改期', icon: row.operationStatus === 0 ? Calendar : Calendar, type: 'primary', show: (row.canSchedule) && (hasPerm('ipd:surgery:schedule')), testid: 'p4-op-schedule', on: () => openSchedule(row)},
   {label: '术前核对', icon: CircleCheck, show: (row.canPreopCheck) && hasPerm('ipd:surgery:preopCheck'), testid: 'p4-op-preopcheck', on: () => openPreopCheck(row)},
+  {label: '开台', icon: VideoPlay, type: 'primary', show: ((row.canStart === true)
+      || (row.canStart === undefined && row.operationStatus === 2 && !row.operationStartTime))
+      && hasPerm('ipd:surgery:start'), testid: 'p4-op-start', on: () => handleStart(row)},
   {label: '登记完成', icon: Plus, show: (row.canFinish) && hasPerm('ipd:surgery:finish'), testid: 'p4-op-finish', on: () => openFinish(row)},
   {label: '修改', icon: Edit, show: (row.canEdit) && hasPerm('ipd:surgery:edit'), testid: 'p4-op-edit', on: () => openApply(row)},
   {label: '取消', icon: CircleClose, show: (row.canCancel) && hasPerm('ipd:surgery:delete'), testid: 'p4-op-cancel', on: () => handleCancel(row)},

@@ -104,7 +104,7 @@ public interface BiMapper {
      *
      * <p>查 {@code biz_fee_daily_summary}（日汇总，约 1000 行/天）而不是明细表——
      * 明细表 23 万行在 128MB 缓冲池下扫一遍 300ms，汇总表 7 天只有 7000 行，3ms。
-     * 汇总由 {@code FeeDailySummaryTrigger} 每 2 分钟从明细整段重算，口径完全同源。
+     * 汇总由 {@code FeeDailySummaryTrigger} 每日低峰按 T+1 滚动重算，口径完全同源。
      */
     @Select("SELECT DATE_FORMAT(f.stat_date, '%m-%d') statDate, ROUND(" + REVENUE_EXPR + ",2) amount, "
             + "ROUND(SUM(CASE WHEN f.encounter_type = 1 THEN f.amount ELSE 0 END),2) outpatientAmount, "

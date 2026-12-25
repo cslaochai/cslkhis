@@ -650,12 +650,26 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
         vo.setSignId(r.getSignId());
         vo.setSignedTime(r.getSignedTime());
         vo.setSignLockHint(signLockHint(r));
+        fillAdmissionNo(vo, r);
         fillDischargeExtra(vo, r);
         fillStructured(r, vo::setStructuredFilled, vo::setStructuredTotal,
                 vo::setStructuredRate, vo::setStructuredRateText, vo::setMissingLabels);
         vo.setElements(elementDetails(r));
         fillButtons(vo::setCanEdit, vo::setCanSubmit, vo::setCanArchive, r.getRecordStatus(), r.getSignStatus());
         return vo;
+    }
+
+    /**
+     * 住院号：任何文书详情都要带。待办、催办里只给了「几床」，没有住院号就分不清同名患者。
+     */
+    private void fillAdmissionNo(InpatientRecordDetailVO vo, BizInpatientRecord r) {
+        if (r.getAdmissionId() == null) {
+            return;
+        }
+        BizAdmission admission = bizAdmissionMapper.selectById(r.getAdmissionId());
+        if (admission != null) {
+            vo.setAdmissionNo(admission.getAdmissionNo());
+        }
     }
 
     /**
@@ -1464,6 +1478,9 @@ public class InpatientRecordServiceImpl extends ServiceImpl<BizInpatientRecordMa
                     draft.getRecordId(), receiverId, "urgent", 24)) {
                 continue;
             }
+            // 再催之前先关掉这份文书名下还没办的旧待办：同一份草稿挂三天就该是「一条待办 + 今天的逾期小时数」，
+            // 不是每天叠一条把收件箱刷成 9 条一样的
+            sysMessageService.closeTodoByBiz(BizTypeEnum.INPAT_DRAFT_OVERDUE.getType(), draft.getRecordId(), 2);
             draft.setOverdueHours(overdueHours);
             InpatDraftOverduePayloadVO payload = new InpatDraftOverduePayloadVO();
             payload.setPatientName(draft.getPatientName());

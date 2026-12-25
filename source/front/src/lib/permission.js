@@ -17,7 +17,7 @@
  * 集合是响应式的：加载成功后模板会重新求值，入口自动出现，不必手动刷新。
  */
 import {computed, ref} from 'vue'
-import {loadMenuTree} from '@/lib/menu-cache'
+import {getUserInfo} from '@/api/system'
 
 /** 当前角色的权限码集合 */
 const permissionSet = ref(new Set())
@@ -33,16 +33,12 @@ let pending = null
 export function loadPermissions(force = false) {
     if (resolved.value && !force) return Promise.resolve(permissionSet.value)
     if (pending && !force) return pending
-    pending = loadMenuTree(force)
-        .then(tree => {
-            const set = new Set()
-            const walk = (nodes) => {
-                for (const node of nodes || []) {
-                    if (node?.permission) set.add(node.permission)
-                    walk(node?.children)
-                }
-            }
-            walk(tree)
+    // 与 v-perm（lib/perm.js）同源：都取 /auth/info 的 permissions。
+    // 该集合不过滤 is_visible，按钮行也算进来；早先拿可见菜单树递归收集，
+    // 252 个 is_visible=0 的按钮码永远收集不到，权限内的按钮被一律判成无权
+    pending = getUserInfo()
+        .then(res => {
+            const set = new Set((res?.data?.permissions || []).filter(Boolean))
             permissionSet.value = set
             resolved.value = true
             return set

@@ -231,8 +231,14 @@ const submitSafety = async () => {
     ElMessage.success('该时段核查已签核（签过即不可改）');
     safetyForm.phase = 0;
     safetyForm.items = [];
+    // 异常说明只属于刚提交的这一轮，不清会残留到下一轮表单
+    safetyForm.note = '';
     emit('saved');
     await loadSafetyCards(safetyTarget.value.id);
+    // 三个时段全部签满后自动关弹框；没签满则留在卡片页继续签下一轮
+    if (safetyCards.value.length > 0 && safetyCards.value.every((card) => card.signed)) {
+      visible.value = false;
+    }
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
     
   } finally {

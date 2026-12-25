@@ -81,7 +81,7 @@
               filterable
               multiple
               :no-data-text="assistantEmptyText"
-              :placeholder="assistantRequired ? '必选（三/四级手术至少 1 名助手）' : '可选（一/二级手术允许单人主刀）'"
+              :placeholder="assistantRequired ? '必选（二级及以上手术至少 1 名助手）' : '可选（一级手术允许单人主刀）'"
           >
             <el-option
                 v-for="e in assistantList"
@@ -245,8 +245,8 @@ const legacyAssistantName = computed(() => {
   const row = scheduleTarget.value;
   return row && !row.assistantIds && row.assistantName ? row.assistantName : '';
 });
-// 三、四级手术必须有助手（后端 schedule 同口径校验）；一、二级允许单人主刀
-const assistantRequired = computed(() => Number(scheduleTarget.value?.operationLevel) >= 3);
+// 二级及以上手术必须有助手（后端 schedule 同口径校验）；一级允许单人主刀
+const assistantRequired = computed(() => Number(scheduleTarget.value?.operationLevel) >= 2);
 
 const scheduleForm = reactive({
   operationRoom: '',
@@ -297,7 +297,7 @@ const submitSchedule = async () => {
     return;
   }
   if (assistantRequired.value && !scheduleForm.assistantIds.length) {
-    ElMessage.warning('三/四级手术至少需要 1 名助手');
+    ElMessage.warning('二级及以上手术至少需要 1 名助手');
     return;
   }
   scheduleSubmitting.value = true;

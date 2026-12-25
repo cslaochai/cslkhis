@@ -38,8 +38,11 @@ spring:
       connection-timeout: 30000
       idle-timeout: 600000
       max-lifetime: 1800000
-      maximum-pool-size: 10
-      minimum-idle: 5
+      # 10 个连接只够一个人点页面。simlab 全速造数时一轮并发十几二十个写请求，
+      # 第 11 个起在池里排队，排满 connection-timeout(30s) 抛超时 —— 前端看到的就是
+      # "请求超时，请稍后重试"，而 HIS 日志里一条慢 SQL 都没有。
+      maximum-pool-size: 30
+      minimum-idle: 10
       connection-test-query: SELECT 1
       # 连接池 MXBean：不开则 hikaricp_connections_* 指标一个都不出现，看板空白且零报错
       register-mbeans: false

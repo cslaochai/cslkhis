@@ -11,14 +11,10 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 
 /**
- * 费用日汇总维护调度：每 2 分钟重算「今天 + 昨天」，顺便补齐历史缺口。
+ * 费用日汇总 T+1 调度：每日低峰重算昨天及最近滚动窗口。
  *
- * <p><b>为什么只重算这两天</b>：收费只可能落在今天；昨天用来兜跨天边界
- * （23:58 记的账，00:00 那轮重算时可能还没提交完）。更早的日期不会再变。
- *
- * <p><b>为什么要把历史补齐</b>：本表是新加的，冷启动时里面是空的，而看板要查近 30 日。
- * 每轮最多补 {@code backfill-days} 天，避免启动时长时间占 IO，几轮之后自动补齐，
- * 补齐后这段逻辑变成空转。
+ * <p>滚动窗口用于兜底跨日退款、红冲、支付/医保渠道延迟回调。白天不做全天
+ * {@code INSERT ... SELECT}，避免汇总扫描与收费写事务争用费用行锁。
  */
 @Slf4j
 @Component
@@ -27,43 +23,35 @@ public class FeeDailySummaryTrigger {
 
     private final FeeDailySummaryService feeDailySummaryService;
 
-    /**
-     * 开关。压测需要完整明细口径时可置 false。
-     */
     @Value("${his.fee.summary.enabled:true}")
     private boolean enabled;
 
     /**
-     * 每轮最多补多少天历史（冷启动用）。
-     *
-     * <p>默认 20 天：87 天的存量补齐在 5 轮内完成（约 12 分钟），每轮约 26 秒，
-     * 不会长时间占住 IO。补齐后本轮次变成空转。
+     * 从昨天向前滚动重算的天数。
      */
-    @Value("${his.fee.summary.backfill-days:20}")
-    private int backfillDays;
+    @Value("${his.fee.summary.rebuild-days:7}")
+    private int rebuildDays;
 
     /**
-     * 每 2 分钟一轮：先补历史缺口，再重算今天和昨天。
-     *
-     * <p>initialDelay 30 秒，等应用跑完启动自检再开始，别和启动预热抢 IO。
+     * 默认 02:10：避开 00:10 日结和 01:00 归档高峰。
      */
-    @Scheduled(initialDelay = 30000L, fixedDelay = 120000L)
-    public void rebuild() {
+    @Scheduled(cron = "${his.fee.summary.cron:0 10 2 * * ?}")
+    public void nightlyRebuild() {
         if (!enabled) {
             return;
         }
         try {
             SystemOperatorContext.bindSystemTask();
-            int filled = feeDailySummaryService.backfill(backfillDays);
-            LocalDate today = LocalDate.now();
-            feeDailySummaryService.rebuildDay(today);
-            feeDailySummaryService.rebuildDay(today.minusDays(1));
-            if (filled > 0) {
-                log.info("[费用日汇总] 本轮补齐 {} 天，已重算今天({})与昨天", filled, today);
+            LocalDate yesterday = LocalDate.now().minusDays(1);
+            int days = Math.max(1, rebuildDays);
+            int rows = 0;
+            for (int i = 0; i < days; i++) {
+                rows += feeDailySummaryService.rebuildDay(yesterday.minusDays(i));
             }
+            log.info("[费用日汇总] 夜间滚动重算完成，{} 天，汇总 {} 行，截止日期 {}",
+                    days, rows, yesterday);
         } catch (Exception e) {
-            // 汇总失败不能带崩定时线程，下一轮继续
-            log.error("[费用日汇总] 重算失败：{}", e.getMessage(), e);
+            log.error("[费用日汇总] 夜间重算失败：{}", e.getMessage(), e);
         } finally {
             SystemOperatorContext.clear();
         }

@@ -30,6 +30,15 @@ public interface SysMenuService {
     List<MenuVO> userMenus();
 
     /**
+     * 当前登录人**当前角色**拿到的全部权限码（含 is_visible=0 的按钮行）。
+     *
+     * <p>与 {@link #userMenus()} 的差别只有一个：不过滤 is_visible。侧栏只该出现可见菜单，
+     * 但「能不能点这个按钮」跟菜单是否显示无关——按钮行绝大多数是隐藏的（252/488），
+     * 用可见菜单树算出来的权限集必然缺按钮码，前端就会把权限内能做的事判成无权。
+     */
+    List<String> userPerms();
+
+    /**
      * @return 面向用户的操作结果文案（新增/修改两条路文案不同）
      */
     String upsert(MenuUpsertDTO upsertDTO);

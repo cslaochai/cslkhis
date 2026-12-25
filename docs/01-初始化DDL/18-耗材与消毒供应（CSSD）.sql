@@ -162,7 +162,7 @@ CREATE TABLE `biz_cssd_pack` (
   `apply_time` datetime COMMENT '申请时间',
   `sign_by` varchar(64) COMMENT '签收人',
   `sign_time` datetime COMMENT '签收时间',
-  `sterilize_method` tinyint NOT NULL DEFAULT '1' COMMENT '灭菌方式（1-高压蒸汽 2-环氧乙烷 3-低温等离子）',
+  `sterilize_method` tinyint DEFAULT NULL COMMENT '灭菌方式（1-高压蒸汽 2-环氧乙烷 3-低温等离子；空=待供应室灭菌节点确定）',
   `status` tinyint NOT NULL COMMENT '包状态（0-待回收 1-已回收 2-清洗中 3-已打包 4-灭菌中 5-待发放 6-已发放 7-已签收）',
   `source_type` tinyint NOT NULL DEFAULT '0' COMMENT '来源单据类型（0-无来源单据 1-手术申请 2-供应室直收）',
   `source_id` bigint COMMENT '来源单据ID（手术申请单ID）',

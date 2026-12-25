@@ -541,7 +541,8 @@ const routes = [
                 component: () => import('@/views/finance/FinanceView.vue'),
                 meta: {title: '财务管理', standalone: true}
             },
-            {path: 'insurance', name: 'Insurance', component: () => import('@/views/insurance/InsuranceView.vue')},
+            // 医保结算：结算清单 / 出院前复核 / 对账差异 三个页签同页（见 InsuranceSettleView）
+            {path: 'insurance', name: 'Insurance', component: () => import('@/views/insurance/InsuranceSettleView.vue')},
             {
                 // 对账差异台账：账期差异逐笔留存（待办只是提醒，本页是底账）
                 path: 'insurance/reconcile-diffs',
@@ -559,9 +560,10 @@ const routes = [
                 component: () => import('@/views/insurance/InsuranceDeductView.vue')
             },
             {
+                // 门诊慢特病：患者备案 / 病种目录 两个页签同页（见 InsuranceChronicTabView）
                 path: 'insurance-chronic',
                 name: 'InsuranceChronic',
-                component: () => import('@/views/insurance/InsuranceChronicView.vue')
+                component: () => import('@/views/insurance/InsuranceChronicTabView.vue')
             },
             {
                 path: 'chronic-catalog',
@@ -594,9 +596,10 @@ const routes = [
                 component: () => import('@/views/payment-txn/PaymentTxnView.vue')
             },
             {
+                // 医保基础配置：政策参数 / 目录对照 两个页签同页（见 InsuranceConfigView）
                 path: 'insurance-policy',
                 name: 'InsurancePolicy',
-                component: () => import('@/views/insurance-policy/InsurancePolicyView.vue')
+                component: () => import('@/views/insurance/InsuranceConfigView.vue')
             },
             {
                 path: 'revisit-policy',
@@ -937,9 +940,10 @@ const routes = [
                 meta: {title: 'BI 驾驶舱'}
             },
             {
+                // DRG/DIP：入组模拟 / DIP 模拟 / 结算测算 / 权重费率 四个页签同页（见 DrgTabView）
                 path: 'drgsim',
                 name: 'GroupSim',
-                component: () => import('@/views/drg/GroupSimView.vue'),
+                component: () => import('@/views/drg/DrgTabView.vue'),
                 meta: {title: '医保付费测算'}
             },
             {

@@ -630,7 +630,7 @@ CREATE TABLE `biz_inpatient_order` (
   `stop_reason` varchar(200) COMMENT '停止原因',
   `order_status` tinyint NOT NULL DEFAULT '1' COMMENT '医嘱状态（1-待校对 2-已校对 3-执行中 4-已完成 5-已停止 6-已作废 7-已退回）',
   `is_urgent` tinyint NOT NULL DEFAULT '0' COMMENT '是否加急（0-否 1-是）',
-  `source` tinyint NOT NULL DEFAULT '1' COMMENT '医嘱来源（1-医生 2-模板 3-组套）',
+  `source` tinyint NOT NULL DEFAULT '1' COMMENT '医嘱来源（1-医生 2-模板 3-组套 4-临床路径）',
   `create_by` varchar(64) NOT NULL COMMENT '创建人',
   `create_time` datetime NOT NULL DEFAULT (now()) COMMENT '创建时间',
   `update_by` varchar(64) NOT NULL COMMENT '更新人',

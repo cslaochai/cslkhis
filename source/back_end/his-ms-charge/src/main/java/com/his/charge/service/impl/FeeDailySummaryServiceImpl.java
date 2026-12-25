@@ -29,40 +29,4 @@ public class FeeDailySummaryServiceImpl implements FeeDailySummaryService {
         mapper.deleteByDate(statDate);
         return mapper.insertDay(statDate);
     }
-
-    @Override
-    public int backfill(int maxDays) {
-        LocalDate today = LocalDate.now();
-        LocalDate last = mapper.maxStatDate();
-        LocalDate start = last != null ? last.plusDays(1) : mapper.minFeeDate();
-        if (start == null || start.isAfter(today)) {
-            return 0;
-        }
-        int done = 0;
-        LocalDate cursor = start;
-        while (done < maxDays && !cursor.isAfter(today)) {
-            rebuildDay(cursor);
-            cursor = cursor.plusDays(1);
-            done++;
-        }
-        return done;
-    }
-
-    @Override
-    public int backfillAll() {
-        LocalDate today = LocalDate.now();
-        LocalDate start = mapper.minFeeDate();
-        if (start == null) {
-            return 0;
-        }
-        int done = 0;
-        LocalDate cursor = start;
-        while (!cursor.isAfter(today)) {
-            rebuildDay(cursor);
-            cursor = cursor.plusDays(1);
-            done++;
-        }
-        log.info("[费用日汇总] 全量补齐 {} 天（{} → {}）", done, start, today);
-        return done;
-    }
 }

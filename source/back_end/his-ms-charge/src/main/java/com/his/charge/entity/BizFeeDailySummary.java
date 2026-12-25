@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
  * 费用日汇总：按日 × 科室 × 项目类型 × 就诊类型预聚合。
  *
  * <p>派生数据，不是业务实体——没有 del_flag，维护时按天整段物理重算
- * （{@code FeeDailySummaryTrigger}），不做软删。
+ * （日终调度或手动重算），不做软删。
  */
 @Data
 @TableName("biz_fee_daily_summary")

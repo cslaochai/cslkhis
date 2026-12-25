@@ -51,9 +51,9 @@ public class AntibioticAuthUpsertDTO {
     private LocalDate expireDate;
 
     /**
-     * 状态（1-有效 2-暂停 3-取消）
+     * 状态（1-有效 3-取消；2 是已废弃档位，法规无「暂停」这一处置）
      */
-    @AllowedValues(values = {"1", "2", "3"}, message = "状态取值不合法")
+    @AllowedValues(values = {"1", "3"}, message = "授权状态取值不合法")
     private Integer status;
 
     /**
@@ -67,7 +67,7 @@ public class AntibioticAuthUpsertDTO {
     private String authorizeOrg;
 
     /**
-     * 暂停/取消原因（status=2/3 时必填）
+     * 取消原因（status=3 时必填）
      */
     private String revokeReason;
 

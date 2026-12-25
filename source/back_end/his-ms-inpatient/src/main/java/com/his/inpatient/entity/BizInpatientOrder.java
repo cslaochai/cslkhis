@@ -257,7 +257,7 @@ public class BizInpatientOrder extends BaseEntity implements Serializable {
     private Integer isUrgent;
 
     /**
-     * 医嘱来源：1-医生 2-模板 3-组套
+     * 医嘱来源：1-医生 2-模板 3-组套 4-临床路径
      */
     private Integer source;
 }

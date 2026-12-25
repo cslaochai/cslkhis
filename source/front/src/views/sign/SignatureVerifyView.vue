@@ -135,12 +135,12 @@
 
       <div v-loading="signLoading" class="p-4">
         <el-table :data="signList" border data-testid="p5-sign-table" size="small" data-fill-table :height="tableMaxHeight">
-          <el-table-column label="签名编号" width="170">
+          <el-table-column label="签名编号" width="160">
             <template #default="{ row }">
               <span class="text-xs font-medium text-slate-700">{{ row.signNo }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="对象" min-width="210">
+          <el-table-column label="对象" min-width="200">
             <template #default="{ row }">
               <div class="text-xs">{{ row.bizTypeText }} · {{ row.bizNo || '' }}</div>
               <div class="text-xs text-slate-400">{{ row.patientName || '' }}<span
@@ -153,19 +153,19 @@
               <div class="text-xs text-slate-400">第 {{ row.chainNo }} 次</div>
             </template>
           </el-table-column>
-          <el-table-column label="签名人" width="130">
+          <el-table-column label="签名人" width="120">
             <template #default="{ row }">
               <div class="text-xs">{{ row.signerName || '' }}</div>
               <div class="text-xs text-slate-400">{{ row.signerDeptName || '' }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="摘要" min-width="170">
+          <el-table-column label="摘要" min-width="150">
             <template #default="{ row }">
               <span :data-testid="`p5-sign-row-digest-${row.signNo}`"
                     class="font-mono text-xs text-slate-600">{{ row.contentDigestShort || '' }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="签名时间" width="170">
+          <el-table-column label="签名时间" width="165">
             <template #default="{ row }">
               <span class="text-xs">{{ row.signedTime || '' }}</span>
             </template>
@@ -179,7 +179,7 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="验签" width="110">
+          <el-table-column label="验签" width="100">
             <template #default="{ row }">
               <el-tag :data-testid="`p5-sign-row-verify-${row.signNo}`" :type="verifyTag(row.verifyStatus)"
                       size="small">

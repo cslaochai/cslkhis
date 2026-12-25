@@ -174,12 +174,12 @@
                             title="为该医生该日补班"
                             @click="handlePanelCellAdd(row, d)">加排班
                     </button>
-                    <!-- 「标休」：当天没排班也能显式记一笔休息/请假——「没排」和「有意休」在考勤上不是一回事 -->
+                    <!-- 「标休」：已有排班行带原班转休；空格子显式记一笔休息/请假——「没排」和「有意休」在考勤上不是一回事 -->
                     <button v-if="d >= todayStr" v-perm="'outpatient:schedule:add'"
                             :data-testid="`panel-rest-add-${row.doctorId}-${d}`"
                             class="absolute right-14 top-0.5 z-20 cursor-pointer rounded border border-slate-300 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium leading-4 text-slate-500 opacity-0 transition-opacity duration-150 group-hover/cell:opacity-100 hover:bg-slate-100"
-                            title="为该医生该日标休息/请假"
-                            @click="handlePanelCellAddRest(row, d)">标休
+                            :title="cellsFor(row, d).length ? '转休息/请假/培训/停班' : '为该医生该日标休息/请假'"
+                            @click="handlePanelCellRestOrAdd(row, d)">标休
                     </button>
                     <div :class="['flex flex-col gap-1', d >= todayStr ? 'mt-6' : '']">
                       <template v-for="s in cellsFor(row, d)" :key="s.id || ('ss-' + s.staffScheduleId)">
@@ -224,12 +224,17 @@
                             </span>
                           </div>
                           <div v-if="d >= todayStr"
-                               class="mt-1 flex justify-end opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+                               class="mt-1 flex justify-end gap-x-2 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
                             <button v-perm="'outpatient:schedule:add'"
                                     :data-testid="`panel-orphan-fill-${row.doctorId}-${d}`"
                                     class="cursor-pointer text-[13px] font-medium text-amber-700"
                                     title="为该医生该日补排号源（会复用已有的出勤事实）"
                                     @click.stop="handlePanelCellAdd(row, d)">补排号源</button>
+                            <button v-perm="'outpatient:schedule:edit'"
+                                    :data-testid="`panel-orphan-rest-${row.doctorId}-${d}`"
+                                    class="cursor-pointer text-[13px] text-slate-500"
+                                    title="转休息/请假/培训/停班"
+                                    @click.stop="handlePanelCellRest(s)">休</button>
                           </div>
                         </div>
                         <!-- 号源/出诊行（原有渲染） -->
@@ -1184,6 +1189,15 @@ const handlePanelCellAddRest = (row, date) => {
     remark: '',
   };
   restEditVisible.value = true;
+};
+/** 格子标休分流：已有排班行带原班 id 转休（后端联动停诊号源），空格子才新增一笔休息事实 */
+const handlePanelCellRestOrAdd = (row, date) => {
+  const existing = cellsFor(row, date)[0];
+  if (existing) {
+    handlePanelCellRest(existing);
+  } else {
+    handlePanelCellAddRest(row, date);
+  }
 };
 /** 本周排班总览：六张置顶卡片（随上周/下周切换联动，口径 = 当前科室筛选 × 面板所在周） */
 const panelStats = computed(() => {

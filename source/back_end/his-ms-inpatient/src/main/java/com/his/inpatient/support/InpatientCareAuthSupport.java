@@ -6,6 +6,7 @@ import com.his.common.exception.BusinessException;
 import com.his.common.utils.UserUtils;
 import com.his.inpatient.entity.BizAdmission;
 import com.his.inpatient.vo.InpatientVO;
+import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.WardDutyQueryFacadeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,18 +30,51 @@ import java.util.Set;
 public class InpatientCareAuthSupport {
 
     private final WardDutyQueryFacadeService wardDutyQueryFacadeService;
+    private final DeptScopeService deptScopeService;
+
+    /**
+     * 医嘱读闸：医师限本人主管/医疗组；科主任与护理岗按科室数据范围；其他持码岗位走科室权限。
+     */
+    public void assertOrderReadable(BizAdmission admission) {
+        CurrentUser user = requireUser();
+        String role = user.getCurrentRole();
+        if (InpatientOpsRoleConst.CHIEF_DOCTOR.equals(role)
+                || InpatientOpsRoleConst.BED_OPS_ROLES.contains(role)
+                || !InpatientOpsRoleConst.DISCHARGE_ROLES.contains(role)) {
+            deptScopeService.assertDeptAccessible(admission.getDeptId());
+            return;
+        }
+        assertCareMembership(admission, user);
+    }
 
     /**
      * 医嘱新增、修改、停止、作废的统一归属闸。
      */
     public void assertOrderWritable(BizAdmission admission) {
+        CurrentUser user = requireUser();
+        String role = user.getCurrentRole();
+        if (InpatientOpsRoleConst.CHIEF_DOCTOR.equals(role)) {
+            deptScopeService.assertDeptAccessible(admission.getDeptId());
+            return;
+        }
+        if (InpatientOpsRoleConst.BED_OPS_ROLES.contains(role)) {
+            throw new BusinessException(403, "护理岗只负责医嘱校对与执行，不能开立或停止医嘱");
+        }
+        if (!InpatientOpsRoleConst.DISCHARGE_ROLES.contains(role)) {
+            throw new BusinessException(403, "当前岗位不能处理住院医嘱");
+        }
+        assertCareMembership(admission, user);
+    }
+
+    private CurrentUser requireUser() {
         CurrentUser user = UserUtils.getCurrentUser();
         if (user == null) {
             throw new BusinessException("当前用户信息不存在");
         }
-        if (InpatientOpsRoleConst.CHIEF_DOCTOR.equals(user.getCurrentRole())) {
-            return;
-        }
+        return user;
+    }
+
+    private void assertCareMembership(BizAdmission admission, CurrentUser user) {
         Long employeeId = user.getEmployeeId();
         if (employeeId == null) {
             throw new BusinessException(403, "当前账号未绑定员工，不能处理住院医嘱");

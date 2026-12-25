@@ -549,6 +549,13 @@ public class OperationApplyVO implements Serializable {
     private Boolean canFinish;
 
     /**
+     * 可否开台（术前核对完成且尚未登记实际开始时间）。
+     * 开台只写 operation_start_time、不改状态，所以已开台后状态仍是「术前核对完成」，
+     * 必须用开始时间是否为空再收一道，避免按钮重复出现。
+     */
+    private Boolean canStart;
+
+    /**
      * 可否取消（待排期 / 已排期）
      */
     private Boolean canCancel;

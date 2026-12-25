@@ -364,6 +364,11 @@ export function getUserMenus() {
     return request.get('/system/menu/userMenus')
 }
 
+// 当前角色的权限码（含 is_visible=0 的按钮行）：前端 hasPermission / v-perm 的唯一来源
+export function getUserPerms() {
+    return request.get('/system/menu/userPerms')
+}
+
 // 获取菜单详情
 export function getMenuDetail(id) {
     return request.get('/system/menu/getById', {params: {menuId: id}})

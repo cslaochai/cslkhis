@@ -57,6 +57,16 @@ public class MenuController {
     }
 
     /**
+     * 当前登录岗位拿到的权限码（含隐藏按钮行）。
+     * 前端 hasPermission / v-perm 只认这一份，不再从可见菜单树里推。
+     */
+    @Operation(summary = "获取当前用户权限码")
+    @GetMapping("/userPerms")
+    public Result<List<String>> userPerms() {
+        return Result.success(sysMenuService.userPerms());
+    }
+
+    /**
      * 新增或修改菜单节点：入参带主键走修改，不带走新增，返回结果文案。
      * 用于菜单管理页新增/修改弹框保存。
      */

@@ -452,6 +452,18 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         vo.setGenderText(SysGenderEnum.getLabel(vo.getGender()));
         vo.setPreopCheckItemsText(OperationCheckItems.summaryText(vo.getPreopCheckItems()));
 
+        // 卡片操作开关与手术排期 decorate 同口径：核对要求已定版（急诊豁免占位），
+        // 开台要求已核对且未写开始时间，完成要求已核对。权限码仍由前端按钮与后端写接口各拦一道。
+        boolean mineScheduled = Objects.equals(OperationApplyStatusEnum.SCHEDULED.getCode(), vo.getOperationStatus());
+        boolean mineChecked = Objects.equals(OperationApplyStatusEnum.PREOP_CHECKED.getCode(), vo.getOperationStatus());
+        int mineStage = vo.getScheduleStage() == null
+                ? OperationScheduleStageEnum.UNSCHEDULED.getCode() : vo.getScheduleStage();
+        boolean mineEmergency = Objects.equals(YesOrNoEnum.YES.getCode(), vo.getIsEmergency());
+        vo.setCanPreopCheck(mineScheduled
+                && (Objects.equals(OperationScheduleStageEnum.CONFIRMED.getCode(), mineStage) || mineEmergency));
+        vo.setCanStart(mineChecked && vo.getOperationStartTime() == null);
+        vo.setCanFinish(mineChecked);
+
         if (vo.getPlannedStartTime() != null) {
             vo.setPlannedTimeText(vo.getPlannedEndTime() == null
                     ? vo.getPlannedStartTime().format(DateFormats.TIME_MINUTE)
@@ -1251,10 +1263,10 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                         start, end, entity.getId(), personGap);
             }
         }
-        // 三、四级手术必须有助手：一、二级（包皮环切、膀胱镜检等）允许单人主刀
+        // 二级及以上手术必须有助手：一级（包皮环切、体表肿物切除等）允许单人主刀
         if (isAssistantRequired(entity.getOperationLevel()) && !TextUtil.hasText(entity.getAssistantIds())) {
             throw new BusinessException("手术单 " + entity.getApplyNo()
-                    + " 是三/四级手术，至少需要 1 名助手，请选择助手后再排台");
+                    + " 缺助手，二级及以上手术至少需要 1 名助手，请选择助手后再排台");
         }
         entity.setAnesthetistId(dto.getAnesthetistId());
         entity.setAnesthetistName(employeeNameOf(dto.getAnesthetistId()));
@@ -1621,17 +1633,17 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     }
 
     /**
-     * 三、四级手术必须有助手。
+     * 二级及以上手术必须有助手。
      *
-     * <p>一、二级（包皮环切、膀胱镜检等）允许单人主刀，助手不强制；三、四级开腹/开胸/开颅
-     * 类手术单人无法完成，排台与定版都必须至少 1 名助手。
+     * <p>一级（包皮环切、体表肿物切除等）允许单人主刀，助手不强制；二级起步的术式无一能靠
+     * 单人完成开野与配合，排台、定版、术前核对都必须至少 1 名助手。
      */
     private boolean isAssistantRequired(Integer operationLevel) {
-        return operationLevel != null && operationLevel >= 3;
+        return operationLevel != null && operationLevel >= 2;
     }
 
     /**
-     * 手术团队派齐校验：巡回护士、洗手（器械）护士每台必填，三、四级手术必须有助手。
+     * 手术团队派齐校验：巡回护士、洗手（器械）护士每台必填，二级及以上手术必须有助手。
      *
      * <p>依据手术安全核查制度，手术医师、麻醉医师、手术室护士三方在场才允许开台；
      * 「待派」的台次不允许定版对外承诺，也不允许做术前核对（核对的就是这三方是否到位）。
@@ -2152,6 +2164,8 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         vo.setCanSchedule(pending || scheduled);
         vo.setCanPreopCheck(scheduled);
         vo.setCanFinish(checked);
+        // 开台不改状态（只落实际开始时间），已写过开始时间的不能再开；与 start() 守卫同口径
+        vo.setCanStart(checked && vo.getOperationStartTime() == null);
         vo.setCanCancel(pending || scheduled);
         Integer approval = vo.getApprovalStatus() == null ? OperationApprovalStatusEnum.PENDING.getCode() : vo.getApprovalStatus();
         Integer stage = vo.getScheduleStage() == null ? OperationScheduleStageEnum.UNSCHEDULED.getCode() : vo.getScheduleStage();

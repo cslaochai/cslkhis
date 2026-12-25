@@ -24,14 +24,15 @@ public class OperationRoomEquipmentController {
 
     private final OperationRoomEquipmentService operationRoomEquipmentService;
 
-    @PreAuthorize("hasAnyAuthority('ipd:surgery:list', 'ipd:surgery:add', 'ipd:anesthesia:list')")
+    @PreAuthorize("hasAnyAuthority('ipd:surgery:list', 'ipd:surgery:roomEquipment', 'ipd:anesthesia:list')")
     @Operation(summary = "按手术间列出装备清单")
     @GetMapping("/listByRoom")
     public Result<List<OperationRoomEquipmentVO>> listByRoom(@RequestParam Long roomId) {
         return Result.success(operationRoomEquipmentService.listByRoom(roomId));
     }
 
-    @PreAuthorize("hasAuthority('ipd:surgery:add')")
+    // 清单归口手术室（护士）与设备科（设备与供应室管理员）维护；系统管理员、医师、麻醉医师不持此码
+    @PreAuthorize("hasAuthority('ipd:surgery:roomEquipment')")
     @Operation(summary = "整份替换手术间装备清单")
     @PostMapping("/saveBatch")
     public Result<Integer> saveBatch(@RequestBody @Valid OperationRoomEquipmentSaveDTO dto) {

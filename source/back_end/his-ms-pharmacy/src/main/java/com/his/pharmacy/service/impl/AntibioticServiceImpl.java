@@ -243,10 +243,20 @@ public class AntibioticServiceImpl extends ServiceImpl<BizAntibioticAliasMapper,
         auth.setAuthDate(dto.getAuthDate());
         auth.setExpireDate(dto.getExpireDate());
         auth.setStatus(status);
-        // 授权人 = 签发人：前端只读带出当前登录人，接口直调也不能留空（谁签发谁留名）
-        auth.setAuthorizer(TextUtil.hasText(dto.getAuthorizer()) ? dto.getAuthorizer().trim()
-                : UserUtils.getCurrentUser().getRealName());
-        auth.setAuthorizeOrg(TextUtil.hasText(dto.getAuthorizeOrg()) ? dto.getAuthorizeOrg().trim() : null);
+        // 授权人/部门 = 签发时盖的章：新建必填（缺则取当前登录人），修改不回写。
+        // 否则换个人点「取消」，这条授权的签发人就被改成操作人了，台账失真。
+        if (dto.getId() == null) {
+            auth.setAuthorizer(TextUtil.hasText(dto.getAuthorizer()) ? dto.getAuthorizer().trim()
+                    : UserUtils.getCurrentUser().getRealName());
+            auth.setAuthorizeOrg(TextUtil.hasText(dto.getAuthorizeOrg()) ? dto.getAuthorizeOrg().trim() : null);
+        } else {
+            if (!TextUtil.hasText(auth.getAuthorizer()) && TextUtil.hasText(dto.getAuthorizer())) {
+                auth.setAuthorizer(dto.getAuthorizer().trim());
+            }
+            if (!TextUtil.hasText(auth.getAuthorizeOrg()) && TextUtil.hasText(dto.getAuthorizeOrg())) {
+                auth.setAuthorizeOrg(dto.getAuthorizeOrg().trim());
+            }
+        }
         auth.setRevokeReason(TextUtil.hasText(dto.getRevokeReason()) ? dto.getRevokeReason().trim() : null);
         auth.setRemark(TextUtil.hasText(dto.getRemark()) ? dto.getRemark().trim() : null);
 

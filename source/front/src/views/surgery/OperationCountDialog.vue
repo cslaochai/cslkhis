@@ -188,5 +188,14 @@ watch(visible, async (v) => {
 const onSaved = async () => {
   await load();
   emit('saved');
+  // 三轮全部登记完（没有可再登记的阶段）后稍作停留展示终态表格，再自动关闭外层；
+  // 前两轮提交后外层保留，护士直接再点「登记清点」进下一阶段。
+  const s = sheet.value;
+  if (s && Number(s.phase) >= 3
+      && !s.canCountBefore && !s.canCountClosure && !s.canCountFinal) {
+    window.setTimeout(() => {
+      if (sheet.value === s) visible.value = false;
+    }, 900);
+  }
 };
 </script>

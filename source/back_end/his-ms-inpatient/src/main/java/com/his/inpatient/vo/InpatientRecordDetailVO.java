@@ -94,6 +94,11 @@ public class InpatientRecordDetailVO implements Serializable {
      */
     private String bedNo;
 
+    /**
+     * 住院号（住院登记流水号，与患者编号不是一回事：床号+住院号才够定位一次住院）
+     */
+    private String admissionNo;
+
     // 文书本体
 
     /**

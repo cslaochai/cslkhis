@@ -66,6 +66,12 @@ public class CssdDTO {
         private Long packId;
 
         /**
+         * 灭菌方式:1-高压蒸汽 2-环氧乙烷 3-低温等离子（推进到灭菌节点必填，由供应室在此确定）
+         */
+        @AllowedValues(values = {"1", "2", "3"}, message = "灭菌方式取值不合法")
+        private Integer sterilizeMethod;
+
+        /**
          * 灭菌锅次（推进到灭菌节点必填）
          */
         private String sterilizerNo;

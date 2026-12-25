@@ -39,7 +39,7 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
      * 只有这三个：工作台 101 / 统一待办 29654 / 急诊值班表 29605。
      * 门户下其余菜单仍严格按 sys_role_menu 判定 —— 例如「我的排班」9210000000000015001
      * 是护士本人的班次（nursing:schedule:self），曾被旧逻辑「门户下的子菜单全补给每个人」
-     * 摊给了所有角色：医务科管理员侧栏出现「我的排班」，点进去接口 403。
+     * 摊给了所有角色：医务部主任侧栏出现「我的排班」，点进去接口 403。
      */
     private static final Set<Long> PORTAL_ALWAYS_ENTRY_IDS = Set.of(101L, 29654L, 29605L);
 
@@ -70,6 +70,23 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
                 : sysMenuMapper.selectMenusByEmployeeId(user.getEmployeeId());
         List<MenuVO> voList = mergeWithPortalEntries(menus).stream().map(this::toVO).collect(Collectors.toList());
         return buildMenuTree(voList, 0L);
+    }
+
+    /**
+     * 权限码集合只认「拿到了哪些码」，与是否显示在侧栏无关：不过滤 is_visible，
+     * 也不合并门户固定入口（那是侧栏入口，不是动作权限）。
+     */
+    @Override
+    public List<String> userPerms() {
+        CurrentUser user = UserUtils.getCurrentUser();
+        if (Objects.isNull(user)) {
+            return Collections.emptyList();
+        }
+        String roleCode = user.getCurrentRole();
+        List<String> perms = TextUtil.hasText(roleCode)
+                ? sysMenuMapper.selectPermsByEmployeeIdAndRole(user.getEmployeeId(), roleCode)
+                : sysMenuMapper.selectPermsByEmployeeId(user.getEmployeeId());
+        return perms.stream().filter(TextUtil::hasText).distinct().sorted().collect(Collectors.toList());
     }
 
     /**

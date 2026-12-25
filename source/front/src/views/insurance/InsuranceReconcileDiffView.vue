@@ -70,12 +70,9 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column align="center" fixed="right" label="操作" width="64">
+        <el-table-column align="center" fixed="right" label="操作" width="110">
           <template #default="{row}">
-            <el-button v-if="row.handleStatus === 0 && canHandle" link type="primary" @click="openHandle(row)">
-              处理
-            </el-button>
-            <span v-else class="text-xs text-slate-400" :title="row.handleRemark || ''">—</span>
+            <OpCell :actions="opActions(row)"/>
           </template>
         </el-table-column>
         <template #empty>
@@ -89,15 +86,19 @@
       </div>
     </el-card>
 
+    <InsuranceReconcileDiffDetail v-model="detailVisible" :row="detailRow"/>
     <InsuranceReconcileDiffEdit v-model="editVisible" :row="editRow" @saved="refreshAll"/>
   </div>
 </template>
 
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue'
+import {View} from '@element-plus/icons-vue'
 import {getReconcileDiffList} from '@/api/settlement'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
 import {hasPerm} from '@/lib/perm'
+import OpCell from '@/components/his/OpCell.vue'
+import InsuranceReconcileDiffDetail from './InsuranceReconcileDiffDetail.vue'
 import InsuranceReconcileDiffEdit from './InsuranceReconcileDiffEdit.vue'
 
 const STATUS_OPTIONS = [
@@ -122,6 +123,8 @@ const pageNum = ref(1)
 const pageSize = ref(DEFAULT_PAGE_SIZE)
 const editVisible = ref(false)
 const editRow = ref(null)
+const detailVisible = ref(false)
+const detailRow = ref(null)
 
 const searchForm = reactive({billDate: '', handleStatus: 'ALL', diffType: 'ALL', settleNo: ''})
 
@@ -189,6 +192,22 @@ function openHandle(row) {
   editRow.value = row
   editVisible.value = true
 }
+
+function openDetail(row) {
+  detailRow.value = row
+  detailVisible.value = true
+}
+
+// 只读动作排最前：没有处置权的角色（如系统管理员）也必须有办法逐笔看清差异内容
+const opActions = (row) => [
+  {key: 'detail', label: '详情', icon: View, on: () => openDetail(row)},
+  {
+    key: 'handle',
+    label: '处理',
+    show: row.handleStatus === 0 && canHandle.value,
+    on: () => openHandle(row)
+  }
+]
 
 onMounted(handleSearch)
 </script>

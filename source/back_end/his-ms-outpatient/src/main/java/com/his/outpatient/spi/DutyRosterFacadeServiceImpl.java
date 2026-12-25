@@ -47,12 +47,6 @@ public class DutyRosterFacadeServiceImpl implements DutyRosterFacadeService {
         return toBriefList(staffScheduleService.onDutyAt(moment, orgType, orgId, staffType));
     }
 
-    @Override
-    public List<StaffScheduleBriefVO> listOnDutyStaffByDept(LocalDateTime at, Long deptId, Integer staffType) {
-        LocalDateTime moment = at != null ? at : LocalDateTime.now();
-        return toBriefList(staffScheduleService.onDutyAtByDept(moment, deptId, staffType));
-    }
-
     private List<StaffScheduleBriefVO> toBriefList(List<StaffScheduleVO> rows) {
         List<StaffScheduleBriefVO> result = new ArrayList<>(rows.size());
         for (StaffScheduleVO row : rows) {

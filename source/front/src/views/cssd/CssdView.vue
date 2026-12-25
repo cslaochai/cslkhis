@@ -88,11 +88,11 @@
     <!-- 回收登记（供应室建包，无来源单据的直收） -->
     <CssdReceiveAdd v-model="receiveVisible" :method-dict="methodDict" @saved="loadList"/>
 
-    <!-- 申请回收（临床/手术室护士送交，落 0-待回收 等供应室签收） -->
-    <CssdApplyEdit v-model="applyVisible" :method-dict="methodDict" @saved="loadList"/>
+    <!-- 申请回收（临床/手术室护士送交，落 0-待回收 等供应室签收；灭菌方式不在申请端选） -->
+    <CssdApplyEdit v-model="applyVisible" @saved="loadList"/>
 
-    <!-- 流转 -->
-    <CssdAdvanceEdit v-model="advanceVisible" :row="advanceRow" @saved="loadList"/>
+    <!-- 流转（灭菌方式 + 锅次批次在这里填，供应室定） -->
+    <CssdAdvanceEdit v-model="advanceVisible" :method-dict="methodDict" :row="advanceRow" @saved="loadList"/>
 
     <!-- 模板编辑弹窗已随 2932 拆分移除（sql/187） -->
 

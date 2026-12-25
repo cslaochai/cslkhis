@@ -547,13 +547,13 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
     }
 
     /**
-     * 独立出勤行：排班表里「没有被任何号源行引用」的行（空格直接标休的产物，或已排出勤但未排号源的孤儿行）。
-     * 门诊排班面板要把它们当格子渲染出来，否则两类数据在面板上不可见、也改不回来：
+     * 独立出勤行：排班表里「没有被任何号源行引用」的行（空格直接标休的产物，或已排出勤但未排号源的出诊孤儿行）。
+     * 门诊排班面板只渲染出诊相关事实，两类数据必须可见、可改回：
      *   - duty_status≠1（休息/请假/培训/停班）：空格标休的产物，灰虚线格；
-     *   - duty_status=1（上班）但无号源：出诊计划只派生出勤事实、号源行因故没落成的孤儿行，
-     *     面板必须显示成「上班·未排号源」，否则就会出现「库里明明排了、面板却一片空白」的假象
-     *     （施佳明 11-16 即此类，全库曾累计 23 条同类孤儿行）。
-     * 已与号源行绑定的出勤事实由 clinicVos 渲染，这里用 boundScheduleIds 排除，不会重复。
+     *   - duty_status=1（上班）且 clinic_flag=1（出诊）但无号源：出诊计划只派生出勤事实、号源行因故没落成的孤儿行，
+     *     面板显示成「上班·未排号源」，否则会出现「库里明明排了、面板却一片空白」的假象。
+     * 非出诊在岗事实（住院一线、医技坐班、值班/听班）不在本面板：它们本就不挂门诊号源，混进来会被误标「未排号源」，
+     * 归各自排班页处理。已与号源行绑定的出勤事实由 clinicVos 渲染，这里用 boundScheduleIds 排除，不会重复。
      * 只出非急诊科室（急诊归急诊排班页）+ 与号源行同款的科室数据范围/岗位过滤。
      */
     private List<ScheduleDetailVO> standaloneAttendanceRows(ScheduleQueryDTO queryDTO, List<ScheduleDetailVO> clinicVos) {
@@ -585,6 +585,18 @@ public class BizClinicSourceServiceImpl extends ServiceImpl<BizClinicSourceMappe
         for (BizSchedule row : rows) {
             if (boundScheduleIds.contains(row.getId())) {
                 continue;
+            }
+            boolean workRow = row.getDutyStatus() != null
+                    && row.getDutyStatus() == StaffDutyStatusEnum.WORK.getCode();
+            if (workRow) {
+                // 上班行仅出诊行进门诊面板；非出诊在岗（住院一线、医技坐班、值班/听班）归对应排班页
+                boolean clinic = row.getClinicFlag() != null && row.getClinicFlag() == YesOrNoEnum.YES.getCode();
+                boolean dutyMode = row.getAttendMode() != null
+                        && (row.getAttendMode() == AttendModeEnum.ON_CALL.getCode()
+                        || row.getAttendMode() == AttendModeEnum.IN_HOSPITAL.getCode());
+                if (!clinic || dutyMode) {
+                    continue;
+                }
             }
             ScheduleDetailVO vo = new ScheduleDetailVO();
             vo.setDeptId(row.getDeptId());

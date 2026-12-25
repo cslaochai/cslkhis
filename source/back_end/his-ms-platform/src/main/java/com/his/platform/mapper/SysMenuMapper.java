@@ -44,4 +44,31 @@ public interface SysMenuMapper extends BaseMapper<SysMenu> {
             "ORDER BY m.sort_order, m.id")
     List<SysMenu> selectMenusByEmployeeIdAndRole(@Param("employeeId") Long employeeId,
                                                  @Param("roleCode") String roleCode);
+
+    /**
+     * 「员工 + 当前角色」拿到的全部权限码：**不过滤 is_visible**。
+     *
+     * <p>可见菜单树用来画侧栏，权限码集合用来判「这个按钮能不能点」。按钮行 252/488 是
+     * is_visible=0（菜单管理里新增按钮默认不显示），拿可见树去算权限集就会把这些码全丢掉，
+     * 前端 hasPermission 恒 false，权限里明明允许的动作被渲染成只读。
+     */
+    @Select("SELECT DISTINCT m.permission FROM sys_menu m " +
+            "INNER JOIN sys_role_menu rm ON m.id = rm.menu_id " +
+            "INNER JOIN sys_employee_post ur ON rm.role_id = ur.role_id " +
+            "INNER JOIN sys_role r ON r.id = ur.role_id " +
+            "WHERE ur.employee_id = #{employeeId} AND r.role_code = #{roleCode} " +
+            "AND r.del_flag = 0 AND r.status = 1 " +
+            "AND m.del_flag = 0 AND m.status = 1 " +
+            "AND m.permission IS NOT NULL AND m.permission <> ''")
+    List<String> selectPermsByEmployeeIdAndRole(@Param("employeeId") Long employeeId,
+                                                @Param("roleCode") String roleCode);
+
+    /** 员工没挂角色时的兜底：按员工取全部角色的权限码，口径同上（不过滤 is_visible）。 */
+    @Select("SELECT DISTINCT m.permission FROM sys_menu m " +
+            "INNER JOIN sys_role_menu rm ON m.id = rm.menu_id " +
+            "INNER JOIN sys_employee_post ur ON rm.role_id = ur.role_id " +
+            "WHERE ur.employee_id = #{employeeId} " +
+            "AND m.del_flag = 0 AND m.status = 1 " +
+            "AND m.permission IS NOT NULL AND m.permission <> ''")
+    List<String> selectPermsByEmployeeId(@Param("employeeId") Long employeeId);
 }

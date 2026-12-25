@@ -1,14 +1,9 @@
 <template>
   <!-- 手术间装备清单：一行 = 这间房应配的一个品目 -->
   <el-dialog v-model="visible" :title="`装备清单 · ${roomName || '手术间'}`" top="6vh" width="920px">
-    <div class="mb-3 flex items-center justify-between gap-3">
-      <div class="text-[12px] leading-5 text-slate-500">
-        清单记「应配」，实有台账填这间房在册那台设备的编码，留空即配置缺口。
-      </div>
-      <div class="flex shrink-0 items-center gap-2">
-        <el-button size="small" @click="fillStandard">载入必配清单</el-button>
-        <el-button v-perm="'ipd:surgery:add'" :icon="Plus" size="small" type="primary" @click="addRow">加一项</el-button>
-      </div>
+    <div class="mb-3 flex items-center justify-end gap-2">
+      <el-button v-perm="'ipd:surgery:roomEquipment'" size="small" @click="fillStandard">载入必配清单</el-button>
+      <el-button v-perm="'ipd:surgery:roomEquipment'" :icon="Plus" size="small" type="primary" @click="addRow">加一项</el-button>
     </div>
 
     <div class="mb-2 flex items-center gap-4 text-[12px] text-slate-500">
@@ -67,24 +62,21 @@
       </el-table-column>
       <el-table-column align="center" label="操作" width="80">
         <template #default="{ $index }">
-          <el-button :icon="Delete" v-perm="'ipd:surgery:add'" :disabled="!editable" link type="danger"
+          <el-button :icon="Delete" v-perm="'ipd:surgery:roomEquipment'" :disabled="!editable" link type="danger"
                      @click="removeRow($index)">删除
           </el-button>
         </template>
       </el-table-column>
       <template #empty>
-        <div class="py-4 text-[12px] text-slate-400">这间房还没有装备清单（点「载入必配清单」开始）</div>
+        <div class="py-4 text-[12px] text-slate-400">这间房还没有装备清单</div>
       </template>
     </el-table>
 
     <template #footer>
-      <div class="flex items-center justify-between">
-        <span class="text-[12px] text-slate-400">
-          {{ editable ? '保存后整份替换这间房原有清单' : '没有编辑权限（ipd:surgery:add），当前只读' }}
-        </span>
+      <div class="flex items-center justify-end">
         <div class="flex gap-2">
           <el-button @click="visible = false">关闭</el-button>
-          <el-button v-perm="'ipd:surgery:add'" :disabled="!editable" :loading="saving" type="primary" @click="save">
+          <el-button v-perm="'ipd:surgery:roomEquipment'" :disabled="!editable" :loading="saving" type="primary" @click="save">
             保存
           </el-button>
         </div>

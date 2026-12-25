@@ -41,9 +41,9 @@ public class InpatientOrderUpsertDTO implements Serializable {
     private String orderGroup;
 
     /**
-     * 医嘱来源：1-医生 2-模板 3-组套（默认 1-医生）
+     * 医嘱来源：1-医生 2-模板 3-组套 4-临床路径（默认 1-医生）
      */
-    @AllowedValues(values = {"1", "2", "3"}, message = "医嘱来源取值不合法")
+    @AllowedValues(values = {"1", "2", "3", "4"}, message = "医嘱来源取值不合法")
     private Integer source;
 
     /**

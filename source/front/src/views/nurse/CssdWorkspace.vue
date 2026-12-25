@@ -56,8 +56,8 @@
       </div>
     </div>
 
-    <!-- 申请回收（临床发起，落 0-待回收） -->
-    <CssdApplyEdit v-model="applyVisible" :method-dict="methodDict" @saved="reload"/>
+    <!-- 申请回收（临床发起，落 0-待回收；灭菌方式由供应室在灭菌环节定） -->
+    <CssdApplyEdit v-model="applyVisible" @saved="reload"/>
 
     <!-- 医废登记（科室产生，供应室后续交接与处置） -->
     <WasteRegisterAdd v-model="wasteVisible" :type-dict="wasteTypeDict" @saved="onWasteSaved"/>

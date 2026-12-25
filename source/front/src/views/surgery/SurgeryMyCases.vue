@@ -34,6 +34,9 @@
             {{ r }}
           </el-tag>
           <el-tag :type="statusType(c.operationStatus)" effect="plain" size="small">{{ c.operationStatusText }}</el-tag>
+          <span v-if="c.operationStartTime" class="text-xs font-medium text-emerald-600">
+            已开台 {{ hm(c.operationStartTime) }}
+          </span>
           <span class="ml-auto font-mono text-[11px] text-slate-400">{{ c.applyNo }}</span>
         </div>
 
@@ -77,15 +80,48 @@
              :class="checkedCount(c) === 0 ? 'text-amber-600' : 'text-slate-500'">
           术前核对：{{ checkedCount(c) === 0 ? '未核' : '已核 ' + checkedCount(c) + ' 项' }}
         </div>
+
+        <!-- 操作行：按台次状态 + 权限收口，与手术排期同一套口径；0 个动作时整行不渲染 -->
+        <div v-if="cardActions(c).length" class="mt-3 flex justify-end border-t border-slate-100 pt-2">
+          <OpCell :actions="cardActions(c)"/>
+        </div>
       </div>
     </div>
+
+    <!-- 术中动作弹框：全部按当前台次行驱动，提交成功后刷新当天列表 -->
+    <SurgeryDetail v-model="detailVisible" :id="activeId" :row="activeRow"/>
+    <SurgeryPreopCheck v-model="checkVisible" :row="activeRow" @saved="load"/>
+    <SurgerySafetyCheck
+        v-model="safetyVisible"
+        :row="activeRow"
+        :surgeons="surgeonOptions"
+        :anesthetists="anesthetistOptions"
+        :nurses="nurseOptions"
+        @saved="load"
+    />
+    <OperationCountDialog v-model="countVisible" :apply="activeRow" @saved="load"/>
+    <SurgeryFinish v-model="finishVisible" :row="activeRow" @saved="load"/>
   </div>
 </template>
 
 <script setup>
 import {onMounted, ref} from 'vue'
-import {Refresh} from '@element-plus/icons-vue'
-import {getMyOperationCases} from '@/api/inpatientOperation'
+import {ElMessage, ElMessageBox} from 'element-plus'
+import {CircleCheck, List, Plus, Refresh, View, VideoPlay} from '@element-plus/icons-vue'
+import {getMyOperationCases, startOperation} from '@/api/inpatientOperation'
+import {getEmployeeList} from '@/api/system'
+import {hasAnyPerm, hasPerm} from '@/lib/perm'
+import {
+  OPERATION_ANESTHETIST_ROLE_CODE,
+  OPERATION_SURGEON_STAFF_TYPE,
+  OPERATION_THEATRE_NURSE_ROLE_CODE,
+} from '@/lib/operationSchedule'
+import OpCell from '@/components/his/OpCell.vue'
+import SurgeryDetail from './SurgeryDetail.vue'
+import SurgeryPreopCheck from './SurgeryPreopCheck.vue'
+import SurgerySafetyCheck from './SurgerySafetyCheck.vue'
+import OperationCountDialog from './OperationCountDialog.vue'
+import SurgeryFinish from './SurgeryFinish.vue'
 
 // 本机日期（不用 toISOString，那是 UTC，东八区 0-8 点会差一天）
 function today() {
@@ -97,11 +133,22 @@ const day = ref(today())
 const rows = ref([])
 const loading = ref(false)
 
+// 三方核查签名候选（仅在当前人有核查权限时加载，避免无关岗位拉全院员工）
+const surgeonOptions = ref([])
+const anesthetistOptions = ref([])
+const nurseOptions = ref([])
+
 function statusType(code) {
   if (code === 3) return 'success'
   if (code === 4) return 'info'
   if (code === 2) return 'primary'
   return 'warning'
+}
+
+// 后端时间可能是 "yyyy-MM-dd HH:mm:ss" 或 ISO T 形式，卡片只取时分
+function hm(v) {
+  if (!v) return ''
+  return String(v).replace('T', ' ').slice(11, 16)
 }
 
 // preop_check_items 是逗号分隔的核对项码值；空 = 还没核，返回 null 让整行不渲染
@@ -125,5 +172,111 @@ async function load() {
   }
 }
 
-onMounted(load)
+async function loadSignCandidates() {
+  if (!hasAnyPerm(['ipd:surgery:preopCheck', 'ipd:anesthesia:edit'])) return
+  try {
+    const [surgeonRes, anesthRes, nurseRes] = await Promise.all([
+      getEmployeeList({staffType: OPERATION_SURGEON_STAFF_TYPE, status: 1}),
+      getEmployeeList({roleCode: OPERATION_ANESTHETIST_ROLE_CODE}),
+      getEmployeeList({roleCode: OPERATION_THEATRE_NURSE_ROLE_CODE}),
+    ])
+    surgeonOptions.value = surgeonRes.data || []
+    anesthetistOptions.value = anesthRes.data || []
+    nurseOptions.value = nurseRes.data || []
+  } catch (error) {
+    console.error('加载三方核查人员候选失败:', error)
+  }
+}
+
+// ---------------- 弹框编排：五个人口共用一个当前台次行，各自显隐 ----------------
+const activeRow = ref(null)
+const activeId = ref('')
+const detailVisible = ref(false)
+const checkVisible = ref(false)
+const safetyVisible = ref(false)
+const countVisible = ref(false)
+const finishVisible = ref(false)
+
+function openWith(c, visibleRef) {
+  activeRow.value = c
+  activeId.value = String(c.id)
+  visibleRef.value = true
+}
+
+const openDetail = (c) => openWith(c, detailVisible)
+const openPreopCheck = (c) => openWith(c, checkVisible)
+const openSafety = (c) => openWith(c, safetyVisible)
+const openCount = (c) => openWith(c, countVisible)
+const openFinish = (c) => openWith(c, finishVisible)
+
+const handleStart = async (c) => {
+  try {
+    await ElMessageBox.confirm(
+        `确认 ${c.patientName || ''} 这台已开始？将登记实际开台时间（${c.plannedTimeText || ''}）。`,
+        '开台确认',
+        {confirmButtonText: '确认开台', cancelButtonText: '取消', type: 'info'},
+    )
+  } catch (action) {
+    if (action === 'cancel' || action === 'close') return
+    throw action
+  }
+  try {
+    await startOperation({applyId: c.id})
+    ElMessage.success('已登记开台时间')
+    await load()
+  } catch (error) {
+    // 业务错误（未核对/已取消/并发变化）由全局拦截器提示；这里只留排查日志
+    console.error('开台失败:', error)
+  }
+}
+
+// 与手术排期 opActions 同口径：只读详情在前，术中动作按状态机 can 标志 + 权限码收口。
+// 三方核查/器械清点在「已排期、已核对」两态可进（弹框内部再按轮次/清点阶段控制提交）。
+// can 标志以后端为准；仅当连到尚未返回该字段的旧实例（后端滚动重启间隙）时按状态粗兜底，
+// 阶段未定版/重复开台等细校验仍由后端写接口拦截，兜底不会放行非法写入。
+const canDo = (c, key) => {
+  if (c[key] === true) return true
+  if (c[key] === false) return false
+  const status = Number(c.operationStatus)
+  if (key === 'canPreopCheck') return status === 1
+  if (key === 'canStart' || key === 'canFinish') return status === 2
+  return false
+}
+
+const cardActions = (c) => {
+  const inOperation = c.operationStatus === 1 || c.operationStatus === 2
+  return [
+    {label: '详情', icon: View, show: hasPerm('ipd:surgery:detail'), on: () => openDetail(c)},
+    {
+      label: '术前核对', icon: CircleCheck, type: 'primary',
+      show: canDo(c, 'canPreopCheck') && hasPerm('ipd:surgery:preopCheck'),
+      on: () => openPreopCheck(c),
+    },
+    {
+      label: '开台', icon: VideoPlay, type: 'primary',
+      show: canDo(c, 'canStart') && hasPerm('ipd:surgery:start'),
+      on: () => handleStart(c),
+    },
+    {
+      label: '三方核查', icon: CircleCheck,
+      show: inOperation && hasAnyPerm(['ipd:surgery:preopCheck', 'ipd:anesthesia:edit']),
+      on: () => openSafety(c),
+    },
+    {
+      label: '器械清点', icon: List,
+      show: inOperation && Number(c.operationLevel || 1) >= 2 && hasPerm('ipd:operationCount:list'),
+      on: () => openCount(c),
+    },
+    {
+      label: '登记完成', icon: Plus, type: 'success',
+      show: canDo(c, 'canFinish') && hasPerm('ipd:surgery:finish'),
+      on: () => openFinish(c),
+    },
+  ]
+}
+
+onMounted(() => {
+  load()
+  loadSignCandidates()
+})
 </script>

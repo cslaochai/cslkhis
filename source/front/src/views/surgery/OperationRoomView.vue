@@ -99,8 +99,9 @@ const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 
 const text = (v) => (v === null || v === undefined || v === '' ? '' : String(v));
 
-// 装备清单弹框的读写态跟「维护手术间」同一枚码，避免只读角色点进可编辑表单
-const canEdit = computed(() => hasPerm('ipd:surgery:add'));
+// 装备清单独立一枚码：归口手术室（护士）与设备科（设备与供应室管理员）维护，
+// 系统管理员只做系统配置、医师只管开申请，都不持这枚码。
+const canEdit = computed(() => hasPerm('ipd:surgery:roomEquipment'));
 
 const searchForm = reactive({keyword: '', status: ''});
 const applied = reactive({keyword: '', status: ''});
@@ -174,9 +175,9 @@ const toggleStatus = async (row) => {
 const removeRoom = async (row) => {
   try {
     await ElMessageBox.confirm(
-        `手术间「${row.roomName}」将被删除（编码 ${row.roomCode} 可重建）。历史手术单用的是名称快照，不受影响；只是暂时不用请改「停用」。`,
+        `确认删除手术间「${row.roomName}」（编码 ${row.roomCode}）？`,
         '删除手术间',
-        {confirmButtonText: '确认删除', cancelButtonText: '改用停用', type: 'warning'}
+        {confirmButtonText: '确认删除', cancelButtonText: '改为停用', type: 'warning'}
     );
   } catch {
     return;
@@ -202,7 +203,7 @@ onMounted(loadData);
 
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
 const opActions = (row) => [
-  {label: '装备清单', icon: Document, type: 'primary', on: () => openEquipment(row)},
+  {label: '装备清单', icon: Document, type: 'primary', show: hasPerm('ipd:surgery:roomEquipment'), on: () => openEquipment(row)},
   {label: '编辑', icon: Edit, type: 'primary', show: hasPerm('ipd:surgery:add'), on: () => openEdit(row)},
   {label: row.status === 1 ? '停用' : '启用', icon: row.status === 1 ? CircleClose : CircleCheck, type: row.status === 1 ? 'warning' : 'success', show: hasPerm('ipd:surgery:add'), on: () => toggleStatus(row)},
   {label: '删除', icon: Delete, show: hasPerm('ipd:surgery:delete'), on: () => removeRoom(row)},

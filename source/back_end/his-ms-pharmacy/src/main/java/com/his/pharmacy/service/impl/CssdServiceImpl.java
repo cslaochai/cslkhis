@@ -132,10 +132,15 @@ public class CssdServiceImpl extends ServiceImpl<BizCssdPackMapper, BizCssdPack>
         String operator = UserUtils.getCurrentUser().getRealName();
 
         if (CssdNodeStatusEnum.STERILIZING.is(target)) {
-            // ① 条件必填：锅次/批次只在推进到灭菌节点时必填（同一接口服务全部节点），DTO 注解一刀切会挡掉其他节点的合法请求
+            // ① 条件必填：灭菌方式/锅次/批次只在推进到灭菌节点时必填（同一接口服务全部节点），DTO 注解一刀切会挡掉其他节点的合法请求
+            //    灭菌方式由供应室在本节点确定 —— 临床送交时只报包名与只数（见 CssdApplyPackItemDTO）
+            if (dto.getSterilizeMethod() == null) {
+                throw new BusinessException("推进到灭菌节点必须选灭菌方式");
+            }
             if (!TextUtil.hasText(dto.getSterilizerNo()) || !TextUtil.hasText(dto.getBatchNo())) {
                 throw new BusinessException("推进到灭菌节点必须填灭菌锅次与批次号");
             }
+            p.setSterilizeMethod(dto.getSterilizeMethod());
             p.setSterilizerNo(dto.getSterilizerNo().trim());
             p.setBatchNo(dto.getBatchNo().trim());
         }

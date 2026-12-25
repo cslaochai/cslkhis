@@ -752,6 +752,7 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
 
     @Override
     public IPage<InpatientOrderVO> listPage(InpatientOrderPageQueryDTO query) {
+        assertOrderAdmissionReadable(query.getAdmissionId());
         // 科室收口：无条件覆盖前端可能伪造的 scopeDeptIds（不传=看全院，是越权）
         query.setScopeDeptIds(readScopeDeptIds());
         Page<InpatientOrderVO> page = new Page<>(query.getPageNum(), query.getPageSize());
@@ -763,6 +764,7 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
     @Override
     @Transactional(rollbackFor = Exception.class)
     public IPage<InpatientOrderExecVO> execPendingList(OrderExecPageQueryDTO query) {
+        assertOrderAdmissionReadable(query.getAdmissionId());
         query.setScopeDeptIds(readScopeDeptIds());
         backfillTodayPlans(query.getAdmissionId(), query.getPatientId());
         Page<InpatientOrderExecVO> page = new Page<>(query.getPageNum(), query.getPageSize());
@@ -775,6 +777,7 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
 
     @Override
     public IPage<InpatientOrderExecVO> execList(OrderExecPageQueryDTO query) {
+        assertOrderAdmissionReadable(query.getAdmissionId());
         query.setScopeDeptIds(readScopeDeptIds());
         Page<InpatientOrderExecVO> page = new Page<>(query.getPageNum(), query.getPageSize());
         IPage<InpatientOrderExecVO> result = bizInpatientOrderExecMapper.selectExecPage(page, query);
@@ -784,11 +787,13 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
 
     @Override
     public long countPendingVerify(Long admissionId) {
+        assertOrderAdmissionReadable(admissionId);
         return bizInpatientOrderMapper.countPendingVerify(admissionId, readScopeDeptIds());
     }
 
     @Override
     public long countPendingExec(Long admissionId) {
+        assertOrderAdmissionReadable(admissionId);
         return bizInpatientOrderExecMapper.countPendingByAdmission(admissionId, readScopeDeptIds());
     }
 
@@ -1129,6 +1134,18 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
      * 医嘱的医生/护士留痕一律用**员工ID**（不是用户的ID），与站内信收件人同一口径。
      * 入参必须是入口处已判空抛错的当前登录人，这里不做任何兜底；员工ID缺失说明当前登录人不是内部员工，直接拒绝。
      */
+    private void assertOrderAdmissionReadable(Long admissionId) {
+        // 护士站全院/本病区待办队列允许不传住院次，继续由科室 SQL 范围收口。
+        if (admissionId == null) {
+            return;
+        }
+        BizAdmission admission = bizAdmissionMapper.selectById(admissionId);
+        if (admission == null) {
+            throw new BusinessException("入院记录不存在");
+        }
+        inpatientCareAuthSupport.assertOrderReadable(admission);
+    }
+
     private void assertOrderAdmissionWritable(Long admissionId) {
         if (admissionId == null) {
             throw new BusinessException("医嘱缺少住院记录，不能处理");

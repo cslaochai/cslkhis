@@ -102,14 +102,17 @@
             <span class="font-medium">¥{{ (row.totalAmount || 0).toFixed(2) }}</span>
           </template>
         </el-table-column>
-        <el-table-column align="right" label="医保支付" prop="insurancePay" width="110">
+        <!-- 待结算只有逐行统筹预拆分，个人自付要 settle() 后才回填，别把 0 当真实自付 -->
+        <el-table-column align="right" label="医保支付" prop="insurancePay" width="140">
           <template #default="{ row }">
             <span class="font-medium text-emerald-600">¥{{ (row.insurancePay || 0).toFixed(2) }}</span>
+            <span v-if="row.settlementStatus === 1" class="ml-1 text-xs text-slate-400">预拆分</span>
           </template>
         </el-table-column>
         <el-table-column align="right" label="个人自付" prop="personalPay" width="110">
           <template #default="{ row }">
-            <span class="font-medium text-red-600">¥{{ (row.personalPay || 0).toFixed(2) }}</span>
+            <span v-if="row.settlementStatus === 1" class="font-medium text-slate-400">—</span>
+            <span v-else class="font-medium text-red-600">¥{{ (row.personalPay || 0).toFixed(2) }}</span>
           </template>
         </el-table-column>
         <el-table-column align="center" label="状态" prop="settlementStatus" width="100">
@@ -387,18 +390,24 @@
             </div>
           </div>
 
-          <!-- 医保结算（国标收费信息：统筹 / 个账 / 自费） -->
+          <!-- 医保结算（国标收费信息：统筹 / 个账 / 自费）
+               待结算（1）时库里 insurancePay 只是逐行统筹预拆分，personalPay/selfPay 一律为 0，
+               只有 settle() 收齐后才回填，别把 0 当成「个账确实没花钱」展示。 -->
           <div>
             <h3 class="mb-2 border-l-4 border-blue-500 pl-2 text-sm font-bold text-slate-700">医保结算</h3>
             <div class="grid grid-cols-2 gap-3 rounded border border-slate-200 p-3 text-sm">
               <div><span class="text-slate-400">统筹报销比例：</span><span
                   class="font-medium">{{ detail.coverageRatio != null ? detail.coverageRatio + '%' : '' }}</span></div>
               <div><span class="text-slate-400">医保统筹支付：</span><span
-                  class="font-medium text-emerald-600">¥{{ money(detail.insurancePay) }}</span></div>
-              <div><span class="text-slate-400">个人账户支付：</span><span
-                  class="font-medium">¥{{ money(detail.personalPay) }}</span></div>
-              <div><span class="text-slate-400">自费金额：</span><span
-                  class="font-medium text-red-600">¥{{ money(detail.selfPay) }}</span></div>
+                  class="font-medium text-emerald-600">¥{{ money(detail.insurancePay) }}</span>
+                <el-tag v-if="detail.settlementStatus === 1" class="ml-1" size="small" type="info">预拆分</el-tag>
+              </div>
+              <div><span class="text-slate-400">个人账户支付：</span>
+                <span v-if="detail.settlementStatus === 1" class="font-medium text-slate-400">—</span>
+                <span v-else class="font-medium">¥{{ money(detail.personalPay) }}</span></div>
+              <div><span class="text-slate-400">自费金额：</span>
+                <span v-if="detail.settlementStatus === 1" class="font-medium text-slate-400">—</span>
+                <span v-else class="font-medium text-red-600">¥{{ money(detail.selfPay) }}</span></div>
             </div>
           </div>
 

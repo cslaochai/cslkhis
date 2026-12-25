@@ -95,6 +95,12 @@
             <el-input v-model="form.operatorName" placeholder="不填默认当前登录人" style="width: 240px"/>
           </el-form-item>
           <template v-if="form.nextNodeName.startsWith('灭菌')">
+            <el-form-item label="灭菌方式" required>
+              <el-select v-model="form.sterilizeMethod" placeholder="选灭菌方式" style="width: 240px">
+                <el-option v-for="d in methodDict" :key="d.dictValue" :label="d.dictLabel"
+                           :value="Number(d.dictValue)"/>
+              </el-select>
+            </el-form-item>
             <el-form-item label="灭菌锅次" required>
               <el-select
                 v-model="form.sterilizerNo"
@@ -148,6 +154,8 @@ const props = defineProps({
   modelValue: {type: Boolean, default: false},
   // 目标器械包行（列表「流转」按钮传入，状态决定下一节点）
   row: {type: Object, default: null},
+  // 灭菌方式字典：灭菌方式由供应室在本节点确定（申请端不选）
+  methodDict: {type: Array, default: () => []},
 });
 const emit = defineEmits(['update:modelValue', 'saved']);
 
@@ -158,7 +166,7 @@ const visible = computed({
 
 const form = reactive({
   packId: null, packNo: '', packName: '', nextNodeName: '',
-  operatorName: '', sterilizerNo: '', batchNo: '', result: 1, remark: '',
+  operatorName: '', sterilizeMethod: null, sterilizerNo: '', batchNo: '', result: 1, remark: '',
 });
 // 状态 → 下一节点名
 const NEXT_NODE = {1: '清洗', 2: '打包', 3: '灭菌', 4: '储存（灭菌完成入储存）', 5: '发放'};
@@ -210,7 +218,7 @@ watch(visible, (open) => {
     // 转数字末位就被改写，后端报「器械包不存在（id=2135332355022307300）」。
     packId: row.id, packNo: row.packNo, packName: row.packName,
     nextNodeName: NEXT_NODE[row.status] || '',
-    operatorName: '', sterilizerNo: '', batchNo: '', result: 1, remark: '',
+    operatorName: '', sterilizeMethod: null, sterilizerNo: '', batchNo: '', result: 1, remark: '',
   });
   detail.value = null;
   loadDetail();
@@ -222,11 +230,16 @@ const submitAdvance = async () => {
     ElMessage.warning('推进到灭菌节点必须填灭菌锅次与批次号');
     return;
   }
+  if (form.nextNodeName.startsWith('灭菌') && !form.sterilizeMethod) {
+    ElMessage.warning('推进到灭菌节点必须选灭菌方式');
+    return;
+  }
   saving.value = true;
   try {
     const res = await cssdAdvance({
       packId: form.packId,
       operatorName: form.operatorName || undefined,
+      sterilizeMethod: form.sterilizeMethod || undefined,
       sterilizerNo: form.sterilizerNo.trim() || undefined,
       batchNo: form.batchNo.trim() || undefined,
       result: form.result,

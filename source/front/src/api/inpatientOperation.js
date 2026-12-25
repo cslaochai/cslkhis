@@ -78,6 +78,11 @@ export function preopCheckOperation(data) {
     return request.post('/patient/inpatient/operationApply/preopCheck', data)
 }
 
+// 开台（术前核对完成后登记实际开始时间；不改状态，重复调用幂等）
+export function startOperation(data) {
+    return request.post('/patient/inpatient/operationApply/start', data)
+}
+
 // 手术完成（回写病案首页手术明细 + 手术记录病历）
 export function finishOperation(data) {
     return request.post('/patient/inpatient/operationApply/finish', data)

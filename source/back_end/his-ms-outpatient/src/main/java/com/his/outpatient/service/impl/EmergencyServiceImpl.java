@@ -2602,17 +2602,18 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
      * 按岗位类别取此刻在岗排班（医生/护理共用）。急诊派单、复评提醒两处消费同一出口，
      * 免得「谁在岗」在同一个时刻算出两份名单。
      *
-     * <p><b>必须按科室跨单元取（listOnDutyStaffByDept），不能按科室单元（orgType=1）取</b>：
-     * 急诊科把护理排班整体挂在病区单元上（急诊一/二/三/四病区，org_type=2），
-     * 科室单元那一侧只有医生。按 orgType=1 查护理永远查空，
-     * 留观/复评催办就只能一路退到总值班甚至兜底接收人——「临床待办推给超管」的源头就在这。
+     * <p>⚠ 只认<b>科室单元</b>（orgType=1），不要改成「按 dept_id 跨单元取」：急诊护理排班整体挂在
+     * 六个病区单元（org_type=2）上，那是住院病区护士，不是分诊台护士。跨单元取会把这个科室
+     * 20 多名病区护士全部算成「当班分诊护理」，复评催办当场变成群发。
+     * 科室单元这一侧没有护理排班时，宁可让上层落「当日总值班」，也不跨单元捞人。
+     * 真三分诊要的是「分诊台」独立排班单元，那是排班数据侧的事，不在查询口径里将就。
      */
     private List<ErDuty> onDutyStaffSchedules(Long deptId, Integer staffType) {
         if (deptId == null) {
             return List.of();
         }
-        List<com.his.spi.vo.StaffScheduleBriefVO> rows = dutyRosterFacadeService.listOnDutyStaffByDept(
-                LocalDateTime.now(), deptId, staffType);
+        List<com.his.spi.vo.StaffScheduleBriefVO> rows = dutyRosterFacadeService.listOnDutyStaff(
+                LocalDateTime.now(), 1, deptId, staffType);
         List<ErDuty> result = new ArrayList<>(rows.size());
         for (com.his.spi.vo.StaffScheduleBriefVO row : rows) {
             if (row.getEmployeeId() == null) {

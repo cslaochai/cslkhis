@@ -13,18 +13,4 @@ public interface FeeDailySummaryService {
      * @return 重算出的汇总行数
      */
     int rebuildDay(LocalDate statDate);
-
-    /**
-     * 补齐历史缺口：从汇总表已覆盖的最后一天 + 1 起，最多补 {@code maxDays} 天。
-     *
-     * @return 实际补齐的天数
-     */
-    int backfill(int maxDays);
-
-    /**
-     * 全量补齐到今天（首次上线/手工回补用），不做天数限制。
-     *
-     * @return 实际补齐的天数
-     */
-    int backfillAll();
 }

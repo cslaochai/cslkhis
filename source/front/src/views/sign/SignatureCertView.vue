@@ -41,12 +41,12 @@
           </template>
         </el-alert>
         <el-table :data="certList" border data-testid="p5-sign-cert-table" size="small" data-fill-table :height="tableMaxHeight">
-          <el-table-column label="证书编号" width="170">
+          <el-table-column label="证书编号" width="140">
             <template #default="{ row }">
               <span class="text-xs font-medium text-slate-700">{{ row.certNo }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="持有人" width="150">
+          <el-table-column label="持有人" width="100">
             <template #default="{ row }">
               <!-- 只读入口不挂按钮码：姓名挂了 edit 码，没铺码的角色（含系统管理员）会被整段移除，
                    只剩科室名，看上去像「持有人是科室」 -->
@@ -59,20 +59,20 @@
               <div class="text-xs text-slate-400">{{ row.deptName || '' }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="算法" min-width="190">
+          <el-table-column label="算法" min-width="145">
             <template #default="{ row }">
               <span class="text-xs text-slate-600">{{ row.keyAlgo }} / {{ row.digestAlgo }} / {{
                   row.signAlgo
                 }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="公钥指纹" min-width="210">
+          <el-table-column label="公钥指纹" min-width="180">
             <template #default="{ row }">
               <span :data-testid="`p5-sign-cert-fp-${row.certNo}`"
                     class="font-mono text-xs text-slate-600">{{ row.keyFingerprintGroups }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="CA 签发" width="170">
+          <el-table-column label="CA 签发" width="95">
             <template #default="{ row }">
               <el-tooltip :content="row.caLastMessage || ''" :disabled="!row.caLastMessage" placement="top">
                 <span class="inline-block">
@@ -88,7 +88,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="120">
+          <el-table-column label="状态" width="90">
             <template #default="{ row }">
               <el-tag :type="row.certStatus === 1 ? 'success' : (row.certStatus === 0 ? 'warning' : 'info')"
                       size="small">{{
@@ -104,25 +104,34 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="有效期" width="180">
+          <el-table-column label="有效期" width="130">
             <template #default="{ row }">
               <template v-if="row.validityEstimated">
                 <div class="text-xs text-slate-400">待 CA 签发</div>
                 <div class="text-xs text-slate-300">有效期以签发为准</div>
               </template>
-              <template v-else>
-                <div class="text-xs">{{ row.validFrom || '' }}</div>
-                <div class="text-xs text-slate-400">至 {{ row.validTo || '' }}</div>
-              </template>
+              <!-- 列表只放日期，完整到秒的时间挂在悬停里：19 位字符串一行放不下面会折行 -->
+              <el-tooltip v-else :content="`${row.validFrom || ''} ~ ${row.validTo || ''}`" placement="top">
+                <div>
+                  <div class="text-xs">{{ (row.validFrom || '').slice(0, 10) }}</div>
+                  <div class="text-xs text-slate-400">至 {{ (row.validTo || '').slice(0, 10) }}</div>
+                </div>
+              </el-tooltip>
             </template>
           </el-table-column>
-          <el-table-column label="使用情况" width="120">
+          <!-- 最近使用时间只留月日时分，完整时间挂悬停；证书都在同一年内签发，列表按签发时间倒序 -->
+          <el-table-column label="使用情况" width="115">
             <template #default="{ row }">
               <div class="text-xs">签名 {{ num(row.signCount) }} 次</div>
-              <div class="text-xs text-slate-400">{{ row.lastUsedTime || '未使用' }}</div>
+              <div class="text-xs text-slate-400">
+                <el-tooltip v-if="row.lastUsedTime" :content="row.lastUsedTime" placement="top">
+                  <span>{{ row.lastUsedTime.slice(5, 16) }}</span>
+                </el-tooltip>
+                <span v-else>未使用</span>
+              </div>
             </template>
           </el-table-column>
-          <el-table-column fixed="right" label="操作" width="260">
+          <el-table-column fixed="right" label="操作" width="250">
             <template #default="{ row }">
               <!-- 证书信息 / 申请进度是只读：不挂按钮码，能进页面的人都能看 -->
               <OpCell :actions="opActions(row)"/>

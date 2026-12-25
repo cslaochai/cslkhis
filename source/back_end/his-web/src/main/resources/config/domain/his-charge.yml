@@ -19,3 +19,10 @@ pay:
   aggregated:
     qr-base-url: https://pay.hospital.com/qr/
     mock-enabled: true
+
+his:
+  fee:
+    summary:
+      enabled: true
+      cron: "0 10 2 * * ?"
+      rebuild-days: 7

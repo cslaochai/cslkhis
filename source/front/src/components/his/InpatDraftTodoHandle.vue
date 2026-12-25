@@ -198,8 +198,8 @@ const hint = computed(() => {
     return '该文书已提交，直接办结即可。';
   }
   if (!editable.value) {
-    return record.value.signLockHint
-        || `本文书由「${record.value.doctorName || '书写医生'}」书写，当前账号只能查看。`;
+    // 只留后端给的客观原因（已在签/已归档等），不再自造「由谁书写、只能查看」的解释
+    return record.value.signLockHint || '';
   }
   return '';
 });

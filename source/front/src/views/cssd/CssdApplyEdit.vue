@@ -1,9 +1,9 @@
 <template>
-  <!-- 临床科室发起器械包回收申请：一次送交可含多只包，可挂来源手术单（供应室据此知道是哪台手术用完的） -->
-  <el-dialog v-model="visible" title="申请回收器械包" width="720px">
-    <el-form ref="formRef" :model="form" label-width="100px">
+  <!-- 临床科室发起器械包回收申请：护士只报「哪些包、各几只」，灭菌方式与锅次批次由供应室在灭菌环节定 -->
+  <el-dialog v-model="visible" title="申请回收器械包" width="680px">
+    <el-form ref="formRef" :model="form" label-width="90px">
       <el-form-item label="来源手术">
-        <el-select v-model="form.sourceId" :fit-input-width="false" clearable filterable placeholder="可不选；选了供应室能看到患者与术式"
+        <el-select v-model="form.sourceId" :fit-input-width="false" clearable filterable placeholder="选填"
                    style="width: 380px" @change="onSourceChange">
           <el-option v-for="s in sourceOptions" :key="s.applyId"
                      :label="`${s.patientName || ''} ${s.plannedOperationName || ''}（${s.applyNo}）`"
@@ -12,30 +12,41 @@
             <span style="float: right; color: #909399; font-size: 12px">{{ s.applyNo }}</span>
           </el-option>
         </el-select>
-        <div v-if="sourceHint" :class="sourceHint.warn ? 'cssd-source-warn' : 'cssd-source-tip'">{{ sourceHint.text }}</div>
+        <div v-if="sourceWarn" class="cssd-source-warn">{{ sourceWarn }}</div>
       </el-form-item>
 
       <el-form-item label="器械包">
-        <div class="cssd-pack-rows">
-          <div v-for="(row, index) in form.packs" :key="index" class="cssd-pack-row">
-            <span class="cssd-pack-index">{{ index + 1 }}</span>
-            <el-select v-model="row.packName" :fit-input-width="false" allow-create clearable default-first-option
-                       filterable placeholder="选常用器械包，或直接输入" style="width: 240px"
-                       @change="(name) => onPackNameChange(index, name)">
-              <el-option v-for="t in templateOptions" :key="t.id" :label="t.packName" :value="t.packName"/>
-            </el-select>
-            <el-select v-model="row.sterilizeMethod" :fit-input-width="false" placeholder="灭菌方式" style="width: 140px">
-              <el-option v-for="d in methodDict" :key="d.dictValue" :label="d.dictLabel" :value="Number(d.dictValue)"/>
-            </el-select>
-            <el-button v-if="form.packs.length > 1" link type="danger" @click="removeRow(index)">删除</el-button>
-          </div>
-          <el-button link type="primary" @click="addRow">+ 再加一只包</el-button>
+        <div class="cssd-pack-block">
+          <el-table :data="form.packs" border size="small">
+            <el-table-column align="center" label="序号" type="index" width="56"/>
+            <el-table-column label="器械包">
+              <template #default="{ row }">
+                <el-select v-model="row.packName" :fit-input-width="false" allow-create clearable
+                           default-first-option filterable placeholder="选常用器械包，或直接输入"
+                           style="width: 100%">
+                  <el-option v-for="t in templateOptions" :key="t.id" :label="t.packName" :value="t.packName"/>
+                </el-select>
+              </template>
+            </el-table-column>
+            <el-table-column align="center" label="数量" width="130">
+              <template #default="{ row }">
+                <el-input-number v-model="row.qty" :max="20" :min="1" controls-position="right" size="small"
+                                 style="width: 100px"/>
+              </template>
+            </el-table-column>
+            <el-table-column align="center" width="70">
+              <template #default="{ $index }">
+                <el-button :disabled="form.packs.length <= 1" link type="danger" @click="removeRow($index)">删除
+                </el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+          <el-button class="cssd-add-row" link type="primary" @click="addRow">新增一行</el-button>
         </div>
       </el-form-item>
 
       <el-form-item label="送交科室">
-        <DeptTreeSelect v-model="form.deptId" mode="LEAF" placeholder="默认当前科室" width="260px"
-                        @change="onDeptChange"/>
+        <span class="cssd-dept">{{ form.deptName || '—' }}</span>
       </el-form-item>
       <el-form-item label="交接备注">
         <el-input v-model="form.remark" :rows="2" maxlength="200" placeholder="如器械件数、污染情况、缺损" type="textarea"/>
@@ -50,14 +61,13 @@
 
 <script setup>
 // 器械包回收申请：科室端唯一入口。提交后本批包落 0-待回收并通知供应室，供应室在「器械包追溯」页逐只回收确认。
+// 送交科室取当前岗位科室（后端同样按登录科室收口），不开放选择；灭菌方式留空，由供应室推进到灭菌节点时确定。
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {cssdApply, cssdOperationSourceList, cssdTemplateSelectList} from '@/api/cssd';
-import DeptTreeSelect from '@/components/his/DeptTreeSelect.vue';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
-  methodDict: {type: Array, default: () => []},
 });
 const emit = defineEmits(['update:modelValue', 'saved']);
 
@@ -69,11 +79,11 @@ const visible = computed({
 const formRef = ref(null);
 const templateOptions = ref([]);
 const sourceOptions = ref([]);
-const sourceHint = ref(null);
+const sourceWarn = ref('');
 const submitting = ref(false);
-const form = reactive({packs: [], sourceId: null, sourceNo: '', sourceDesc: '', deptId: null, deptName: '', remark: ''});
+const form = reactive({packs: [], sourceId: null, sourceNo: '', sourceDesc: '', deptName: '', remark: ''});
 
-const emptyRow = () => ({packName: '', sterilizeMethod: null});
+const emptyRow = () => ({packName: '', qty: 1});
 
 const loadTemplates = async () => {
   try {
@@ -94,64 +104,45 @@ const loadSources = async () => {
   }
 };
 
-// 选模板包名后带出模板默认灭菌方式
-const onPackNameChange = (index, name) => {
-  const t = templateOptions.value.find((x) => x.packName === name);
-  if (t?.sterilizeMethod) form.packs[index].sterilizeMethod = Number(t.sterilizeMethod);
-};
-
 const addRow = () => form.packs.push(emptyRow());
 const removeRow = (index) => form.packs.splice(index, 1);
 
-// 选来源手术后提示清点结果：有差异的必须当场核对件数，这是回收交接最该看的一行字
+// 挂了来源手术就当场提示清点差异：有差异必须核对件数再送交
 const onSourceChange = (applyId) => {
-  sourceHint.value = null;
+  sourceWarn.value = '';
   const s = sourceOptions.value.find((x) => x.applyId === applyId);
   if (!s) return;
   form.sourceNo = s.applyNo || '';
   form.sourceDesc = [s.patientName, s.plannedOperationName].filter(Boolean).join(' ');
   if (Number(s.discrepancyFlag) === 1) {
-    sourceHint.value = {
-      warn: true,
-      text: `该手术器械清点存在差异：${s.countDiffNote || '未填说明'}，请先核对件数再送交`,
-    };
+    sourceWarn.value = `该手术器械清点存在差异：${s.countDiffNote || '未填说明'}，请先核对件数再送交`;
   } else if (s.countStatus === null || s.countStatus === undefined) {
-    sourceHint.value = {warn: true, text: '该手术尚未建立器械清点单，送交前请确认件数'};
-  } else if (Number(s.countStatus) === 1) {
-    sourceHint.value = {warn: false, text: '该手术三轮器械清点一致'};
-  } else {
-    sourceHint.value = {warn: false, text: '该手术清点流程尚未完成'};
+    sourceWarn.value = '该手术尚未建立器械清点单，送交前请确认件数';
   }
-};
-
-// DeptTreeSelect 自己加载科室树（选项 id 是字符串），这里只用本地缓存补科室名称快照
-const onDeptChange = () => {
-  form.deptName = localStorage.getItem('deptName') || '';
 };
 
 watch(visible, (open) => {
   if (!open) return;
-  const deptId = localStorage.getItem('deptId');
   Object.assign(form, {
     packs: [emptyRow()], sourceId: null, sourceNo: '', sourceDesc: '',
-    deptId: deptId || null, deptName: localStorage.getItem('deptName') || '', remark: '',
+    deptName: localStorage.getItem('deptName') || '', remark: '',
   });
-  sourceHint.value = null;
+  sourceWarn.value = '';
   if (!templateOptions.value.length) loadTemplates();
   loadSources();
 });
 
 const submit = async () => {
-  const packs = form.packs
-    .filter((x) => (x.packName || '').trim())
-    .map((x) => ({packName: x.packName.trim(), sterilizeMethod: x.sterilizeMethod}));
+  // 一只包一条条码：数量按行展开成多只包，同一行包名共用
+  const packs = [];
+  for (const row of form.packs) {
+    const name = (row.packName || '').trim();
+    if (!name) continue;
+    const qty = Math.min(Math.max(Number(row.qty) || 1, 1), 20);
+    for (let i = 0; i < qty; i++) packs.push({packName: name});
+  }
   if (!packs.length) {
     ElMessage.warning('至少填一只器械包');
-    return;
-  }
-  const lackMethod = packs.findIndex((x) => !x.sterilizeMethod);
-  if (lackMethod >= 0) {
-    ElMessage.warning(`第 ${lackMethod + 1} 只包未选灭菌方式`);
     return;
   }
   submitting.value = true;
@@ -162,8 +153,6 @@ const submit = async () => {
       sourceId: form.sourceId || undefined,
       sourceNo: form.sourceId ? form.sourceNo : undefined,
       sourceDesc: form.sourceId ? form.sourceDesc : undefined,
-      deptId: form.deptId || undefined,
-      deptName: form.deptName.trim() || undefined,
       remark: form.remark.trim() || undefined,
     });
     if (res.code === 200) {
@@ -185,28 +174,17 @@ const submit = async () => {
 </script>
 
 <style scoped>
-.cssd-pack-rows {
+.cssd-pack-block {
   width: 100%;
 }
 
-.cssd-pack-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
+.cssd-add-row {
+  margin-top: 6px;
 }
 
-.cssd-pack-index {
-  width: 16px;
-  color: #909399;
-  font-size: 12px;
-  text-align: right;
-}
-
-.cssd-source-tip {
-  color: #67c23a;
-  font-size: 12px;
-  line-height: 18px;
+.cssd-dept {
+  font-size: 13px;
+  color: #303133;
 }
 
 .cssd-source-warn {

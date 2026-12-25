@@ -208,6 +208,11 @@
             {{ s.itemName }}
           </span>
           <span v-if="!pathPlanSteps.length" class="text-xs text-slate-400">本路径日无计划步骤</span>
+          <!-- 按路径开立：把人确认过的路径日计划回填成医嘱明细，改完由医生自己提交（不自动发医嘱） -->
+          <el-button v-if="canWriteCurrentOrders && pathPlanSteps.length" v-perm="'ipd:order:add'"
+                     class="ml-auto" data-testid="cp-ws-apply-plan" link size="small" type="primary"
+                     @click="applyPathPlan">按路径开立
+          </el-button>
         </div>
       </div>
 
@@ -286,18 +291,17 @@
             </el-table-column>
             <el-table-column label="医嘱内容" min-width="240">
               <template #default="{ row }">
-                <div class="text-sm font-medium text-slate-800">
-                  {{ row.itemName || '' }}
-                  <!-- 来源要在表上看得见：套模板开的医嘱事后要能捞出来（哪些方案被反复用、
-                       是不是常用那几个），只在开立那一刻提示一下等于没记。 -->
-                  <el-tag v-if="row.source === 2" :data-testid="`p1-source-tag-${row.orderNo}`" class="!ml-1" effect="plain" size="small"
-                          type="warning"
-                  >
-                    {{ row.sourceText || '模板' }}
-                  </el-tag>
-                </div>
+                <div class="text-sm font-medium text-slate-800">{{ row.itemName || '' }}</div>
                 <div class="text-xs text-slate-500">
                   {{ row.orderClassText }}
+                  <!-- 来源要在表上看得见：模板/组套/路径开的医嘱事后要能捞出来（哪些方案被反复用、
+                       是不是常用那几个），只在开立那一刻提示一下等于没记。
+                       排进类别这一行而不是项目名后面：项目名长度不定，同行放会把它挤出列宽看不见。 -->
+                  <el-tag v-if="row.source > 1" :data-testid="`p1-source-tag-${row.orderNo}`" class="!ml-1" effect="plain" size="small"
+                          :type="sourceTagType(row.source)"
+                  >
+                    {{ row.sourceText }}
+                  </el-tag>
                   <span v-if="row.spec"> · {{ row.spec }}</span>
                   <span v-if="row.dosage"> · 单次 {{ row.dosage }}{{ row.dosageUnit || '' }} × {{
                       row.quantity ?? 1
@@ -1603,6 +1607,8 @@ const orderStatusMap = [
   {value: 4, label: '已完成'}, {value: 5, label: '已停止'}, {value: 6, label: '已作废'},
 ];
 const fmtTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
+/** 医嘱来源标签底色（文案一律走后端字典 sourceText，前端不另存一份码值文案） */
+const sourceTagType = (source) => (source === 2 ? 'warning' : source === 3 ? 'success' : 'primary');
 const fmtMoney = (v) => (v === null || v === undefined ? '' : `¥${Number(v).toFixed(2)}`);
 const statusTagType = (s) => {
   if (s === 1)
@@ -1924,6 +1930,113 @@ const pathPlanSteps = computed(() => {
   return (e.steps || []).filter((s) => s.dayNo === e.currentDay);
 });
 
+// ---- 按路径开立：路径只提供「今天该做什么」的项目清单，医嘱仍由医生确认后开立 ----
+/** 本次明细来自哪个路径日（`入径ID#路径日`，空=不是按路径开立），提交时映射成 source=4 */
+const appliedPathDayKey = ref('');
+/** 名称精确匹配（忽略空格）：路径步骤多数只写项目名不带编码，名称完全相等才算命中，绝不做模糊匹配药品 */
+const findDictByName = (orderClass, name) => {
+  const key = String(name || '').replace(/\s+/g, '');
+  if (!key)
+    return null;
+  return optionsOfClass(orderClass)
+      .find((o) => String(o.drugName || o.itemName || '').replace(/\s+/g, '') === key) || null;
+};
+/**
+ * 按路径开立：把本路径日计划步骤回填成医嘱明细。
+ * 只回填、不提交——剂量/途径/频次、加减项由医生按患者定，提交走的还是同一条开立接口。
+ * 护理/评估/宣教/手术操作不是医嘱项目，只在提示里报数，不替医生编医嘱。
+ */
+/**
+ * 从规格首段取默认单次剂量：`250ml/袋` → {dosage: 250, unit: 'ml'}，`1.0g/支` → {dosage: 1, unit: 'g'}。
+ * 只取第一段、只认常见剂量单位；解析不出就留空让医生填，不给药品瞎编剂量。
+ */
+const parseSpecDose = (spec) => {
+  const m = String(spec || '').match(/^\s*(\d+(?:\.\d+)?)\s*(mg|ml|ug|μg|g|IU|iu|片|粒|支|袋)/);
+  return m ? {dosage: Number(m[1]), unit: m[2]} : {dosage: undefined, unit: ''};
+};
+const applyPathPlan = async () => {
+  const enroll = pathEnroll.value;
+  const steps = pathPlanSteps.value;
+  if (!enroll || !steps.length) {
+    ElMessage.warning('本路径日没有计划步骤');
+    return;
+  }
+  if (isEditing.value) {
+    ElMessage.warning('修改单条医嘱时不能按路径开立');
+    return;
+  }
+  if (!dictLoaded.value)
+    await loadOrderItemDicts();
+  const rows = [];
+  const manualNames = [];
+  const unmapped = [];
+  const notOrder = [];
+  steps.forEach((s) => {
+    const type = s.itemType ?? 1;
+    // 先按字典认项目：铺底路径的 itemType 标注并不严格（血常规有的标成 5-病情评估），
+    // 认项目只认字典。用药优先药品池；其余先检验再检查，最后才回落到药品池（如"氨溴索注射液"标成诊疗）
+    const pools = type === 2 ? [1] : [3, 2, 1];
+    let orderClass = 0;
+    let hit = null;
+    for (const cls of pools) {
+      hit = findDictByCode(cls, s.itemCode) || findDictByName(cls, s.itemName);
+      if (hit) {
+        orderClass = cls;
+        break;
+      }
+    }
+    if (!hit) {
+      if (type === 2) {
+        // 用药项字典里没有：不猜规格价，按手输把路径写的名称带出来，用法由医生补
+        manualNames.push(s.itemName);
+        rows.push({ ...emptyItem(), manual: true, itemName: s.itemName });
+      } else if (type === 4 || type === 5 || type === 6) {
+        notOrder.push(s.itemName);
+      } else {
+        unmapped.push(s.itemName);
+      }
+      return;
+    }
+    const now = Number(hit.retailPrice ?? hit.price);
+    const row = {
+      ...emptyItem(),
+      orderClass,
+      dictId: String(hit.id),
+      itemCode: hit.drugCode || hit.itemCode || '',
+      itemName: hit.drugName || hit.itemName || s.itemName,
+      spec: hit.specification || '',
+      unit: hit.unit || '',
+      price: Number.isFinite(now) ? now : undefined,
+    };
+    // 药品必须带单次剂量才能提交：按规格首段给个默认值（如 1 支），医生可改；
+    // 检验/检查没有剂量概念，不填
+    if (orderClass === 1) {
+      const {dosage, unit} = parseSpecDose(hit.specification);
+      row.dosage = dosage;
+      row.dosageUnit = unit;
+    }
+    // 路径步骤的 content 是自然语言要求（"入院当日完成"），不解析成剂量/频次，留给医生按患者定
+    rows.push(row);
+  });
+  if (!rows.length) {
+    ElMessage.warning(`本路径日 ${steps.length} 项均非医嘱项目（护理/评估/宣教），需自行开立`);
+    return;
+  }
+  openCreate();
+  appliedPathDayKey.value = `${enroll.id}#${enroll.currentDay}`;
+  form.value.items = rows;
+  ElMessage.success(`已带出 D${enroll.currentDay} 计划 ${rows.length} 条医嘱，确认用法后提交`);
+  const notes = [];
+  if (manualNames.length)
+    notes.push(`${manualNames.length} 条用药字典无此项目，已带名称待补用法`);
+  if (unmapped.length)
+    notes.push(`${unmapped.length} 项未匹配字典，需自行开立`);
+  if (notOrder.length)
+    notes.push(`${notOrder.length} 项护理/评估/宣教不入医嘱`);
+  if (notes.length)
+    ElMessage.warning(notes.join('；'));
+};
+
 // ---- 入院 24h 内选路径入径（主管医生在医生站完成，不再去质控页代录） ----
 const enrollDlgVisible = ref(false);
 const enrolling = ref(false);
@@ -2134,7 +2247,7 @@ const form = ref({
 });
 /** 本次表单内容来自哪个个人模板（空=手开）。提交时映射成医嘱的 source：2-模板 1-医生 */
 const appliedTemplateId = ref('');
-/** 本次表单内容来自哪个医嘱组套（个人/科室/全院，同一张表 scope=2/3）。与模板互斥，提交时同样记 source=2 */
+/** 本次表单内容来自哪个医嘱组套（个人/科室/全院，同一张表 scope=2/3）。与模板互斥，提交时记 source=3 */
 const appliedOrderSetId = ref('');
 const isEditing = computed(() => !!form.value.id);
 /** 后端 DATETIME 出参 → el-date-picker 的 value-format（空格分隔，绝不传 ISO T） */
@@ -2152,6 +2265,7 @@ const openCreate = () => {
   };
   appliedTemplateId.value = '';
   appliedOrderSetId.value = '';
+  appliedPathDayKey.value = '';
   // 下拉的 v-model 也要一起清：不然上次套过的模板还显示在框里，
   // 明细却是空的，再点同一个模板也不触发 change（值没变）→ 医生以为套过了
   applyTemplateId.value = '';
@@ -2187,6 +2301,7 @@ const openEdit = (row) => {
   };
   appliedTemplateId.value = '';
   appliedOrderSetId.value = '';
+  appliedPathDayKey.value = '';
   openDialog.value = true;
   loadOrderItemDicts().then(resolveDictIds);
 };
@@ -2408,7 +2523,8 @@ const fillItemsFromDetail = (detail, kind) => {
   form.value.items = items;
   if (detail.orderType)
     form.value.orderType = detail.orderType;
-  // 模板与组套互斥：记下来源只决定 source=2，两处不能同时挂
+  // 模板与组套互斥：记下来源只决定 source，三处不能同时挂
+  appliedPathDayKey.value = '';
   if (kind === '组套') {
     appliedOrderSetId.value = String(detail.id);
     appliedTemplateId.value = '';
@@ -2581,8 +2697,11 @@ const submitOrder = async () => {
       startTime: form.value.startTime || undefined,
       planEndTime: form.value.planEndTime || undefined,
       remark: form.value.remark || undefined,
-      // 来自模板的医嘱一律记 source=2，事后能统计"模板开立的医嘱"是哪些
-      source: isEditing.value ? undefined : (appliedTemplateId.value || appliedOrderSetId.value ? 2 : 1),
+      // 来源只用于事后统计：1-医生 2-模板 3-组套 4-临床路径（三者互斥）
+      source: isEditing.value ? undefined
+          : appliedPathDayKey.value ? 4
+              : appliedOrderSetId.value ? 3
+                  : appliedTemplateId.value ? 2 : 1,
       items,
       pin: '',
     });

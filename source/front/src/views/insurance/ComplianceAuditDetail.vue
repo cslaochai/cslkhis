@@ -33,38 +33,37 @@
         <el-table-column label="判定依据" min-width="240" prop="evidence" show-overflow-tooltip/>
         <el-table-column label="整改建议" min-width="200" prop="suggestion" show-overflow-tooltip/>
       </el-table>
-      <p class="muted mt">「不适用」= 缺依据没法评估，不是「没 problem」，凑数当通过会让结论虚高。</p>
-
-      <h4 class="sec">AI 证据判定</h4>
-      <div v-if="hitItems.length" class="flex items-center gap-3 mb-2">
-        <el-button :loading="aiEvidenceLoading" data-testid="ca-ai-evidence-btn" size="small" type="primary"
-                   @click="runAiEvidence">
-          AI 证据判定
-        </el-button>
-        <span class="muted">模型逐条阅读病历证据判「支持 / 反驳 / 证据不足」，仅提示人工复核，不改变规则结论</span>
-      </div>
-      <el-alert
-          v-if="aiEvidence?.degraded"
-          :closable="false" :title="`AI 证据判定暂不可用：${aiEvidence.degradeReason || '原因未知'}，规则结论以人工核对为准`" class="mb-2" data-testid="ca-ai-evidence-degraded"
-          show-icon
-          type="warning"/>
-      <el-table
-          v-if="aiEvidence && !aiEvidence.degraded"
-          :data="aiEvidence.judgments" border data-testid="ca-ai-evidence-table" max-height="300" size="small">
-        <el-table-column label="规则" prop="ruleCode" width="70"/>
-        <el-table-column label="规则名称" min-width="160" prop="ruleName" show-overflow-tooltip/>
-        <el-table-column label="证据判定" width="110">
-          <template #default="{ row }">
-            <el-tag :type="verdictTagType(row.verdict)" size="small">{{ row.verdictText }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="理由" min-width="240" prop="reason" show-overflow-tooltip/>
-        <el-table-column label="原文引用" min-width="200" prop="quote" show-overflow-tooltip/>
-        <template #empty><span class="muted">模型未给出判定</span></template>
-      </el-table>
-      <p v-if="aiEvidence && !aiEvidence.degraded && aiEvidence.overall" class="muted mt">总评：{{
-          aiEvidence.overall
-        }}</p>
+      <template v-if="canRunAi">
+        <h4 class="sec">AI 证据判定</h4>
+        <div v-if="hitItems.length" class="mb-2">
+          <el-button :loading="aiEvidenceLoading" data-testid="ca-ai-evidence-btn" size="small" type="primary"
+                     @click="runAiEvidence">
+            AI 证据判定
+          </el-button>
+        </div>
+        <el-alert
+            v-if="aiEvidence?.degraded"
+            :closable="false" :title="`AI 证据判定暂不可用：${aiEvidence.degradeReason || '原因未知'}`" class="mb-2" data-testid="ca-ai-evidence-degraded"
+            show-icon
+            type="warning"/>
+        <el-table
+            v-if="aiEvidence && !aiEvidence.degraded"
+            :data="aiEvidence.judgments" border data-testid="ca-ai-evidence-table" max-height="300" size="small">
+          <el-table-column label="规则" prop="ruleCode" width="70"/>
+          <el-table-column label="规则名称" min-width="160" prop="ruleName" show-overflow-tooltip/>
+          <el-table-column label="证据判定" width="110">
+            <template #default="{ row }">
+              <el-tag :type="verdictTagType(row.verdict)" size="small">{{ row.verdictText }}</el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="理由" min-width="240" prop="reason" show-overflow-tooltip/>
+          <el-table-column label="原文引用" min-width="200" prop="quote" show-overflow-tooltip/>
+          <template #empty><span class="muted">模型未给出判定</span></template>
+        </el-table>
+        <p v-if="aiEvidence && !aiEvidence.degraded && aiEvidence.overall" class="muted mt">总评：{{
+            aiEvidence.overall
+          }}</p>
+      </template>
     </div>
   </el-dialog>
 </template>
@@ -78,6 +77,7 @@ import {computed, ref, watch} from 'vue'
 import {ElMessage} from 'element-plus'
 import {getComplianceAuditDetail} from '@/api/compliance'
 import {judgeInsuranceEvidence} from '@/api/ai'
+import {hasPerm} from '@/lib/perm'
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -129,7 +129,9 @@ watch(visible, async (open) => {
 
 // ---------------- AI 证据判定（G-07） ----------------
 // 模型逐条读病历证据，判「支持/反驳/证据不足」；只读计算不写库，不改规则结论。
-// degraded=true 时judgments 为空 —— 规则判定依据照常可见，警示必显，不许把「无判定」当「无风险」。
+// degraded=true 时 judgments 为空 —— 规则判定依据照常可见，警示必显，不许把「无判定」当「无风险」。
+// 这块是审核执行人的能力（finance:complianceAudit:ai），管理员只在台账里看结论，不给这个按钮。
+const canRunAi = computed(() => hasPerm('finance:complianceAudit:ai'))
 const hitItems = computed(() => items.value.filter(i => i.result === 1))
 const aiEvidenceLoading = ref(false)
 const runAiEvidence = async () => {

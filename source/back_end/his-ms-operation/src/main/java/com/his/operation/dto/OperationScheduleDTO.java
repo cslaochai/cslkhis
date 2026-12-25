@@ -48,7 +48,7 @@ public class OperationScheduleDTO implements Serializable {
     private Long surgeonId;
 
     /**
-     * 助手员工ID列表（多选；三、四级手术必填，一、二级允许单人主刀。姓名快照由后端按ID回填）
+     * 助手员工ID列表（多选；二级及以上手术必填，一级允许单人主刀。姓名快照由后端按ID回填）
      */
     private List<Long> assistantIds;
 
