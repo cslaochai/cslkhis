@@ -71,4 +71,11 @@ public interface OperationCatalogService {
      * 该科室是否在术式的「可开展科室」范围内（目录未限科室视为全院通用）。
      */
     boolean deptAllowed(String itemCode, Long deptId);
+
+    /**
+     * 术式挂的默认器械包编码（逗号分隔）。编码为空、目录没有、已停用、没挂包都返回 null。
+     *
+     * <p>排台定版时按这句带出器械包需求单：手术域不知道包里装什么，只按目录配置转述给供应室。
+     */
+    String packTemplateIdsOf(String itemCode);
 }

@@ -28,4 +28,9 @@ public class OperationCatalogFacadeServiceImpl implements OperationCatalogFacade
     public boolean deptAllowed(String itemCode, Long deptId) {
         return operationCatalogService.deptAllowed(itemCode, deptId);
     }
+
+    @Override
+    public String packTemplateIdsOf(String itemCode) {
+        return operationCatalogService.packTemplateIdsOf(itemCode);
+    }
 }

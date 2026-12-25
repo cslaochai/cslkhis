@@ -80,6 +80,14 @@ public class SysOperationCatalog extends BaseEntity {
     private Integer status;
 
     /**
+     * 默认器械包编码（逗号分隔，对 CSSD 包模板 template_code；空=该术式不改用固定包）
+     *
+     * <p>排台定版时按本字段带出器械包需求单，常规手术不设审批，靠这一处配置运转。
+     * 配错的后果是台上缺器械，所以维护入口只在医务科目录页，供应室与手术室只读。
+     */
+    private String packTemplateIds;
+
+    /**
      * 逻辑删除标志（0-正常 1-删除）
      */
     @TableLogic

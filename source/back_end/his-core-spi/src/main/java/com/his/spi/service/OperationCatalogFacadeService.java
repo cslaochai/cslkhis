@@ -32,4 +32,13 @@ public interface OperationCatalogFacadeService {
      * @param deptId   申请科室ID
      */
     boolean deptAllowed(String itemCode, Long deptId);
+
+    /**
+     * 术式挂的默认器械包编码（逗号分隔）。没挂包、目录没有、已停用都返回 null。
+     *
+     * <p>消毒供应域按台次带出器械包需求时问这一句 —— 包里装什么归供应室，包编码挂哪个术式归医务科目录。
+     *
+     * @param itemCode 术式编码
+     */
+    String packTemplateIdsOf(String itemCode);
 }

@@ -184,6 +184,12 @@ public class OperationCatalogServiceImpl extends ServiceImpl<SysOperationCatalog
         return row != null && scopeCovers(row.getDeptScope(), deptId);
     }
 
+    @Override
+    public String packTemplateIdsOf(String itemCode) {
+        SysOperationCatalog row = findEnabledByCode(itemCode);
+        return row == null ? null : row.getPackTemplateIds();
+    }
+
     private SysOperationCatalog findEnabledByCode(String itemCode) {
         String code = TextUtil.trimToNull(itemCode);
         if (code == null) {
