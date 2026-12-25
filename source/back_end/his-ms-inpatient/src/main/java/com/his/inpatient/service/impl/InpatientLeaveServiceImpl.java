@@ -18,25 +18,32 @@ import com.his.inpatient.entity.BizInpatientLeave;
 import com.his.inpatient.mapper.BizInpatientLeaveMapper;
 import com.his.inpatient.service.InpatientLeaveService;
 import com.his.inpatient.vo.InpatientLeaveVO;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.his.spi.dto.SignCommandDTO;
 import com.his.spi.service.SystemFacadeService;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.EmrSignatureFacadeService;
 import com.his.spi.service.RedisSequenceService;
+import com.his.spi.service.SysMessageService;
 import com.his.common.utils.UserUtils;
+import com.his.spi.vo.EmployeeBriefVO;
 import com.his.spi.vo.SignatureVO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 /**
- * 住院患者请假离院备案服务实现（只做申请与审批备案，不追实际离院/返回）。
+ * 住院患者请假离院服务实现（申请 → 医师审批签名 → 离院/回院登记，逾期未销假催办）。
  */
 @Slf4j
 @Service
@@ -51,11 +58,27 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
      * 配置缺失时的兜底上限（小时）。宁可保守，也不回落成「无上限」。
      */
     private static final int MAX_HOURS_FALLBACK = 72;
+    /**
+     * 预计返回时间后的登记宽限（分钟）：护士站销假登记本身有延迟，踩点即催会产生大量误报。
+     */
+    private static final int OVERDUE_GRACE_MINUTES = 15;
+    /**
+     * 同一护士对同一张逾期单的催办节流（小时）：患者可能长时间联系不上，按固定间隔重复提醒而非每轮扫描刷屏。
+     */
+    private static final int OVERDUE_REMIND_HOURS = 2;
+    private static final int OVERDUE_SCAN_LIMIT = 200;
+    /**
+     * 逾期催办紧急度。全站 urgent 留给危急值，护理核实类用 warning（同急诊超时催办口径）。
+     */
+    private static final String OVERDUE_SEVERITY = "warning";
+    private static final DateTimeFormatter MINUTE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final ObjectMapper MESSAGE_MAPPER = new ObjectMapper();
     private final DeptScopeService deptScopeService;
     private final BizInpatientLeaveMapper bizInpatientLeaveMapper;
     private final RedisSequenceService redisSequenceService;
     private final EmrSignatureFacadeService emrSignatureService;
     private final SystemFacadeService systemFacadeService;
+    private final SysMessageService sysMessageService;
 
     // 查询
 
@@ -369,6 +392,13 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
         leave.setLeaveStatus(LeaveStatusEnum.RETURNED.getCode());
         saveLeave(leave, false);
         log.info("住院请假单已回院销假 leaveNo={} actualReturnTime={}", leave.getLeaveNo(), leave.getActualReturnTime());
+        // 回院销假即逾期核实的终态：关掉本轮之前投给护理岗的催办待办。消息联动失败不回滚销假。
+        try {
+            sysMessageService.closeTodoByBiz(BizTypeEnum.LEAVE_OVERDUE.getType(), leave.getId(),
+                    MessageHandleStatusEnum.PROCESSED.getCode());
+        } catch (Exception e) {
+            log.warn("回院销假后关闭逾期催办待办失败 leaveNo={}：{}", leave.getLeaveNo(), e.getMessage());
+        }
     }
 
     @Override
@@ -386,6 +416,94 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
         leave.setPrintCount(NumUtil.orDefault(leave.getPrintCount(), 0) + 1);
         leave.setLastPrintTime(TimeUtil.nowSeconds());
         saveLeave(leave, false);
+    }
+
+    @Override
+    public int scanOverdueLeaves() {
+        LocalDateTime now = TimeUtil.nowSeconds();
+        LocalDateTime threshold = now.minusMinutes(OVERDUE_GRACE_MINUTES);
+        // 只扫「已离院」：已批准未出门、已返回/取消/拒绝的单都不存在逾期未归
+        List<BizInpatientLeave> overdue = bizInpatientLeaveMapper.selectList(new LambdaQueryWrapper<BizInpatientLeave>()
+                .eq(BizInpatientLeave::getLeaveStatus, LeaveStatusEnum.LEFT_HOSPITAL.getCode())
+                .isNotNull(BizInpatientLeave::getExpectedReturnTime)
+                .lt(BizInpatientLeave::getExpectedReturnTime, threshold)
+                .orderByAsc(BizInpatientLeave::getExpectedReturnTime)
+                .last("LIMIT " + OVERDUE_SCAN_LIMIT));
+        int pushed = 0;
+        for (BizInpatientLeave leave : overdue) {
+            try {
+                pushed += remindOverdue(leave, now);
+            } catch (Exception e) {
+                log.error("[请假逾期] 单据 {} 催办失败：{}", leave.getLeaveNo(), e.getMessage(), e);
+            }
+        }
+        return pushed;
+    }
+
+    /**
+     * 给患者科室的在岗护理岗（护士/护士长）逐人投逾期核实待办，同一人同一单在节流窗内不重发。
+     * 按科室岗位收口，不按权限码全医院广播；科室无护理岗时只记日志，不把待办堆给管理员。
+     */
+    private int remindOverdue(BizInpatientLeave leave, LocalDateTime now) {
+        List<EmployeeBriefVO> nurses = systemFacadeService.listActiveEmployeesByPost(
+                leave.getDeptId(), StaffTypeEnum.NURSE.getCode(), null);
+        if (nurses == null || nurses.isEmpty()) {
+            log.warn("[请假逾期] 单据 {} 科室 {} 无在岗护理岗，核实待办无接收人", leave.getLeaveNo(), leave.getDeptId());
+            return 0;
+        }
+        long overdueMinutes = Math.max(0,
+                Duration.between(leave.getExpectedReturnTime(), now).toMinutes() - OVERDUE_GRACE_MINUTES);
+        String expectedReturnText = leave.getExpectedReturnTime().format(MINUTE_FMT);
+        String location = TextUtil.hasText(leave.getBedNo()) ? leave.getBedNo() + " " : "";
+        String title = "请假逾期未归：" + leave.getPatientName();
+        String content = location + "患者" + leave.getPatientName()
+                + (TextUtil.hasText(leave.getAdmissionNo()) ? "（住院号 " + leave.getAdmissionNo() + "）" : "")
+                + "请假单 " + leave.getLeaveNo() + " 应于 " + expectedReturnText
+                + " 返回，已超 " + overdueMinutes + " 分钟未登记回院，请核实并登记回院。";
+        String payload = overduePayload(leave, expectedReturnText, overdueMinutes);
+
+        // 同一员工可能挂多条护理岗位，按员工去重，避免一人收多条相同待办
+        Map<Long, String> receivers = new LinkedHashMap<>();
+        for (EmployeeBriefVO nurse : nurses) {
+            if (nurse.getId() != null) {
+                receivers.putIfAbsent(nurse.getId(), nurse.getEmpName());
+            }
+        }
+        int pushed = 0;
+        for (Map.Entry<Long, String> receiver : receivers.entrySet()) {
+            Long receiverId = receiver.getKey();
+            if (sysMessageService.sentWithinHours(BizTypeEnum.LEAVE_OVERDUE.getType(), leave.getId(),
+                    receiverId, OVERDUE_SEVERITY, OVERDUE_REMIND_HOURS)) {
+                continue;
+            }
+            boolean sent = sysMessageService.sendSystemMessage(receiverId, receiver.getValue(), title, content,
+                    BizTypeEnum.LEAVE_OVERDUE.getType(), leave.getId(), OVERDUE_SEVERITY, payload,
+                    MessageHandleStatusEnum.PENDING.getCode());
+            if (sent) {
+                pushed++;
+            }
+        }
+        return pushed;
+    }
+
+    private String overduePayload(BizInpatientLeave leave, String expectedReturnText, long overdueMinutes) {
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            // 雪花 id 走字符串，前端 JSON number 会丢精度（同急诊升级 payload 口径）
+            payload.put("patientId", leave.getPatientId() == null ? null : leave.getPatientId().toString());
+            payload.put("patientName", leave.getPatientName());
+            payload.put("admissionNo", leave.getAdmissionNo());
+            payload.put("wardName", leave.getWardName());
+            payload.put("bedNo", leave.getBedNo());
+            payload.put("deptName", leave.getDeptName());
+            payload.put("leaveNo", leave.getLeaveNo());
+            payload.put("expectedReturnTime", expectedReturnText);
+            payload.put("overdueMinutes", overdueMinutes + " 分钟");
+            return MESSAGE_MAPPER.writeValueAsString(payload);
+        } catch (Exception e) {
+            log.warn("[请假逾期] 单据 {} 负载序列化失败：{}", leave.getLeaveNo(), e.getMessage());
+            return null;
+        }
     }
 
     private List<BizInpatientLeave> selectActiveLeaves(Long admissionId) {

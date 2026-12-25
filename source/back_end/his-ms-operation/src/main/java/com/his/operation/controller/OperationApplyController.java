@@ -8,6 +8,7 @@ import com.his.operation.vo.OperationApplyVO;
 import com.his.operation.vo.OperationMyCaseVO;
 import com.his.operation.vo.OperationScheduleCandidatesVO;
 import com.his.operation.vo.OperationScheduleMatrixVO;
+import com.his.operation.vo.OperationTeamChangeVO;
 import com.his.operation.vo.AiSuggestResultVO;
 import com.his.operation.vo.RoomUtilizationVO;
 import com.his.spi.service.DeptScopeService;
@@ -107,6 +108,16 @@ public class OperationApplyController {
     @PostMapping("/reassignTeam")
     public Result<String> reassignTeam(@RequestBody @Valid OperationTeamReassignDTO dto) {
         return Result.success(operationApplyService.reassignTeam(dto));
+    }
+
+    /**
+     * 改派留痕（医务科、病案质控事后审计：这台手术换过谁、什么原因、谁操作的）
+     */
+    @PreAuthorize("hasAnyAuthority('ipd:surgery:list', 'ipd:surgery:reassign')")
+    @Operation(summary = "手术人员改派留痕列表")
+    @GetMapping("/listTeamChanges")
+    public Result<List<OperationTeamChangeVO>> listTeamChanges(@RequestParam Long applyId) {
+        return Result.success(operationApplyService.listTeamChanges(applyId));
     }
 
     /**

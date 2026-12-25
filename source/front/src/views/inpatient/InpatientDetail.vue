@@ -172,7 +172,7 @@
               <el-table-column label="诊断依据" min-width="180" prop="diagnosisBasis" show-overflow-tooltip/>
             </el-table>
             <p v-if="!(detail.diagnoses || []).length" class="py-4 text-center text-xs text-slate-400">
-              未录入诊断明细 —— 没有主要诊断，DRG 无法分组，医保结算清单也过不了
+              暂无诊断明细
             </p>
             </div>
           </el-tab-pane>

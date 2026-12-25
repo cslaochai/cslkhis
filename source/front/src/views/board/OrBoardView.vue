@@ -9,6 +9,10 @@
           <span>手术间 {{ roomCount }} 间 · 在用 {{ inUseCount }} 间</span>
           <i class="sep"></i>
           <span>{{ displayDate ? '回放 ' + displayDate + ' 排台' : '更新于 ' + (lastRefresh || '—') }}</span>
+          <i v-if="!displayDate && dataFreshText" class="sep"></i>
+          <span v-if="!displayDate && dataFreshText" :class="['head-fresh', {'is-stale': dataStaleMin >= STALE_MIN}]">
+            {{ dataFreshText }}
+          </span>
         </p>
       </div>
       <ul class="legend">
@@ -111,9 +115,9 @@
               <p class="case-sub">护理 <b>{{ nurseLine(c) }}</b></p>
               <div v-if="c.running && c.bar" class="run-bar">
                 <div class="run-bar-track">
-                  <i :class="{'is-over': c.bar.over}" :style="{width: c.bar.pct + '%'}"></i>
+                  <i :class="{'is-over': c.bar.over, 'is-stale': c.bar.staleData}" :style="{width: c.bar.pct + '%'}"></i>
                 </div>
-                <span :class="{'is-over': c.bar.over}">{{ c.bar.text }}</span>
+                <span :class="{'is-over': c.bar.over, 'is-stale': c.bar.staleData}">{{ c.bar.text }}</span>
               </div>
             </article>
             <p v-if="!room.cards.length" class="col-idle">空闲待用</p>
@@ -227,6 +231,13 @@ import {dateOnlyStr, localDateStr, localDateTimeStr, localTimeStr} from '@/lib/u
 const REFRESH_MS = 15000;
 /** 台上进度条与「剩余/超时」按 5 秒刷新：口径已经到秒，20 秒一跳会看不出在走 */
 const PROGRESS_MS = 5000;
+/**
+ * 全院台次多少分钟没有任何变动，就认为写回端停了。
+ *
+ * <p>一台 3 小时的搭桥在台上不动是正常的（数据不会变），但二十个间里总有台在开台/收台；
+ * 全院一起停在某一刻不动，是「巡检/写回断了」，不该按墙钟显示成「手术超时」。
+ */
+const STALE_MIN = 30;
 
 const route = useRoute();
 /** 墙屏直开（/board/or）与工作区内页（/screens/or）只差一屏高度 */
@@ -264,6 +275,33 @@ const formatRange = (row) => {
   return end ? start + '–' + end : start;
 };
 
+/**
+ * 今日台次里最后一次变动的时刻（已完成台也算）。
+ *
+ * <p>它回答的是「这份数据多久没动过」，不是「哪台手术做久了」。台上超时但别的间还在开收台，
+ * 说明写回正常，那就是真超时；全院停在同一刻，才是写回端断了。
+ */
+const dataFreshAt = computed(() => {
+  let max = 0;
+  for (const row of todayRows.value) {
+    const t = toTs(row.updateTime);
+    if (t > max) max = t;
+  }
+  return max;
+});
+
+const dataStaleMin = computed(() => {
+  const at = dataFreshAt.value;
+  return at ? Math.max(0, Math.floor((nowTs.value - at) / 60_000)) : 0;
+});
+
+const dataFreshText = computed(() => {
+  // 老后端没有 updateTime：宁可不显示，也不能拿「刷新时刻」冒充数据变动时刻
+  if (!dataFreshAt.value) return '';
+  if (dataStaleMin.value >= STALE_MIN) return `台次数据已 ${dataStaleMin.value} 分钟无变动`;
+  return `台次数据 ${localTimeStr(new Date(dataFreshAt.value)).slice(0, 5)} 变动`;
+});
+
 const dateText = computed(() => {
   const d = new Date(nowTs.value);
   const week = '日一二三四五六'[d.getDay()];
@@ -282,7 +320,10 @@ const caseTone = (c) => (c.cancelled ? 'cancel' : c.done ? 'done' : c.running ? 
 const CASE_LABELS = {run: '手术中', wait: '待开始', done: '已完成', cancel: '已取消'};
 /** 计划点过了 10 分钟还没开台：写「延误」而不是一直挂「待开始」——前者是现状，后者像排错了 */
 const caseLabel = (c) => {
-  if (caseTone(c) === 'wait' && c.startTs && nowTs.value - c.startTs >= 10 * 60_000) return '延误';
+  if (caseTone(c) === 'wait' && c.startTs && nowTs.value - c.startTs >= 10 * 60_000) {
+    // 全院数据一起停了：这台没开台不是手术室延误，是没人把状态写回来，屏上只提示待核对
+    return dataStaleMin.value >= STALE_MIN ? '待核对' : '延误';
+  }
   return CASE_LABELS[caseTone(c)];
 };
 
@@ -312,11 +353,14 @@ const barOf = (card) => {
   const over = leftMs < 0;
   const abs = Math.abs(leftMs);
   const stale = over && abs >= 10 * 60_000;
+  // 超时 + 全院数据停在同一刻：这台多半是「没人写回完成」，不是手术真的超了这么久。
+  // 红降琥珀、文案直说数据多久没更新，家属区看到的是「待核对」而不是「事故」。
+  const staleData = stale && dataStaleMin.value >= STALE_MIN;
   const text = abs < 60_000
       ? `${over ? '已超预计' : '预计剩余'} ${Math.max(1, Math.round(abs / 1000))} 秒`
       : `${over ? '已超预计' : '预计剩余'} ${over ? Math.floor(abs / 60000) : Math.ceil(abs / 60000)} 分钟`
-          + (stale ? ' · 待确认' : '');
-  return {pct, over, stale, text};
+          + (over ? (staleData ? ` · 数据 ${dataStaleMin.value} 分钟未更新` : stale ? ' · 待确认' : '') : '');
+  return {pct, over, stale, staleData, text};
 };
 
 const roomGroups = computed(() => {
@@ -591,6 +635,16 @@ onUnmounted(() => {
   height: 11px;
   margin: 0 8px;
   background: #CBD5E1;
+}
+
+/* 台次数据长期不变动：只提示「这份数据多久没动」，不替手术室下超时结论 */
+.head-sub .head-fresh {
+  font-variant-numeric: tabular-nums;
+}
+
+.head-sub .head-fresh.is-stale {
+  font-weight: 700;
+  color: #B45309;
 }
 
 .legend {
@@ -1008,6 +1062,10 @@ onUnmounted(() => {
 }
 
 .run-bar span.is-over { color: #DC2626; }
+
+/* 超时但全院数据停住：红降琥珀，避免把「写回端没推进」读成「手术出了状况」 */
+.run-bar-track i.is-stale { background: #B45309; }
+.run-bar span.is-stale { color: #B45309; }
 
 .board-foot {
   display: flex;

@@ -39,7 +39,9 @@
 
     <el-card shadow="never">
       <div class="mb-2 flex items-center gap-4 text-sm text-slate-500">
-        <span>{{ scopeText }}待处理 <b class="text-amber-600">{{ pendingCount }}</b> 条</span>
+        <span>{{ scopeText }}待处理 <b class="text-amber-600">{{ pendingCount }}</b> 条
+          <template v-if="pendingUnsettled > 0">（本地未销账 <b class="text-slate-700">{{ pendingUnsettled }}</b> / 真差异 {{ pendingCount - pendingUnsettled }}）</template>
+        </span>
         <span>筛选结果 {{ total }} 条</span>
         <el-button v-if="otherTypePending > 0" link size="small" type="primary" @click="switchType">
           {{ otherTypeLabel }}另有 {{ otherTypePending }} 条待处理
@@ -130,7 +132,8 @@ const TYPE_OPTIONS = [
   {value: 1, label: '本地有医保侧无'},
   {value: 2, label: '金额不符'},
   {value: 3, label: '医保侧多出'},
-  {value: 4, label: '总账与明细不符'}
+  {value: 4, label: '总账与明细不符'},
+  {value: 5, label: '本地未销账'}
 ]
 
 const loading = ref(false)
@@ -144,16 +147,19 @@ const editRow = ref(null)
 const detailVisible = ref(false)
 const detailRow = ref(null)
 
-const searchForm = reactive({billDate: '', encounterType: 2, handleStatus: 'ALL', diffType: 'ALL', settleNo: ''})
+// 默认只看待处理：已消除/已补传的行留在台账里可查，但不该一进来就占满屏（重跑对账会把上一轮没复现的行置已消除）
+const searchForm = reactive({billDate: '', encounterType: 2, handleStatus: 0, diffType: 'ALL', settleNo: ''})
 
 const canHandle = computed(() => hasPerm('finance:insuranceReconcile:edit'))
 // 默认停在住院：住院差异笔数少、金额大，必须逐笔核；门诊几百条 9 元诊查费看「门诊日结」总账即可
 const scopeText = computed(() => (searchForm.encounterType === 1 ? '门诊' : searchForm.encounterType === 2 ? '住院' : ''))
 const otherTypePending = ref(0)
+// 本地未销账：本地单在、医保已回盘、只差状态没销，账其实是平的，别让人当成真差异去追
+const pendingUnsettled = ref(0)
 const otherTypeLabel = computed(() => (searchForm.encounterType === 1 ? '住院' : '门诊'))
 
 const money = (val) => (val == null ? '—' : Number(val).toFixed(2))
-const typeTag = (type) => ({1: 'danger', 2: 'warning', 3: 'info', 4: 'warning'}[type] || 'info')
+const typeTag = (type) => ({1: 'danger', 2: 'warning', 3: 'info', 4: 'warning', 5: 'warning'}[type] || 'info')
 const statusTag = (status) => ({0: 'warning', 1: 'success', 2: 'success', 3: 'info', 4: 'info'}[status] || 'info')
 
 function buildParams() {
@@ -184,15 +190,22 @@ function loadData() {
 
 function loadPendingCount() {
   const type = searchForm.encounterType === 'ALL' ? undefined : searchForm.encounterType
-  getReconcileDiffList({handleStatus: 0, encounterType: type, pageNum: 1, pageSize: 1})
+  const billDate = searchForm.billDate || undefined
+  getReconcileDiffList({handleStatus: 0, encounterType: type, billDate, pageNum: 1, pageSize: 1})
       .then((res) => {
         pendingCount.value = res.data?.total || 0
       })
       .catch(() => {
       })
+  getReconcileDiffList({handleStatus: 0, encounterType: type, billDate, diffType: 5, pageNum: 1, pageSize: 1})
+      .then((res) => {
+        pendingUnsettled.value = res.data?.total || 0
+      })
+      .catch(() => {
+      })
   // 另一类别还有多少待处理：默认看住院时，得让人知道门诊还压着多少，别以为账清了
   if (type === 1 || type === 2) {
-    getReconcileDiffList({handleStatus: 0, encounterType: type === 1 ? 2 : 1, pageNum: 1, pageSize: 1})
+    getReconcileDiffList({handleStatus: 0, encounterType: type === 1 ? 2 : 1, billDate, pageNum: 1, pageSize: 1})
         .then((res) => {
           otherTypePending.value = res.data?.total || 0
         })
@@ -223,7 +236,7 @@ function refreshAll() {
 function handleReset() {
   searchForm.billDate = ''
   searchForm.encounterType = 2
-  searchForm.handleStatus = 'ALL'
+  searchForm.handleStatus = 0
   searchForm.diffType = 'ALL'
   searchForm.settleNo = ''
   handleSearch()
@@ -261,3 +274,4 @@ onMounted(() => {
   handleSearch()
 })
 </script>
+

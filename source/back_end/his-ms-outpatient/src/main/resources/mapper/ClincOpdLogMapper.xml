@@ -12,6 +12,22 @@
         )
     </sql>
 
+    <!-- 一次性物化的「最新排队行」：整张 biz_queue 按 regist_id 分区取 id 最大那条，再哈希连接。
+         批量场合（整窗口重算上万行）比上面逐行 PK 回查快 2.6 倍（实测 1084ms → 410ms），
+         求值结果逐行一致（log_status 分布 0:5366 1:2273 2:244 3:60 4:1319 5:228 两版相同）。
+         分页/单条入口继续用 logQueueJoin —— 那边只对命中的几十行求值，逐行回查更便宜。 -->
+    <sql id="logQueueJoinLatest">
+        LEFT JOIN (
+        SELECT regist_id, id, queue_status
+        FROM (
+        SELECT regist_id, id, queue_status,
+        ROW_NUMBER() OVER (PARTITION BY regist_id ORDER BY id DESC) AS rn
+        FROM biz_queue WHERE del_flag = 0
+        ) t
+        WHERE t.rn = 1
+        ) q ON q.regist_id = r.id
+    </sql>
+
     <sql id="logBase">
         FROM biz_appoint_info r
         <include refid="logQueueJoin"/>
@@ -267,13 +283,20 @@
     </update>
 
     <!-- 对账兜底：只重算「近几天就诊日」的行（走 idx_visit_date_log），
-         整表重算要 18s，对账任务每 10 分钟跑不起；窗口内的活号才是会漂的那些 -->
+         整表重算要 18s，对账任务每 10 分钟跑不起；窗口内的活号才是会漂的那些。
+
+         窗口内通常一行都不用改（实测 9490 行 changed=0）：
+         ① 无条件 UPDATE 会把这 9490 行全部加 X 行锁并持有到事务提交，
+            日志里这条 7.1s / 15.0s 的慢记录就是这么来的，也是挂号、签到抢不到行锁的来源；
+         ② 补上「值真变了才写」后 affected=0，一条行锁都不加，只剩一致性读（2.8s，不阻塞业务）；
+         ③ 连接换成一次性物化的最新排队行，求值从 1084ms 降到 410ms。 -->
     <update id="syncLogStatusSince">
         UPDATE biz_appoint_info r
-        <include refid="logQueueJoin"/>
+        <include refid="logQueueJoinLatest"/>
         SET r.log_status = (<include refid="logStatusExpr"/>)
         WHERE r.del_flag = 0
         AND r.visit_date &gt;= #{fromDate}
+        AND NOT (r.log_status &lt;=&gt; (<include refid="logStatusExpr"/>))
     </update>
 
 </mapper>

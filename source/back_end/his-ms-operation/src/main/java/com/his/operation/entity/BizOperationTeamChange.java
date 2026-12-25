@@ -53,6 +53,14 @@ public class BizOperationTeamChange extends BaseEntity {
     /** 变更原因 */
     private String reason;
 
+    /**
+     * 患者知情同意重新确认（0-未涉及（非术者变更） 1-已重新签署纸质同意书）。
+     *
+     * <p>术者变更属术式实施主体变化，须重新取得患者或家属书面同意；签字走纸质件随病历归档，
+     * 这里只登记「是否已重新签署」，不做电子签。
+     */
+    private Integer consentReconfirmed;
+
     /** 操作人ID */
     @JsonSerialize(using = ToStringSerializer.class)
     private Long operatorId;

@@ -22,7 +22,7 @@
 </template>
 
 <script setup>
-import {computed, ref} from 'vue'
+import {computed, ref, watch} from 'vue'
 import {useRoute} from 'vue-router'
 import {hasPerm, onPermsChange} from '@/lib/perm'
 import InsuranceView from './InsuranceView.vue'
@@ -40,6 +40,10 @@ const TAB_PERM = {
 const tabs = computed(() => Object.keys(TAB_PERM).filter((t) => hasPerm(TAB_PERM[t])))
 const init = route.query.tab
 const activeTab = ref(tabs.value.includes(init) ? init : tabs.value[0] || 'settlement')
+// 页内互跳（门诊日结 → 对账差异）只改 query 不换组件，activeTab 得跟着 query 走
+watch(() => route.query.tab, (tab) => {
+  if (tab && tabs.value.includes(tab)) activeTab.value = tab
+})
 onPermsChange(() => {
   if (tabs.value.length && !tabs.value.includes(activeTab.value)) activeTab.value = tabs.value[0]
 })

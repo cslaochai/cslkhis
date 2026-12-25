@@ -31,6 +31,21 @@ public class EmergencyReevalDuePayloadVO {
     private String triageLevelText;
 
     /**
+     * 分诊级别码（1-I 2-II 3-III 4-IV；历史消息可能为 null）
+     */
+    private Integer triageLevel;
+
+    /**
+     * 复评可选级别（服务端已按「只升不降」过滤）
+     */
+    private java.util.List<EmergencyReevalOptionVO> levelOptions;
+
+    /**
+     * 复评可选意识状态（AVPU 四档）
+     */
+    private java.util.List<EmergencyReevalOptionVO> consciousnessOptions;
+
+    /**
      * 就诊科室名称
      */
     private String deptName;

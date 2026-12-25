@@ -1153,6 +1153,15 @@ public class InsuranceSettlementServiceImpl
                         .in(BizSettlementBill::getBillStatus, BillStatusEnum.PAID.getCode(),
                                 BillStatusEnum.VOIDED.getCode(), BillStatusEnum.REFUNDED.getCode())
                         .orderByAsc(BizSettlementBill::getId));
+        // 本地已开单、医保也回了盘，但账单状态没推进（待支付/部分支付）：挂号医保结算回写漏掉时就这样。
+        // 这类不能算「医保侧多出」——本地单在，只是没销账，标成「本地未销账」让人去补。
+        List<BizSettlementBill> unsettledBills = bizSettlementBillMapper.selectList(
+                new LambdaQueryWrapper<BizSettlementBill>()
+                        .eq(BizSettlementBill::getBillDate, billDate)
+                        .eq(BizSettlementBill::getSettlementMode, 2)
+                        .in(BizSettlementBill::getBillStatus, BillStatusEnum.UNPAID.getCode(),
+                                BillStatusEnum.PARTIAL_PAID.getCode())
+                        .orderByAsc(BizSettlementBill::getId));
         // 医保侧口径：走网关拉当日账单（Mock 实现取报文台账中回执成功且未被撤销的上传记录）
         List<InsuranceChannelService.RemoteSettlement> remotes = insuranceChannelService.queryDayBill(billDate);
         // 总账（3201）与明细（3202）互校：医保端总账笔数/金额应与明细合计一致，
@@ -1172,8 +1181,9 @@ public class InsuranceSettlementServiceImpl
 
         ReconcileResultVO vo = new ReconcileResultVO();
         vo.setBillDate(billDate.toString());
-        vo.setLocalCount(localBills.size());
-        vo.setLocalTotal(sum(localBills, BizSettlementBill::getTotalAmount));
+        vo.setLocalCount(localBills.size() + unsettledBills.size());
+        vo.setLocalTotal(sum(localBills, BizSettlementBill::getTotalAmount)
+                .add(sum(unsettledBills, BizSettlementBill::getTotalAmount)));
         vo.setLocalInsurancePay(localBills.stream()
                 .map(b -> NumUtil.orZero(b.getPoolAmount()).add(NumUtil.orZero(b.getAccountAmount())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
@@ -1204,13 +1214,18 @@ public class InsuranceSettlementServiceImpl
             if (encounterType == null && typeLocals.isEmpty() && typeRemotes.isEmpty()) {
                 continue;
             }
-            List<ReconcileResultVO.Diff> typeDiffs = matchByEncounterType(encounterType, typeLocals, typeRemotes);
+            List<BizSettlementBill> typeUnsettled = unsettledBills.stream()
+                    .filter(b -> java.util.Objects.equals(b.getEncounterType(), encounterType))
+                    .toList();
+            List<ReconcileResultVO.Diff> typeDiffs = matchByEncounterType(encounterType, typeLocals, typeRemotes, typeUnsettled);
             diffs.addAll(typeDiffs);
-            typeSums.add(typeSum(encounterType, typeLocals, typeRemotes, typeDiffs));
+            typeSums.add(typeSum(encounterType, typeLocals, typeUnsettled, typeRemotes, typeDiffs));
         }
         vo.setDiffs(diffs);
         vo.setTypeSums(typeSums);
-        vo.setMatched(diffs.isEmpty() && vo.getLocalCount().equals(vo.getRemoteCount()));
+        vo.setMatched(diffs.stream()
+                .noneMatch(d -> !InsuranceReconcileDiffTypeEnum.LOCAL_UNSETTLED.getCode().equals(d.getDiffType()))
+                && vo.getLocalCount().equals(vo.getRemoteCount()));
         // 差异落账期台账：待办只是提醒，台账才是底账（人工结论不被重跑覆盖）
         if (persist) {
             persistReconcileDiffs(billDate, diffs);
@@ -1224,14 +1239,19 @@ public class InsuranceSettlementServiceImpl
      */
     private List<ReconcileResultVO.Diff> matchByEncounterType(Integer encounterType,
                                                              List<BizSettlementBill> localBills,
-                                                             List<InsuranceChannelService.RemoteSettlement> remotes) {
+                                                             List<InsuranceChannelService.RemoteSettlement> remotes,
+                                                             List<BizSettlementBill> unsettledBills) {
         Map<String, InsuranceChannelService.RemoteSettlement> remoteByBillNo = remotes.stream()
                 .filter(r -> TextUtil.hasText(r.getBillNo()))
                 .collect(Collectors.toMap(InsuranceChannelService.RemoteSettlement::getBillNo,
                         Function.identity(), (a, b) -> a));
+        Map<String, BizSettlementBill> unsettledByNo = unsettledBills.stream()
+                .filter(b -> TextUtil.hasText(b.getBillNo()))
+                .collect(Collectors.toMap(BizSettlementBill::getBillNo, Function.identity(), (a, b) -> a));
         List<ReconcileResultVO.Diff> diffs = new ArrayList<>();
         for (BizSettlementBill local : localBills) {
             InsuranceChannelService.RemoteSettlement remote = remoteByBillNo.remove(local.getBillNo());
+            unsettledByNo.remove(local.getBillNo());
             if (remote == null) {
                 diffs.add(newDiff(local.getBillNo(), null,
                         "本地已结算但医保侧无对应结算（可能已撤销或丢单）", local.getTotalAmount(), null,
@@ -1243,9 +1263,19 @@ public class InsuranceSettlementServiceImpl
                         InsuranceReconcileDiffTypeEnum.AMOUNT_MISMATCH.getCode(), encounterType, remote.getMedType()));
             }
         }
-        remoteByBillNo.values().forEach(remote -> diffs.add(newDiff(remote.getBillNo(), remote.getTradeNo(),
-                "医保侧多出差笔（本地无对应结算或已回滚）", null, remote.getTotalAmount(),
-                InsuranceReconcileDiffTypeEnum.REMOTE_ONLY.getCode(), encounterType, remote.getMedType())));
+        remoteByBillNo.values().forEach(remote -> {
+            BizSettlementBill unsettled = unsettledByNo.remove(remote.getBillNo());
+            if (unsettled != null) {
+                diffs.add(newDiff(remote.getBillNo(), remote.getTradeNo(),
+                        "本地已开单未销账（医保已回盘 ¥" + NumUtil.plain(remote.getTotalAmount()) + "）",
+                        unsettled.getTotalAmount(), remote.getTotalAmount(),
+                        InsuranceReconcileDiffTypeEnum.LOCAL_UNSETTLED.getCode(), encounterType, remote.getMedType()));
+                return;
+            }
+            diffs.add(newDiff(remote.getBillNo(), remote.getTradeNo(),
+                    "医保侧多出差笔（本地无对应结算或已回滚）", null, remote.getTotalAmount(),
+                    InsuranceReconcileDiffTypeEnum.REMOTE_ONLY.getCode(), encounterType, remote.getMedType()));
+        });
         return diffs;
     }
 
@@ -1264,20 +1294,29 @@ public class InsuranceSettlementServiceImpl
      */
     private ReconcileResultVO.TypeSum typeSum(Integer encounterType,
                                              List<BizSettlementBill> locals,
+                                             List<BizSettlementBill> unsettled,
                                              List<InsuranceChannelService.RemoteSettlement> remotes,
                                              List<ReconcileResultVO.Diff> diffs) {
         ReconcileResultVO.TypeSum typeSum = new ReconcileResultVO.TypeSum();
         typeSum.setEncounterType(encounterType);
         typeSum.setEncounterTypeText(EncounterTypeEnum.getLabel(encounterType, "类别不明"));
-        typeSum.setLocalCount(locals.size());
-        typeSum.setLocalTotal(sum(locals, BizSettlementBill::getTotalAmount));
+        // 未销账的单本地是有的：漏销账不等于本地少一笔，笔数与金额都得算进本地侧
+        List<BizSettlementBill> localAll = new ArrayList<>(locals);
+        localAll.addAll(unsettled);
+        typeSum.setLocalCount(localAll.size());
+        typeSum.setLocalTotal(sum(localAll, BizSettlementBill::getTotalAmount));
         typeSum.setRemoteCount(remotes.size());
         typeSum.setRemoteTotal(sum(remotes, InsuranceChannelService.RemoteSettlement::getTotalAmount));
-        typeSum.setDiffCount(diffs.size());
-        typeSum.setDiffAmount(diffs.stream()
+        // 「本地未销账」两边金额一致，只是状态没销，不能算进金额差异，否则账平了还显示差几百块
+        List<ReconcileResultVO.Diff> realDiffs = diffs.stream()
+                .filter(d -> !InsuranceReconcileDiffTypeEnum.LOCAL_UNSETTLED.getCode().equals(d.getDiffType()))
+                .toList();
+        typeSum.setUnsettledCount(diffs.size() - realDiffs.size());
+        typeSum.setDiffCount(realDiffs.size());
+        typeSum.setDiffAmount(realDiffs.stream()
                 .map(d -> NumUtil.orZero(d.getLocalAmount()).subtract(NumUtil.orZero(d.getRemoteAmount())).abs())
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
-        typeSum.setMatched(diffs.isEmpty() && locals.size() == remotes.size());
+        typeSum.setMatched(realDiffs.isEmpty() && localAll.size() == remotes.size());
         return typeSum;
     }
 

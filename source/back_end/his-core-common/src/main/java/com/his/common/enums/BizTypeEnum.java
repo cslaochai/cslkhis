@@ -45,6 +45,10 @@ public enum BizTypeEnum {
     // bizId 是病危通知单 id；上级审签完成 / 家属签收 / 作废时由 CriticalNoticeServiceImpl 闭环。
     // 与 sign（病历待补签）分码：同一张单在收件箱里不能既算补签又算复签，判重键也会互撞。
     NOTICE_REVIEW("notice-review", "病危通知上级审签"),
+    // leave-overdue：请假单已登记离院、过了预计返回时间（含登记宽限）仍未做回院登记
+    // → 投给患者科室护理岗（护士/护士长）核实。系统只知道「超时未销假」，不知道患者实际在哪，
+    // 核实与联系由护士床旁/电话完成；回院登记后由 InpatientLeaveServiceImpl 按同一 bizId 闭环。
+    LEAVE_OVERDUE("leave-overdue", "请假逾期未归核实"),
 
     /* ---------- 药房域 ---------- */
     DISPENSE("dispense", "待发药"),

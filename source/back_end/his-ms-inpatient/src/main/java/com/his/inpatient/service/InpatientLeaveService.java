@@ -7,7 +7,7 @@ import com.his.inpatient.vo.InpatientLeaveVO;
 import java.util.List;
 
 /**
- * 住院患者请假离院备案（申请 → 审批，菜单 320）。系统只做备案，不记录实际离院/返回。
+ * 住院患者请假离院（申请 → 医师审批 → 离院登记 → 回院销假，菜单 320）。
  */
 public interface InpatientLeaveService {
 
@@ -72,4 +72,12 @@ public interface InpatientLeaveService {
      * 备案单打印计数（已批准可打印）
      */
     void print(InpatientLeaveDTO.Print dto);
+
+    /**
+     * 扫描「已离院且超过预计返回时间（含登记宽限）仍未销假」的请假单，向患者科室护理岗
+     * 投递逾期核实待办（按时窗节流）。由定时触发器调用，也可供内部补跑。
+     *
+     * @return 本轮实际新投递的消息条数
+     */
+    int scanOverdueLeaves();
 }

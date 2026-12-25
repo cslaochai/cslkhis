@@ -229,6 +229,55 @@
         </div>
       </template>
 
+      <!-- 急诊待复评：分诊台的本职动作是「再评一次级」，不是点办结把提醒消掉。
+           候选级别与意识档位由后端算好（payload.levelOptions / consciousnessOptions），前端只渲染。 -->
+      <template v-else-if="isEmgReeval">
+        <div class="space-y-3 text-sm">
+          <div class="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3">
+            <span class="font-semibold text-red-700">已候诊 {{ payloadObj.waitMinutes || 0 }} 分钟</span>
+            <el-tag size="small" type="danger">{{ payloadObj.triageLevelText || '未定级' }}</el-tag>
+            <el-tag size="small" type="info">应接诊时限 {{ payloadObj.targetSeeMinutes || '' }} 分钟</el-tag>
+            <el-tag v-if="payloadObj.mewsScore != null" size="small" type="warning">MEWS {{ payloadObj.mewsScore }} 分</el-tag>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <p><strong>患者：</strong>{{ payloadObj.patientName || '' }}</p>
+            <p><strong>急诊号：</strong>{{ payloadObj.emergencyNo || '' }}</p>
+            <p><strong>就诊科室：</strong>{{ payloadObj.deptName || '' }}</p>
+            <p><strong>超出时限：</strong>{{ overdueMinutes || '—' }}</p>
+          </div>
+        </div>
+        <div v-if="message.handleStatus === 0 && reevalLevels.length" class="mt-3 space-y-2 border-t pt-3">
+          <el-form label-width="84px" size="default">
+            <el-form-item label="复评分级" required>
+              <el-select v-model="reevalForm.triageLevel" class="w-56" placeholder="复评后级别">
+                <el-option v-for="opt in reevalLevels" :key="opt.code" :label="opt.label" :value="opt.code"/>
+              </el-select>
+              <span class="ml-2 text-xs text-slate-400">只升不降</span>
+            </el-form-item>
+            <el-form-item label="意识状态" required>
+              <el-select v-model="reevalForm.consciousness" class="w-56" placeholder="当前意识">
+                <el-option v-for="opt in reevalConsciousness" :key="opt.code" :label="opt.label" :value="opt.code"/>
+              </el-select>
+            </el-form-item>
+            <el-form-item label="复评原因" required>
+              <el-input v-model="reevalForm.reason" :rows="2" maxlength="200" placeholder="重采到的意识与体征、判断依据"
+                        show-word-limit type="textarea"/>
+            </el-form-item>
+          </el-form>
+          <el-button v-perm="'opd:emergency:reeval'" :loading="reevalSubmitting" type="primary"
+                     @click="submitReeval">
+            提交复评
+          </el-button>
+          <p class="text-xs text-slate-400">复评后级别与叫号队列同步，本待办随之闭环。</p>
+        </div>
+        <p v-else-if="message.handleStatus === 0" class="mt-3 border-t pt-3 text-sm text-slate-500">
+          这条提醒由旧版本发出，没有带复评档位，请到急诊分诊台复评；确已复评或患者已离科时，直接办结本条待办。
+        </p>
+        <p v-else class="mt-3 border-t pt-3 text-sm text-slate-500">
+          该患者已接诊或已离科，本提醒已闭环（{{ message.handleStatus === 2 ? '已关闭' : '已处理' }}），无需再复评。
+        </p>
+      </template>
+
       <!-- 听班呼叫：呼叫单详情 + 到岗应答闭环 -->
       <template v-else-if="isDutyCall && dutyCallDetail">
         <div class="space-y-3 text-sm">
@@ -343,7 +392,7 @@ import {
   receiveCriticalValue
 } from '@/api/medicaltech';
 import {dutyCallArrive, getDutyCallDetail} from '@/api/dutyCall';
-import {updateEmergencyStatus} from '@/api/emergency';
+import {reevaluateEmergency, updateEmergencyStatus} from '@/api/emergency';
 import {closeTodoMessage, readMessage} from '@/api/system';
 import {getReconcileDiffList} from '@/api/settlement';
 import InsuranceReconcileDiffEdit from '@/views/insurance/InsuranceReconcileDiffEdit.vue';
@@ -377,6 +426,8 @@ const isConsult = computed(() => bizType.value === 'consult');
 const isEmgWait = computed(() => bizType.value === 'emg-wait');
 // 分诊级别上调：同为急诊待办，但落点按患者而非候诊队列（见 messageCatalog 的 emg-reeval-up）
 const isEmgUpgrade = computed(() => bizType.value === 'emg-reeval-up');
+// 急诊待复评：分诊台就地复评（biz_id = 急诊记录 id），做完才算处置，不是点办结消提醒
+const isEmgReeval = computed(() => bizType.value === 'emg-reeval');
 // 值班协调（转诊催办）：转诊确认/取消限定开单科室或转入科室人员（ReferralServiceImpl#assertReferralAccessible），
 // 总值班是协调人，不给他一键流转按钮，只把单据信息讲全
 const isDutyCoord = computed(() => bizType.value === 'duty-coord');
@@ -398,13 +449,15 @@ const isMakeupSign = computed(() => bizType.value === 'sign');
 /** 面板内已经自带动作与办结的类型：footer 不再重复给按钮 */
 const SELF_ACTION_TYPES = [
   'critical', 'duty-call', 'duty-call-esc',
-  'emg-wait', 'emg-reeval-up', 'emg-ho',
+  'emg-wait', 'emg-reeval', 'emg-reeval-up', 'emg-ho',
   'consult', 'inpat-draft-overdue',
   'sign-review', 'sign', 'notice-review',
   'ins-reconcile',
   ...EMR_BIZ_TYPES,
 ];
-const selfAction = computed(() => SELF_ACTION_TYPES.includes(bizType.value));
+const selfAction = computed(() => SELF_ACTION_TYPES.includes(bizType.value)
+    // 旧版 emg-reeval 消息没带复评档位，面板给不出复评动作：退回 footer 办结，别让这条待办没有出口
+    && !(isEmgReeval.value && props.message?.handleStatus === 0 && !(payloadObj.value?.levelOptions || []).length));
 /** 待办型未办结：footer 给「办结本条待办」 */
 const showCloseTodo = computed(() => !selfAction.value && props.message?.handleStatus === 0);
 /** 通知型未读：footer 给「标记已读」（已读即闭环，只改本人这条消息） */
@@ -551,7 +604,54 @@ const acceptEmergency = async () => {
   }
 };
 
-/** 收件箱不再有落地页跳转：处置都在本弹框内完成，没有「前往某页」的入口，也不需要探菜单权限 */
+/** 复评表单：默认带出当前级别，避免「没动过就提交」被审计当成一次假复评 */
+const reevalForm = ref({triageLevel: null, consciousness: null, reason: ''});
+const reevalSubmitting = ref(false);
+const reevalLevels = computed(() => payloadObj.value?.levelOptions || []);
+const reevalConsciousness = computed(() => payloadObj.value?.consciousnessOptions || []);
+/** 换一条消息重置表单：否则上一位患者的级别/原因会跟着带进下一条复评 */
+watch(() => props.message?.messageId, () => {
+  reevalForm.value = {
+    triageLevel: payloadObj.value?.triageLevel ?? null,
+    consciousness: null,
+    reason: '',
+  };
+}, {immediate: true});
+const submitReeval = async () => {
+  const {triageLevel, consciousness, reason} = reevalForm.value;
+  if (!props.message?.bizId) {
+    ElMessage.warning('这条待办缺少急诊记录 id，无法就地复评');
+    return;
+  }
+  if (!triageLevel || !consciousness) {
+    ElMessage.warning('请选择复评分级与意识状态');
+    return;
+  }
+  if (!String(reason || '').trim()) {
+    ElMessage.warning('请填写复评原因');
+    return;
+  }
+  reevalSubmitting.value = true;
+  try {
+    await reevaluateEmergency({
+      id: props.message.bizId,
+      triageLevel,
+      consciousness,
+      reason: String(reason).trim(),
+    });
+    ElMessage.success('复评已提交，该提醒自动闭环');
+    emit('processed');
+    visible.value = false;
+  } catch (e) {
+    // 文案由全局拦截器提示（只升不降 / 已被接诊 / 越权各有后端原文）
+    console.error('急诊复评失败', e);
+  } finally {
+    reevalSubmitting.value = false;
+  }
+};
+
+/** 收件箱不再有落地页跳转：处置都在本弹框内完成，没有「前往某页」的入口，也不需要探菜单权限
+ */
 const loading = ref(false);
 // inspection / report 走结构化 HTML（与报告详情同口径）；critical 走 Vue 模板（带动作）
 const htmlContent = ref('');

@@ -6,6 +6,7 @@ import com.his.operation.vo.OperationApplyVO;
 import com.his.operation.vo.OperationMyCaseVO;
 import com.his.operation.vo.OperationScheduleCandidatesVO;
 import com.his.operation.vo.OperationScheduleMatrixVO;
+import com.his.operation.vo.OperationTeamChangeVO;
 import com.his.operation.vo.AiSuggestResultVO;
 import com.his.operation.vo.RoomUtilizationVO;
 
@@ -62,6 +63,11 @@ public interface OperationApplyService {
      * @return 变更提示语（谁换成谁、是否需重新核对/定版）
      */
     String reassignTeam(OperationTeamReassignDTO dto);
+
+    /**
+     * 某台手术的人员改派留痕（医务科、病案质控事后审计：换过谁、什么原因、谁操作的）
+     */
+    List<OperationTeamChangeVO> listTeamChanges(Long applyId);
 
     /**
      * 审批（科主任 / 医务科；驳回释放已占位的间与时段）

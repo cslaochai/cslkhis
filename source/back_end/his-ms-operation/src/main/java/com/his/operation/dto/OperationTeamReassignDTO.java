@@ -3,7 +3,6 @@ package com.his.operation.dto;
 import com.his.common.validation.AllowedValues;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.io.Serializable;
@@ -39,4 +38,12 @@ public class OperationTeamReassignDTO implements Serializable {
 
     /** 原担任人（助手改派时用于定位被替换的那一位；不传则按角色整体替换） */
     private Long oldEmployeeId;
+
+    /**
+     * 患者知情同意重新确认（1-已重新签署纸质同意书）。
+     *
+     * <p>只在「换主刀且已过术前核对」时强制要求：术者变更须重新取得患者或家属书面同意，
+     * 签字走纸质件随病历归档，系统只登记状态，不做电子签、也不以未签拦截其他业务。
+     */
+    private Integer consentReconfirmed;
 }

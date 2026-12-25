@@ -1,5 +1,6 @@
 <template>
   <div v-loading="loading">
+    <p class="mb-3 text-sm text-slate-500">仅显示你接诊且尚未提交传染病报告卡的病历。</p>
     <!-- 统计条：与列表同一套 WHERE（后端已强制本人+应报未报），口径可核对 -->
     <div class="mb-3 rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-sm">
       <div class="grid grid-cols-2 gap-3">

@@ -501,6 +501,16 @@ public class OperationApplyVO implements Serializable {
      */
     private String remark;
 
+    /**
+     * 本行最后变动时间
+     *
+     * <p>手术室大屏用它讲「台次数据多久没动过」：一台 3 小时的心脏手术在台上不动是正常的，
+     * 全院台次一起停在某一刻不动才说明写回端断了。不给这个字段，屏上只能按墙钟算「超时」，
+     * 把「系统没推进」显示成「手术超时」。值直接取主表 update_time（PROJECTION 是 c.*）。
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime updateTime;
+
     // 以下为服务层算出的展示 / 可用性字段
 
     /**

@@ -222,8 +222,16 @@ CREATE TABLE `biz_fee_record` (
   `create_by_id` bigint NOT NULL COMMENT '创建人ID',
   `update_by_id` bigint NOT NULL COMMENT '更新人ID',
   `book_date` date GENERATED ALWAYS AS (cast(`book_time` as date)) VIRTUAL,
+  `fee_idem_key` varchar(160) GENERATED ALWAYS AS (
+    CASE
+      WHEN `del_flag` = 0 AND `amount` > 0 AND `fee_status` <> 4
+       AND `source_id` IS NOT NULL AND `item_code` IS NOT NULL AND `item_code` <> ''
+      THEN CONCAT_WS('#', `encounter_type`, `encounter_id`, `source_type`, `source_id`, `item_code`)
+    END
+  ) VIRTUAL COMMENT '有效来源项目幂等键（红冲/无来源行为NULL）',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_fee_no` (`fee_no`),
+  UNIQUE KEY `uk_fee_active_source_item` (`fee_idem_key`),
   KEY `idx_fee_encounter` (`encounter_type`,`encounter_id`),
   KEY `idx_fee_source` (`source_type`,`source_id`),
   KEY `idx_fee_orig` (`orig_fee_id`),

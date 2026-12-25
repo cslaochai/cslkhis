@@ -318,9 +318,16 @@ public class QualityControlServiceImpl extends ServiceImpl<BizQualityControlMapp
         QcRecordSourceEnum source = QcRecordSourceEnum.fromCode(query.getRecordSource());
         Page<QcCandidateVO> page = new Page<>(query.getPageNum(), query.getPageSize());
         List<Long> scope = deptScopeService.scopedDeptIds(null);
+        // 总数单独数：列表 SQL 里的 LEFT JOIN 只为取「最近一次质控」的展示列，交给 MyBatis-Plus
+        // 自动 count 会把它一起数（门诊实测 6228ms）。count 与列表共用同一套 WHERE，条件不会漂。
+        page.setSearchCount(false);
         var result = source == QcRecordSourceEnum.OUTPATIENT
                 ? baseMapper.selectOutpatientCandidatePage(page, query, scope)
                 : baseMapper.selectInpatientCandidatePage(page, query, scope);
+        long total = source == QcRecordSourceEnum.OUTPATIENT
+                ? baseMapper.countOutpatientCandidate(query, scope)
+                : baseMapper.countInpatientCandidate(query, scope);
+        result.setTotal(total);
         result.getRecords().forEach(this::enrich);
         return PageResult.of(result.getTotal(), result.getCurrent(), result.getSize(), result.getPages(),
                 result.getRecords());

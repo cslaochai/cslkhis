@@ -21,6 +21,9 @@
             <el-tag :type="item.matched ? 'success' : 'warning'" effect="light" size="small">
               {{ item.matched ? '笔数金额相符' : `差 ${item.diffCount} 笔` }}
             </el-tag>
+            <el-tag v-if="item.unsettledCount" type="info" effect="plain" size="small">
+              待补销账 {{ item.unsettledCount }} 笔
+            </el-tag>
             <el-button class="ml-auto" link size="small" type="primary" @click="goDiff(item)">
               看差异
             </el-button>
@@ -28,7 +31,7 @@
         </template>
         <div class="grid grid-cols-3 gap-3 text-sm">
           <div>
-            <div class="text-xs text-slate-500">本地结算</div>
+            <div class="text-xs text-slate-500">本地已开单</div>
             <div class="mt-1 text-slate-800">{{ item.localCount }} 笔</div>
             <div class="text-slate-500">¥{{ money(item.localTotal) }}</div>
           </div>
@@ -149,6 +152,7 @@ function loadDetail() {
   getReconcileDiffList({
     billDate: billDate.value,
     encounterType: activeType.value == null ? undefined : activeType.value,
+    handleStatus: 0,
     pageNum: 1,
     pageSize: 20
   })

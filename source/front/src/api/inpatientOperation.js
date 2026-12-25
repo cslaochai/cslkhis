@@ -58,6 +58,18 @@ export function getOperationScheduleCandidates(applyId) {
     return request.get('/patient/inpatient/operationApply/scheduleCandidates', {params: {applyId}})
 }
 
+// 手术人员改派（换主刀/助手/麻醉/巡回/洗手护士，不动手术间与时段；reason 必填）
+// roleType：1-主刀 2-助手 3-麻醉医师 4-巡回护士 5-洗手（器械）护士
+// oldEmployeeId：助手改派时指定被替换的那一位；不传则新增一名助手
+export function reassignOperationTeam(data) {
+    return request.post('/patient/inpatient/operationApply/reassignTeam', data)
+}
+
+// 改派留痕（某台手术被换过谁、原因、谁操作的；医务科/病案质控审计用）
+export function listOperationTeamChanges(applyId) {
+    return request.get('/patient/inpatient/operationApply/listTeamChanges', {params: {applyId}})
+}
+
 // 审批（approvalLevel 1-科主任 / 2-医务科；approveResult 1-通过 2-驳回，驳回必须填 opinion）
 export function approveOperation(data) {
     return request.post('/patient/inpatient/operationApply/approve', data)

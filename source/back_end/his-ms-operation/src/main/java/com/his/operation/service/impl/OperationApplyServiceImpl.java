@@ -43,6 +43,7 @@ import com.his.operation.vo.OperationChargeSummaryVO;
 import com.his.operation.vo.OperationScheduleCandidatesVO;
 import com.his.operation.vo.OperationStaffOptionVO;
 import com.his.operation.vo.OperationScheduleMatrixVO;
+import com.his.operation.vo.OperationTeamChangeVO;
 import com.his.operation.vo.AiSuggestResultVO;
 import com.his.operation.vo.AiSuggestionVO;
 import com.his.operation.vo.RoomUtilizationStatVO;
@@ -1380,6 +1381,15 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         assertNoPersonConflict(newId, role.getLabel(), newName,
                 entity.getPlannedStartTime(), entity.getPlannedEndTime(), entity.getId(), personGap);
 
+        // 术者变更 = 实施主体变了，须重新取得患者或家属书面同意（签字走纸质件随病历归档，这里只登记状态）。
+        // 只在已过术前核对的台次上强制：术前核对前换主刀，术中同意书尚未签署，无从「重新」取得。
+        Integer consent = dto.getConsentReconfirmed();
+        if (Objects.equals(OperationTeamRoleEnum.SURGEON, role)
+                && Objects.equals(OperationApplyStatusEnum.PREOP_CHECKED.getCode(), entity.getOperationStatus())
+                && !Objects.equals(1, consent)) {
+            throw new BusinessException("换主刀须重新取得患者或家属书面同意，请勾选「已重新签署纸质同意书」后再提交");
+        }
+
         Long oldId = null;
         String oldName = null;
         switch (role) {
@@ -1475,11 +1485,41 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         change.setNewEmployeeId(newId);
         change.setNewEmployeeName(newName);
         change.setReason(reason);
+        change.setConsentReconfirmed(Objects.equals(1, consent) ? 1 : 0);
         change.setOperatorId(operatorUser.getEmployeeId());
         change.setOperatorName(operatorUser.getRealName());
         change.setChangeTime(LocalDateTime.now());
         bizOperationTeamChangeMapper.insert(change);
         return hint.toString();
+    }
+
+    @Override
+    public List<OperationTeamChangeVO> listTeamChanges(Long applyId) {
+        if (applyId == null) {
+            throw new BusinessException("手术申请单ID不能为空");
+        }
+        BizOperationApply entity = mustGet(applyId);
+        deptScopeService.assertDeptAccessible(entity.getApplyDeptId());
+        List<BizOperationTeamChange> rows = bizOperationTeamChangeMapper.selectList(
+                new LambdaQueryWrapper<BizOperationTeamChange>()
+                        .eq(BizOperationTeamChange::getApplyId, applyId)
+                        .orderByDesc(BizOperationTeamChange::getChangeTime)
+                        .orderByDesc(BizOperationTeamChange::getId));
+        List<OperationTeamChangeVO> list = new ArrayList<>();
+        for (BizOperationTeamChange row : rows) {
+            OperationTeamChangeVO vo = new OperationTeamChangeVO();
+            vo.setId(row.getId());
+            vo.setRoleType(row.getRoleType());
+            vo.setRoleLabel(OperationTeamRoleEnum.getLabel(row.getRoleType()));
+            vo.setOldEmployeeName(TextUtil.blankToDefault(row.getOldEmployeeName(), "未派"));
+            vo.setNewEmployeeName(TextUtil.blankToDefault(row.getNewEmployeeName(), ""));
+            vo.setReason(TextUtil.blankToDefault(row.getReason(), ""));
+            vo.setConsentReconfirmed(row.getConsentReconfirmed());
+            vo.setOperatorName(TextUtil.blankToDefault(row.getOperatorName(), ""));
+            vo.setChangeTime(row.getChangeTime());
+            list.add(vo);
+        }
+        return list;
     }
 
     @Override

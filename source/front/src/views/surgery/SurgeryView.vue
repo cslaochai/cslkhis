@@ -448,6 +448,17 @@
         @saved="refreshAfterChange"
     />
 
+    <SurgeryTeamReassign
+        v-model="reassignVisible"
+        :row="reassignRow"
+        @saved="refreshAfterChange"
+    />
+
+    <SurgeryTeamChangeLog
+        v-model="teamLogVisible"
+        :row="teamLogRow"
+    />
+
     <SurgeryAiSuggest
         v-model="aiVisible"
         :initial-date="matrixDate"
@@ -521,7 +532,7 @@
 import {computed, onMounted, reactive, ref} from 'vue';
 import {useRoute} from 'vue-router';
 import {ElMessage, ElMessageBox} from 'element-plus';
-import {Plus, Refresh, Search, Setting, Warning, View, CircleCheck, CircleClose, Edit, Calendar, Lock, List, VideoPlay} from '@element-plus/icons-vue'
+import {Plus, Refresh, Search, Setting, Warning, View, CircleCheck, CircleClose, Edit, Calendar, Lock, List, VideoPlay, Switch, Document} from '@element-plus/icons-vue'
 import {
   cancelOperation,
   confirmOperationSchedule,
@@ -546,6 +557,8 @@ import SurgeryDetail from './SurgeryDetail.vue';
 import SurgeryFinish from './SurgeryFinish.vue';
 import SurgeryPreopCheck from './SurgeryPreopCheck.vue';
 import SurgeryRoomAssign from './SurgeryRoomAssign.vue';
+import SurgeryTeamReassign from './SurgeryTeamReassign.vue';
+import SurgeryTeamChangeLog from './SurgeryTeamChangeLog.vue';
 import SurgerySafetyCheck from './SurgerySafetyCheck.vue';
 import OperationCountDialog from './OperationCountDialog.vue';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
@@ -655,6 +668,20 @@ const scheduleRow = ref(null);
 const openSchedule = (row) => {
   scheduleRow.value = row;
   scheduleVisible.value = true;
+};
+// ---------------- 二·二、改派人员（只换人，不动手术间与时段） ----------------
+const reassignVisible = ref(false);
+const reassignRow = ref(null);
+const openReassign = (row) => {
+  reassignRow.value = row;
+  reassignVisible.value = true;
+};
+// ---------------- 二·二·一、改派记录（只读留痕，医务科/病案质控审计用） ----------------
+const teamLogVisible = ref(false);
+const teamLogRow = ref(null);
+const openTeamLog = (row) => {
+  teamLogRow.value = row;
+  teamLogVisible.value = true;
 };
 // ---------------- 二·一、审批（科主任 / 医务科） ----------------
 const approveVisible = ref(false);
@@ -876,6 +903,10 @@ const opActions = (row) => [
   {label: '审核', icon: CircleCheck, type: 'primary', show: row.canDeptApprove === true || row.canMedicalApprove === true, testid: 'p4-op-approve', on: () => openApprove(row)},
   {label: '定版', icon: Lock, type: 'success', show: (row.canConfirm) && (hasPerm('ipd:surgery:confirm')), testid: 'p4-op-confirm', on: () => handleConfirm(row)},
   {label: row.operationStatus === 0 ? '排台' : '改期', icon: row.operationStatus === 0 ? Calendar : Calendar, type: 'primary', show: (row.canSchedule) && (hasPerm('ipd:surgery:schedule')), testid: 'p4-op-schedule', on: () => openSchedule(row)},
+  // 改派只换人：已排期、未开台、未完成/未取消才有意义（后端同口径再卡一遍）
+  {label: '改派', icon: Switch, show: (row.scheduleStage === 1 || row.scheduleStage === 2) && !row.operationStartTime && row.operationStatus !== 3 && row.operationStatus !== 4 && hasPerm('ipd:surgery:reassign'), testid: 'p4-op-reassign', on: () => openReassign(row)},
+  // 改派记录：排过台的都能查（含已完成/已开台），审计要能复盘换过谁
+  {label: '改派记录', icon: Document, show: (row.scheduleStage === 1 || row.scheduleStage === 2) && hasPerm('ipd:surgery:list'), testid: 'p4-op-teamlog', on: () => openTeamLog(row)},
   {label: '术前核对', icon: CircleCheck, show: (row.canPreopCheck) && hasPerm('ipd:surgery:preopCheck'), testid: 'p4-op-preopcheck', on: () => openPreopCheck(row)},
   {label: '开台', icon: VideoPlay, type: 'primary', show: ((row.canStart === true)
       || (row.canStart === undefined && row.operationStatus === 2 && !row.operationStartTime))

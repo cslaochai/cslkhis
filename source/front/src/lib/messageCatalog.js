@@ -383,6 +383,15 @@ const CATALOG = {
         severity: 'warning', kind: 'task',
         owner: '认定医生 / 公卫科', permissions: ['opd:chronicRecord:add'],
     },
+    // 接通发送方（InpatientLeaveServiceImpl.scanOverdueLeaves，每 5 分钟）：已登记离院、
+    // 过预计返回时间 15 分钟仍未回院销假 → 投患者科室护理岗核实（同护士同单 2 小时节流）。
+    // 系统只判定「超时未登记」，患者实际是否在院外由护士核实；回院登记后 closeTodoByBiz 自动关单，
+    // 也可在消息里手动办结。处置入口在「住院请假离院」台账的「回院登记」。
+    'leave-overdue': {
+        label: '请假逾期未归核实', tagClass: 'bg-red-100 text-red-700',
+        severity: 'warning', kind: 'task',
+        owner: '病区护士 / 护士长', permissions: ['ipd:leave:add'],
+    },
 }
 
 /** 未知业务类型：只要求「能进消息页」这个码，不额外收紧（新类型不能一上线就点不动） */
@@ -499,6 +508,9 @@ const PAYLOAD_FIELD_LABELS = {
     useDeptName: '用床科室',
     waitNo: '等床单号',
     waitedHours: '已等待(小时)',
+    leaveNo: '请假单号',
+    expectedReturnTime: '应返回时间',
+    overdueMinutes: '超期时长',
 }
 
 /**
@@ -665,6 +677,9 @@ const PAYLOAD_KEYS = [
     ['noticeNo', '通知单号'],
     ['noticeTypeText', '类别'],
     ['packNo', '条码'],
+    ['leaveNo', '请假单号'],
+    ['expectedReturnTime', '应返回'],
+    ['overdueMinutes', '超期'],
 ]
 
 /**

@@ -12,7 +12,9 @@ public enum InsuranceReconcileDiffTypeEnum {
     LOCAL_ONLY(1, "本地有医保侧无"),
     AMOUNT_MISMATCH(2, "金额不符"),
     REMOTE_ONLY(3, "医保侧多出"),
-    SUM_MISMATCH(4, "总账与明细不符");
+    SUM_MISMATCH(4, "总账与明细不符"),
+    /** 本地开了单、医保也回了盘，只是本地账单状态没推进（漏销账），不是缺单 */
+    LOCAL_UNSETTLED(5, "本地未销账");
 
     private final Integer code;
     private final String desc;

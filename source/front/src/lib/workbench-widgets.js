@@ -29,7 +29,7 @@ export const METRIC_SPECS = {
             items: [
                 {key: 'todayScheduleCount', label: '今日排班', to: '/doctor-workstation'},
                 {key: 'waitingCount', label: '候诊人数', to: '/doctor-workstation'},
-                {key: 'myInpatientCount', label: '我的住院患者', to: '/inpatient'},
+                {key: 'myInpatientCount', label: '我的住院患者', to: '/inpatient-order'},
                 {key: 'todoVerifyOrderCount', label: '待校对医嘱', danger: true, to: '/inpatient-order'},
                 {key: 'todoConsultationCount', label: '待我会诊', danger: true, to: '/consultation'},
                 {key: 'criticalValueCount', label: '待处理危急值', danger: true, to: '/critical-value'},

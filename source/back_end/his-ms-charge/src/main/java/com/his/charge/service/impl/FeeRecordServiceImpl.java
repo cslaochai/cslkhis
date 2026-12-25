@@ -26,6 +26,7 @@ import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
@@ -94,7 +95,17 @@ public class FeeRecordServiceImpl extends ServiceImpl<BizFeeRecordMapper, BizFee
         row.setBookById(UserUtils.getCurrentUser().getEmployeeId());
         row.setBookByName(UserUtils.getCurrentUser().getRealName());
         row.setRemark(dto.getRemark());
-        this.save(row);
+        try {
+            this.save(row);
+        } catch (DuplicateKeyException e) {
+            BizFeeRecord concurrent = findBooked(dto);
+            if (concurrent != null) {
+                log.info("[记账幂等] 并发记账命中唯一键，返回已存在费用 {}/{} 项目 {} feeNo={}",
+                        dto.getSourceType(), dto.getSourceId(), dto.getItemCode(), concurrent.getFeeNo());
+                return concurrent;
+            }
+            throw e;
+        }
         log.info("[记账] {} 患者 {} 项目 {} 数量 {} 金额 ¥{}", row.getFeeNo(), row.getPatientName(),
                 row.getItemName(), quantity.toPlainString(), row.getAmount().toPlainString());
         return row;
@@ -336,8 +347,10 @@ public class FeeRecordServiceImpl extends ServiceImpl<BizFeeRecordMapper, BizFee
             return null;
         }
         for (BizFeeRecord exist : baseMapper.selectBySource(dto.getSourceType(), dto.getSourceId())) {
+            boolean sameEncounter = Objects.equals(exist.getEncounterType(), dto.getEncounterType())
+                    && Objects.equals(exist.getEncounterId(), dto.getEncounterId());
             boolean sameItem = Objects.equals(exist.getItemCode(), dto.getItemCode());
-            if (sameItem && NumUtil.orZero(exist.getAmount()).signum() > 0
+            if (sameEncounter && sameItem && NumUtil.orZero(exist.getAmount()).signum() > 0
                     && !FeeStatusEnum.REVERSED.getCode().equals(exist.getFeeStatus())) {
                 return exist;
             }

@@ -33,6 +33,11 @@
     <name>his-web</name>
     <description>启动层：应用入口、Spring/MyBatis-Plus/Security 配置、CORS、静态资源、运行配置</description>
 
+    <properties>
+        <!-- 产物名默认 his-backend；另有实例跑着它时用 -Dapp.jar.name=his-backend-18202 另出一份 -->
+        <app.jar.name>his-backend</app.jar.name>
+    </properties>
+
     <dependencies>
         <!-- ===== 公共底座与跨模块契约（所有业务域都建立在二者之上） ===== -->
         <!-- 统一响应体、分页基类 PageParam、基础实体、全仓枚举、业务异常与全局异常处理 -->
@@ -146,7 +151,9 @@
     </dependencies>
 
     <build>
-        <finalName>his-backend</finalName>
+        <!-- 默认 his-backend；另有实例跑着 target/his-backend.jar 时（Windows 锁文件、clean 删不掉），
+             用 -Dapp.jar.name=his-backend-18202 另出一份，不必停别人的实例 -->
+        <finalName>${app.jar.name}</finalName>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

@@ -71,6 +71,10 @@ public class ReconcileResultVO {
          */
         private Integer diffCount;
         private BigDecimal diffAmount;
+        /**
+         * 本地已开单、医保已回盘但本地状态没销的笔数：账是平的，只是等人补销账，不算金额差异
+         */
+        private Integer unsettledCount;
         private Boolean matched;
     }
 

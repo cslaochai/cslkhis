@@ -2384,6 +2384,10 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         if (upgraded) {
             notifyLevelUpgrade(emergency, before, after, history.getReason());
         }
+        // 复评做完了，「复评到期」催办就该从分诊台收件箱消失：不管是从待办弹框复评，
+        // 还是直接在分诊工作台复评，留一条「请复评」在那里等于让下一个人再空跑一次
+        sysMessageService.closeTodoByBiz(BizTypeEnum.EMERGENCY_REEVAL.getType(), emergency.getId(),
+                MessageHandleStatusEnum.PROCESSED.getCode());
         log.info("[急诊分诊] 复评：{} {}（{} → {}，MEWS {}），原因：{}",
                 emergency.getEmergencyNo(), emergency.getPatientName(),
                 EmergencyTriageLevelEnum.getLabel(before), EmergencyTriageLevelEnum.getLabel(after),
@@ -2528,6 +2532,9 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
         payload.setPatientId(emergency.getPatientId() == null ? null : String.valueOf(emergency.getPatientId()));
         payload.setEmergencyNo(emergency.getEmergencyNo());
         payload.setTriageLevelText(levelText);
+        payload.setTriageLevel(emergency.getTriageLevel());
+        payload.setLevelOptions(reevalLevelOptions(emergency.getTriageLevel()));
+        payload.setConsciousnessOptions(reevalConsciousnessOptions());
         payload.setDeptName(emergency.getDeptName());
         payload.setWaitMinutes(waitMinutes);
         payload.setTargetSeeMinutes(target);
@@ -2544,6 +2551,33 @@ public class EmergencyServiceImpl extends ServiceImpl<EmergencyMapper, Emergency
             }
         }
         return sent;
+    }
+
+    /**
+     * 复评可选级别：只升不降 → 只给「同级或更危重」的档位（码值 ≤ 当前级别）。
+     * <p>选项文案与码值同源 {@link EmergencyTriageLevelEnum}，前端不再各写一份级别映射；
+     * 「不能降级」的最终判定仍在 {@link #reevaluate} 里，这里只是把不可选项提前拿掉。
+     */
+    private List<EmergencyReevalOptionVO> reevalLevelOptions(Integer currentLevel) {
+        List<EmergencyReevalOptionVO> options = new ArrayList<>();
+        for (EmergencyTriageLevelEnum level : EmergencyTriageLevelEnum.values()) {
+            if (currentLevel != null && level.getCode() > currentLevel) {
+                continue;
+            }
+            options.add(new EmergencyReevalOptionVO(level.getCode(), level.getLabel()));
+        }
+        return options;
+    }
+
+    /**
+     * 复评可选意识状态：AVPU 四档全量（意识可以变好也可以变差，不做过滤）
+     */
+    private List<EmergencyReevalOptionVO> reevalConsciousnessOptions() {
+        List<EmergencyReevalOptionVO> options = new ArrayList<>();
+        for (EmergencyConsciousnessEnum item : EmergencyConsciousnessEnum.values()) {
+            options.add(new EmergencyReevalOptionVO(item.getCode(), item.getLabel()));
+        }
+        return options;
     }
 
     /**
