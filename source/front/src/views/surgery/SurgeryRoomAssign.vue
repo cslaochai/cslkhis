@@ -70,7 +70,7 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="助手">
+        <el-form-item label="助手" :required="assistantRequired">
           <el-select
               v-model="scheduleForm.assistantIds"
               class="!w-full"
@@ -81,7 +81,7 @@
               filterable
               multiple
               :no-data-text="assistantEmptyText"
-              placeholder="选择助手（可多选，申请科室有手术授权的医师）"
+              :placeholder="assistantRequired ? '必选（三/四级手术至少 1 名助手）' : '可选（一/二级手术允许单人主刀）'"
           >
             <el-option
                 v-for="e in assistantList"
@@ -107,13 +107,13 @@
             <el-option v-for="e in anesthetistList" :key="e.id" :label="staffLabel(e)" :value="String(e.id)"/>
           </el-select>
         </el-form-item>
-        <el-form-item label="巡回护士">
+        <el-form-item label="巡回护士" required>
           <el-select
               v-model="scheduleForm.circulatingNurseId"
               class="!w-full"
-              clearable
+              data-testid="p4-op-schedule-circulating"
               filterable
-              placeholder="可空（手术室护士）"
+              placeholder="选择巡回护士（手术室护士，必选）"
           >
             <el-option
                 v-for="e in nurseList"
@@ -123,13 +123,13 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="洗手护士">
+        <el-form-item label="洗手护士" required>
           <el-select
               v-model="scheduleForm.scrubNurseId"
               class="!w-full"
-              clearable
+              data-testid="p4-op-schedule-scrub"
               filterable
-              placeholder="可空（手术室护士）"
+              placeholder="选择洗手（器械）护士（手术室护士，必选）"
           >
             <el-option
                 v-for="e in nurseList"

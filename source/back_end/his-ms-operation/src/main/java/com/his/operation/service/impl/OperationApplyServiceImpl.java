@@ -1621,6 +1621,40 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     }
 
     /**
+     * 三、四级手术必须有助手。
+     *
+     * <p>一、二级（包皮环切、膀胱镜检等）允许单人主刀，助手不强制；三、四级开腹/开胸/开颅
+     * 类手术单人无法完成，排台与定版都必须至少 1 名助手。
+     */
+    private boolean isAssistantRequired(Integer operationLevel) {
+        return operationLevel != null && operationLevel >= 3;
+    }
+
+    /**
+     * 手术团队派齐校验：巡回护士、洗手（器械）护士每台必填，三、四级手术必须有助手。
+     *
+     * <p>依据手术安全核查制度，手术医师、麻醉医师、手术室护士三方在场才允许开台；
+     * 「待派」的台次不允许定版对外承诺，也不允许做术前核对（核对的就是这三方是否到位）。
+     * 急诊台不放宽护士：夜间急诊手术同样要有巡回与器械护士在岗。
+     */
+    private void assertTeamComplete(BizOperationApply entity, String action) {
+        List<String> missing = new ArrayList<>();
+        if (entity.getCirculatingNurseId() == null) {
+            missing.add("巡回护士");
+        }
+        if (entity.getScrubNurseId() == null) {
+            missing.add("洗手（器械）护士");
+        }
+        if (isAssistantRequired(entity.getOperationLevel()) && !TextUtil.hasText(entity.getAssistantIds())) {
+            missing.add("助手");
+        }
+        if (!missing.isEmpty()) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 手术团队未派齐（缺"
+                    + String.join("、", missing) + "），不能" + action + "，请先在排台里补齐人员");
+        }
+    }
+
+    /**
      * 当前登录人的手术审批口径：岗位 + 可审科室。
      *
      * <p>列表里算一次、逐行复用 —— 每行调一次数据权限会按行数打库（一页 200 行 = 200 次科室展开）。
