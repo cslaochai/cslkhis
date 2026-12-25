@@ -119,22 +119,71 @@ public class YbChronicController {
     }
 
     /**
-     * 备案新增或修改：经办人缺省取当前登录人，只有有效备案能改，同患者同病种的有效期不许重叠。
-     * 用于备案台账页的新增与编辑弹框登记患者的门特资格。
+     * 医生提交慢特病待遇申请。
      */
-    @PreAuthorize("hasAuthority('finance:insuranceChronic:add')")
-    @Operation(summary = "备案新增/修改（经办人默认当前登录人，仅有效可改）")
+    @PreAuthorize("hasAnyAuthority('opd:chronicRecord:add','finance:insuranceChronic:register')")
+    @Operation(summary = "医生提交慢特病待遇申请")
+    @PostMapping("/doctorApplySubmit")
+    public Result<ChronicRegListVO> doctorApplySubmit(@Valid @RequestBody ChronicApplySubmitDTO dto) {
+        return Result.success(ybChronicService.applySubmit(dto, 1));
+    }
+
+    /**
+     * 医保窗口受理外部纸质申请。
+     */
+    @PreAuthorize("hasAuthority('finance:insuranceChronic:register')")
+    @Operation(summary = "医保窗口受理慢特病申请")
+    @PostMapping("/windowAccept")
+    public Result<ChronicRegListVO> windowAccept(@Valid @RequestBody ChronicApplySubmitDTO dto) {
+        return Result.success(ybChronicService.applySubmit(dto, 2));
+    }
+
+    /**
+     * 当前医生提交的申请分页。
+     */
+    @PreAuthorize("hasAnyAuthority('opd:chronicRecord:add','finance:insuranceChronic:list')")
+    @Operation(summary = "我的慢特病申请")
+    @GetMapping("/applyMyPage")
+    public Result<PageResult<ChronicRegListVO>> applyMyPage(@Valid ChronicRegPageQueryDTO queryDTO) {
+        return Result.success(ybChronicService.applyMyPage(queryDTO));
+    }
+
+    /**
+     * 医保审核通过并登记待遇。
+     */
+    @PreAuthorize("hasAuthority('finance:insuranceChronic:audit')")
+    @Operation(summary = "慢特病申请审核通过")
+    @PostMapping("/applyApprove")
+    public Result<ChronicRegListVO> applyApprove(@Valid @RequestBody ChronicApplyApproveDTO dto) {
+        return Result.success(ybChronicService.applyApprove(dto));
+    }
+
+    /**
+     * 医保驳回待审核申请。
+     */
+    @PreAuthorize("hasAnyAuthority('finance:insuranceChronic:audit','finance:insuranceChronic:cancel')")
+    @Operation(summary = "慢特病申请驳回")
+    @PostMapping("/applyReject")
+    public Result<Void> applyReject(@Valid @RequestBody ChronicRegTerminalDTO dto) {
+        ybChronicService.applyReject(dto);
+        return Result.success(null);
+    }
+
+    /**
+     * 历史备案维护接口；新页面不再提供医保侧编辑患者诊断信息。
+     */
+    @PreAuthorize("hasAuthority('finance:insuranceChronic:register')")
+    @Operation(summary = "备案新增/修改（兼容历史数据维护）")
     @PostMapping("/regUpsert")
     public Result<ChronicRegListVO> regUpsert(@Valid @RequestBody ChronicRegUpsertDTO dto) {
         return Result.success(ybChronicService.regUpsert(dto));
     }
 
     /**
-     * 备案注销：登记终态且不可逆，注销后该患者不再具备这条门特资格。
-     * 用于备案台账页对有效备案的注销操作，需填注销原因。
+     * 终止有效待遇。
      */
-    @PreAuthorize("hasAuthority('finance:insuranceChronic:cancel')")
-    @Operation(summary = "备案注销（终态不可逆）")
+    @PreAuthorize("hasAnyAuthority('finance:insuranceChronic:audit','finance:insuranceChronic:cancel')")
+    @Operation(summary = "终止慢特病待遇（终态不可逆）")
     @PostMapping("/regCancel")
     public Result<Void> regCancel(@Valid @RequestBody ChronicRegTerminalDTO dto) {
         ybChronicService.regCancel(dto);
