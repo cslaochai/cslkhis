@@ -257,20 +257,25 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
 
     @Override
     public IPage<InpatientVO> listMyDeptPage(InpatientPageQueryDTO query) {
+        clearServerScope(query);
+
+        // 住院处/全院角色保留原有全院查询能力；科室、医师岗位再按岗位收口。
+        if (!deptScopeService.isScoped()) {
+            return executeInpatientPage(query);
+        }
+
         CurrentUser user = UserUtils.getCurrentUser();
         Long deptId = user == null ? null : user.getDeptId();
         if (deptId == null) {
             // fail-closed：没有科室就无法划定"本科室"，宁可报错也不能退化成全院列表
             throw new BusinessException("当前账号未绑定科室，无法查看本科室在院患者，请在系统管理中维护所属科室");
         }
-        clearServerScope(query);
-        query.setWardId(null);
 
         String role = user.getCurrentRole();
         boolean chief = InpatientOpsRoleConst.CHIEF_DOCTOR.equals(role);
         boolean nurse = InpatientOpsRoleConst.BED_OPS_ROLES.contains(role);
         if (chief || nurse) {
-            // 科主任/护士站按科室子树（含子病区）看在院患者；护士站前端仍按本病区上下文操作。
+            // 科主任/护士站按科室子树（含子病区）看在院患者； wardId 仍可由页面病区筛选传入。
             Set<Long> deptIds = deptScopeService.descendantDeptIds(deptId);
             query.setDeptIds(deptIds.isEmpty() ? List.of(deptId) : List.copyOf(deptIds));
             IPage<InpatientVO> page = executeInpatientPage(query);
@@ -285,7 +290,8 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
             if (employeeId == null) {
                 throw new BusinessException("当前账号未绑定员工，无法查看主管患者");
             }
-            // 住院医生站默认是“我的/本医疗组”，不是科室全员；科室数据权限仍由 execute 收口。
+            // 住院医生站和入出院管理的医师视角都默认是“我的/本医疗组”，不是科室全员；
+            // 科室数据权限仍由 execute 收口，避免管床关系跨科时放大。
             query.setCareOnly(true);
             query.setCareDoctorId(employeeId);
             query.setCareAdmissionIds(wardDutyQueryFacadeService.listActiveAdmissionIdsByDoctor(employeeId));
@@ -1442,28 +1448,96 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
     @Override
     public InpatientStatsVO stats() {
         InpatientStatsVO vo = new InpatientStatsVO();
-        // 与 listPage 同一收口口径（M6）：受限角色看到的"在院/今日入出院"必须和列表条数对得上，
-        // 否则出现「列表 3 条、卡片全院总数」。床位是全院物理资源，不随科室收口。
-        List<Long> scopeDeptIds = deptScopeService.isScoped()
-                ? List.copyOf(deptScopeService.allowedDeptIds()) : null;
+
+        CurrentUser user = UserUtils.getCurrentUser();
+        boolean allScope = !deptScopeService.isScoped();
+        List<Long> scopeDeptIds = null;
+        List<Long> bedDeptIds = null;
+        Long careDoctorId = null;
+        List<Long> careAdmissionIds = null;
+
+        if (!allScope) {
+            Long deptId = user == null ? null : user.getDeptId();
+            String role = user == null ? null : user.getCurrentRole();
+            boolean chief = InpatientOpsRoleConst.CHIEF_DOCTOR.equals(role);
+            boolean nurse = InpatientOpsRoleConst.BED_OPS_ROLES.contains(role);
+            if (chief || nurse) {
+                if (deptId == null) {
+                    throw new BusinessException("当前账号未绑定科室，无法查看科室住院统计");
+                }
+                Set<Long> deptIds = deptScopeService.descendantDeptIds(deptId);
+                scopeDeptIds = deptIds.isEmpty() ? List.of(deptId) : List.copyOf(deptIds);
+                bedDeptIds = scopeDeptIds;
+            } else if (InpatientOpsRoleConst.DISCHARGE_ROLES.contains(role)) {
+                careDoctorId = user.getEmployeeId();
+                if (careDoctorId == null) {
+                    throw new BusinessException("当前账号未绑定员工，无法查看主管患者统计");
+                }
+                careAdmissionIds = wardDutyQueryFacadeService.listActiveAdmissionIdsByDoctor(careDoctorId);
+            } else {
+                scopeDeptIds = List.copyOf(deptScopeService.allowedDeptIds());
+                bedDeptIds = scopeDeptIds;
+            }
+        }
+
+        LocalDateTime dayStart = LocalDateTime.now().toLocalDate().atStartOfDay();
+
         LambdaQueryWrapper<BizAdmission> inHospitalWrapper = new LambdaQueryWrapper<BizAdmission>()
                 .eq(BizAdmission::getAdmitStatus, AdmitStatusEnum.IN_HOSPITAL.getCode());
-        if (scopeDeptIds != null) {
-            inHospitalWrapper.in(BizAdmission::getDeptId, scopeDeptIds);
-        }
+        applyAdmissionStatsScope(inHospitalWrapper, scopeDeptIds, careDoctorId, careAdmissionIds);
         vo.setInHospitalCount(bizAdmissionMapper.selectCount(inHospitalWrapper));
-        vo.setTodayAdmitted(bizAdmissionMapper.countTodayAdmitted(scopeDeptIds));
-        vo.setTodayDischarged(bizAdmissionMapper.countTodayDischarged(scopeDeptIds));
+
+        LambdaQueryWrapper<BizAdmission> admittedWrapper = new LambdaQueryWrapper<BizAdmission>()
+                .ge(BizAdmission::getAdmitTime, dayStart);
+        applyAdmissionStatsScope(admittedWrapper, scopeDeptIds, careDoctorId, careAdmissionIds);
+        vo.setTodayAdmitted(bizAdmissionMapper.selectCount(admittedWrapper));
+
+        LambdaQueryWrapper<BizAdmission> dischargedWrapper = new LambdaQueryWrapper<BizAdmission>()
+                .eq(BizAdmission::getAdmitStatus, AdmitStatusEnum.DISCHARGED.getCode())
+                .ge(BizAdmission::getDischargeTime, dayStart);
+        applyAdmissionStatsScope(dischargedWrapper, scopeDeptIds, careDoctorId, careAdmissionIds);
+        vo.setTodayDischarged(bizAdmissionMapper.selectCount(dischargedWrapper));
+
         vo.setPendingAdmissionOrderCount(bizAdmissionOrderMapper.countPending(deptScopeService.scopedDeptIds(null)));
 
-        long total = sysBedMapper.selectCount(null);
-        long free = sysBedMapper.countByStatus(BedStatusEnum.FREE.getCode());
-        long occupied = sysBedMapper.countByStatus(BedStatusEnum.OCCUPIED.getCode());
-        vo.setTotalBeds(total);
-        vo.setFreeBeds(free);
-        vo.setOccupiedBeds(occupied);
-        vo.setBedUsageRate(percent(occupied, total));
+        // 医师个人视角不展示床位资源；住院处为全院床位，科主任/护士为科室子树床位。
+        if (careDoctorId == null) {
+            LambdaQueryWrapper<SysBed> totalBedWrapper = new LambdaQueryWrapper<>();
+            LambdaQueryWrapper<SysBed> freeBedWrapper = new LambdaQueryWrapper<SysBed>()
+                    .eq(SysBed::getBedStatus, BedStatusEnum.FREE.getCode());
+            LambdaQueryWrapper<SysBed> occupiedBedWrapper = new LambdaQueryWrapper<SysBed>()
+                    .eq(SysBed::getBedStatus, BedStatusEnum.OCCUPIED.getCode());
+            if (bedDeptIds != null && !bedDeptIds.isEmpty()) {
+                totalBedWrapper.in(SysBed::getDeptId, bedDeptIds);
+                freeBedWrapper.in(SysBed::getDeptId, bedDeptIds);
+                occupiedBedWrapper.in(SysBed::getDeptId, bedDeptIds);
+            }
+            long total = sysBedMapper.selectCount(totalBedWrapper);
+            long free = sysBedMapper.selectCount(freeBedWrapper);
+            long occupied = sysBedMapper.selectCount(occupiedBedWrapper);
+            vo.setTotalBeds(total);
+            vo.setFreeBeds(free);
+            vo.setOccupiedBeds(occupied);
+            vo.setBedUsageRate(percent(occupied, total));
+        }
         return vo;
+    }
+
+    private void applyAdmissionStatsScope(LambdaQueryWrapper<BizAdmission> wrapper,
+                                          List<Long> scopeDeptIds,
+                                          Long careDoctorId,
+                                          List<Long> careAdmissionIds) {
+        if (scopeDeptIds != null && !scopeDeptIds.isEmpty()) {
+            wrapper.in(BizAdmission::getDeptId, scopeDeptIds);
+        }
+        if (careDoctorId != null) {
+            wrapper.and(w -> {
+                w.eq(BizAdmission::getAdmitDoctorId, careDoctorId);
+                if (careAdmissionIds != null && !careAdmissionIds.isEmpty()) {
+                    w.or().in(BizAdmission::getAdmissionId, careAdmissionIds);
+                }
+            });
+        }
     }
 
     @Override

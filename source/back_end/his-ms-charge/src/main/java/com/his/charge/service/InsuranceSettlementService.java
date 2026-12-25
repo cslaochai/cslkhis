@@ -127,6 +127,13 @@ public interface InsuranceSettlementService extends IService<BizInsuranceSettlem
     ReconcileResultVO reconcile(LocalDate billDate);
 
     /**
+     * 账期对账只读预览：同样按门诊 / 住院分组核对，<b>不落差异台账</b>。
+     * 门诊日结页每天看一眼「门诊笔数金额与医保侧是否相符」，不平再进差异页逐笔看，
+     * 不因为看一眼汇总就刷新台账（会把人工已处理的结论搅成「本轮复现」）。
+     */
+    ReconcileResultVO previewReconcile(LocalDate billDate);
+
+    /**
      * 对账差异台账分页查询
      */
     PageResult<InsuranceReconcileDiffVO> pageReconcileDiff(InsuranceReconcileDiffPageQueryDTO query);

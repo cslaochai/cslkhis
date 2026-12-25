@@ -18,13 +18,16 @@ import com.his.operation.entity.BizOperationApply;
 import com.his.operation.entity.BizOperationApproval;
 import com.his.operation.entity.BizOperationCount;
 import com.his.operation.entity.BizOperationSafetyCheck;
+import com.his.operation.entity.BizOperationTeamChange;
 import com.his.operation.entity.SysOperationRoom;
 import com.his.common.enums.OperationAnesthesiaMethodEnum;
 import com.his.common.enums.OperationApplyStatusEnum;
+import com.his.common.enums.OperationTeamRoleEnum;
 import com.his.operation.mapper.BizOperationApplyMapper;
 import com.his.operation.mapper.BizOperationApprovalMapper;
 import com.his.operation.mapper.BizOperationCountMapper;
 import com.his.operation.mapper.BizOperationSafetyCheckMapper;
+import com.his.operation.mapper.BizOperationTeamChangeMapper;
 import com.his.operation.mapper.SysOperationRoomMapper;
 import com.his.operation.service.OperationApplyService;
 import com.his.operation.support.AnesthesiaCalcs;
@@ -123,6 +126,9 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     private static final String ABANDON_CANCEL_REASON = "超 48 小时未排台，自动作废（临床已无需手术或患者已出院）";
 
     private final BizOperationApplyMapper bizOperationApplyMapper;
+
+    /** 手术人员改派留痕（换主刀/助手/麻醉/巡回/洗手护士各写一行） */
+    private final BizOperationTeamChangeMapper bizOperationTeamChangeMapper;
 
     private final PatientFacadeService patientFacadeService;
     private final InpatientFacadeService inpatientFacadeService;
@@ -1301,6 +1307,179 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         log.info("排台 applyNo={} 手术间={} {}~{} 主刀={} 排台人={}",
                 entity.getApplyNo(), dto.getOperationRoom(),
                 start.format(DateFormats.DATETIME), end.format(DateFormats.DATETIME), surgeonName, operatorUser.getRealName());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public String reassignTeam(OperationTeamReassignDTO dto) {
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser == null) {
+            throw new BusinessException("当前用户信息不存在");
+        }
+        BizOperationApply entity = mustGet(dto.getApplyId());
+        deptScopeService.assertDeptAccessible(entity.getApplyDeptId());
+        if (Objects.equals(OperationScheduleStageEnum.UNSCHEDULED.getCode(), entity.getScheduleStage())) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 还没排台，没有可改派的人员");
+        }
+        if (Objects.equals(OperationApplyStatusEnum.FINISHED.getCode(), entity.getOperationStatus())
+                || Objects.equals(OperationApplyStatusEnum.CANCELLED.getCode(), entity.getOperationStatus())) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 已完成/已取消，不能再改派人员");
+        }
+        // 已切皮就在台上，人员临时变更只能记在手术记录与安全核查表上，排台不再改（否则术后记录与排台两套人）
+        if (entity.getOperationStartTime() != null) {
+            throw new BusinessException("手术单 " + entity.getApplyNo() + " 已开台，人员变更请在手术记录与安全核查表上登记");
+        }
+        OperationTeamRoleEnum role = OperationTeamRoleEnum.fromCode(dto.getRoleType());
+        if (role == null) {
+            throw new BusinessException("变更角色取值不合法");
+        }
+        Long newId = dto.getNewEmployeeId();
+        String newName = employeeNameOf(newId);
+        if (!TextUtil.hasText(newName)) {
+            throw new BusinessException("新担任人不存在或已停用");
+        }
+
+        // 资质闸与排台同一口径：候选人池就是「申请科室 + 术式/级别授权」「麻醉岗位 + 麻醉授权」「手术室护士岗位」
+        OperationScheduleCandidatesVO candidates = loadScheduleCandidates(entity);
+        List<OperationStaffOptionVO> pool = switch (role) {
+            case SURGEON -> candidates.getSurgeons();
+            case ASSISTANT -> candidates.getAssistants();
+            case ANESTHETIST -> candidates.getAnesthetists();
+            case CIRCULATING_NURSE, SCRUB_NURSE -> candidates.getNurses();
+        };
+        boolean allowed = pool.stream().anyMatch(option -> Objects.equals(option.getId(), newId));
+        if (!allowed) {
+            String require = switch (role) {
+                case SURGEON -> "需本科室医师且本术式、本级别在手术授权范围内";
+                case ASSISTANT -> "需本科室医师且已取得手术类技术授权";
+                case ANESTHETIST -> "需麻醉医师岗位且麻醉授权覆盖本级别";
+                case CIRCULATING_NURSE, SCRUB_NURSE -> "需手术室护士岗位";
+            };
+            throw new BusinessException(newName + " 不能担任本台" + role.getLabel() + "（" + require + "）");
+        }
+
+        // 同台角色互斥：主刀不兼本台助手，巡回不兼本台洗手（器械清点必须两人各自清点、互相唱点）
+        if (Objects.equals(OperationTeamRoleEnum.SURGEON, role)
+                && TextUtil.hasText(entity.getAssistantIds())
+                && Arrays.stream(entity.getAssistantIds().split(",")).map(String::trim).toList().contains(String.valueOf(newId))) {
+            throw new BusinessException(newName + " 已是本台助手，不能同时担任主刀");
+        }
+        if (Objects.equals(OperationTeamRoleEnum.ASSISTANT, role) && Objects.equals(entity.getSurgeonId(), newId)) {
+            throw new BusinessException(newName + " 是本台主刀，不能同时担任助手");
+        }
+        if (Objects.equals(OperationTeamRoleEnum.CIRCULATING_NURSE, role) && Objects.equals(entity.getScrubNurseId(), newId)) {
+            throw new BusinessException(newName + " 是本台洗手（器械）护士，巡回与洗手不能是同一人");
+        }
+        if (Objects.equals(OperationTeamRoleEnum.SCRUB_NURSE, role) && Objects.equals(entity.getCirculatingNurseId(), newId)) {
+            throw new BusinessException(newName + " 是本台巡回护士，巡回与洗手不能是同一人");
+        }
+
+        // 时段冲突：同一时段不能分身两台（接台间隔按系统参数，急诊台只拦重叠）
+        int personGap = Objects.equals(1, entity.getIsEmergency()) ? 0
+                : configMinutes(SystemConfigKeyConst.OPERATION_PERSON_HANDOVER_MINUTES, FALLBACK_PERSON_HANDOVER_MINUTES);
+        assertNoPersonConflict(newId, role.getLabel(), newName,
+                entity.getPlannedStartTime(), entity.getPlannedEndTime(), entity.getId(), personGap);
+
+        Long oldId = null;
+        String oldName = null;
+        switch (role) {
+            case SURGEON -> {
+                oldId = entity.getSurgeonId();
+                oldName = entity.getSurgeonName();
+                entity.setSurgeonId(newId);
+                entity.setSurgeonName(newName);
+            }
+            case ANESTHETIST -> {
+                oldId = entity.getAnesthetistId();
+                oldName = entity.getAnesthetistName();
+                entity.setAnesthetistId(newId);
+                entity.setAnesthetistName(newName);
+            }
+            case CIRCULATING_NURSE -> {
+                oldId = entity.getCirculatingNurseId();
+                oldName = entity.getCirculatingNurseName();
+                entity.setCirculatingNurseId(newId);
+                entity.setCirculatingNurseName(newName);
+            }
+            case SCRUB_NURSE -> {
+                oldId = entity.getScrubNurseId();
+                oldName = entity.getScrubNurseName();
+                entity.setScrubNurseId(newId);
+                entity.setScrubNurseName(newName);
+            }
+            case ASSISTANT -> {
+                List<String> ids = new ArrayList<>();
+                if (TextUtil.hasText(entity.getAssistantIds())) {
+                    for (String raw : entity.getAssistantIds().split(",")) {
+                        if (TextUtil.hasText(raw)) {
+                            ids.add(raw.trim());
+                        }
+                    }
+                }
+                Long targetOld = dto.getOldEmployeeId();
+                if (targetOld != null) {
+                    int idx = ids.indexOf(String.valueOf(targetOld));
+                    if (idx < 0) {
+                        throw new BusinessException("原助手不在这台手术的助手名单里，请重新选择要替换的人");
+                    }
+                    oldId = targetOld;
+                    oldName = employeeNameOf(targetOld);
+                    ids.set(idx, String.valueOf(newId));
+                } else {
+                    if (ids.contains(String.valueOf(newId))) {
+                        throw new BusinessException(newName + " 已经是本台助手");
+                    }
+                    ids.add(String.valueOf(newId));
+                }
+                List<String> distinct = ids.stream().distinct().toList();
+                if (distinct.size() > 9) {
+                    throw new BusinessException("助手最多 9 人");
+                }
+                List<String> names = new ArrayList<>();
+                for (String id : distinct) {
+                    names.add(TextUtil.blankToDefault(employeeNameOf(Long.valueOf(id)), id));
+                }
+                entity.setAssistantIds(String.join(",", distinct));
+                entity.setAssistantName(String.join(",", names));
+            }
+        }
+
+        // 人员换了，术前核对的三方签名就失效（《手术安全核查制度》要求三方逐项核查签名），退回已排期重核
+        StringBuilder hint = new StringBuilder("已把" + role.getLabel() + "由「"
+                + TextUtil.blankToDefault(oldName, "未派") + "」改为「" + newName + "」");
+        if (Objects.equals(OperationApplyStatusEnum.PREOP_CHECKED.getCode(), entity.getOperationStatus())) {
+            entity.setOperationStatus(OperationApplyStatusEnum.SCHEDULED.getCode());
+            hint.append("；术前核对已作废，需重新核对");
+        }
+        // 换主刀等于换术者，手术分级授权是按人给的，定版必须重走一遍
+        if (Objects.equals(OperationTeamRoleEnum.SURGEON, role)
+                && Objects.equals(OperationScheduleStageEnum.CONFIRMED.getCode(), entity.getScheduleStage())) {
+            entity.setScheduleStage(OperationScheduleStageEnum.OCCUPIED.getCode());
+            hint.append("；主刀变更需重新定版");
+        }
+        entity.setScheduleDoctorId(operatorUser.getEmployeeId());
+        entity.setScheduleDoctorName(operatorUser.getRealName());
+        entity.setScheduleTime(TimeUtil.nowSeconds());
+        bizOperationApplyMapper.updateById(entity);
+
+        String reason = dto.getReason() == null ? "" : dto.getReason().trim();
+        if (reason.length() > 200) {
+            reason = reason.substring(0, 200);
+        }
+        BizOperationTeamChange change = new BizOperationTeamChange();
+        change.setApplyId(entity.getId());
+        change.setApplyNo(entity.getApplyNo());
+        change.setRoleType(role.getCode());
+        change.setOldEmployeeId(oldId);
+        change.setOldEmployeeName(oldName);
+        change.setNewEmployeeId(newId);
+        change.setNewEmployeeName(newName);
+        change.setReason(reason);
+        change.setOperatorId(operatorUser.getEmployeeId());
+        change.setOperatorName(operatorUser.getRealName());
+        change.setChangeTime(LocalDateTime.now());
+        bizOperationTeamChangeMapper.insert(change);
+        return hint.toString();
     }
 
     @Override

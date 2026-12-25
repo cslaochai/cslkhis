@@ -6,6 +6,7 @@ import com.his.outpatient.dto.ErDeptRow;
 import com.his.outpatient.dto.NurseDutyRow;
 import com.his.outpatient.dto.StaffCheckRow;
 import com.his.outpatient.vo.DeptNurseCountVO;
+import com.his.outpatient.vo.EmployeeWorkMinutesVO;
 import com.his.outpatient.vo.NurseScheduleVO;
 import com.his.outpatient.vo.StaffWorkloadVO;
 import com.his.outpatient.vo.StaffWorkingGroupVO;
@@ -17,6 +18,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -256,6 +258,27 @@ public interface BizScheduleMapper extends BaseMapper<BizSchedule> {
     int selectWorkMinutes(@Param("employeeId") Long employeeId,
                           @Param("startDate") LocalDate startDate,
                           @Param("endDate") LocalDate endDate);
+
+    /**
+     * 一批护士在同一段日期内的合计工时（分钟）：单周工时上限判定批量取数，
+     * 替代 {@link #selectWorkMinutes} 按人循环的 N 次查询。口径与单查完全一致
+     * （跨病区、只算 duty_status=1 的上班行）；无上班行的员工不返回，调用方按 0 处理。
+     */
+    @Select("""
+            <script>
+            SELECT employee_id AS employeeId, COALESCE(SUM(work_minutes), 0) AS workMinutes
+              FROM biz_schedule
+             WHERE del_flag = 0 AND staff_type IN (2, 7)
+               AND duty_status = 1
+               AND schedule_date BETWEEN #{startDate} AND #{endDate}
+               AND employee_id IN
+               <foreach collection="employeeIds" item="employeeId" open="(" separator="," close=")">#{employeeId}</foreach>
+             GROUP BY employee_id
+            </script>
+            """)
+    List<EmployeeWorkMinutesVO> selectWorkMinutesBatch(@Param("employeeIds") Collection<Long> employeeIds,
+                                                        @Param("startDate") LocalDate startDate,
+                                                        @Param("endDate") LocalDate endDate);
 
     /**
      * 月度工时：一人一行。

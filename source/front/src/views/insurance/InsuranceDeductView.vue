@@ -206,8 +206,8 @@
           </div>
         </el-tab-pane>
 
-        <!-- ==================== 漏检分析（事后追规则） ==================== -->
-        <el-tab-pane label="漏检分析" name="reconcile" data-testid="deduct-reconcile-tab">
+        <!-- ==================== 扣款对账（局端扣款 × 院内事前提示） ==================== -->
+        <el-tab-pane label="扣款对账" name="reconcile" data-testid="deduct-reconcile-tab">
           <div class="flex flex-wrap items-center gap-2 mb-3">
             <el-date-picker v-model="reconcileRange" data-testid="deduct-reconcile-range" end-placeholder="通知日期止"
                             range-separator="至" start-placeholder="通知日期起" type="daterange"
@@ -215,7 +215,7 @@
             <el-button :icon="Search" :loading="reconcileLoading" data-testid="deduct-reconcile-btn" type="primary"
                        @click="loadReconcile">对账
             </el-button>
-            <span class="text-xs text-slate-500">按局端规则编码 + 患者，与院内 3101 事前提示配对</span>
+            <span class="text-xs text-slate-500">局端扣款与院内事前提示按规则和患者配对</span>
           </div>
 
           <el-row :gutter="12" class="mb-3">
@@ -409,7 +409,7 @@ const resetNoticeQuery = () => {
 };
 const money = (v) => `¥${Number(v ?? 0).toFixed(2)}`;
 
-// ==================== 漏检分析：局端扣款 × 院内事前预警对账 ====================
+// ==================== 扣款对账：局端扣款 × 院内事前预警对账 ====================
 // 默认看最近 90 天；数字全部来自后端聚合，页面不做任何加减
 const reconcileRange = ref([]);
 const reconcile = ref({});
@@ -422,7 +422,7 @@ const loadReconcile = async () => {
     const res = await getDeductReconcile({startDate, endDate});
     reconcile.value = res.data || {};
   } catch (error)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    console.error('[漏检分析] 对账失败', error);
+    console.error('[扣款对账] 对账失败', error);
   } finally {
     reconcileLoading.value = false;
   }

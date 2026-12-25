@@ -41,14 +41,15 @@ public class OperationRoomController {
         return Result.success(operationRoomService.selectEnabled());
     }
 
-    @PreAuthorize("hasAuthority('ipd:surgery:add')")
+    @PreAuthorize("hasAuthority('ipd:surgery:roomMaintain')")
     @Operation(summary = "新增/修改手术间（编码与名称全局唯一）")
     @PostMapping("/upsert")
     public Result<String> upsert(@RequestBody @Valid OperationRoomUpsertDTO dto) {
         return Result.success("手术间已保存", operationRoomService.upsert(dto));
     }
 
-    @PreAuthorize("hasAuthority('ipd:surgery:delete')")
+    // 主数据维护归口手术室/设备科（681 号），不再是「手术申请」的 ipd:surgery:add/delete
+    @PreAuthorize("hasAuthority('ipd:surgery:roomMaintain')")
     @Operation(summary = "删除手术间（物理删；历史申请单是文本快照不受影响）")
     @DeleteMapping("/deleteById")
     public Result<Void> deleteById(@RequestParam Long roomId) {

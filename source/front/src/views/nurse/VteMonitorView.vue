@@ -87,7 +87,7 @@
         <el-table-column label="范围" width="80">
           <template #default="{ row }">{{ row.scopeTypeText }}</template>
         </el-table-column>
-        <el-table-column label="科室" prop="deptName" show-overflow-tooltip width="130"/>
+        <el-table-column label="科室" prop="deptName" show-overflow-tooltip min-width="130"/>
         <el-table-column align="right" label="评估率" width="140">
           <template #default="{ row }">
             <span :class="{ 'under-target': Number(row.assessRate) < Number(row.assessRateTarget) }">{{
@@ -117,7 +117,9 @@
         </el-table-column>
         <el-table-column align="right" label="出血例数" prop="bleedCount" width="90"/>
         <el-table-column label="生成人" prop="generateBy" width="100"/>
-        <el-table-column label="生成时间" prop="generateTime" width="170"/>
+        <el-table-column label="生成时间" width="170">
+          <template #default="{ row }">{{ fmtDateTime(row.generateTime) }}</template>
+        </el-table-column>
       </el-table>
       <!-- ⚠ layout 含 sizes 时 page-size 必须 v-model + @size-change，否则 EP 2.14 把整条分页渲染成 null -->
       <div ref="footerRef" class="list-footer flex items-center justify-end">
@@ -208,6 +210,9 @@ import VteMonitorEventAdd from './VteMonitorEventAdd.vue'
 
 const previewMonth = ref(currentMonth())
 const preview = ref({})
+
+// 后端未全局格式化前的兜底：ISO 的 T 不允许直接出现在表格里（全局 Jackson 配置上线后此函数对空格串幂等）
+const fmtDateTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 19) : '—')
 
 async function loadPreview() {
   try {

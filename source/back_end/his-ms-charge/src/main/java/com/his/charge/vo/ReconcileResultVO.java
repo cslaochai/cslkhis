@@ -48,6 +48,32 @@ public class ReconcileResultVO {
 
     private List<Diff> diffs;
 
+    /**
+     * 按就诊类型分组的核对结果（门诊 / 住院各一行）：
+     * 门诊看笔数金额是否与医保侧总账相符，住院逐笔核；两类不再混算。
+     */
+    private List<TypeSum> typeSums;
+
+    @Data
+    @NoArgsConstructor
+    public static class TypeSum {
+        /**
+         * 就诊类型（1-门诊 2-住院）
+         */
+        private Integer encounterType;
+        private String encounterTypeText;
+        private Integer localCount;
+        private BigDecimal localTotal;
+        private Integer remoteCount;
+        private BigDecimal remoteTotal;
+        /**
+         * 本类型差异笔数 / 差异金额（取两边差额绝对值合计）
+         */
+        private Integer diffCount;
+        private BigDecimal diffAmount;
+        private Boolean matched;
+    }
+
     @Data
     @NoArgsConstructor
     public static class Diff {
@@ -63,6 +89,14 @@ public class ReconcileResultVO {
          * 差异类型（见 InsuranceReconcileDiffTypeEnum；落台账用）
          */
         private Integer diffType;
+        /**
+         * 就诊类型（1-门诊 2-住院）：台账按类别留存，前端分类别展示
+         */
+        private Integer encounterType;
+        /**
+         * 医保医疗类别码
+         */
+        private String medType;
 
         public Diff(String settlementNo, String tradeNo, String issue,
                     BigDecimal localAmount, BigDecimal remoteAmount) {

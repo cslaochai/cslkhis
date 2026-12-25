@@ -432,7 +432,8 @@ CREATE TABLE `biz_yb_mapping` (
   UNIQUE KEY `uk_item_code` (`item_type`,`item_code`),
   KEY `idx_catalog` (`catalog_id`),
   KEY `idx_yb_code` (`yb_code`),
-  KEY `idx_yb_mapping_item_code` (`item_code`)
+  KEY `idx_yb_mapping_item_code` (`item_code`),
+  KEY `idx_yb_mapping_type_item` (`item_type`,`item_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='医保目录对照';
 
 -- ----------------------------

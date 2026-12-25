@@ -45,9 +45,6 @@
         </div>
       </el-form-item>
 
-      <el-form-item label="送交科室">
-        <span class="cssd-dept">{{ form.deptName || '—' }}</span>
-      </el-form-item>
       <el-form-item label="交接备注">
         <el-input v-model="form.remark" :rows="2" maxlength="200" placeholder="如器械件数、污染情况、缺损" type="textarea"/>
       </el-form-item>
@@ -61,7 +58,8 @@
 
 <script setup>
 // 器械包回收申请：科室端唯一入口。提交后本批包落 0-待回收并通知供应室，供应室在「器械包追溯」页逐只回收确认。
-// 送交科室取当前岗位科室（后端同样按登录科室收口），不开放选择；灭菌方式留空，由供应室推进到灭菌节点时确定。
+// 送交科室不入表单：后端按登录人科室落 deptId，供应室在台账「申领科室」列看是谁送来的。
+// 灭菌方式留空，由供应室推进到灭菌节点时确定。
 import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {cssdApply, cssdOperationSourceList, cssdTemplateSelectList} from '@/api/cssd';
@@ -81,7 +79,7 @@ const templateOptions = ref([]);
 const sourceOptions = ref([]);
 const sourceWarn = ref('');
 const submitting = ref(false);
-const form = reactive({packs: [], sourceId: null, sourceNo: '', sourceDesc: '', deptName: '', remark: ''});
+const form = reactive({packs: [], sourceId: null, sourceNo: '', sourceDesc: '', remark: ''});
 
 const emptyRow = () => ({packName: '', qty: 1});
 
@@ -124,8 +122,7 @@ const onSourceChange = (applyId) => {
 watch(visible, (open) => {
   if (!open) return;
   Object.assign(form, {
-    packs: [emptyRow()], sourceId: null, sourceNo: '', sourceDesc: '',
-    deptName: localStorage.getItem('deptName') || '', remark: '',
+    packs: [emptyRow()], sourceId: null, sourceNo: '', sourceDesc: '', remark: '',
   });
   sourceWarn.value = '';
   if (!templateOptions.value.length) loadTemplates();
@@ -180,11 +177,6 @@ const submit = async () => {
 
 .cssd-add-row {
   margin-top: 6px;
-}
-
-.cssd-dept {
-  font-size: 13px;
-  color: #303133;
 }
 
 .cssd-source-warn {

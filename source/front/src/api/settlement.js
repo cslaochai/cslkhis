@@ -60,3 +60,8 @@ export function getReconcileDiffList(params) {
 export function handleReconcileDiff(data) {
   return request.post('/charge/settlement/handleDiff', data)
 }
+
+// 账期对账预览：按门诊/住院分组核对笔数金额，只读不落台账（门诊日结页用）
+export function previewReconcile(billDate) {
+  return request.get('/charge/settlement/reconcilePreview', {params: {billDate}})
+}

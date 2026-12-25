@@ -38,6 +38,16 @@ public class BizInsuranceReconcileDiff extends BaseEntity {
     private String tradeNo;
 
     /**
+     * 就诊类型（1-门诊 2-住院，见 EncounterTypeEnum）：门诊与住院分开核对
+     */
+    private Integer encounterType;
+
+    /**
+     * 医保医疗类别码（med_type，原样存局端码值）
+     */
+    private String medType;
+
+    /**
      * 差异类型（见 InsuranceReconcileDiffTypeEnum）
      */
     private Integer diffType;

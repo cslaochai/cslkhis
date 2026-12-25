@@ -10,8 +10,8 @@
       </el-button>
     </div>
 
-    <!-- 统计卡片：数值全部来自后端（床位口径为 sys_bed 实时统计） -->
-    <div class="grid grid-cols-2 gap-4" :class="canAdmission ? 'lg:grid-cols-5' : 'lg:grid-cols-4'">
+    <!-- 统计卡片：住院处看全院，科主任/护士看科室，主管医师看本人医疗组 -->
+    <div class="grid grid-cols-2 gap-4" :class="statsGridClass">
       <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div class="flex items-center gap-3">
           <div class="rounded-lg bg-blue-50 p-2.5">
@@ -21,7 +21,7 @@
           </div>
           <div>
             <p class="text-xl font-bold text-blue-600">{{ stats.inHospitalCount }}</p>
-            <p class="text-xs text-slate-500">在院患者</p>
+            <p class="text-xs text-slate-500">{{ patientScopeLabel }}在院</p>
           </div>
         </div>
       </div>
@@ -51,7 +51,7 @@
           </div>
         </div>
       </div>
-      <div class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <div v-if="!isPersonalDoctor" class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div class="flex items-center gap-3">
           <div class="rounded-lg bg-emerald-50 p-2.5">
             <el-icon class="h-5 w-5 text-emerald-600">
@@ -61,7 +61,7 @@
           <div>
             <p class="text-xl font-bold text-emerald-600">{{ stats.bedUsageRate }}%</p>
             <p class="text-xs text-slate-500">
-              床位使用率（{{ stats.occupiedBeds }}/{{ stats.totalBeds }}，空闲 {{ stats.freeBeds }}）
+              {{ bedScopeLabel }}（{{ stats.occupiedBeds }}/{{ stats.totalBeds }}，空闲 {{ stats.freeBeds }}）
             </p>
           </div>
         </div>
@@ -331,7 +331,7 @@ import {patientGenderText} from '@/lib/patientGender';
 import {Check, CircleCheck, CircleClose, Clock, Document, Plus, Printer, RefreshLeft, Search, Suitcase, Tickets, User, View, Warning} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
-  getInpatientListPage,
+  getMyDeptInpatientListPage,
   getInpatientStats,
   getInpatientWardList,
 } from '@/api/inpatient';
@@ -384,6 +384,23 @@ const isWardMode = computed(() =>
 const canAdmission = computed(() =>
   !isWardMode.value && (currentRole === '10012' || hasPerm('ipd:inpatient:add'))
 );
+const isChiefDoctor = computed(() => currentRole === CHIEF_DOCTOR_ROLE);
+const isPersonalDoctor = computed(() => !isSystemAdmin
+  && !isBedOpsRole
+  && !isChiefDoctor.value
+  && hasAnyRole(currentRole, DISCHARGE_ROLES));
+const patientScopeLabel = computed(() => {
+  if (canAdmission.value) return '全院';
+  if (isPersonalDoctor.value) return '我的';
+  if (isChiefDoctor.value || isBedOpsRole) return '本科室';
+  return '授权范围';
+});
+const bedScopeLabel = computed(() => canAdmission.value ? '全院床位使用率' : '科室床位使用率');
+const statsGridClass = computed(() => {
+  if (canAdmission.value) return 'lg:grid-cols-5';
+  if (isPersonalDoctor.value) return 'lg:grid-cols-3';
+  return 'lg:grid-cols-4';
+});
 // 病区视角：只决定「病案首页/总费用」这些列的显隐（页面职责），不代表可以操作
 const canWardOperate = computed(() => isWardMode.value);
 // ------------------------------------------------------------------
@@ -464,7 +481,7 @@ const employees = ref([]);
 const loadList = async () => {
   loading.value = true;
   try {
-    const res = await getInpatientListPage({
+    const res = await getMyDeptInpatientListPage({
       pageNum: query.pageNum,
       pageSize: query.pageSize,
       patientName: query.patientName || undefined,
@@ -633,6 +650,9 @@ const onDischargeSaved = async () => {
 // 归属判定：科主任可代本科室任何患者开出院；其余医师只能是这个患者的主管医师。
 // 老数据没有登记入院医生（doctorId 为空）时判不了归属，放行给后端兜（后端同一口径）。
 const isAttendingDoctor = (row) => {
+  // 后端 listMyDeptPage 已按主管/主诊组长/协作/科主任计算 writable；前端只做按钮显隐，最终以后端写闸为准。
+  if (row?.writable === true) return true;
+  if (row?.writable === false) return false;
   if (currentRole === CHIEF_DOCTOR_ROLE) return true;
   if (!row?.doctorId) return true;
   return String(row.doctorId) === myEmployeeId;

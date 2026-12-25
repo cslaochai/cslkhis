@@ -169,6 +169,13 @@ public class InsuranceSettlementController {
         return success ? Result.success("审核成功", null) : Result.error("审核失败");
     }
 
+    @PreAuthorize("hasAuthority('finance:insuranceReconcile:list')")
+    @Operation(summary = "账期对账预览：按门诊/住院分组核对，不落台账")
+    @GetMapping("/reconcilePreview")
+    public Result<ReconcileResultVO> reconcilePreview(@RequestParam String billDate) {
+        return Result.success(insuranceSettlementService.previewReconcile(java.time.LocalDate.parse(billDate)));
+    }
+
     /**
      * 对账差异台账分页：账期内逐笔差异与处理状态。
      * 用于医保对账差异台账页（差异底账，待办只是提醒）。

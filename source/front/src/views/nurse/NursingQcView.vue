@@ -295,7 +295,9 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column align="center" label="重算时间" prop="calcTime" width="150"/>
+            <el-table-column align="center" label="重算时间" width="170">
+              <template #default="{ row }">{{ fmtDateTime(row.calcTime) }}</template>
+            </el-table-column>
             <el-table-column label="口径备注" min-width="240" prop="remark" show-overflow-tooltip/>
             <el-table-column align="center" fixed="right" label="操作" width="80">
               <template #default="{ row }">
@@ -479,6 +481,8 @@ const reportOptions = computed(() => toOptions(reportDict.value));
 const indicatorOptions = computed(() => indicatorDict.value.map((d) => ({label: d.dictLabel, value: d.dictValue})));
 // ---------------- 本地日期（toISOString 是 UTC，北京时间 0~8 点会拿到「昨天」） ----------------
 const dstr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// 时间出参兜底：后端未全局格式化时 LocalDateTime 会带 T，表格不允许直接显示
+const fmtDateTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 19) : '—');
 const today = dstr(new Date());
 const thisMonth = today.slice(0, 7);
 /** 往前推 n 个月的 yyyy-MM，趋势默认框半年 */

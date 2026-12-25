@@ -35,4 +35,9 @@ public class InsuranceReconcileDiffPageQueryDTO extends PageParam implements Ser
      * 差异类型（1-本地有医保侧无 2-金额不符 3-医保侧多出 4-总账与明细不符）
      */
     private Integer diffType;
+
+    /**
+     * 就诊类型（1-门诊 2-住院）：门诊与住院分开核，默认由前端按住院查
+     */
+    private Integer encounterType;
 }

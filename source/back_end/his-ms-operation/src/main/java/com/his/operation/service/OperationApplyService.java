@@ -54,6 +54,16 @@ public interface OperationApplyService {
     OperationScheduleCandidatesVO scheduleCandidates(Long applyId);
 
     /**
+     * 手术人员改派（换主刀/助手/麻醉/巡回/洗手护士，不动手术间与时段）。
+     *
+     * <p>人员来不了（临时急诊、身体原因、外出会议）只换人；换时段走停台重排。
+     * 换人后术前核对作废（安全核查三方签名失效），换主刀还要重新定版。
+     *
+     * @return 变更提示语（谁换成谁、是否需重新核对/定版）
+     */
+    String reassignTeam(OperationTeamReassignDTO dto);
+
+    /**
      * 审批（科主任 / 医务科；驳回释放已占位的间与时段）
      */
     void approve(OperationApproveDTO dto);

@@ -12,9 +12,9 @@
 
     <!-- 五张卡：病区运行 / 今日人力 / 质量指标 / 风险患者 / 器械包 -->
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
-      <!-- 1. 病区运行 -->
+      <!-- 1. 病区运行：页内弹窗看明细，不直接跳床位中心（写操作才从弹窗里显式跳） -->
       <div class="cursor-pointer rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition hover:border-teal-300"
-           data-testid="lead-card-ward" @click="go('/bed-center')">
+           data-testid="lead-card-ward" @click="wardDialogVisible = true">
         <div class="flex items-start justify-between gap-2">
           <span class="text-sm text-slate-600">病区运行</span>
           <span class="text-xs text-slate-400">床位 {{ bed.totalBeds ?? '—' }}</span>
@@ -171,6 +171,9 @@
         </el-table>
       </div>
     </div>
+
+    <!-- 病区运行明细弹窗（替代原卡片直接跳床位中心路由） -->
+    <WardRunDialog v-model="wardDialogVisible"/>
   </div>
 </template>
 
@@ -199,8 +202,12 @@ import {getVteOverview, listVteRiskPage} from '@/api/vte'
 import {cssdMyListPage} from '@/api/cssd'
 import {fmtISO} from '@/lib/scheduleDate'
 import {DEFAULT_PAGE_SIZE} from '@/lib/pagination'
+import WardRunDialog from './WardRunDialog.vue'
 
 const router = useRouter()
+
+// 病区运行弹窗
+const wardDialogVisible = ref(false)
 
 const deptName = ref('')
 const loading = reactive({bed: false, staff: false, qc: false, risk: false, cssd: false})
@@ -270,44 +277,53 @@ async function loadBed() {
   }
 }
 
+// 单个病区的今日人力汇总；各病区互不依赖，由 loadStaff 并发拉取，
+// 不再 for 循环串行 await（N 个病区 = N 倍接口耗时叠加）。
+async function fetchWardStaff(w) {
+  const part = {today: 0, required: 0, published: 0, pending: 0, warnCount: 0, hasCellsToday: false}
+  const res = await getNurseWeekMatrix({unitType: 1, wardId: String(w.wardId), weekStart})
+  const m = res?.data || {}
+  // 今天有没有排班格子，决定「没排」还是「排了但 0 人」——两者不能都显示 0
+  if ((m.cells || []).some((c) => c.scheduleDate === today)) part.hasCellsToday = true
+  // 病区合计行优先（后端按「在岗=WORK 的格子」逐日汇总）；没有合计行才退到按班次累加，并且排除休息班
+  const rowsToday = (m.staffing || []).filter((row) => row.scheduleDate === today)
+  const wardRow = rowsToday.find((row) => row.shiftName === '病区合计')
+  if (wardRow) {
+    part.today += Number(wardRow.staffCount) || 0
+    part.required += Number(wardRow.minStaff) || 0
+  } else {
+    const shifts = new Map((m.shifts || []).map((s) => [String(s.shiftId), s]))
+    rowsToday.forEach((row) => {
+      const shift = shifts.get(String(row.shiftId))
+      if (shift && /休/.test(shift.shiftName || '')) return
+      part.today += Number(row.staffCount) || 0
+      part.required += Number(row.minStaff) || 0
+    })
+  }
+  part.published += Number(m.publishSummary?.published) || 0
+  part.pending += Number(m.publishSummary?.pending) || 0
+  part.warnCount += (m.warnings || []).filter((x) => Number(x.level) === 1 && x.scheduleDate === today).length
+  return part
+}
+
 async function loadStaff(wardOptions) {
   loading.staff = true
   try {
     const wards = (wardOptions || []).filter((w) => w.wardId)
     if (!wards.length) return
-    staff.today = 0
-    staff.required = 0
-    staff.published = 0
-    staff.pending = 0
-    staff.warnCount = 0
-    let hasCellsToday = false
-    for (const w of wards) {
-      const res = await getNurseWeekMatrix({unitType: 1, wardId: String(w.wardId), weekStart})
-      const m = res?.data || {}
-      // 今天有没有排班格子，决定「没排」还是「排了但 0 人」——两者不能都显示 0
-      if ((m.cells || []).some((c) => c.scheduleDate === today)) hasCellsToday = true
-      // 病区合计行优先（后端按「在岗=WORK 的格子」逐日汇总）；没有合计行才退到按班次累加，并且排除休息班
-      const rowsToday = (m.staffing || []).filter((row) => row.scheduleDate === today)
-      const wardRow = rowsToday.find((row) => row.shiftName === '病区合计')
-      if (wardRow) {
-        staff.today += Number(wardRow.staffCount) || 0
-        staff.required += Number(wardRow.minStaff) || 0
-      } else {
-        const shifts = new Map((m.shifts || []).map((s) => [String(s.shiftId), s]))
-        rowsToday.forEach((row) => {
-          const shift = shifts.get(String(row.shiftId))
-          if (shift && /休/.test(shift.shiftName || '')) return
-          staff.today += Number(row.staffCount) || 0
-          staff.required += Number(row.minStaff) || 0
-        })
-      }
-      staff.published += Number(m.publishSummary?.published) || 0
-      staff.pending += Number(m.publishSummary?.pending) || 0
-      staff.warnCount += (m.warnings || []).filter((x) => Number(x.level) === 1 && x.scheduleDate === today).length
-    }
+    // 单个病区失败不拖垮其他病区：allSettled 后只汇总成功的部分
+    const results = await Promise.allSettled(wards.map((w) => fetchWardStaff(w)))
+    const parts = results
+        .filter((r) => r.status === 'fulfilled')
+        .map((r) => r.value)
+    staff.today = parts.reduce((sum, p) => sum + p.today, 0)
+    staff.required = parts.reduce((sum, p) => sum + p.required, 0)
+    staff.published = parts.reduce((sum, p) => sum + p.published, 0)
+    staff.pending = parts.reduce((sum, p) => sum + p.pending, 0)
+    staff.warnCount = parts.reduce((sum, p) => sum + p.warnCount, 0)
     staff.gap = Math.max(0, (staff.required || 0) - (staff.today || 0))
-    // 今天没有排班格子：在岗留「—」并标「今日未排班」，但应配人数照常显示（该配几个人是真口径）
-    if (!hasCellsToday) {
+    // 所有病区今天都没有排班格子：在岗留「—」并标「今日未排班」，但应配人数照常显示（该配几个人是真口径）
+    if (!parts.some((p) => p.hasCellsToday)) {
       staff.today = null
       staff.gap = 0
     }

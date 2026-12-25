@@ -25,17 +25,21 @@ public interface BizInsuranceReconcileDiffMapper extends BaseMapper<BizInsurance
     @Insert("""
             <script>
             INSERT INTO biz_insurance_reconcile_diff
-                (id, bill_date, settle_no, trade_no, diff_type, diff_desc, local_amount, remote_amount,
+                (id, bill_date, settle_no, trade_no, encounter_type, med_type, diff_type, diff_desc,
+                 local_amount, remote_amount,
                  handle_status, batch_no, create_by, create_time, update_by, update_time, del_flag,
                  create_by_id, update_by_id)
             VALUES
             <foreach collection="list" item="d" separator=",">
-                (#{d.id}, #{d.billDate}, #{d.settleNo}, #{d.tradeNo}, #{d.diffType}, #{d.diffDesc},
+                (#{d.id}, #{d.billDate}, #{d.settleNo}, #{d.tradeNo}, #{d.encounterType}, #{d.medType},
+                 #{d.diffType}, #{d.diffDesc},
                  #{d.localAmount}, #{d.remoteAmount}, #{d.handleStatus}, #{d.batchNo},
                  #{d.createBy}, now(), #{d.updateBy}, now(), 0, #{d.createById}, #{d.updateById})
             </foreach>
             ON DUPLICATE KEY UPDATE
                 trade_no      = VALUES(trade_no),
+                encounter_type = VALUES(encounter_type),
+                med_type      = VALUES(med_type),
                 diff_desc     = VALUES(diff_desc),
                 local_amount  = VALUES(local_amount),
                 remote_amount = VALUES(remote_amount),

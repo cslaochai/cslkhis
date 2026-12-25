@@ -1123,6 +1123,25 @@ public class InsuranceSettlementServiceImpl
 
     @Override
     public ReconcileResultVO reconcile(LocalDate billDate) {
+        return computeReconcile(billDate, true);
+    }
+
+    @Override
+    public ReconcileResultVO previewReconcile(LocalDate billDate) {
+        return computeReconcile(billDate, false);
+    }
+
+    /**
+     * 账期对账主体：本地 vs 医保侧，<b>门诊与住院分开勾对</b>。
+     *
+     * <p>为什么必须分类别：3202 明细同时回 2207 门诊结算与 2304 住院结算（本机一日门诊挂号上千笔、
+     * 全是 9 元诊查费），本地账单头也有门诊/住院两种。混在一张表里比，门诊未上送的那批会整批变成
+     * 「医保侧多出」，结算员面对几百条 9 元差异无法收口 —— 金额不大、笔数爆炸，真正的大额住院差异
+     * 反而被埋掉。分开之后：住院逐笔核，门诊只看日结总账。
+     *
+     * @param persist true 落账期台账（按钮/定时任务用）；false 只算不落库（门诊日结只读预览用）
+     */
+    private ReconcileResultVO computeReconcile(LocalDate billDate, boolean persist) {
         // 本地口径：当日「医保联网结算」的收费账单（已支付 / 已作废 / 已退费都算，
         // 作废与退费同样在医保侧留痕，得跟 3202 的撤销结果对上）。
         // 不拿「已上传清单」当口径：上传只是报盘动作，报盘延后或失败不代表这笔医保结算没发生，
@@ -1171,34 +1190,97 @@ public class InsuranceSettlementServiceImpl
         vo.setUploadCancelled((int) dayReports.stream().filter(r -> InsuranceReportTypeEnum.UPLOAD.getCode().equals(r.getReportType()) && InsuranceReportStatusEnum.CANCELLED.getCode().equals(r.getStatus())).count());
         vo.setCancelSent((int) dayReports.stream().filter(r -> InsuranceReportTypeEnum.CANCEL.getCode().equals(r.getReportType()) && InsuranceReportStatusEnum.SUCCESS.getCode().equals(r.getStatus())).count());
 
-        // 逐笔勾对用账单号：3202 明细带 bill_no，本地账单头也有 bill_no，
-        // 这是两边唯一的共同键（医保结算单号由局端生成，HIS 未必都落下来了）
+        // 按就诊类型分组：门诊对门诊、住院对住院、类别不明的单独一组（不硬塞进住院）
+        List<ReconcileResultVO.Diff> diffs = new ArrayList<>(sumDiffs);
+        List<ReconcileResultVO.TypeSum> typeSums = new ArrayList<>();
+        for (Integer encounterType : new Integer[]{
+                EncounterTypeEnum.OUTPATIENT.getCode(), EncounterTypeEnum.INPATIENT.getCode(), null}) {
+            List<BizSettlementBill> typeLocals = localBills.stream()
+                    .filter(b -> java.util.Objects.equals(b.getEncounterType(), encounterType))
+                    .toList();
+            List<InsuranceChannelService.RemoteSettlement> typeRemotes = remotes.stream()
+                    .filter(r -> java.util.Objects.equals(r.getEncounterType(), encounterType))
+                    .toList();
+            if (encounterType == null && typeLocals.isEmpty() && typeRemotes.isEmpty()) {
+                continue;
+            }
+            List<ReconcileResultVO.Diff> typeDiffs = matchByEncounterType(encounterType, typeLocals, typeRemotes);
+            diffs.addAll(typeDiffs);
+            typeSums.add(typeSum(encounterType, typeLocals, typeRemotes, typeDiffs));
+        }
+        vo.setDiffs(diffs);
+        vo.setTypeSums(typeSums);
+        vo.setMatched(diffs.isEmpty() && vo.getLocalCount().equals(vo.getRemoteCount()));
+        // 差异落账期台账：待办只是提醒，台账才是底账（人工结论不被重跑覆盖）
+        if (persist) {
+            persistReconcileDiffs(billDate, diffs);
+        }
+        return vo;
+    }
+
+    /**
+     * 同一就诊类型内逐笔勾对：3202 明细带 bill_no，本地账单头也有 bill_no，
+     * 这是两边唯一的共同键（医保结算单号由局端生成，HIS 未必都落下来了）。
+     */
+    private List<ReconcileResultVO.Diff> matchByEncounterType(Integer encounterType,
+                                                             List<BizSettlementBill> localBills,
+                                                             List<InsuranceChannelService.RemoteSettlement> remotes) {
         Map<String, InsuranceChannelService.RemoteSettlement> remoteByBillNo = remotes.stream()
                 .filter(r -> TextUtil.hasText(r.getBillNo()))
-                .collect(Collectors.toMap(InsuranceChannelService.RemoteSettlement::getBillNo, Function.identity(), (a, b) -> a));
-        List<ReconcileResultVO.Diff> diffs = new ArrayList<>(sumDiffs);
+                .collect(Collectors.toMap(InsuranceChannelService.RemoteSettlement::getBillNo,
+                        Function.identity(), (a, b) -> a));
+        List<ReconcileResultVO.Diff> diffs = new ArrayList<>();
         for (BizSettlementBill local : localBills) {
             InsuranceChannelService.RemoteSettlement remote = remoteByBillNo.remove(local.getBillNo());
             if (remote == null) {
-                diffs.add(new ReconcileResultVO.Diff(local.getBillNo(), null,
+                diffs.add(newDiff(local.getBillNo(), null,
                         "本地已结算但医保侧无对应结算（可能已撤销或丢单）", local.getTotalAmount(), null,
-                        InsuranceReconcileDiffTypeEnum.LOCAL_ONLY.getCode()));
+                        InsuranceReconcileDiffTypeEnum.LOCAL_ONLY.getCode(), encounterType, null));
             } else if (remote.getTotalAmount() == null || local.getTotalAmount() == null
                     || remote.getTotalAmount().compareTo(local.getTotalAmount()) != 0) {
-                diffs.add(new ReconcileResultVO.Diff(local.getBillNo(), remote.getTradeNo(),
+                diffs.add(newDiff(local.getBillNo(), remote.getTradeNo(),
                         "金额不符", local.getTotalAmount(), remote.getTotalAmount(),
-                        InsuranceReconcileDiffTypeEnum.AMOUNT_MISMATCH.getCode()));
+                        InsuranceReconcileDiffTypeEnum.AMOUNT_MISMATCH.getCode(), encounterType, remote.getMedType()));
             }
         }
-        remoteByBillNo.values().forEach(remote -> diffs.add(new ReconcileResultVO.Diff(remote.getBillNo(),
-                remote.getTradeNo(), "医保侧多出差笔（本地无对应结算或已回滚）", null, remote.getTotalAmount(),
-                InsuranceReconcileDiffTypeEnum.REMOTE_ONLY.getCode())));
-        vo.setDiffs(diffs);
-        vo.setMatched(diffs.isEmpty() && vo.getLocalCount().equals(vo.getRemoteCount()));
-        // 差异落账期台账：待办只是提醒，台账才是底账（人工结论不被重跑覆盖）
-        persistReconcileDiffs(billDate, diffs);
-        return vo;
+        remoteByBillNo.values().forEach(remote -> diffs.add(newDiff(remote.getBillNo(), remote.getTradeNo(),
+                "医保侧多出差笔（本地无对应结算或已回滚）", null, remote.getTotalAmount(),
+                InsuranceReconcileDiffTypeEnum.REMOTE_ONLY.getCode(), encounterType, remote.getMedType())));
+        return diffs;
     }
+
+    private ReconcileResultVO.Diff newDiff(String settlementNo, String tradeNo, String issue,
+                                           BigDecimal localAmount, BigDecimal remoteAmount,
+                                           Integer diffType, Integer encounterType, String medType) {
+        ReconcileResultVO.Diff diff = new ReconcileResultVO.Diff(settlementNo, tradeNo, issue,
+                localAmount, remoteAmount, diffType);
+        diff.setEncounterType(encounterType);
+        diff.setMedType(medType);
+        return diff;
+    }
+
+    /**
+     * 一个就诊类型的核对汇总：门诊看笔数金额与总账是否相符，住院逐笔核。
+     */
+    private ReconcileResultVO.TypeSum typeSum(Integer encounterType,
+                                             List<BizSettlementBill> locals,
+                                             List<InsuranceChannelService.RemoteSettlement> remotes,
+                                             List<ReconcileResultVO.Diff> diffs) {
+        ReconcileResultVO.TypeSum typeSum = new ReconcileResultVO.TypeSum();
+        typeSum.setEncounterType(encounterType);
+        typeSum.setEncounterTypeText(EncounterTypeEnum.getLabel(encounterType, "类别不明"));
+        typeSum.setLocalCount(locals.size());
+        typeSum.setLocalTotal(sum(locals, BizSettlementBill::getTotalAmount));
+        typeSum.setRemoteCount(remotes.size());
+        typeSum.setRemoteTotal(sum(remotes, InsuranceChannelService.RemoteSettlement::getTotalAmount));
+        typeSum.setDiffCount(diffs.size());
+        typeSum.setDiffAmount(diffs.stream()
+                .map(d -> NumUtil.orZero(d.getLocalAmount()).subtract(NumUtil.orZero(d.getRemoteAmount())).abs())
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        typeSum.setMatched(diffs.isEmpty() && locals.size() == remotes.size());
+        return typeSum;
+    }
+
 
     /**
      * 把一轮对账的差异写进账期台账。
@@ -1218,6 +1300,8 @@ public class InsuranceSettlementServiceImpl
                 row.setBillDate(billDate);
                 row.setSettleNo(TextUtil.hasText(diff.getSettlementNo()) ? diff.getSettlementNo() : "");
                 row.setTradeNo(diff.getTradeNo());
+                row.setEncounterType(diff.getEncounterType());
+                row.setMedType(TextUtil.cut(diff.getMedType(), 8));
                 row.setDiffType(diff.getDiffType() == null
                         ? InsuranceReconcileDiffTypeEnum.LOCAL_ONLY.getCode() : diff.getDiffType());
                 row.setDiffDesc(TextUtil.cut(diff.getIssue(), 500));
@@ -1243,6 +1327,7 @@ public class InsuranceSettlementServiceImpl
         wrapper.eq(query.getBillDate() != null, BizInsuranceReconcileDiff::getBillDate, query.getBillDate())
                 .eq(query.getHandleStatus() != null, BizInsuranceReconcileDiff::getHandleStatus, query.getHandleStatus())
                 .eq(query.getDiffType() != null, BizInsuranceReconcileDiff::getDiffType, query.getDiffType())
+                .eq(query.getEncounterType() != null, BizInsuranceReconcileDiff::getEncounterType, query.getEncounterType())
                 .like(TextUtil.hasText(query.getSettleNo()), BizInsuranceReconcileDiff::getSettleNo, query.getSettleNo())
                 .orderByDesc(BizInsuranceReconcileDiff::getBillDate)
                 .orderByAsc(BizInsuranceReconcileDiff::getHandleStatus)
@@ -1256,6 +1341,7 @@ public class InsuranceSettlementServiceImpl
             vo.setBillDate(row.getBillDate() == null ? null : row.getBillDate().toString());
             vo.setDiffTypeText(InsuranceReconcileDiffTypeEnum.getLabel(row.getDiffType()));
             vo.setHandleStatusText(InsuranceReconcileHandleStatusEnum.getLabel(row.getHandleStatus()));
+            vo.setEncounterTypeText(EncounterTypeEnum.getLabel(row.getEncounterType()));
             records.add(vo);
         }
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);

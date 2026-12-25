@@ -25,7 +25,7 @@
           </el-form-item>
         </el-form>
         <div class="flex shrink-0 items-start gap-3">
-          <el-button v-perm="'ipd:surgery:add'" :icon="Plus" type="primary" @click="openEdit(null)">新增手术间</el-button>
+          <el-button v-perm="'ipd:surgery:roomMaintain'" :icon="Plus" type="primary" @click="openEdit(null)">新增手术间</el-button>
         </div>
       </div>
     </el-card>
@@ -204,8 +204,8 @@ onMounted(loadData);
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口
 const opActions = (row) => [
   {label: '装备清单', icon: Document, type: 'primary', show: hasPerm('ipd:surgery:roomEquipment'), on: () => openEquipment(row)},
-  {label: '编辑', icon: Edit, type: 'primary', show: hasPerm('ipd:surgery:add'), on: () => openEdit(row)},
-  {label: row.status === 1 ? '停用' : '启用', icon: row.status === 1 ? CircleClose : CircleCheck, type: row.status === 1 ? 'warning' : 'success', show: hasPerm('ipd:surgery:add'), on: () => toggleStatus(row)},
-  {label: '删除', icon: Delete, show: hasPerm('ipd:surgery:delete'), on: () => removeRoom(row)},
+  {label: '编辑', icon: Edit, type: 'primary', show: hasPerm('ipd:surgery:roomMaintain'), on: () => openEdit(row)},
+  {label: row.status === 1 ? '停用' : '启用', icon: row.status === 1 ? CircleClose : CircleCheck, type: row.status === 1 ? 'warning' : 'success', show: hasPerm('ipd:surgery:roomMaintain'), on: () => toggleStatus(row)},
+  {label: '删除', icon: Delete, show: hasPerm('ipd:surgery:roomMaintain'), on: () => removeRoom(row)},
 ];
 </script>

@@ -99,7 +99,7 @@
               <span>主管医师 <b class="font-medium text-slate-800">{{ currentAdmission?.doctorName || '' }}</b></span>
               <span class="text-slate-300">·</span>
               <span>
-                入院 {{ fmtTime(currentAdmission?.admitTime) }}
+                入院 {{ fmtDate(currentAdmission?.admitTime) }}
                 <b v-if="currentAdmission?.inpatientDays !== undefined && currentAdmission?.inpatientDays !== null"
                    class="font-medium text-slate-800">
                   （已住院 {{ currentAdmission.inpatientDays }} 天）
@@ -195,11 +195,10 @@
           <span class="text-slate-700">当前路径日
             <b class="text-base font-semibold text-teal-700">{{ pathEnroll.currentDay }}</b>/{{ pathEnroll.totalDays }}
           </span>
-          <span class="text-slate-300">·</span>
-          <span class="text-slate-500">变异 {{ pathEnroll.varianceCount || 0 }} 次</span>
-          <span class="ml-1 text-xs text-slate-400">（入径 {{ pathEnroll.enrollNo }} · {{
-              pathEnroll.enrollDate
-            }}）</span>
+          <template v-if="pathEnroll.varianceCount > 0">
+            <span class="text-slate-300">·</span>
+            <span class="text-amber-700">变异 {{ pathEnroll.varianceCount }} 次</span>
+          </template>
         </div>
         <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
           <span class="text-xs text-slate-500">本日计划</span>
@@ -379,7 +378,8 @@
               </template>
             </el-table-column>
             <template #empty>
-              <div class="py-6 text-sm text-slate-400">
+              <div v-if="orderLoading" class="py-6 text-sm text-slate-400">医嘱加载中…</div>
+              <div v-else class="py-6 text-sm text-slate-400">
                 {{ isNurse || !canWriteCurrentOrders ? '该患者暂无医嘱' : '该患者暂无医嘱，点右上「开立医嘱」新建' }}
               </div>
             </template>

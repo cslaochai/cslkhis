@@ -13,13 +13,17 @@ import com.his.platform.service.AuthService;
 import com.his.platform.service.EmployeePostService;
 import com.his.platform.service.SysLoginLogService;
 import com.his.platform.service.SysUserService;
+import com.his.platform.config.LoginHabitExecutorConfig;
 import com.his.platform.support.PasswordCipherService;
 import com.his.spi.service.DeptScopeService;
 import com.his.common.util.JwtUtils;
 import com.his.common.utils.UserUtils;
 import com.his.platform.vo.*;
+import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -31,6 +35,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl extends ServiceImpl<SysUserMapper, SysUser> implements AuthService {
@@ -50,6 +55,9 @@ public class AuthServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impleme
     private final SysUserMapper sysUserMapper;
 
     private final DeptScopeService deptScopeService;
+
+    @Resource(name = LoginHabitExecutorConfig.BEAN_NAME)
+    private ThreadPoolTaskExecutor loginHabitExecutor;
 
     @Override
     public LoginVO login(LoginRequestDTO loginRequestDTO, HttpServletRequest request) {
@@ -202,13 +210,27 @@ public class AuthServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impleme
         }
     }
 
+    /**
+     * 记录登录痕迹：最后登录时间、登录 IP、登录次数。
+     *
+     * <p>异步执行，登录不等这一次写库。次数用 SQL 自增而不是「读出来 +1 写回」，
+     * 并发登录时不会互相覆盖计数；任何异常只落一条 WARN，不影响已经成功的登录。
+     */
     private void recordLoginHabit(CurrentUser currentUser, String clientIp) {
-        LambdaUpdateWrapper<SysUser> updateWrapper = new LambdaUpdateWrapper<>();
-        updateWrapper.eq(SysUser::getId, currentUser.getUserId())
-                .set(SysUser::getLastLoginTime, LocalDateTime.now())
-                .set(SysUser::getLastLoginIp, clientIp)
-                .set(SysUser::getLoginCount, currentUser.getLoginCount() != null ? currentUser.getLoginCount() + 1 : 1);
-        sysUserMapper.update(updateWrapper);
+        Long userId = currentUser.getUserId();
+        String ip = clientIp;
+        loginHabitExecutor.execute(() -> {
+            try {
+                LambdaUpdateWrapper<SysUser> updateWrapper = new LambdaUpdateWrapper<>();
+                updateWrapper.eq(SysUser::getId, userId)
+                        .set(SysUser::getLastLoginTime, LocalDateTime.now())
+                        .set(SysUser::getLastLoginIp, ip)
+                        .setSql("login_count = IFNULL(login_count, 0) + 1");
+                sysUserMapper.update(updateWrapper);
+            } catch (RuntimeException e) {
+                log.warn("登录痕迹写入失败（登录已成功，忽略）：userId={} {}", userId, e.getMessage());
+            }
+        });
     }
 
     private CurrentUser requireLogin() {

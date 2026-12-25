@@ -10,6 +10,9 @@
       <el-tab-pane v-if="hasPerm('finance:complianceAudit:list')" label="出院前复核" name="audit" lazy>
         <ComplianceAuditView/>
       </el-tab-pane>
+      <el-tab-pane v-if="hasPerm('finance:insuranceReconcile:list')" label="门诊日结" name="day" lazy>
+        <InsuranceDaySettleView/>
+      </el-tab-pane>
       <el-tab-pane v-if="hasPerm('finance:insuranceReconcile:list')" label="对账差异" name="diff" lazy>
         <InsuranceReconcileDiffView/>
       </el-tab-pane>
@@ -25,11 +28,13 @@ import {hasPerm, onPermsChange} from '@/lib/perm'
 import InsuranceView from './InsuranceView.vue'
 import ComplianceAuditView from './ComplianceAuditView.vue'
 import InsuranceReconcileDiffView from './InsuranceReconcileDiffView.vue'
+import InsuranceDaySettleView from './InsuranceDaySettleView.vue'
 
 const route = useRoute()
 const TAB_PERM = {
   settlement: 'finance:insurance:list',
   audit: 'finance:complianceAudit:list',
+  day: 'finance:insuranceReconcile:list',
   diff: 'finance:insuranceReconcile:list'
 }
 const tabs = computed(() => Object.keys(TAB_PERM).filter((t) => hasPerm(TAB_PERM[t])))

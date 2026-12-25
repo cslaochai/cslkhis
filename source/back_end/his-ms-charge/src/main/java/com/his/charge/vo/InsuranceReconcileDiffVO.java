@@ -35,6 +35,21 @@ public class InsuranceReconcileDiffVO {
     private String tradeNo;
 
     /**
+     * 就诊类型码值（1-门诊 2-住院）
+     */
+    private Integer encounterType;
+
+    /**
+     * 就诊类型文案
+     */
+    private String encounterTypeText;
+
+    /**
+     * 医保医疗类别码
+     */
+    private String medType;
+
+    /**
      * 差异类型码值
      */
     private Integer diffType;

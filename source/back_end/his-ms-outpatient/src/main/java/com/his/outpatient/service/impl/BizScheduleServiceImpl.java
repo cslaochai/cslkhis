@@ -24,6 +24,7 @@ import com.his.outpatient.service.NurseScheduleLogService;
 import com.his.outpatient.service.StaffPlanRuleService;
 import com.his.outpatient.service.StaffScheduleService;
 import com.his.outpatient.vo.DeptNurseCountVO;
+import com.his.outpatient.vo.EmployeeWorkMinutesVO;
 import com.his.outpatient.vo.NurseScheduleVO;
 import com.his.spi.service.SystemFacadeService;
 import com.his.spi.vo.DeptBriefVO;
@@ -1200,6 +1201,29 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
             }
         }
 
+        // 周工时回查批量化：区间可能跨多周（check 允许任意起止区间），按「每个周一一条 IN 聚合」
+        // 预取全部人的全周工时，替代原来 人×周 逐条 SUM（一个病区 20 人就是 20 次查询）。
+        boolean checkWeekHours = wardRule != null && wardRule.getMaxWeekHours() != null
+                && wardRule.getMaxWeekHours().signum() > 0;
+        Map<String, Integer> weekMinutesCache = new HashMap<>();
+        if (checkWeekHours && !byNurse.isEmpty()) {
+            List<Long> employeeIds = new ArrayList<>(byNurse.keySet());
+            Set<LocalDate> weekStarts = new TreeSet<>();
+            for (NurseScheduleVO.Cell c : cells) {
+                if (Objects.equals(c.getScheduleStatus(), StaffDutyStatusEnum.WORK.getCode())
+                        && c.getScheduleDate() != null) {
+                    weekStarts.add(mondayOf(LocalDate.parse(c.getScheduleDate())));
+                }
+            }
+            for (LocalDate monday : weekStarts) {
+                List<EmployeeWorkMinutesVO> minuteRows = bizScheduleMapper.selectWorkMinutesBatch(
+                        employeeIds, monday, monday.plusDays(6));
+                for (EmployeeWorkMinutesVO row : minuteRows) {
+                    weekMinutesCache.put(row.getEmployeeId() + "|" + monday, row.getWorkMinutes());
+                }
+            }
+        }
+
         List<NurseScheduleVO.Warning> out = new ArrayList<>();
         List<String> dates = new ArrayList<>();
         for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
@@ -1254,8 +1278,7 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
                     wardRule == null ? null : wardRule.getMaxConsecutiveNightDays(),
                     "NIGHT_STREAK", "连续夜班");
 
-            if (wardRule != null && wardRule.getMaxWeekHours() != null
-                    && wardRule.getMaxWeekHours().signum() > 0) {
+            if (checkWeekHours) {
                 Map<LocalDate, Integer> minutesByWeek = new LinkedHashMap<>();
                 Map<LocalDate, String> sampleDate = new HashMap<>();
                 for (NurseScheduleVO.Cell c : rows) {
@@ -1267,8 +1290,9 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
                     sampleDate.putIfAbsent(monday, c.getScheduleDate());
                 }
                 for (Map.Entry<LocalDate, Integer> w : minutesByWeek.entrySet()) {
-                    // 跨病区也要算上：本病区取到的行可能只是这个人当周的一部分，所以按人回查全周
-                    int realMinutes = bizScheduleMapper.selectWorkMinutes(employeeId, w.getKey(), w.getKey().plusDays(6));
+                    // 跨病区也要算上：本病区取到的行可能只是这个人当周的一部分，
+                    // 工时已在循环外按「人×周」批量回查（含其他病区），这里只查缓存。
+                    int realMinutes = weekMinutesCache.getOrDefault(employeeId + "|" + w.getKey(), 0);
                     BigDecimal hours = hours(realMinutes);
                     if (hours.compareTo(wardRule.getMaxWeekHours()) > 0) {
                         out.add(personWarning(1, "WEEK_HOURS", sampleDate.get(w.getKey()), null,

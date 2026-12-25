@@ -7,6 +7,13 @@
             <el-date-picker v-model="searchForm.billDate" clearable placeholder="全部账期" type="date"
                             value-format="YYYY-MM-DD"/>
           </el-form-item>
+          <el-form-item label="业务类别">
+            <el-select v-model="searchForm.encounterType" placeholder="全部类别">
+              <el-option label="全部" value="ALL"/>
+              <el-option label="门诊" :value="1"/>
+              <el-option label="住院" :value="2"/>
+            </el-select>
+          </el-form-item>
           <el-form-item label="处理状态">
             <el-select v-model="searchForm.handleStatus" placeholder="全部状态">
               <el-option label="全部" value="ALL"/>
@@ -32,8 +39,11 @@
 
     <el-card shadow="never">
       <div class="mb-2 flex items-center gap-4 text-sm text-slate-500">
-        <span>待处理 <b class="text-amber-600">{{ pendingCount }}</b> 条</span>
+        <span>{{ scopeText }}待处理 <b class="text-amber-600">{{ pendingCount }}</b> 条</span>
         <span>筛选结果 {{ total }} 条</span>
+        <el-button v-if="otherTypePending > 0" link size="small" type="primary" @click="switchType">
+          {{ otherTypeLabel }}另有 {{ otherTypePending }} 条待处理
+        </el-button>
         <span class="ml-auto text-xs">对账差异按账期留存，重跑对账不会覆盖已处理结论</span>
       </div>
       <el-table v-loading="loading" :data="rows" border stripe>
@@ -41,6 +51,13 @@
         <el-table-column label="医保交易号" min-width="185">
           <template #default="{row}">
             <span :class="row.tradeNo ? 'font-mono' : 'text-slate-300'">{{ row.tradeNo || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="业务类别" width="86">
+          <template #default="{row}">
+            <el-tag :type="row.encounterType === 2 ? 'primary' : 'success'" effect="plain" size="small">
+              {{ row.encounterTypeText || '—' }}
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="差异类型" width="112">
@@ -76,7 +93,7 @@
           </template>
         </el-table-column>
         <template #empty>
-          <div class="py-6 text-sm text-slate-400">本账期暂无对账差异</div>
+          <div class="py-6 text-sm text-slate-400">本类别本账期无差异，可切换类别或到「门诊日结」看汇总</div>
         </template>
       </el-table>
       <div class="mt-3 flex justify-end">
@@ -93,6 +110,7 @@
 
 <script setup>
 import {computed, onMounted, reactive, ref} from 'vue'
+import {useRoute} from 'vue-router'
 import {View} from '@element-plus/icons-vue'
 import {getReconcileDiffList} from '@/api/settlement'
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination'
@@ -126,9 +144,13 @@ const editRow = ref(null)
 const detailVisible = ref(false)
 const detailRow = ref(null)
 
-const searchForm = reactive({billDate: '', handleStatus: 'ALL', diffType: 'ALL', settleNo: ''})
+const searchForm = reactive({billDate: '', encounterType: 2, handleStatus: 'ALL', diffType: 'ALL', settleNo: ''})
 
 const canHandle = computed(() => hasPerm('finance:insuranceReconcile:edit'))
+// 默认停在住院：住院差异笔数少、金额大，必须逐笔核；门诊几百条 9 元诊查费看「门诊日结」总账即可
+const scopeText = computed(() => (searchForm.encounterType === 1 ? '门诊' : searchForm.encounterType === 2 ? '住院' : ''))
+const otherTypePending = ref(0)
+const otherTypeLabel = computed(() => (searchForm.encounterType === 1 ? '住院' : '门诊'))
 
 const money = (val) => (val == null ? '—' : Number(val).toFixed(2))
 const typeTag = (type) => ({1: 'danger', 2: 'warning', 3: 'info', 4: 'warning'}[type] || 'info')
@@ -137,6 +159,7 @@ const statusTag = (status) => ({0: 'warning', 1: 'success', 2: 'success', 3: 'in
 function buildParams() {
   return {
     billDate: searchForm.billDate || undefined,
+    encounterType: searchForm.encounterType === 'ALL' ? undefined : searchForm.encounterType,
     handleStatus: searchForm.handleStatus === 'ALL' ? undefined : searchForm.handleStatus,
     diffType: searchForm.diffType === 'ALL' ? undefined : searchForm.diffType,
     settleNo: searchForm.settleNo || undefined,
@@ -160,12 +183,29 @@ function loadData() {
 }
 
 function loadPendingCount() {
-  getReconcileDiffList({handleStatus: 0, pageNum: 1, pageSize: 1})
+  const type = searchForm.encounterType === 'ALL' ? undefined : searchForm.encounterType
+  getReconcileDiffList({handleStatus: 0, encounterType: type, pageNum: 1, pageSize: 1})
       .then((res) => {
         pendingCount.value = res.data?.total || 0
       })
       .catch(() => {
       })
+  // 另一类别还有多少待处理：默认看住院时，得让人知道门诊还压着多少，别以为账清了
+  if (type === 1 || type === 2) {
+    getReconcileDiffList({handleStatus: 0, encounterType: type === 1 ? 2 : 1, pageNum: 1, pageSize: 1})
+        .then((res) => {
+          otherTypePending.value = res.data?.total || 0
+        })
+        .catch(() => {
+        })
+  } else {
+    otherTypePending.value = 0
+  }
+}
+
+function switchType() {
+  searchForm.encounterType = searchForm.encounterType === 1 ? 2 : 1
+  handleSearch()
 }
 
 function handleSearch() {
@@ -182,6 +222,7 @@ function refreshAll() {
 
 function handleReset() {
   searchForm.billDate = ''
+  searchForm.encounterType = 2
   searchForm.handleStatus = 'ALL'
   searchForm.diffType = 'ALL'
   searchForm.settleNo = ''
@@ -209,5 +250,14 @@ const opActions = (row) => [
   }
 ]
 
-onMounted(handleSearch)
+// 从「门诊日结」的看差异进来时带账期与类别：两处必须落在同一口径上，否则 7 笔对不上 649 条
+const route = useRoute()
+
+onMounted(() => {
+  const qDate = route.query.billDate
+  if (typeof qDate === 'string' && qDate) searchForm.billDate = qDate
+  const qType = Number(route.query.encounterType)
+  if (qType === 1 || qType === 2) searchForm.encounterType = qType
+  handleSearch()
+})
 </script>

@@ -99,6 +99,17 @@ public class OperationApplyController {
     }
 
     /**
+     * 改派只换人不动时段：人员临时来不了（急诊手术、身体原因、外出会议）走这里；
+     * 换时段仍走停台重排。资质按排台同一候选池校验，换完留痕并退回重新核对。
+     */
+    @PreAuthorize("hasAuthority('ipd:surgery:reassign')")
+    @Operation(summary = "手术人员改派（换主刀/助手/麻醉/巡回/洗手护士，不动手术间与时段）")
+    @PostMapping("/reassignTeam")
+    public Result<String> reassignTeam(@RequestBody @Valid OperationTeamReassignDTO dto) {
+        return Result.success(operationApplyService.reassignTeam(dto));
+    }
+
+    /**
      * 两级审批各持一码：科主任 {@code ipd:surgery:approveDept} 签本科一~三级，医务科 {@code ipd:surgery:approve} 只复核四级。
      * 层级、级别、先后顺序在 service 里校验，这里只把「不是审批人」挡在门外。
      */

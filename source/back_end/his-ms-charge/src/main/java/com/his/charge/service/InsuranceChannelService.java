@@ -411,6 +411,16 @@ public interface InsuranceChannelService {
          * 医院账单号（3202 明细回传）：本地账单头与医保侧明细唯一的共同键，逐笔勾对靠它
          */
         private String billNo;
+        /**
+         * 就诊类型（1-门诊 2-住院）：3202 回执带 settle_type / med_type，
+         * 缺失时按 HIS 交易号后缀（-2207 门诊结算 / -2304 住院结算）兜底。
+         * 对账必须按它分组——门诊挂号与住院结算混在一起比，门诊未上送的单会整批变成「医保侧多出」。
+         */
+        private Integer encounterType;
+        /**
+         * 医保医疗类别码（med_type，原样存局端码值）
+         */
+        private String medType;
     }
 
     /**

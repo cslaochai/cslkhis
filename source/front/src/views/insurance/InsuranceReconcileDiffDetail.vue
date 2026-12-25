@@ -2,6 +2,11 @@
   <el-dialog v-model="visible" append-to-body title="对账差异详情" width="640px">
     <el-descriptions :column="2" border size="small">
       <el-descriptions-item label="账期">{{ row?.billDate || '' }}</el-descriptions-item>
+      <el-descriptions-item label="业务类别">
+        <el-tag :type="row?.encounterType === 2 ? 'primary' : 'success'" effect="plain" size="small">
+          {{ row?.encounterTypeText || '' }}
+        </el-tag>
+      </el-descriptions-item>
       <el-descriptions-item label="差异类型">
         <el-tag :type="typeTag(row?.diffType)" size="small">{{ row?.diffTypeText || '' }}</el-tag>
       </el-descriptions-item>

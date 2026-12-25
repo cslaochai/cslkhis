@@ -105,7 +105,18 @@ public interface WorkbenchMetricMapper {
                   AND q.queue_status IN (1, 2, 3)) AS waitingCount,
               (SELECT COUNT(*) FROM biz_admission a
                 WHERE a.del_flag = 0 AND a.admit_status = 1
-                  AND a.admit_doctor_id = #{doctorId}) AS myInpatientCount,
+                  AND (#{deptId} IS NULL OR a.dept_id = #{deptId})
+                  AND (
+                    a.admit_doctor_id = #{doctorId}
+                    OR EXISTS (
+                      SELECT 1 FROM biz_attending_relation r
+                      WHERE r.del_flag = 0
+                        AND r.admission_id = a.admission_id
+                        AND r.employee_id = #{doctorId}
+                        AND r.status = 1
+                        AND r.relation_type IN (1, 2, 3)
+                    )
+                  )) AS myInpatientCount,
               (SELECT COUNT(*) FROM biz_inpatient_order o
                 WHERE o.del_flag = 0 AND o.doctor_id = #{doctorId}
                   AND o.order_status = 1) AS todoVerifyOrderCount,

@@ -17,6 +17,7 @@ import com.his.charge.support.InsuranceGatewayClient.TransportException;
 import com.his.charge.support.InsuranceGatewayClient.TreatyData;
 import com.his.charge.support.InsuranceGatewayClient.TreatyInput;
 import com.his.charge.support.InsuranceGatewayClient.TreatyItem;
+import com.his.common.enums.EncounterTypeEnum;
 import com.his.common.enums.InsuredPersonStatusEnum;
 import com.his.common.exception.BusinessException;
 import com.his.common.util.DateFormats;
@@ -164,12 +165,46 @@ public class RemoteInsuranceChannelServiceImpl implements InsuranceChannelServic
                 if (!(row instanceof Map<?, ?> m)) {
                     continue;
                 }
-                list.add(new RemoteSettlement(textOf(m.get("trade_no")), textOf(m.get("settlement_no")),
+                String tradeNo = textOf(m.get("trade_no"));
+                String medType = textOf(m.get("med_type"));
+                String settleType = textOf(m.get("settle_type"));
+                list.add(new RemoteSettlement(tradeNo, textOf(m.get("settlement_no")),
                         decOf(m.get("total_amount")), decOf(m.get("insurance_pay")), textOf(m.get("receipt_no")),
-                        textOf(m.get("bill_no"))));
+                        textOf(m.get("bill_no")), encounterTypeOf(settleType, medType, tradeNo), medType));
             }
         }
         return list;
+    }
+
+    /**
+     * 就诊类型：回执 settle_type（OUTP/INP）优先，其次 med_type 首位（1x 门诊 / 2x 住院），
+     * 最后按 HIS 交易号后缀（-2207 门诊结算 / -2304 住院结算）兜底。
+     * 三类都取不到就返回 null，由对账侧按「类别不明」单独成组，不硬塞进住院。
+     */
+    private Integer encounterTypeOf(String settleType, String medType, String tradeNo) {
+        if ("OUTP".equalsIgnoreCase(settleType)) {
+            return EncounterTypeEnum.OUTPATIENT.getCode();
+        }
+        if ("INP".equalsIgnoreCase(settleType)) {
+            return EncounterTypeEnum.INPATIENT.getCode();
+        }
+        if (TextUtil.hasText(medType)) {
+            if (medType.startsWith("2")) {
+                return EncounterTypeEnum.INPATIENT.getCode();
+            }
+            if (medType.startsWith("1")) {
+                return EncounterTypeEnum.OUTPATIENT.getCode();
+            }
+        }
+        if (TextUtil.hasText(tradeNo)) {
+            if (tradeNo.endsWith("-2207")) {
+                return EncounterTypeEnum.OUTPATIENT.getCode();
+            }
+            if (tradeNo.endsWith("-2304")) {
+                return EncounterTypeEnum.INPATIENT.getCode();
+            }
+        }
+        return null;
     }
 
     private Integer intOf(Object v) {

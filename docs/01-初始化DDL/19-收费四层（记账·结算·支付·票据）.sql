@@ -702,7 +702,8 @@ CREATE TABLE `biz_settlement_bill_item` (
   UNIQUE KEY `uk_bill_fee` (`bill_id`,`fee_record_id`),
   KEY `idx_bitem_patient` (`patient_id`),
   KEY `idx_bitem_fee` (`fee_record_id`),
-  KEY `idx_bitem_dept` (`dept_id`)
+  KEY `idx_bitem_dept` (`dept_id`),
+  KEY `idx_bitem_code` (`del_flag`,`item_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='结算账单行';
 
 -- ----------------------------
