@@ -48,7 +48,7 @@ public class OperationScheduleDTO implements Serializable {
     private Long surgeonId;
 
     /**
-     * 助手员工ID列表（多选，可空；姓名快照由后端按ID回填）
+     * 助手员工ID列表（多选；三、四级手术必填，一、二级允许单人主刀。姓名快照由后端按ID回填）
      */
     private List<Long> assistantIds;
 
@@ -58,18 +58,20 @@ public class OperationScheduleDTO implements Serializable {
     private String assistantName;
 
     /**
-     * 麻醉医师ID（可空 = 未指定）
+     * 麻醉医师ID（可空 = 未指定；急诊台与局麻台允许空，其余定版前必须指派）
      */
     private Long anesthetistId;
 
     /**
-     * 巡回护士ID（员工ID，可空 = 未指定）
+     * 巡回护士ID（员工ID，必填）：手术安全核查要求手术室护士在岗，任何台次都不允许空着开台
      */
+    @NotNull(message = "巡回护士不能为空（手术安全核查要求手术室护士在场）")
     private Long circulatingNurseId;
 
     /**
-     * 洗手护士ID（员工ID，可空 = 未指定）
+     * 洗手（器械）护士ID（员工ID，必填）
      */
+    @NotNull(message = "洗手（器械）护士不能为空（器械清点由洗手护士与巡回护士共同完成）")
     private Long scrubNurseId;
 
     /**
