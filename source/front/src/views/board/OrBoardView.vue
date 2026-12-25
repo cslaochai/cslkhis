@@ -276,16 +276,27 @@ const formatRange = (row) => {
 };
 
 /**
- * 今日台次里最后一次变动的时刻（已完成台也算）。
+ * 今日台次里最后一次「业务上真的动了一步」的时刻（已完成台也算）。
  *
  * <p>它回答的是「这份数据多久没动过」，不是「哪台手术做久了」。台上超时但别的间还在开收台，
  * 说明写回正常，那就是真超时；全院停在同一刻，才是写回端断了。
+ *
+ * <p>取业务时间字段的最大值，不只看 update_time：HIS 里按条件 update 的台次（simlab 开台/收台
+ * 走的就是这种）不会刷新 update_time，实测今天全部 33 行的 update_time 都停在排台那一刻。
+ * 只认 update_time 会把「正在开台收台」判成「数据不动」。
  */
+const FRESH_FIELDS = [
+  'operationEndTime', 'operationStartTime', 'finishTime',
+  'preopCheckTime', 'confirmTime', 'scheduleTime', 'updateTime',
+];
+
 const dataFreshAt = computed(() => {
   let max = 0;
   for (const row of todayRows.value) {
-    const t = toTs(row.updateTime);
-    if (t > max) max = t;
+    for (const key of FRESH_FIELDS) {
+      const t = toTs(row[key]);
+      if (t > max) max = t;
+    }
   }
   return max;
 });

@@ -19,7 +19,8 @@ public class DischargeFollowupTrigger {
 
     private final FollowupTaskService followupTaskService;
 
-    @Scheduled(cron = "0 */10 * * * ?")
+    // 秒位与就诊对账(15)/质控重扫(25)/草稿超时(45)/检查爽约(50) 错开，避免七个 10 分钟任务同时齐发抢 IO
+    @Scheduled(cron = "35 */10 * * * ?")
     public void scheduledAutoCreate() {
         try {
             SystemOperatorContext.bindSystemTask();

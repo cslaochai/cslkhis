@@ -6,7 +6,7 @@
       </el-form-item>
       <el-form-item label="上报类型" required>
         <el-select v-model="form.reportType" data-testid="ph-form-type" style="width:100%">
-          <el-option v-for="d in typeDict" :key="d.dictValue" :label="d.dictLabel" :value="Number(d.dictValue)"/>
+          <el-option v-for="d in formTypeDict" :key="d.dictValue" :label="d.dictLabel" :value="Number(d.dictValue)"/>
         </el-select>
       </el-form-item>
       <el-form-item label="诊断" required>
@@ -60,6 +60,10 @@ const visible = computed({
 })
 
 const submitting = ref(false)
+// 传染病（1）档位已停用：本入口只承接死因监测/慢性病/其他，传染病走传染病报告卡。
+// 后端字典行 status 已置 0（622 号增量 SQL），接口只回启用项；这里再兜一层，防字典缓存还是旧四档时露出。
+const DISABLED_REPORT_TYPE = 1
+const formTypeDict = computed(() => (props.typeDict || []).filter(d => Number(d.dictValue) !== DISABLED_REPORT_TYPE))
 const form = reactive({
   patientId: null,
   patientNo: '',

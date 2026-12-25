@@ -118,7 +118,8 @@
       <div class="space-y-3">
         <div>
           <div class="text-xs text-gray-400 mb-1">患者</div>
-          <PatientSelect v-model="openForm.patientId" data-testid="open-patient" @clear="openForm.registOptions = []; openForm.registId = null"
+          <PatientSelect v-model="openForm.patientId" :selected-patient="openForm.patientSel" data-testid="open-patient"
+                         @clear="openForm.registOptions = []; openForm.registId = null; openForm.patientSel = null"
                          @select="onPatientSelect"/>
         </div>
         <div>
@@ -173,7 +174,8 @@ import OpCell from '@/components/his/OpCell.vue';
  * 口径：时限与逾期全在后端算（overdue/remainHours），前端只渲染；
  * 已直报的卡是法定留痕凭证（终态禁改），退报重报走同一编辑入口由后端计数。
  */
-import {onMounted, reactive, ref} from 'vue'
+import {onMounted, reactive, ref, watch} from 'vue'
+import {useRoute, useRouter} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
 import {Refresh, Search, Warning, View, Edit, Upload, RefreshLeft, CircleCheck, Document} from '@element-plus/icons-vue'
 import PatientSelect from '@/components/his/PatientSelect.vue'
@@ -286,6 +288,9 @@ const onOverdueChange = (v) => {
   loadRows()
 }
 
+const route = useRoute()
+const router = useRouter()
+
 // ---------------- 填卡 / 编辑 ----------------
 const openVisible = ref(false)
 const openTitle = ref('填卡')
@@ -293,6 +298,8 @@ const openForm = reactive({
   id: null,
   patientId: null,
   patientName: '',
+  // 从门诊日志直达时，只给 patientId 下拉选不中，必须同时给明文做静态回显
+  patientSel: null,
   registId: null,
   registOptions: [],
   diseaseId: null,
@@ -329,6 +336,7 @@ const onOpenCreate = async () => {
     id: null,
     patientId: null,
     patientName: '',
+    patientSel: null,
     registId: null,
     registOptions: [],
     diseaseId: null,
@@ -344,6 +352,7 @@ const onEdit = async (row) => {
   const c = res.data?.card || row
   Object.assign(openForm, {
     id: c.id, patientId: c.patientId, patientName: c.patientName,
+    patientSel: c.patientId ? {id: c.patientId, patientName: c.patientName, patientNo: c.patientNo} : null,
     registId: c.registId, registOptions: [], diseaseId: c.diseaseId,
     clinicalDesc: c.clinicalDesc || '', resubmitRemark: '',
   })
@@ -439,8 +448,57 @@ const showPayload = async (row) => {
   }
 }
 
+/**
+ * 门诊日志「去报卡」直达：把患者、本次就诊、命中的法定病种一起带进来。
+ * 只给 id 不够 —— 患者下拉的选项来自搜索结果集，外部赋值必须同时给明文才能回显；
+ * 就诊下拉同理，若本次挂号不在按患者取的前 20 条里，补一条静态项，否则下拉是空白的。
+ */
+const openFormFromQuery = async () => {
+  const q = route.query || {}
+  const registId = q.registId ? Number(q.registId) : null
+  const patientId = q.patientId ? Number(q.patientId) : null
+  if (!registId && !patientId) return
+  await onOpenCreate()
+  if (!patientId) return
+  openForm.patientId = patientId
+  openForm.patientName = q.patientName || ''
+  openForm.patientSel = {id: patientId, patientName: q.patientName || '', patientNo: q.patientNo || ''}
+  await loadRegists(patientId)
+  if (!registId) return
+  openForm.registId = registId
+  if (!openForm.registOptions.some(r => String(r.id) === String(registId))) {
+    openForm.registOptions = [{
+      id: registId,
+      visitDate: q.visitDate || '',
+      deptName: q.deptName || '',
+      patientName: q.patientName || ''
+    }, ...openForm.registOptions]
+  }
+  if (q.diseaseName) {
+    await loadDiseases(q.diseaseName)
+    const hit = (diseaseOptions.value || []).find(d => d.diseaseName === q.diseaseName)
+    await loadDiseases('')
+    // 远端搜索只回了命中的那几条，换回全量后把命中项补进选项，否则下拉显示空白
+    if (hit) {
+      if (!(diseaseOptions.value || []).some(d => String(d.id) === String(hit.id))) {
+        diseaseOptions.value = [hit, ...(diseaseOptions.value || [])]
+      }
+      openForm.diseaseId = hit.id
+    }
+  }
+  // 参数已落进表单，把预填串从地址栏抹掉：否则关掉弹框后一刷新又弹一次
+  router.replace({path: route.path, query: {tab: 'infect'}})
+}
+
 onMounted(async () => {
   await Promise.all([loadDicts(), loadStats(), loadRows()])
+  await openFormFromQuery()
+})
+
+// 同一路由换 query 不会重挂组件（门诊日志连续点两行「去报卡」），按 registId 变化再预填一次
+watch(() => route.query.registId, (v) => {
+  if (!v || String(openForm.registId) === String(v)) return
+  openFormFromQuery()
 })
 
 // 操作列动作：按行给（同一页面不同状态/角色可用的动作数不同），内联/更多由 OpCell 按 3 个收口

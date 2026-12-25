@@ -25,7 +25,8 @@ public class QcAutoRescanTrigger {
 
     private final RecordQcFlowService recordQcFlowService;
 
-    @Scheduled(cron = "0 */10 * * * ?")
+    // 秒位与就诊对账(15)/随访(35)/草稿超时(45)/检查爽约(50) 错开，避免七个 10 分钟任务同时齐发抢 IO
+    @Scheduled(cron = "25 */10 * * * ?")
     public void scheduledRescan() {
         try {
             SystemOperatorContext.bindSystemTask();

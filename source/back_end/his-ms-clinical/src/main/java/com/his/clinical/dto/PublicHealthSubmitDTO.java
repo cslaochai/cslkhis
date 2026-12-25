@@ -36,6 +36,9 @@ public class PublicHealthSubmitDTO {
 
     /**
      * 上报类型（1-传染病 2-死因监测 3-慢性病 4-其他）
+     * <p>
+     * 传染病（1）码值仍合法（历史行要能读），但新提交在本入口被 service 拒掉：
+     * 传染病走 {@code /emr/infectious} 报卡，那张卡带乙/丙类时限倒计时与疾控直报口径。
      */
     @AllowedValues(values = {"1", "2", "3", "4"}, message = "上报类型不合法")
     private Integer reportType;

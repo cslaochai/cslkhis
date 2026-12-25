@@ -17,7 +17,8 @@ public class ExamNoShowTrigger {
 
     private final ExamAppointmentService examAppointmentService;
 
-    @Scheduled(cron = "0 */10 * * * ?")
+    // 秒位与就诊对账(15)/质控重扫(25)/随访(35)/草稿超时(45) 错开，避免七个 10 分钟任务同时齐发抢 IO
+    @Scheduled(cron = "50 */10 * * * ?")
     public void scheduledNoShow() {
         try {
             SystemOperatorContext.bindSystemTask();

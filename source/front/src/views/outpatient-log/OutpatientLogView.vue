@@ -364,9 +364,26 @@ const openDetail = async (row) => {
     detailLoading.value = false;
   }
 };
-/** 去报卡：只跳转到传染病报告卡页，本页面零写逻辑 */
+/**
+ * 去报卡：只跳转到公卫上报中心并激活「传染病报告卡」页签，本页面零写逻辑。
+ * 报卡页是菜单 613 里的页签，没有独立菜单行，直接 push /infectious-report 会被路由守卫挡回工作台。
+ * 把患者与本次就诊的身份一起带过去 —— 报卡页按这些参数直接开填卡并预填，
+ * 少一个参数对面就要重新选一遍患者/就诊/病种。
+ */
 const goReport = (row) => {
-  router.push({path: '/infectious-report', query: {registId: String(row.registId), patientName: row.patientName}});
+  router.push({
+    path: '/public-health-center',
+    query: {
+      tab: 'infect',
+      registId: String(row.registId),
+      patientId: String(row.patientId),
+      patientName: row.patientName,
+      patientNo: row.patientNo,
+      visitDate: row.visitDate,
+      deptName: row.deptName,
+      diseaseName: row.matchedDiseaseName
+    }
+  });
 };
 onMounted(() => {
   loadOptions();

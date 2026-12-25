@@ -26,7 +26,9 @@ public class OpdLogStatusSyncTrigger {
     /**
      * 对账窗口：就诊日不早于「昨天」。跨日之后日终结转会把历史行收成终态，重算结果与已存值一致。
      */
-    @Scheduled(cron = "0 */10 * * * ?")
+    // 秒位刻意错开：质控重扫(25)/随访(35)/草稿超时(45)/检查爽约(50) 同样每 10 分钟一次，
+    // 全部落在第 0 秒时七个任务齐发抢 IO（实测本任务 3.8s、随访 2.1s），错开后本任务 1.5s
+    @Scheduled(cron = "15 */10 * * * ?")
     public void reconcile() {
         try {
             opdLogStatusService.refreshSinceDays(1);

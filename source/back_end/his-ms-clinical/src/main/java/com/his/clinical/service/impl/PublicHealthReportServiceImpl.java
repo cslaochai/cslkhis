@@ -87,6 +87,11 @@ public class PublicHealthReportServiceImpl extends ServiceImpl<BizPublicHealthRe
     @Override
     @Transactional(rollbackFor = Exception.class)
     public BizPublicHealthReportVO submitReport(PublicHealthSubmitDTO submitDTO) {
+        // 业务规则（§4.3 第三类）：传染病不在本入口承接。
+        // 同一病例若在公卫台账再建一行，就与传染病报告卡两处上报，时限倒计时与疾控直报口径只在那张卡上。
+        if (Objects.equals(CdrPublicHealthReportTypeEnum.INFECTIOUS.getCode(), submitDTO.getReportType())) {
+            throw new BusinessException(400, "传染病上报请走传染病报告卡");
+        }
         BizPublicHealthReport report = new BizPublicHealthReport();
         BeanUtils.copyProperties(submitDTO, report);
         report.setReportNo(redisSequenceService.generatePublicHealthReportNo());

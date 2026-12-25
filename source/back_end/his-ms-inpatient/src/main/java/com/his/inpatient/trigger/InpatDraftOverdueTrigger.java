@@ -22,7 +22,8 @@ public class InpatDraftOverdueTrigger {
 
     private final InpatientRecordService inpatientRecordService;
 
-    @Scheduled(cron = "0 */10 * * * ?")
+    // 秒位与就诊对账(15)/质控重扫(25)/随访(35)/检查爽约(50) 错开，避免七个 10 分钟任务同时齐发抢 IO
+    @Scheduled(cron = "45 */10 * * * ?")
     public void scheduledRemindOverdueDrafts() {
         try {
             SystemOperatorContext.bindSystemTask();

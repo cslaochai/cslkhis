@@ -1031,7 +1031,13 @@ const routes = [
                 path: 'cssd',
                 name: 'Cssd',
                 component: () => import('@/views/cssd/CssdView.vue'),
-                meta: {title: '消毒供应 CSSD'}
+                meta: {title: '消毒供应作业'}
+            },
+            {
+                path: 'cssd-my',
+                name: 'CssdMy',
+                component: () => import('@/views/nurse/CssdWorkspace.vue'),
+                meta: {title: '我的器械包'}
             },
             {
                 path: 'cssd-template',

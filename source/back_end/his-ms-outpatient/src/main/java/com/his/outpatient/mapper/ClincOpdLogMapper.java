@@ -55,7 +55,8 @@ public interface ClincOpdLogMapper {
     int syncLogStatusByVisitDate(@Param("visitDate") LocalDate visitDate);
 
     /**
-     * 同步就诊状态冗余列（就诊日不早于 fromDate 的行）：对账任务兜底。
+     * 挑出「就诊日不早于 fromDate」且冗余列与事实不一致的挂号主键：对账任务先读后写的第一步。
+     * 普通查询不加锁，调用方拿到 id 再按主键小批量写回。
      */
-    int syncLogStatusSince(@Param("fromDate") LocalDate fromDate);
+    List<Long> selectLogStatusDriftIds(@Param("fromDate") LocalDate fromDate, @Param("limit") int limit);
 }

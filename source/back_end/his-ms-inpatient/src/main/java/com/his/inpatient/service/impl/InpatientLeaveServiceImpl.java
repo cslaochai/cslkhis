@@ -451,8 +451,10 @@ public class InpatientLeaveServiceImpl extends ServiceImpl<BizInpatientLeaveMapp
             log.warn("[请假逾期] 单据 {} 科室 {} 无在岗护理岗，核实待办无接收人", leave.getLeaveNo(), leave.getDeptId());
             return 0;
         }
+        // 展示用「距预计返回的真实时长」：宽限只决定扫描门槛（见 scanOverdueLeaves 的 threshold），
+        // 催办一旦发出，再把宽限从分钟数里扣掉会让护士低估患者实际在外时间（如应返回 40 分钟前却显示 25）。
         long overdueMinutes = Math.max(0,
-                Duration.between(leave.getExpectedReturnTime(), now).toMinutes() - OVERDUE_GRACE_MINUTES);
+                Duration.between(leave.getExpectedReturnTime(), now).toMinutes());
         String expectedReturnText = leave.getExpectedReturnTime().format(MINUTE_FMT);
         String location = TextUtil.hasText(leave.getBedNo()) ? leave.getBedNo() + " " : "";
         String title = "请假逾期未归：" + leave.getPatientName();

@@ -203,6 +203,11 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
 
     /**
      * 门诊病历候选（待质控工作台）；deptIds 为科室数据权限收口集合（null = 全院）
+     *
+     * <p><b>「只看未质控」分支不走 LEFT JOIN</b>：该分支下 {@code last_*} 六列必然全为 NULL
+     * （没有质控单才符合条件），却仍要按「最近一次质控」的子查询对 8 千行逐行求值，
+     * 实测 2.9s；改为反连接判定 + 常量 NULL 列后 300ms 级。分页总数侧同理，见
+     * {@link #countOutpatientCandidate}。
      */
     @Select("""
             <script>
@@ -210,16 +215,34 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
                    m.patient_name, m.gender, m.age, m.dept_name, m.doctor_name,
                    CAST(NULL AS SIGNED) AS record_type, m.record_status,
                    CAST(m.visit_date AS DATETIME) AS record_time,
+            <choose>
+              <when test="q.onlyUnQced != null and q.onlyUnQced == true">
+                   CAST(NULL AS SIGNED) AS last_qc_id, CAST(NULL AS CHAR) AS last_qc_no,
+                   CAST(NULL AS DATETIME) AS last_qc_time, CAST(NULL AS SIGNED) AS last_score,
+                   CAST(NULL AS SIGNED) AS last_severity_max, CAST(NULL AS SIGNED) AS last_result
+              </when>
+              <otherwise>
                    q.id AS last_qc_id, q.qc_no AS last_qc_no, q.qc_time AS last_qc_time,
                    q.score AS last_score, q.severity_max AS last_severity_max, q.qc_result AS last_result
+              </otherwise>
+            </choose>
             FROM biz_medical_record m
+            <choose>
+              <when test="q.onlyUnQced != null and q.onlyUnQced == true">
+            LEFT JOIN (SELECT DISTINCT record_id FROM biz_quality_control
+                       WHERE del_flag = 0 AND record_source = 'OUTPATIENT' AND record_id IS NOT NULL) qx
+                   ON qx.record_id = m.id
+              </when>
+              <otherwise>
             LEFT JOIN biz_quality_control q ON q.id = (
                 SELECT q2.id FROM biz_quality_control q2
                 WHERE q2.del_flag = 0 AND q2.record_source = 'OUTPATIENT' AND q2.record_id = m.id
                 ORDER BY q2.qc_time DESC, q2.id DESC LIMIT 1)
+              </otherwise>
+            </choose>
             WHERE m.del_flag = 0
               AND (#{q.recordStatus} IS NULL OR m.record_status = #{q.recordStatus})
-              AND (#{q.onlyUnQced} IS NULL OR #{q.onlyUnQced} = FALSE OR q.id IS NULL)
+              <if test="q.onlyUnQced != null and q.onlyUnQced == true"> AND qx.record_id IS NULL</if>
               AND (#{q.keyword} IS NULL OR #{q.keyword} = ''
                    OR m.record_no LIKE CONCAT('%', #{q.keyword}, '%')
                    OR m.patient_name LIKE CONCAT('%', #{q.keyword}, '%'))
@@ -234,23 +257,44 @@ public interface BizQualityControlMapper extends BaseMapper<BizQualityControl> {
 
     /**
      * 住院文书候选（待质控工作台）；deptIds 为科室数据权限收口集合（null = 全院）
+     *
+     * <p>「只看未质控」分支的处理同 {@link #selectOutpatientCandidatePage}：反连接代替
+     * LEFT JOIN 相关子查询，{@code last_*} 六列给常量 NULL。
      */
     @Select("""
             <script>
             SELECT 'INPATIENT' AS record_source, r.id AS record_id, r.record_no, r.patient_id, r.patient_no,
                    r.patient_name, r.gender, r.age, r.dept_name, r.doctor_name,
                    r.record_type, r.record_status, r.record_time,
+            <choose>
+              <when test="q.onlyUnQced != null and q.onlyUnQced == true">
+                   CAST(NULL AS SIGNED) AS last_qc_id, CAST(NULL AS CHAR) AS last_qc_no,
+                   CAST(NULL AS DATETIME) AS last_qc_time, CAST(NULL AS SIGNED) AS last_score,
+                   CAST(NULL AS SIGNED) AS last_severity_max, CAST(NULL AS SIGNED) AS last_result
+              </when>
+              <otherwise>
                    q.id AS last_qc_id, q.qc_no AS last_qc_no, q.qc_time AS last_qc_time,
                    q.score AS last_score, q.severity_max AS last_severity_max, q.qc_result AS last_result
+              </otherwise>
+            </choose>
             FROM biz_inpatient_record r
+            <choose>
+              <when test="q.onlyUnQced != null and q.onlyUnQced == true">
+            LEFT JOIN (SELECT DISTINCT record_id FROM biz_quality_control
+                       WHERE del_flag = 0 AND record_source = 'INPATIENT' AND record_id IS NOT NULL) qx
+                   ON qx.record_id = r.id
+              </when>
+              <otherwise>
             LEFT JOIN biz_quality_control q ON q.id = (
                 SELECT q2.id FROM biz_quality_control q2
                 WHERE q2.del_flag = 0 AND q2.record_source = 'INPATIENT' AND q2.record_id = r.id
                 ORDER BY q2.qc_time DESC, q2.id DESC LIMIT 1)
+              </otherwise>
+            </choose>
             WHERE r.del_flag = 0
               AND (#{q.recordStatus} IS NULL OR r.record_status = #{q.recordStatus})
               AND (#{q.recordType} IS NULL OR r.record_type = #{q.recordType})
-              AND (#{q.onlyUnQced} IS NULL OR #{q.onlyUnQced} = FALSE OR q.id IS NULL)
+              <if test="q.onlyUnQced != null and q.onlyUnQced == true"> AND qx.record_id IS NULL</if>
               AND (#{q.keyword} IS NULL OR #{q.keyword} = ''
                    OR r.record_no LIKE CONCAT('%', #{q.keyword}, '%')
                    OR r.patient_name LIKE CONCAT('%', #{q.keyword}, '%'))
