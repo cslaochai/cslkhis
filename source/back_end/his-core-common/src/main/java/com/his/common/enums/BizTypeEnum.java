@@ -77,6 +77,10 @@ public enum BizTypeEnum {
     EMR_DRAFT_HANDOVER("emr-draft-handover", "病历草稿移交代补"),
     // emr-correction：已提交/归档病历的更正申请 → 科室初审、医务终审，批准后授权回写并全程留痕。
     EMR_CORRECTION("emr-correction", "病历更正申请"),
+    // emr-rework：环节质控（三级质控流转）退回 → 病历转「待整改」，待办投给书写医生，
+    // 就地改完提交即闭环。与 emr-qc 分码：emr-qc 是机器质控出的问题清单（通知型，不需要办结），
+    // 这一条是必须有人改的待办（task），混成一码会让收件箱看不出哪条要动病历。
+    EMR_REWORK("emr-rework", "病历质控退回整改"),
     ARCHIVE_BORROW("arch-borrow", "病案借阅超期"),
     CODE_TASK("code-task", "编码任务退修"),
     INFECTIOUS_REPORT("infectious-report", "传染病报卡时限预警"),
@@ -101,6 +105,11 @@ public enum BizTypeEnum {
     // 与 code-task 分码：code-task 是编码任务退修（临床发起的退修单），这里是 DRG 自动链路的补编码待办，
     // 混成一条码会让收件箱里两种处置口径互相顶掉。
     DRG_UNGROUPED("drg-ungrouped", "DRG 未入组待补编码"),
+    // ins-reconcile：医保报盘 T+1 日对账账不平（本地结算账单 vs 局端 3201/3202）→ 投给持
+    // finance:insurance:edit 的经办岗，处置动作是到医保结算页逐笔勾对。与 settle 分码：
+    // settle 是单笔结算的结果通知，这里是整账口径的差异；混成一码会让单笔结算消息把日对账顶掉。
+    // bizId 取账期日 yyyyMMdd —— 同一账期反复告警归同一条，补平后按同一 bizId 闭环。
+    INSURANCE_RECONCILE("ins-reconcile", "医保对账差异"),
 
     /* ---------- 系统域 ---------- */
     NOTICE("notice", "系统公告"),

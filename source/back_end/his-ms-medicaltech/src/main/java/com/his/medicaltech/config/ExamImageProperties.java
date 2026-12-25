@@ -26,16 +26,6 @@ public class ExamImageProperties {
     private DataSize maxBytes = DataSize.ofMegabytes(10);
 
     /**
-     * 模拟 DICOM 导入时单次最多生成的帧数（UI 传 frameCount 会被夹到该值以内）。
-     */
-    private int maxFrameCount = 24;
-
-    /**
-     * 模拟 DICOM 导入时 UI 未传 frameCount 的默认帧数。
-     */
-    private int defaultFrameCount = 6;
-
-    /**
      * 仅允许删除本目录下的文件
      */
     private String uploadRootRel = "uploads/exam_image";

@@ -703,7 +703,7 @@ public enum XxxEnum {
 - **禁塞默认值**：`"system"`/`"未知操作人"`/`"系统"`/`String.valueOf(empId)`/`try-catch-return-null` 全禁。取不到就是**报错**
   （NPE 兜 500，或自己抛 BusinessException），不继续执行。塞假值 = 「谁干的」被藏进库，零报错。
 - **无登录态入口豁免**：唯一合法做法是 `SystemOperatorContext.bindSystemTask()`（`com.his.common.support`）包住整段，并按能力起名。
-  现存 13 个常量（新加须在此登记）：
+  现存 11 个常量（新加须在此登记）：
 
   | 常量 | 所在类 | 触发 |
 |---|---|---|
@@ -713,7 +713,6 @@ public enum XxxEnum {
   | `system:qcAutoRescan` | `QualityControlServiceImpl` | `QcAutoRescanTrigger` 每 10 分钟 |
   | `system:robotDispatch` | `RobotDispatchQueueTask` | `@Scheduled` 每 10 秒补派待调度机器人任务单 |
   | `system:robotTimeout` / `system:robotReconcile` | `RobotOrderTimeoutTask` / `RobotDispatchServiceImpl` | 机器人超时与孤儿任务对账 |
-  | `system:autoResolve` / `system:timeoutArchive` | `IotAlarmAutoResolveTask` | 物联网告警自动销警/超时归档 |
   | `system:infoFlow` | `IotEventServiceImpl` | 物联网事件流转处理人 |
   | `system:iotSterilize` | `CssdBatchLockServiceImpl` | 灭菌批量锁定 |
   | `system:deviceSim` | `MedicalTechServiceImpl` | simlab 回调（无登录态，`SystemOperatorContext.bindSystemTask()`） |

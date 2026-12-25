@@ -26,20 +26,21 @@ public final class InpatientOpsRoleConst {
     public static final Set<String> BED_OPS_ROLES = Set.of("10014", "10021");
 
     /**
-     * 出院办理：医师岗（医生 / 急诊医生 / 科主任）
+     * 出院办理：医师岗（医师 / 急诊医师 / 科主任）
      */
     public static final Set<String> DISCHARGE_ROLES = Set.of("10013", "10019", CHIEF_DOCTOR);
 
     /**
-     * 跨医疗组换床（换床同时转组）：与 PatientTeamRoles.TEAM_EDIT_EXPR 同一批岗位 ——
-     * 普通护士只换床，不能替患者改主管医师
+     * 跨医疗组换床（换床同时转组）：经治医师与护士长可发起；普通护士只换床，不能替患者改主管医疗组。
+     * 注意这是「转科/换床」业务动作，与管床关系维护页的主管医师直接变更不是同一入口，
+     * 后者只归科主任（见 PatientTeamRoles.ATTENDING_EDIT_EXPR）。
      */
     public static final Set<String> TEAM_SWITCH_ROLES = Set.of("10013", "10021");
 
     /**
      * 注解属性必须是编译期常量，所以 SpEL 片段按字面量再写一遍。
      * 与上面 {@code *_ROLES} 是同一份口径，改角色码时两边一起改（
-     * {@code PatientTeamRoles.TEAM_EDIT_EXPR} 也是这个写法）。
+     * {@code PatientTeamRoles.ATTENDING_EDIT_EXPR}/{@code NURSE_EDIT_EXPR} 也是这个写法）。
      */
     public static final String BED_OPS_EXPR = "hasAnyAuthority('ROLE_10014','ROLE_10021')";
 

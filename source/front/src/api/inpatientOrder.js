@@ -157,6 +157,11 @@ export function getOrderSetListPage(params) {
     return request.get('/patient/inpatient/order/set/listPage', {params})
 }
 
+// 组套下拉候选（医嘱开立弹窗「套用组套」；服务端按 全院 ∪ 本科室 ∪ 本人 出队）
+export function getOrderSetSelectList(params) {
+    return request.get('/patient/inpatient/order/set/selectList', {params})
+}
+
 // 组套明细（含 items，编辑回显与预览共用）
 export function getOrderSetDetailById(id) {
     return request.get('/patient/inpatient/order/set/getDetailById', {params: {id}})

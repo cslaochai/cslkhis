@@ -209,6 +209,19 @@ public class EmrCorrectionServiceImpl extends ServiceImpl<BizEmrCorrectionReques
     }
 
     @Override
+    public EmrCorrectionVO getActiveByRecord(Long recordId) {
+        if (recordId == null) {
+            return null;
+        }
+        BizEmrCorrectionRequest active = baseMapper.selectActiveByRecordId(recordId);
+        if (active == null) {
+            return null;
+        }
+        EmrCorrectionVO vo = baseMapper.selectCorrectionById(active.getId());
+        return decorate(vo);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public void markCompleted(Long recordId, Long modifierId, String modifierName) {
         BizEmrCorrectionRequest request = findApprovedByRecord(recordId);

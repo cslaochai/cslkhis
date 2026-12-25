@@ -192,4 +192,21 @@ public interface SystemConfigKeyConst {
      * 绿色通道免停费（1-开启 0-关闭）：胸痛/卒中/创伤中心患者住院期间不停费、不催缴
      */
     public static final String CHARGE_ARREARS_GREEN_CHANNEL_EXEMPT = "charge.arrears.green_channel_exempt";
+
+    // ===== 手术排台最小间隔（参数设置可改，急诊台不套） =====
+
+    /**
+     * 同一人（主刀/助手/麻醉/巡回/洗手）相邻两台之间的最小接台间隔（分钟），未配置按 30 分钟。
+     *
+     * <p>下台、更衣、跨楼转运、重新洗手消毒上台的实际耗时；排台只拦「时间重叠」是不够的，
+     * 端点相接等于允许 0 分钟接台，真人做不到。
+     */
+    public static final String OPERATION_PERSON_HANDOVER_MINUTES = "operation.person.handover.minutes";
+
+    /**
+     * 同一手术间相邻两台之间的最小清场周转（分钟），未配置按 45 分钟。
+     *
+     * <p>撤台、房间消毒、铺台、下一台器械与患者入室；与「人」的接台间隔是两件事，取值不同。
+     */
+    public static final String OPERATION_ROOM_TURNOVER_MINUTES = "operation.room.turnover.minutes";
 }

@@ -13,9 +13,6 @@
         <el-button :loading="uploading" data-testid="exam-upload" size="small"
                    @click="fileInput?.click()">上传影像
         </el-button>
-        <el-button data-testid="exam-mock" plain size="small" type="primary" @click="mockVisible = true">
-          模拟 DICOM 导入
-        </el-button>
         <input ref="fileInput" accept="image/png,image/jpeg" class="hidden" data-testid="exam-file"
                type="file" @change="onPickFile"/>
       </div>
@@ -24,7 +21,7 @@
     <div v-loading="loading" class="min-h-[70px]">
       <p v-if="!images.length" class="rounded bg-slate-50 py-5 text-center text-xs text-slate-400"
          data-testid="exam-empty">
-        {{ canAdd ? '该申请单还没有影像：可上传 jpg/png，或用「模拟 DICOM 导入」生成测试帧' : '该申请单还没有影像' }}
+        {{ canAdd ? '该申请单还没有影像，可上传 jpg/png。' : '该申请单还没有影像' }}
       </p>
       <div v-else class="grid grid-cols-4 gap-3" data-testid="exam-grid">
         <div v-for="(img, idx) in images" :key="img.id" class="group relative cursor-zoom-in overflow-hidden rounded border border-slate-200 bg-black"
@@ -99,26 +96,6 @@
         </div>
       </div>
     </el-dialog>
-
-    <el-dialog v-model="mockVisible" data-testid="exam-mock-dialog" title="模拟 DICOM 导入" width="420px">
-      <el-form label-width="80px">
-        <el-form-item label="帧数">
-          <el-input-number v-model="mockFrameCount" :max="24" :min="1" data-testid="exam-mock-count"/>
-        </el-form-item>
-        <el-form-item label="模态">
-          <el-select v-model="modality" :fit-input-width="false" clearable placeholder="可空" style="width: 100%">
-            <el-option v-for="d in modalityOptions" :key="d.dictValue" :label="d.dictLabel"
-                       :value="Number(d.dictValue)"/>
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button :loading="uploading" data-testid="exam-mock-ok" type="primary" @click="submitMockImport">
-          导入
-        </el-button>
-        <el-button @click="mockVisible = false">取消</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -129,7 +106,6 @@ import {Delete, ZoomIn} from '@element-plus/icons-vue';
 import {
   examImageDeleteById,
   examImageListByApplyId,
-  examImageMockImport,
   examImageSrc,
   examImageUpload
 } from '@/api/examImage';
@@ -148,6 +124,7 @@ const loading = ref(false);
 const uploading = ref(false);
 const fileInput = ref(null);
 const modalityOptions = ref([]);
+const modality = ref('');
 const canAdd = computed(() => !props.readonly && hasPerm('medtech:inspectionWorkstation:imageAdd'));
 const canDelete = computed(() => !props.readonly && hasPerm('medtech:inspectionWorkstation:imageDelete'));
 
@@ -200,28 +177,6 @@ async function onPickFile(ev) {
       modality: modality.value || undefined
     });
     ElMessage.success('影像已上传');
-    await loadImages();
-  } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
-  } finally {
-    uploading.value = false;
-  }
-}
-
-// ========== 模拟 DICOM 导入 ==========
-const modality = ref('');
-const mockVisible = ref(false);
-const mockFrameCount = ref(6);
-
-async function submitMockImport() {
-  uploading.value = true;
-  try {
-    const res = await examImageMockImport({
-      bizType: props.bizType, applyId: props.applyId,
-      modality: modality.value || undefined, frameCount: mockFrameCount.value,
-    });
-    ElMessage.success(`已导入 ${(res.data || []).length} 帧模拟影像（非真实检查结果）`);
-    mockVisible.value = false;
     await loadImages();
   } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
     

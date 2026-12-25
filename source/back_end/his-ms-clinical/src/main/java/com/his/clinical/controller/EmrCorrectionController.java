@@ -80,6 +80,17 @@ public class EmrCorrectionController {
     }
 
     /**
+     * 按病历取在途/已批准待修改的更正单：医生端据此判断该病历「能不能再申请」「已批准可改」。
+     * 无单返回 null，不抛 404——前端每个病历行都要问一次，404 会把控制台刷满。
+     */
+    @PreAuthorize("hasAnyAuthority('emr:correction:list', 'emr:correction:apply')")
+    @Operation(summary = "按病历取在途更正申请")
+    @GetMapping("/activeByRecord")
+    public Result<EmrCorrectionVO> activeByRecord(@RequestParam Long recordId) {
+        return Result.success(emrCorrectionService.getActiveByRecord(recordId));
+    }
+
+    /**
      * 更正申请单详情（两级审批意见与回写留痕）。
      */
     @PreAuthorize("hasAuthority('emr:correction:list')")

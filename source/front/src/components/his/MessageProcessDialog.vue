@@ -93,6 +93,85 @@
         </p>
       </template>
 
+      <!-- 医保报盘日对账差异：经办人要先看到是哪几百笔，也要能逐笔交代处理结果。
+           明细读「对账差异台账」（biz_insurance_reconcile_diff，按账期留存），不是每次现算；
+           待处理清零才允许办结，否则差异只留台账、待办不许关。 -->
+      <template v-else-if="isInsReconcile">
+        <div class="space-y-3 text-sm">
+          <div class="flex flex-wrap items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 p-3">
+            <span class="font-semibold text-rose-700">账期 {{ payloadObj.billDate || '' }}</span>
+            <el-tag size="small" type="danger">差异 {{ payloadObj.diffCount || 0 }} 条</el-tag>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <p><strong>本地：</strong>{{ payloadObj.localCount || 0 }} 笔<template v-if="payloadObj.localTotal"> · ¥{{ payloadObj.localTotal }}</template></p>
+            <p><strong>医保侧：</strong>{{ payloadObj.remoteCount || 0 }} 笔<template v-if="payloadObj.remoteTotal"> · ¥{{ payloadObj.remoteTotal }}</template></p>
+          </div>
+        </div>
+
+        <div class="mt-3 space-y-2 border-t pt-3">
+          <div class="flex flex-wrap items-center gap-3 text-xs text-slate-500">
+            <span>待处理 <b class="text-amber-600">{{ pendingDiffCount }}</b> 条</span>
+            <span>已处理 {{ Math.max(diffTotal - pendingDiffCount, 0) }} 条</span>
+          </div>
+          <el-table v-loading="diffLoading" :data="diffRows" border max-height="280" size="small">
+            <el-table-column label="结算清单号" min-width="150">
+              <template #default="{row}"><span class="font-mono text-xs">{{ row.settleNo || '' }}</span></template>
+            </el-table-column>
+            <el-table-column label="医保交易号" width="120">
+              <template #default="{row}">{{ row.tradeNo || '—' }}</template>
+            </el-table-column>
+            <el-table-column label="差异类型" width="112">
+              <template #default="{row}">
+                <el-tag :type="diffTypeTag(row.diffType)" effect="light" size="small">{{ row.diffTypeText }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="说明" min-width="190" prop="diffDesc" show-overflow-tooltip/>
+            <el-table-column align="right" label="本地" width="86">
+              <template #default="{row}">{{ row.localAmount != null ? fmtMoney(row.localAmount) : '—' }}</template>
+            </el-table-column>
+            <el-table-column align="right" label="医保侧" width="96">
+              <template #default="{row}">
+                <span v-if="row.remoteAmount == null" class="text-slate-400">无此笔</span>
+                <span v-else>{{ fmtMoney(row.remoteAmount) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="状态" width="92">
+              <template #default="{row}">
+                <el-tag :type="diffStatusTag(row.handleStatus)" effect="plain" size="small">
+                  {{ row.handleStatusText }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column align="center" label="操作" width="70">
+              <template #default="{row}">
+                <el-button v-if="row.handleStatus === 0" v-perm="'finance:insuranceReconcile:edit'" link type="primary"
+                           @click="openDiffHandle(row)">
+                  处理
+                </el-button>
+                <span v-else class="text-slate-300">—</span>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <div class="py-4 text-xs text-slate-400">本账期台账里没有差异</div>
+            </template>
+          </el-table>
+          <el-pagination v-if="diffTotal > DIFF_PAGE_SIZE" v-model:current-page="diffPage" :page-size="DIFF_PAGE_SIZE"
+                         :total="diffTotal" background layout="total, prev, pager, next" @current-change="loadInsDiffs"/>
+        </div>
+
+        <div class="mt-3 flex flex-wrap items-center gap-3 border-t pt-3">
+          <el-button v-if="message.handleStatus === 0" v-perm="'finance:insurance:edit'" :disabled="pendingDiffCount > 0"
+                     :loading="closingTodo" type="primary" @click="doCloseTodo">
+            确认已核对
+          </el-button>
+          <p class="text-xs text-slate-400">
+            {{ pendingDiffCount > 0 ? '待处理清完才能办结，逐笔在台账里处理。' : '差异已清零，办结后明细留在台账。' }}
+          </p>
+        </div>
+
+        <InsuranceReconcileDiffEdit v-model="diffEditVisible" :row="diffEditRow" @saved="loadInsDiffs"/>
+      </template>
+
       <!-- 急诊候诊超时：弹框内直接接诊（厂商做法是「就地办完」，不是再跳一次页面）。
            数据全部来自 payload，不额外查库；接诊调 /emergency/updateStatus(status=2) -->
       <template v-else-if="isEmgWait">
@@ -266,6 +345,8 @@ import {
 import {dutyCallArrive, getDutyCallDetail} from '@/api/dutyCall';
 import {updateEmergencyStatus} from '@/api/emergency';
 import {closeTodoMessage, readMessage} from '@/api/system';
+import {getReconcileDiffList} from '@/api/settlement';
+import InsuranceReconcileDiffEdit from '@/views/insurance/InsuranceReconcileDiffEdit.vue';
 import EmrTodoHandle from '@/components/his/EmrTodoHandle.vue';
 import InpatDraftTodoHandle from '@/components/his/InpatDraftTodoHandle.vue';
 import ConsultTodoHandle from '@/components/his/ConsultTodoHandle.vue';
@@ -299,8 +380,10 @@ const isEmgUpgrade = computed(() => bizType.value === 'emg-reeval-up');
 // 值班协调（转诊催办）：转诊确认/取消限定开单科室或转入科室人员（ReferralServiceImpl#assertReferralAccessible），
 // 总值班是协调人，不给他一键流转按钮，只把单据信息讲全
 const isDutyCoord = computed(() => bizType.value === 'duty-coord');
+// 医保对账差异：账期是否平是业务事实，只给「确认已核对」，账期补平后由 Trigger 自动办结
+const isInsReconcile = computed(() => bizType.value === 'ins-reconcile');
 // 门诊病历类消息：在弹框内就地处置（补交 / 办结），没有落地页跳转
-const EMR_BIZ_TYPES = ['emr-draft-overdue', 'emr-arch', 'emr-qc', 'emr-draft-handover'];
+const EMR_BIZ_TYPES = ['emr-draft-overdue', 'emr-arch', 'emr-qc', 'emr-draft-handover', 'emr-rework'];
 const isEmr = computed(() => EMR_BIZ_TYPES.includes(bizType.value));
 // 住院文书草稿超时：弹框内补要素 + 提交（签名/否决项与住院工作台同一套）
 const isInpatDraft = computed(() => bizType.value === 'inpat-draft-overdue');
@@ -318,6 +401,7 @@ const SELF_ACTION_TYPES = [
   'emg-wait', 'emg-reeval-up', 'emg-ho',
   'consult', 'inpat-draft-overdue',
   'sign-review', 'sign', 'notice-review',
+  'ins-reconcile',
   ...EMR_BIZ_TYPES,
 ];
 const selfAction = computed(() => SELF_ACTION_TYPES.includes(bizType.value));
@@ -366,6 +450,59 @@ const payloadObj = computed(() => {
     return {};
   }
 });
+// ---- 医保报盘日对账差异：读账期台账（不是现算），可就地逐笔处理 ----
+const DIFF_PAGE_SIZE = 10;
+const diffLoading = ref(false);
+const diffRows = ref([]);
+const diffTotal = ref(0);
+const diffPage = ref(1);
+const pendingDiffCount = ref(0);
+const diffEditVisible = ref(false);
+const diffEditRow = ref(null);
+const fmtMoney = (val) => Number(val || 0).toFixed(2);
+const diffTypeTag = (type) => ({1: 'danger', 2: 'warning', 3: 'info', 4: 'warning'}[type] || 'info');
+const diffStatusTag = (status) => ({0: 'warning', 1: 'success', 2: 'success', 3: 'info', 4: 'info'}[status] || 'info');
+/**
+ * 账期差异读台账（biz_insurance_reconcile_diff）：按账期留存、带每笔处理结论。
+ * 历史消息 payload 没带账期时列表留空，不造假数据。
+ */
+const loadInsDiffs = async () => {
+  const billDate = payloadObj.value?.billDate;
+  if (!billDate) {
+    diffRows.value = [];
+    diffTotal.value = 0;
+    pendingDiffCount.value = 0;
+    return;
+  }
+  diffLoading.value = true;
+  try {
+    const [pageRes, pendingRes] = await Promise.all([
+      getReconcileDiffList({billDate, pageNum: diffPage.value, pageSize: DIFF_PAGE_SIZE}),
+      getReconcileDiffList({billDate, handleStatus: 0, pageNum: 1, pageSize: 1})
+    ]);
+    diffRows.value = pageRes?.data?.records || [];
+    diffTotal.value = pageRes?.data?.total || 0;
+    pendingDiffCount.value = pendingRes?.data?.total || 0;
+  } catch (error) {
+    console.error('拉取对账差异台账失败', error);
+  } finally {
+    diffLoading.value = false;
+  }
+};
+const openDiffHandle = (row) => {
+  diffEditRow.value = row;
+  diffEditVisible.value = true;
+};
+// 换一条消息就丢掉上一条的明细，避免账期串台；对账消息打开即加载台账
+watch(() => props.message?.messageId, () => {
+  diffRows.value = [];
+  diffTotal.value = 0;
+  diffPage.value = 1;
+  pendingDiffCount.value = 0;
+  if (isInsReconcile.value) {
+    loadInsDiffs();
+  }
+}, {immediate: true});
 const emgAccepting = ref(false);
 /**
  * 分诊升级消息的展示口径：payload 优先，历史消息（581 之前发出的 payload 为 null）退回标题/正文解析。

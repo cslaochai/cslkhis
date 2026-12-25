@@ -4,8 +4,10 @@ import com.his.common.base.PageResult;
 import com.his.clinical.dto.ChronicCancelDTO;
 import com.his.clinical.dto.ChronicPageQueryDTO;
 import com.his.clinical.dto.ChronicReviewDTO;
+import com.his.clinical.dto.ChronicTerminateDTO;
 import com.his.clinical.dto.ChronicUpsertDTO;
 import com.his.clinical.vo.ChronicEnrollQualificationVO;
+import com.his.clinical.vo.ChronicReviewVO;
 import com.his.clinical.vo.ChronicStatVO;
 import com.his.spi.vo.ChronicMyRecordsVO;
 import com.his.spi.vo.ChronicRecordListVO;
@@ -23,7 +25,7 @@ public interface ChronicRecordService {
     ChronicRecordListVO upsert(ChronicUpsertDTO dto);
 
     /**
-     * 慢病档案作废（单向：1→2）
+     * 慢病档案作废（单向：1→2）：必须写作废原因，作废同时关闭到期复审待办与在跑的慢病随访任务。
      */
     void cancel(ChronicCancelDTO dto);
 
@@ -56,9 +58,29 @@ public interface ChronicRecordService {
     ChronicEnrollQualificationVO enrollQualification();
 
     /**
-     * 慢病档案复审（续期）：已认定档案续 12 个月（或指定截止日），并关闭到期提醒待办。
+     * 慢病档案复审：评估四项（依从性/病情控制/不良反应/方案调整）+ 结论。
+     *
+     * <p>结论 1-续期 → 顺延有效期并重建随访；2-终止长处方 / 3-作废档案 → 与续期同一事务内完成联动，
+     * 复审时发现不符合条件不必退出另点按钮。每次复审都落一条 biz_chronic_review 明细。
      */
     ChronicRecordListVO review(ChronicReviewDTO dto);
+
+    /**
+     * 某档案的历次复审明细（按复审时间倒序），台账「历次复审」只读弹框用。
+     */
+    List<ChronicReviewVO> listReviews(Long recordId);
+
+    /**
+     * 终止长期处方（湖南细则第二十二条）：停该档案对应病种的长处方资格，记原因与操作人。
+     * 档案本身仍有效——随访、复审、到期提醒照旧；下次开方按首次管理（卡疾病相关专业 + 中级以上职称）。
+     */
+    ChronicRecordListVO terminateLongRx(ChronicTerminateDTO dto);
+
+    /**
+     * 终止后再次开出长处方：资格恢复（停用后再用按首次管理已完成一轮评估），标志置回未终止。
+     * 终止时间/原因/操作人保留留痕。
+     */
+    void clearLongRxStop(Long patientId, String diseaseCode);
 
     /**
      * 到期提醒：给 daysAhead 天内到期的已认定档案认定医生发待办型站内信（同一档案同一医生 7 天内不重发）。

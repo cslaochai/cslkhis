@@ -72,10 +72,13 @@ import com.his.spi.service.SysMessageService;
 import com.his.spi.service.SystemFacadeService;
 import com.his.spi.service.MedicalTechFacadeService;
 import com.his.spi.service.AdmissionTeamBindFacadeService;
+import com.his.spi.service.WardDutyQueryFacadeService;
+import com.his.inpatient.support.InpatientCareAuthSupport;
 import com.his.spi.dto.AdmissionTeamBindDTO;
 import com.his.spi.vo.EmployeeBriefVO;
 import com.his.spi.vo.DeptBriefVO;
 import com.his.spi.vo.AiReportVO;
+import com.his.spi.vo.Icd10BriefVO;
 import com.his.common.utils.UserUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -101,6 +104,8 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
 
     private final RedisSequenceService redisSequenceService;
     private final DeptScopeService deptScopeService;
+    private final WardDutyQueryFacadeService wardDutyQueryFacadeService;
+    private final InpatientCareAuthSupport inpatientCareAuthSupport;
 
     private final BizAdmissionMapper bizAdmissionMapper;
 
@@ -207,9 +212,21 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
 
     @Override
     public IPage<InpatientVO> listPage(InpatientPageQueryDTO query) {
-        // 科室数据权限收口（M6）：scopeDeptIds 是服务端专用字段，先清掉前端可能伪造的值再按登录态填充。
-        // 传了 deptId → 越权直接拒绝；没传且受限 → 收敛到授权科室集合（不再是"不传=看全院"）。
+        clearServerScope(query);
+        return executeInpatientPage(query);
+    }
+
+    private void clearServerScope(InpatientPageQueryDTO query) {
         query.setScopeDeptIds(null);
+        query.setDeptIds(null);
+        query.setCareOnly(null);
+        query.setCareDoctorId(null);
+        query.setCareAdmissionIds(null);
+    }
+
+    private IPage<InpatientVO> executeInpatientPage(InpatientPageQueryDTO query) {
+        // 科室数据权限收口（M6）：scopeDeptIds 是服务端专用字段，按登录态填充。
+        // 传了 deptId → 越权直接拒绝；没传且受限 → 收敛到授权科室集合（不再是"不传=看全院"）。
         Long scopedDeptId = deptScopeService.resolveDeptId(query.getDeptId());
         if (scopedDeptId != null) {
             query.setDeptId(scopedDeptId);
@@ -246,9 +263,39 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
             // fail-closed：没有科室就无法划定"本科室"，宁可报错也不能退化成全院列表
             throw new BusinessException("当前账号未绑定科室，无法查看本科室在院患者，请在系统管理中维护所属科室");
         }
-        query.setDeptId(deptId);
+        clearServerScope(query);
         query.setWardId(null);
-        return listPage(query);
+
+        String role = user.getCurrentRole();
+        boolean chief = InpatientOpsRoleConst.CHIEF_DOCTOR.equals(role);
+        boolean nurse = InpatientOpsRoleConst.BED_OPS_ROLES.contains(role);
+        if (chief || nurse) {
+            // 科主任/护士站按科室子树（含子病区）看在院患者；护士站前端仍按本病区上下文操作。
+            Set<Long> deptIds = deptScopeService.descendantDeptIds(deptId);
+            query.setDeptIds(deptIds.isEmpty() ? List.of(deptId) : List.copyOf(deptIds));
+            IPage<InpatientVO> page = executeInpatientPage(query);
+            if (chief) {
+                inpatientCareAuthSupport.fillOrderWritable(page.getRecords(), user);
+            }
+            return page;
+        }
+
+        if (InpatientOpsRoleConst.DISCHARGE_ROLES.contains(role)) {
+            Long employeeId = user.getEmployeeId();
+            if (employeeId == null) {
+                throw new BusinessException("当前账号未绑定员工，无法查看主管患者");
+            }
+            // 住院医生站默认是“我的/本医疗组”，不是科室全员；科室数据权限仍由 execute 收口。
+            query.setCareOnly(true);
+            query.setCareDoctorId(employeeId);
+            query.setCareAdmissionIds(wardDutyQueryFacadeService.listActiveAdmissionIdsByDoctor(employeeId));
+            IPage<InpatientVO> page = executeInpatientPage(query);
+            inpatientCareAuthSupport.fillOrderWritable(page.getRecords(), user);
+            return page;
+        }
+
+        query.setDeptId(deptId);
+        return executeInpatientPage(query);
     }
 
     // 入院登记
@@ -594,7 +641,7 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
         admission.setNursingLevelTime(admitTime);
         admission.setAdmitWay(admitWay);
         admission.setDiagnosis(dto.getDiagnosis());
-        admission.setAdmitDiagnosisCode(dto.getAdmitDiagnosisCode());
+        admission.setAdmitDiagnosisCode(resolveAdmitDiagnosisCode(dto.getAdmitDiagnosisName(), dto.getAdmitDiagnosisCode()));
         admission.setAdmitDiagnosisName(dto.getAdmitDiagnosisName());
         admission.setAdmitStatus(AdmitStatusEnum.IN_HOSPITAL.getCode());
         admission.setInsuranceCheckStatus(insuredStatus);
@@ -636,6 +683,43 @@ public class InpatientServiceImpl extends ServiceImpl<BizInpatientSummaryMapper,
     }
 
     // 换床
+
+    /**
+     * 入院诊断只带了名称、没带编码时，按名称在 ICD-10 码表里做精确同名匹配补码。
+     *
+     * <p>只认同名，不做前缀/包含/相似匹配：编码要进病案首页主诊断、DRG 入组和医保结算清单，
+     * 按「看起来差不多」的名字套一个码，比留空更难查；留空时出院预审会明确驳回，
+     * 由临床补一个真诊断。同名多条时优先贯标码（codeStd=1），与开单页下拉排序同口径。
+     *
+     * @param name 入院诊断名称（可空）
+     * @param code 已带过来的编码（非空直接沿用，不做二次解释）
+     * @return 解析到的编码；名称为空或字典无同名条目时返回 null
+     */
+    private String resolveAdmitDiagnosisCode(String name, String code) {
+        if (TextUtil.hasText(code)) {
+            return code;
+        }
+        if (!TextUtil.hasText(name)) {
+            return null;
+        }
+        String target = name.trim();
+        Icd10BriefVO hit = null;
+        for (Icd10BriefVO vo : systemFacadeService.searchIcd10(target, 30)) {
+            if (!target.equals(vo.getIcdName() == null ? null : vo.getIcdName().trim())) {
+                continue;
+            }
+            if (hit == null) {
+                hit = vo;
+                continue;
+            }
+            boolean hitStd = hit.getCodeStd() != null && hit.getCodeStd() == 1;
+            boolean voStd = vo.getCodeStd() != null && vo.getCodeStd() == 1;
+            if (voStd && !hitStd) {
+                hit = vo;
+            }
+        }
+        return hit == null ? null : hit.getIcdCode();
+    }
 
     /**
      * 收治完成 → 站内信通知开证医生（bizType=admit，通知型：read_status 即闭环）。

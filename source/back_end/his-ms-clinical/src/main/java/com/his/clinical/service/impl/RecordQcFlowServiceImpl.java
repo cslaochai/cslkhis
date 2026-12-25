@@ -17,24 +17,33 @@ import com.his.common.enums.QcDimensionEnum;
 import com.his.common.enums.QcIssueSourceEnum;
 import com.his.common.enums.QcRecordSourceEnum;
 import com.his.common.enums.QcSeverityEnum;
+import com.his.common.enums.AuditStatusEnum;
+import com.his.common.enums.BizTypeEnum;
 import com.his.common.enums.RecordQcActionEnum;
 import com.his.common.enums.RecordQcFlowStatusEnum;
 import com.his.common.enums.RecordQcGradeEnum;
 import com.his.common.enums.RecordQcLevelEnum;
+import com.his.common.enums.RecordStatusEnum;
+import com.his.common.enums.ObjectSignStatusEnum;
 import com.his.common.enums.RuleCheckStatusEnum;
+import com.his.clinical.entity.BizMedicalRecordLog;
+import com.his.clinical.mapper.BizMedicalRecordLogMapper;
 import com.his.clinical.mapper.BizMedicalRecordMapper;
 import com.his.clinical.mapper.BizQualityControlIssueMapper;
 import com.his.clinical.mapper.BizQualityControlMapper;
 import com.his.clinical.mapper.BizRecordQcFlowActionMapper;
 import com.his.clinical.mapper.BizRecordQcFlowMapper;
 import com.his.clinical.service.RecordQcFlowService;
+import com.his.clinical.vo.MessagePayloadVO;
 import com.his.clinical.vo.QcIssueVO;
 import com.his.clinical.vo.RecordQcFlowActionVO;
 import com.his.clinical.vo.RecordQcFlowVO;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.InpatientFacadeService;
+import com.his.spi.service.SysMessageService;
 import com.his.spi.vo.InpatientRecordBriefVO;
 import com.his.common.utils.UserUtils;
+import cn.hutool.json.JSONUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -44,6 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -59,6 +69,8 @@ public class RecordQcFlowServiceImpl extends ServiceImpl<BizRecordQcFlowMapper, 
 
     private final BizMedicalRecordMapper bizMedicalRecordMapper;
 
+    private final BizMedicalRecordLogMapper bizMedicalRecordLogMapper;
+
     private final BizQualityControlMapper bizQualityControlMapper;
 
     private final BizQualityControlIssueMapper bizQualityControlIssueMapper;
@@ -68,6 +80,8 @@ public class RecordQcFlowServiceImpl extends ServiceImpl<BizRecordQcFlowMapper, 
     private final DeptScopeService deptScopeService;
 
     private final InpatientFacadeService inpatientFacadeService;
+
+    private final SysMessageService sysMessageService;
 
     /**
      * 发起流转所需的病历最小上下文（门诊病历与住院文书两张表归一到这里，避免 createFlow 里分叉）
@@ -232,6 +246,102 @@ public class RecordQcFlowServiceImpl extends ServiceImpl<BizRecordQcFlowMapper, 
 
         insertAction(flow.getId(), flow.getReturnLevel(), RecordQcActionEnum.RETURN.getCode(),
                 dto.getOpinion(), dto.getDefectDetail(), dto.getRequirement());
+
+        // 退回必须落到病历本身：只改流转单会出现「质控台账写着整改中、医生端病历仍是已提交只读」，
+        // 医生没有任何可改的地方（实测 2026-12-24 就是这样：退回单在，病历锁死，医生零入口）。
+        markRecordReworking(flow, dto);
+    }
+
+    /**
+     * 退回落病历：门诊病历经「已提交」转「待整改」，并给书写医生投一条必须办结的整改待办。
+     * 已归档病历不回退档位——归档后改写一律走病历更正申请（医务批准后回写），
+     * 否则归档病历能被质控单直接拉回可编辑，等于架空《电子病历应用管理规范》第十七条。
+     */
+    private void markRecordReworking(BizRecordQcFlow flow, RecordQcFlowReturnDTO dto) {
+        if (!QcRecordSourceEnum.OUTPATIENT.getCode().equals(flow.getRecordSource())) {
+            // 住院文书在 biz_inpatient_record，整改档位由住院侧状态机表达，这里不改它
+            return;
+        }
+        BizMedicalRecord record = bizMedicalRecordMapper.selectById(flow.getRecordId());
+        if (record == null) {
+            return;
+        }
+        if (Objects.equals(record.getRecordStatus(), RecordStatusEnum.ARCHIVED.getCode())) {
+            log.info("[三级质控] 病历 {} 已归档，退回只记流转单，不改档位", record.getRecordNo());
+            return;
+        }
+        record.setRecordStatus(RecordStatusEnum.REWORK.getCode());
+        record.setReviewStatus(AuditStatusEnum.REJECTED.getCode());
+        // 内容要改了，原电子签名不能再代表新内容：置「签名已失效」，医生改完提交时重新签。
+        // 顺带解开「签名即锁定」——否则退回了也改不动，医生还得先去签名验签里作废签名。
+        boolean signInvalidated = Objects.equals(ObjectSignStatusEnum.SIGNED.getCode(), record.getSignStatus());
+        if (signInvalidated) {
+            record.setSignStatus(ObjectSignStatusEnum.INVALIDATED.getCode());
+        }
+        bizMedicalRecordMapper.updateById(record);
+
+        insertRecordLog(record, signInvalidated
+                ? "质控退回整改（原电子签名作废，整改后重新签名）"
+                : "质控退回整改");
+
+        notifyDoctorRework(record, flow, dto);
+    }
+
+    private void insertRecordLog(BizMedicalRecord record, String operation) {
+        try {
+            BizMedicalRecordLog logRow = new BizMedicalRecordLog();
+            logRow.setRecordId(record.getId());
+            logRow.setRecordNo(record.getRecordNo());
+            logRow.setUserId(UserUtils.getCurrentUser() == null ? null : UserUtils.getCurrentUser().getEmployeeId());
+            logRow.setUserName(UserUtils.getCurrentUser() == null ? null : UserUtils.getCurrentUser().getRealName());
+            logRow.setOperation(operation);
+            logRow.setFieldName("病历状态");
+            logRow.setOldValue(RecordStatusEnum.getLabel(RecordStatusEnum.SUBMITTED.getCode()));
+            logRow.setNewValue(RecordStatusEnum.getLabel(RecordStatusEnum.REWORK.getCode()));
+            bizMedicalRecordLogMapper.insert(logRow);
+        } catch (Exception ex) {
+            log.warn("[三级质控] 整改留痕写入失败 recordId={}", record.getId(), ex);
+        }
+    }
+
+    /**
+     * 整改待办：投给病历书写医生本人（不是投给角色池——只有经治医生能改这份病历）。
+     * 消息业务 id 挂病历 id，医生在待办里就地改完提交即闭环（closeTodoByBiz 在本类 submitOverdueRecord 收尾处调用）。
+     */
+    private void notifyDoctorRework(BizMedicalRecord record, BizRecordQcFlow flow, RecordQcFlowReturnDTO dto) {
+        if (record.getDoctorId() == null) {
+            return;
+        }
+        try {
+            MessagePayloadVO payload = new MessagePayloadVO();
+            payload.setPatientName(record.getPatientName());
+            payload.setRecordNo(record.getRecordNo());
+            payload.setRecordId(record.getId());
+            payload.setPatientId(record.getPatientId());
+            payload.setOpinion(flow.getReturnReason());
+            payload.setRequirement(dto.getRequirement());
+            payload.setDeadline(dto.getReturnDeadline() == null ? null : dto.getReturnDeadline().toString());
+            String title = "病历质控退回整改：" + record.getPatientName();
+            String content = "缺陷：" + nullToDash(dto.getDefectDetail())
+                    + "；整改要求：" + nullToDash(dto.getRequirement())
+                    + (dto.getReturnDeadline() == null ? "" : "；截止 " + dto.getReturnDeadline())
+                    + "。请在待办内改完提交。";
+            sysMessageService.sendSystemMessage(record.getDoctorId(), record.getDoctorName(), title, content,
+                    BizTypeEnum.EMR_REWORK.getType(), record.getId(), "urgent",
+                    JSONUtil.toJsonStr(payload), 0);
+        } catch (Exception ex) {
+            // 消息投递失败不回滚退回动作：病历已经转待整改，医生在「我的就诊」里也看得到
+            log.warn("[三级质控] 整改待办投递失败 recordId={}", record.getId(), ex);
+        }
+    }
+
+    private String nullToDash(String value) {
+        return StringUtils.isBlank(value) ? "未填写" : value;
+    }
+
+    private boolean isRecordReworking(Long recordId) {
+        BizMedicalRecord record = bizMedicalRecordMapper.selectById(recordId);
+        return record != null && Objects.equals(RecordStatusEnum.REWORK.getCode(), record.getRecordStatus());
     }
 
     @Override
@@ -241,6 +351,12 @@ public class RecordQcFlowServiceImpl extends ServiceImpl<BizRecordQcFlowMapper, 
         if (flow.getFlowStatus() != RecordQcFlowStatusEnum.REWORKING.getCode()) {
             throw new BusinessException("当前状态（" + RecordQcFlowStatusEnum.getLabelOrUnknown(flow.getFlowStatus())
                     + "）不是整改中，无需整改提交");
+        }
+        // 门诊病历的「整改完成」以医生重新提交病历为准（EmrServiceImpl#submitOverdueRecord 里连带把流转单送回原级），
+        // 质控员在这里单点提交会出现「流转单回科室待审、病历还是待整改」两处事实不一致。
+        if (QcRecordSourceEnum.OUTPATIENT.getCode().equals(flow.getRecordSource())
+                && isRecordReworking(flow.getRecordId())) {
+            throw new BusinessException("该病历仍在待整改，须由书写医生改完提交，提交后流转单自动回到原级重审");
         }
 
         flow.setFlowStatus(statusOfLevel(flow.getReturnLevel() == null ? RecordQcLevelEnum.DEPT.getCode() : flow.getReturnLevel()));

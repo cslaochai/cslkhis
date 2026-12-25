@@ -146,6 +146,7 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
             throw new BusinessException(400, "「" + ConsultScopeEnum.getLabelOrUnknown(dto.getConsultType())
                     + "」必须请到别的科室；本科室内部的请会诊请选「科内会诊」");
         }
+        assertInDeptConsultDoctor(dto.getConsultType(), dto.getDoctorId(), operatorUser.getEmployeeId(), fromDeptId);
 
         LocalDateTime now = TimeUtil.nowSeconds();
         int isUrgent = Objects.equals(YesOrNoEnum.YES.getCode(), dto.getIsUrgent())
@@ -282,6 +283,8 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
             throw new BusinessException(400, "该住院已存在向「" + deptNameOf(dto.getToDeptId())
                     + "」发起且未完成的会诊，不能改成同一个会诊科室");
         }
+        assertInDeptConsultDoctor(dto.getConsultType(), dto.getDoctorId(), operatorUser.getEmployeeId(),
+                entity.getFromDeptId());
 
         entity.setToDeptId(dto.getToDeptId());
         entity.setConsultType(dto.getConsultType());
@@ -319,6 +322,16 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
             // 没登录上下文就没有"谁接诊"这件事 —— 宁可报错，也不留一条没有接诊人的会诊
             throw new BusinessException("未能识别当前登录用户，无法记录接诊医生");
         }
+        // 自己发起自己接诊 = 病历上一条没有会诊方的结论，责任链断在这里。
+        // 科内会诊指定了本科上级医师后，申请人与接诊人本就该是两个人。
+        if (Objects.equals(entity.getApplyDoctorId(), doctorId)) {
+            throw new BusinessException(400, "不能接诊本人发起的会诊，请由会诊医师接诊");
+        }
+        // 申请时指定了会诊医师：只有他能接诊。否则邀请只发给了 A，结论却由 B 写，收件人与责任人对不上
+        if (entity.getDoctorId() != null && entity.getDoctorId() > 0
+                && !Objects.equals(entity.getDoctorId(), doctorId)) {
+            throw new BusinessException(400, "该会诊已指定会诊医师，请由指定医师接诊");
+        }
         LocalDateTime now = TimeUtil.nowSeconds();
         String doctorName = operatorUser.getRealName();
 
@@ -326,8 +339,12 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
         entity.setAcceptTime(now);
         entity.setAcceptDoctorId(doctorId);
         entity.setAcceptDoctorName(doctorName);
-        // 接诊即确定实际会诊医生：申请时指定的（或 0=未指定）在这里被真实的人覆盖
-        entity.setDoctorId(doctorId);
+        // 未指定会诊医师（科间/全院）时，实际接诊人就是会诊医师，回填一次；
+        // 申请时已指定（科内会诊指定上级医师/科主任）则保留指定，实际接诊人只记 accept_doctor_id——
+        // 两列各有各的语义，覆盖掉就再也查不出「指定 A、B 接了」
+        if (entity.getDoctorId() == null || entity.getDoctorId() <= 0) {
+            entity.setDoctorId(doctorId);
+        }
         if (TextUtil.hasText(dto.getRemark())) {
             entity.setRemark(dto.getRemark());
         }
@@ -366,6 +383,14 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
         if (!Objects.equals(ConsultationStatusEnum.ACCEPTED.getCode(), entity.getConsultStatus())) {
             throw new BusinessException(400, "会诊 " + entity.getConsultationNo() + " 当前状态为「"
                     + ConsultationStatusEnum.getLabelOrUnknown(entity.getConsultStatus()) + "」，不能重复完成");
+        }
+        // 结论只能由接诊医师本人落：谁接谁负责，同科室同事也不能替别人写会诊意见
+        CurrentUser operatorUser = UserUtils.getCurrentUser();
+        if (operatorUser != null && entity.getAcceptDoctorId() != null
+                && !Objects.equals(entity.getAcceptDoctorId(), operatorUser.getEmployeeId())) {
+            throw new BusinessException(400, "该会诊由「"
+                    + (entity.getAcceptDoctorName() == null ? "他人" : entity.getAcceptDoctorName())
+                    + "」接诊，只能由接诊医师填写结论");
         }
 
         LocalDateTime now = TimeUtil.nowSeconds();
@@ -575,8 +600,16 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
         // 营养工作台按类别并集会把发到别科的会诊也列出来，这里不同步收口就必然出现死按钮
         boolean receiving = deptScopeService.canAccessDept(vo.getToDeptId());
         boolean applying = deptScopeService.canAccessDept(vo.getFromDeptId());
-        vo.setCanAccept(pending && receiving);
-        vo.setCanFinish(accepted && receiving);
+        CurrentUser me = UserUtils.getCurrentUser();
+        Long meId = me == null ? null : me.getEmployeeId();
+        // 科内会诊指定了会诊医师：只有该医师能接诊，同科室其他人不出现"接诊"；
+        // 未指定（科间/全院）保持全科室可接，但申请人本人不能接自己的单（accept 侧同样拒）
+        boolean designatedToMe = vo.getDoctorId() == null || vo.getDoctorId() <= 0
+                || Objects.equals(vo.getDoctorId(), meId);
+        boolean notApplicant = meId == null || !Objects.equals(vo.getApplyDoctorId(), meId);
+        vo.setCanAccept(pending && receiving && designatedToMe && notApplicant);
+        // 结论只能由接诊医师本人写：同科室其他人拿到"完成"按钮，点了必被拒
+        vo.setCanFinish(accepted && receiving && meId != null && Objects.equals(vo.getAcceptDoctorId(), meId));
         vo.setCanEdit(pending && applying);
         vo.setCanCancel(pending && (applying || receiving));
 
@@ -657,6 +690,31 @@ public class InpatientConsultationServiceImpl extends ServiceImpl<BizConsultatio
      * <p>只按「申请方或受邀方」放行会让申请医生接诊自己发出去的会诊 —— 病历上会留一个
      * 自己请自己会诊的结论，责任链断在这里。
      */
+    /**
+     * 科内会诊必须落到具体医师：请的是本科上级医师或专业组，不是全科广播。
+     *
+     * <p>同时挡「自己请自己」——同一人申请又接诊，病历上会留一条没有会诊方的结论。
+     * 医师必须属申请科室（会诊科室 = 申请科室由上一段的范围校验保证）。
+     */
+    private void assertInDeptConsultDoctor(Integer consultType, Long doctorId, Long applyDoctorId, Long fromDeptId) {
+        if (!Objects.equals(ConsultScopeEnum.IN_DEPT.getCode(), consultType)) {
+            return;
+        }
+        if (doctorId == null || doctorId <= 0) {
+            throw new BusinessException(400, "科内会诊必须指定会诊医师（本科上级医师或专业组）");
+        }
+        if (Objects.equals(doctorId, applyDoctorId)) {
+            throw new BusinessException(400, "不能指定本人为会诊医师");
+        }
+        EmployeeBriefVO doctor = systemFacadeService.findEmployee(doctorId);
+        if (doctor == null || !Objects.equals(EnableStatusEnum.ENABLED.getCode(), doctor.getStatus())) {
+            throw new BusinessException(400, "指定的会诊医师不存在或已停用");
+        }
+        if (!Objects.equals(doctor.getDeptId(), fromDeptId)) {
+            throw new BusinessException(400, "科内会诊的会诊医师必须属于本科室");
+        }
+    }
+
     private void assertReceivingAccessible(BizConsultation entity) {
         if (!deptScopeService.canAccessDept(entity.getToDeptId())) {
             throw new BusinessException(403, "只有会诊科室「" + deptNameOf(entity.getToDeptId())

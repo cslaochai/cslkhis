@@ -38,4 +38,24 @@ public class InpatientPageQueryDTO extends PageParam {
      * 前端传什么都必须忽略（listPage 入口先置 null 再收口）。受限且未传 deptId 时非空。
      */
     private List<Long> scopeDeptIds;
+
+    /**
+     * 科室子树集合（父科室按子病区/子科室聚合时由服务端填充）。
+     */
+    private List<Long> deptIds;
+
+    /**
+     * 是否按当前医师的主管/医疗组归属过滤。
+     */
+    private Boolean careOnly;
+
+    /**
+     * 归属过滤的入院医生ID（admit_doctor_id 快照兜底）。
+     */
+    private Long careDoctorId;
+
+    /**
+     * 归属过滤的住院ID集合（管床团队关系）。
+     */
+    private List<Long> careAdmissionIds;
 }

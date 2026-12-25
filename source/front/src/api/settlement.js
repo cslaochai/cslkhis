@@ -50,3 +50,13 @@ export function getInsuranceSettlementStats() {
 export function getInsuranceSettlementDetailVO(settlementId) {
   return request.get('/charge/settlement/getDetailById', {params: {id: settlementId}})
 }
+
+// 对账差异台账分页（账期 + 处理状态 + 差异类型 + 单号）
+export function getReconcileDiffList(params) {
+  return request.get('/charge/settlement/diffListPage', {params})
+}
+
+// 对账差异逐笔处理（1-已补传 2-已冲正 3-无需处理）
+export function handleReconcileDiff(data) {
+  return request.post('/charge/settlement/handleDiff', data)
+}

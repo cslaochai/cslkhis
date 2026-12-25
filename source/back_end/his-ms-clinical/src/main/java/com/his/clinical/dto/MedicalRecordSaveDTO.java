@@ -285,8 +285,8 @@ public class MedicalRecordSaveDTO {
         private Integer prescriptionType;
 
         /**
-         * 慢病长处方（M1）：true 时服务端校验患者存在已认定的慢病档案，
-         * 且用药天数 ≤ 90；不满足直接拒绝开方。
+         * 慢病长处方（M1）：true 时服务端校验患者存在已认定的慢病档案、
+         * 本次诊断命中该病种、用药天数 1~84；不满足直接拒绝开方。
          */
         private Boolean isLongPrescription;
 

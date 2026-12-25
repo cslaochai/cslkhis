@@ -26,6 +26,7 @@ SOURCE ./sys_infectious_disease.sql;
 SOURCE ./sys_inspection_item.sql;
 SOURCE ./sys_laboratory_item.sql;
 SOURCE ./sys_laboratory_item_detail.sql;
+SOURCE ./sys_long_rx_disease.sql;
 SOURCE ./sys_patient_tag.sql;
 SOURCE ./sys_price_change_history.sql;
 SOURCE ./sys_single_disease.sql;

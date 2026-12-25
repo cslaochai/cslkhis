@@ -101,6 +101,11 @@ public class InpatientVO {
     private Long doctorId;
 
     /**
+     * 当前登录医师是否可处理该患者医嘱（仅医生站列表填充；前端显隐用，后端写操作另行鉴权）
+     */
+    private Boolean writable;
+
+    /**
      * 入院时间
      */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")

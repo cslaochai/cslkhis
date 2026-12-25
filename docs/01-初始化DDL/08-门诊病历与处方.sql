@@ -126,7 +126,7 @@ CREATE TABLE `biz_medical_record` (
   `diagnosis_code` varchar(100) COMMENT '诊断编码',
   `diagnosis_name` varchar(500) COMMENT '诊断名称',
   `treatment_plan` text COMMENT '处理意见',
-  `record_status` tinyint COMMENT '病历状态（1-草稿 2-已提交 3-已归档 4-已作废）',
+  `record_status` tinyint COMMENT '病历状态（1-草稿 2-已提交 3-已归档 4-已作废 5-待整改）',
   `review_status` tinyint COMMENT '审核状态（0-待提交 1-待审核 2-审核通过 3-审核驳回）',
   `review_by` varchar(64) COMMENT '审核人',
   `review_time` datetime COMMENT '审核时间',

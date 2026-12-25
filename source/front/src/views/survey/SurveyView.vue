@@ -128,20 +128,20 @@
 
           <section class="panel mt-4">
             <header class="panel-head">
-              <span class="panel-title">按日答卷</span>
-              <span class="panel-hint">近 30 天，柱高为答卷数，柱下为「答卷数 / 百分制均分」</span>
+              <span class="panel-title">按日发放</span>
+              <span class="panel-hint">近 30 天，柱高为发放数，柱下为回收率</span>
             </header>
             <div v-if="(stat?.byDay || []).length" class="day-chart">
               <div v-for="d in stat.byDay" :key="d.name" class="day-col"
-                   :title="`${d.name}　答卷 ${d.count} 份　均分 ${d.avgScore ?? '—'}`">
+                   :title="`${d.name}　发放 ${d.count} 份　回收率 ${d.rate ?? 0}%`">
                 <div class="day-bar-wrap">
-                  <i :class="['day-bar', scoreTone(d.avgScore)]" :style="{height: dayBarH(d.count) + '%'}"/>
+                  <i :class="['day-bar', dayBarTone(d.rate)]" :style="{height: dayBarH(d.count) + '%'}"/>
                 </div>
-                <span class="day-count">{{ d.count }}<em>/ {{ d.avgScore ?? '—' }}</em></span>
+                <span class="day-count">{{ d.rate ?? 0 }}<em>%</em></span>
                 <span class="day-date">{{ String(d.name).slice(5) }}</span>
               </div>
             </div>
-            <div v-else class="panel-empty">所选区间没有答卷</div>
+            <div v-else class="panel-empty">所选区间没有发放记录</div>
           </section>
         </el-tab-pane>
 
@@ -603,7 +603,12 @@ const kpiSub = computed(() => {
     {key: 'disputed', label: '已转投诉', value: s.disputedCount ?? 0, isRisk: true},
   ];
 });
-/** 按日柱高：相对区间内最大答卷数，最低留 4% 让空日也可见 */
+/** 按日柱色：回收率 ≥70 主色，60~70 橙，<60 红（与 .day-bar 的 is-warn/is-danger 同名） */
+const dayBarTone = (v) => {
+  const n = Number(v) || 0;
+  return n < 60 ? 'is-danger' : n < 70 ? 'is-warn' : '';
+};
+/** 按日柱高：相对区间内最大发放数，最低留 4% 让空日也可见 */
 const dayBarH = (v) => {
   const max = Math.max(...(stat.value?.byDay || []).map((d) => Number(d.count) || 0), 1);
   return Math.max(4, Math.round((Number(v) || 0) / max * 100));
@@ -1264,7 +1269,7 @@ const opActions = (row) => [
 }
 
 .day-count em {
-  margin-left: 3px;
+  margin-left: 0;
   font-style: normal;
   color: #a8b0bd;
 }

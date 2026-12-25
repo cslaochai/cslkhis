@@ -54,58 +54,71 @@
       <p v-if="loadError" class="board-empty">公告数据加载失败：{{ loadError }}</p>
       <p v-else-if="!roomGroups.length && !loading" class="board-empty">今日无排台手术</p>
 
-      <div v-else class="room-grid">
-        <article
-            v-for="room in roomGroups"
-            :key="room.key"
-            :class="['room-tile', 'is-' + room.tone]"
-        >
-          <header class="tile-head">
-            <div class="tile-no">
-              <b>{{ room.no || '—' }}</b>
-              <small v-if="room.no">号间</small>
+      <div v-else class="board-scroll">
+        <div class="matrix" :style="{'--cols': roomGroups.length}">
+          <!-- 列头 = 手术间（01…20），顺序取主数据 sortOrder；横滚时列头跟着走 -->
+          <div
+              v-for="room in roomGroups"
+              :key="'head-' + room.key"
+              :class="['col-head', 'is-' + room.tone]"
+          >
+            <div class="ch-line">
+              <b class="ch-no">{{ room.no || '—' }}</b>
+              <small v-if="room.no" class="ch-unit">号间</small>
+              <em :class="['ch-badge', 'badge-' + room.tone]">{{ room.badgeText }}</em>
             </div>
-            <p class="tile-loc">{{ room.location || (room.unregistered ? '未登记手术间' : '位置未填') }}</p>
-            <em :class="['tile-badge', 'badge-' + room.tone]">{{ room.badgeText }}</em>
-          </header>
-
-          <p v-if="room.total" class="tile-counts">
-            <span>今日 <b>{{ room.total }}</b></span>
-            <span class="tc-run">进行中 <b>{{ room.running }}</b></span>
-            <span class="tc-done">已完成 <b>{{ room.done }}</b></span>
-            <span class="tc-wait">待开始 <b>{{ room.pending }}</b></span>
-          </p>
-          <p v-else class="tile-counts tile-counts--none">今日未排台</p>
-
-          <div class="tile-body">
-            <template v-if="room.focus">
-              <p class="focus-label">{{ room.focusLabel }}</p>
-              <div class="focus-line">
-                <span class="focus-time">{{ room.focus.timeText }}</span>
-                <span class="focus-name">{{ room.focus.patientName }}</span>
-                <em v-if="room.focus.isEmergency === 1" class="focus-tag">急诊</em>
-                <span class="focus-sex">{{ room.focus.genderText }}{{ room.focus.age ? ' · ' + room.focus.age + '岁' : '' }}</span>
-              </div>
-              <p class="focus-op">{{ room.focus.plannedOperationName || '术式未填写' }}</p>
-              <p class="focus-sub">
-                术者 {{ room.focus.surgeonName || '待定' }} · 麻醉 {{ room.focus.anesthetistName || '待派' }}
-                <template v-if="room.focus.anesthesiaTypeText"> · {{ room.focus.anesthesiaTypeText }}</template>
-              </p>
-              <div v-if="room.focus.running" class="run-bar">
-                <div class="run-bar-track">
-                  <i :class="{'is-over': room.focus.bar.over}" :style="{width: room.focus.bar.pct + '%'}"></i>
-                </div>
-                <span :class="{'is-over': room.focus.bar.over}">{{ room.focus.bar.text }}</span>
-              </div>
-            </template>
-            <p v-else class="tile-idle">空闲待用</p>
+            <p class="ch-loc">{{ room.location || (room.unregistered ? '未登记手术间' : '位置未填') }}</p>
+            <p v-if="room.remark" class="ch-note">{{ room.remark }}</p>
+            <p v-if="room.total" class="ch-counts">
+              今日 <b>{{ room.total }}</b> 台
+              <span class="cc-done">完成 <b>{{ room.done }}</b></span>
+              <span v-if="room.running" class="cc-run">台上 <b>{{ room.running }}</b></span>
+              <span v-else class="cc-wait">待做 <b>{{ room.pending }}</b></span>
+            </p>
+            <p v-else class="ch-counts is-none">{{ room.idleText }}</p>
           </div>
 
-          <footer v-if="room.footText" class="tile-foot">
-            <span class="foot-next" :class="{muted: room.footMuted}">{{ room.footText }}</span>
-            <span v-if="room.span" class="foot-span">{{ room.span }}</span>
-          </footer>
-        </article>
+          <!-- 列体 = 该间今天的台次，按计划开始时间从上往下排 -->
+          <div
+              v-for="room in roomGroups"
+              :key="'body-' + room.key"
+              :class="['col-body', 'is-' + room.tone]"
+          >
+            <article
+                v-for="c in room.cards"
+                :key="c.id"
+                :class="['case', 'is-' + caseTone(c)]"
+                role="button"
+                tabindex="0"
+                @click="openCase(c, room)"
+                @keydown.enter="openCase(c, room)"
+            >
+              <div class="case-top">
+                <span class="case-time">{{ c.timeText }}</span>
+                <em :class="['case-state', 'st-' + caseTone(c)]">{{ caseLabel(c) }}</em>
+              </div>
+              <p class="case-name">
+                {{ c.patientName || '姓名未填' }}
+                <span class="case-sex">{{ c.genderText }}{{ c.age ? ' · ' + c.age + '岁' : '' }}</span>
+                <em v-if="c.isEmergency === 1" class="case-emg">急诊</em>
+              </p>
+              <p class="case-op" :title="c.plannedOperationName || ''">{{ c.plannedOperationName || '术式未填写' }}</p>
+              <p class="case-sub">
+                <span>术者 <b>{{ c.surgeonName || '待定' }}</b></span>
+                <span class="case-extra">助 <b>{{ personNames(c.assistantName) || '待排' }}</b></span>
+              </p>
+              <p class="case-sub">麻醉 <b>{{ c.anesthetistName || '待派' }}</b></p>
+              <p class="case-sub">护理 <b>{{ nurseLine(c) }}</b></p>
+              <div v-if="c.running && c.bar" class="run-bar">
+                <div class="run-bar-track">
+                  <i :class="{'is-over': c.bar.over}" :style="{width: c.bar.pct + '%'}"></i>
+                </div>
+                <span :class="{'is-over': c.bar.over}">{{ c.bar.text }}</span>
+              </div>
+            </article>
+            <p v-if="!room.cards.length" class="col-idle">空闲待用</p>
+          </div>
+        </div>
       </div>
     </main>
 
@@ -118,6 +131,79 @@
         <li v-if="unfinished.length > 6" class="more">等 {{ unfinished.length }} 条，详见手术申请列表</li>
       </ul>
     </footer>
+
+    <!-- 台次详情：家属/同事在屏上点某台看这台是谁做、谁麻、谁巡回谁洗手，屏本身放不下这些 -->
+    <el-dialog
+        v-model="detailOpen"
+        :title="detail ? '台次详情 · ' + (detail.roomName || '未排间') : '台次详情'"
+        width="780px"
+        top="6vh"
+        append-to-body
+        class="or-case-dialog"
+    >
+      <div v-if="detail" class="dt">
+        <div class="dt-head">
+          <b class="dt-pname">{{ detail.patientName || '姓名未填' }}</b>
+          <span class="dt-sex">{{ detail.genderText }}{{ detail.age ? ' · ' + detail.age + '岁' : '' }}</span>
+          <em :class="['dt-state', 'st-' + detail.tone]">{{ detail.stateText }}</em>
+          <em v-if="detail.isEmergency === 1" class="dt-emg">急诊</em>
+          <span class="dt-slot">{{ detail.timeText }}</span>
+        </div>
+
+        <div class="dt-block">
+          <div class="dt-line">
+            <label>术式</label>
+            <span class="dt-strong">{{ detail.actualOperationName || detail.plannedOperationName || '未填写' }}
+              <i v-if="detail.plannedOperationCode" class="dt-code">{{ detail.plannedOperationCode }}</i>
+            </span>
+          </div>
+          <div class="dt-line">
+            <label>术前诊断</label>
+            <span>{{ detail.preopDiagnosis || '未填写' }}</span>
+          </div>
+          <div class="dt-line">
+            <label>级别</label>
+            <span>
+              {{ detail.operationLevelText || '—' }}
+              <i class="dt-sep">|</i>{{ detail.anesthesiaTypeText || '麻醉方式未填' }}
+              <i class="dt-sep">|</i>{{ detail.incisionLevelText || '切口未分级' }}
+            </span>
+          </div>
+        </div>
+
+        <div class="dt-team">
+          <div class="dt-member is-lead">
+            <label>主刀</label>
+            <b>{{ detail.surgeonName || '待定' }}</b>
+          </div>
+          <div class="dt-member">
+            <label>助手（一助/二助）</label>
+            <b>{{ assistantNames || '待排' }}</b>
+          </div>
+          <div class="dt-member">
+            <label>麻醉医师</label>
+            <b>{{ detail.anesthetistName || '待派' }}</b>
+          </div>
+          <div class="dt-member">
+            <label>巡回护士</label>
+            <b>{{ detail.circulatingNurseName || '待派' }}</b>
+          </div>
+          <div class="dt-member">
+            <label>器械护士（洗手）</label>
+            <b>{{ detail.scrubNurseName || '待派' }}</b>
+          </div>
+        </div>
+
+        <div class="dt-block dt-block--sub">
+          <div class="dt-line"><label>来源</label><span>{{ detail.applyDeptName || '—' }}{{ detail.applyWardName ? ' · ' + detail.applyWardName : '' }}{{ detail.applyBedNo ? ' · ' + detail.applyBedNo + ' 床' : '' }}</span></div>
+          <div class="dt-line"><label>申请医师</label><span>{{ detail.applyDoctorName || '—' }}</span></div>
+          <div class="dt-line"><label>手术间</label><span>{{ detail.roomName || '未排间' }}{{ detail.roomLocation ? ' · ' + detail.roomLocation : '' }}</span></div>
+          <div class="dt-line"><label>实际时间</label><span>{{ actualTimeText }}</span></div>
+          <div class="dt-line"><label>排台</label><span>{{ detail.scheduleDoctorName || '—' }}{{ detail.scheduleTime ? ' · ' + shortTime(detail.scheduleTime) : '' }}</span></div>
+          <div class="dt-line"><label>审批</label><span>{{ detail.approvalStatusText || '—' }}{{ detail.approverName ? ' · ' + detail.approverName : '' }}</span></div>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -191,6 +277,15 @@ const isDone = (row) => !!row.operationEndTime || row.operationStatus === STATUS
 const isRunning = (row) => !!row.operationStartTime && !row.operationEndTime && !isDone(row);
 const isCancelled = (row) => row.operationStatus === STATUS_CANCELLED;
 
+/** 单张台次卡的状态口径：已取消 > 已完成 > 手术中 > 待开始 */
+const caseTone = (c) => (c.cancelled ? 'cancel' : c.done ? 'done' : c.running ? 'run' : 'wait');
+const CASE_LABELS = {run: '手术中', wait: '待开始', done: '已完成', cancel: '已取消'};
+/** 计划点过了 10 分钟还没开台：写「延误」而不是一直挂「待开始」——前者是现状，后者像排错了 */
+const caseLabel = (c) => {
+  if (caseTone(c) === 'wait' && c.startTs && nowTs.value - c.startTs >= 10 * 60_000) return '延误';
+  return CASE_LABELS[caseTone(c)];
+};
+
 /** 间号：从「12号手术间」里取数字，屏幕上一律两位对齐（01、02…20） */
 const roomNo = (name) => {
   const m = /(\d+)/.exec(name || '');
@@ -232,6 +327,8 @@ const roomGroups = computed(() => {
         key: name,
         roomName: name,
         location: '',
+        remark: '',
+        idleText: '今日未排台',
         sortOrder: null,
         unregistered: false,
         total: 0,
@@ -249,6 +346,10 @@ const roomGroups = computed(() => {
     const g = ensure(r.roomName);
     g.location = r.location || '';
     g.sortOrder = typeof r.sortOrder === 'number' ? r.sortOrder : null;
+    // 主数据备注（洁净级别/负压）直接上屏：20 号间是负压间，白天不排择期，
+    // 空着不是"漏排"，家属区看到「夜间值班」才不会以为手术被取消了。
+    g.remark = r.remark || '';
+    if (/负压/.test(g.remark)) g.idleText = '夜间值班 · 白天不排择期';
   }
 
   for (const row of todayRows.value) {
@@ -275,31 +376,13 @@ const roomGroups = computed(() => {
     g.running = live.filter(c => c.running).length;
     g.pending = Math.max(0, g.total - g.done - g.running);
 
+    // 台上那台单独挂进度条；列里每张台次卡自己讲自己的时间与状态，不再做「本间焦点大卡」
+    for (const c of g.cards) {
+      if (c.running) c.bar = barOf(c);
+    }
+
     const current = live.find(c => c.running) || null;
     const next = live.find(c => !c.done && !c.running) || null;
-    const last = live[live.length - 1] || null;
-
-    // 一块牌子只讲一件事：台上那台最大，没有台上的就讲下一台，都做完了就报最后一台
-    g.focus = current || next || last;
-    g.focusLabel = current ? '手术进行中' : next ? '下一台' : last ? '今日最后一台' : '';
-    if (current) current.bar = barOf(current);
-
-    // 底条只讲「聚焦这台之后」的事，不跟大块重复：
-    // 台上那台在跑 → 报下一台；大块本身就是下一台 → 报后面还剩几台；全做完了 → 报收工
-    if (current) {
-      g.footText = next ? `下一台 ${next.timeText} · ${next.patientName}` : '今日待开始台次已排完';
-      g.footMuted = !next;
-    } else if (next) {
-      const rest = g.pending - 1;
-      g.footText = rest > 0 ? `其后还有 ${rest} 台待开始` : '本间今日最后一台';
-      g.footMuted = rest <= 0;
-    } else if (g.done > 0) {
-      g.footText = `今日 ${g.total} 台已全部完成`;
-      g.footMuted = true;
-    } else {
-      g.footText = '';
-      g.footMuted = true;
-    }
 
     // 状态：有台上的就是「手术中」，还有下一台的是「等待中」，排过台且都做完的是「已完成」，其余「空闲」
     if (current) {
@@ -316,10 +399,6 @@ const roomGroups = computed(() => {
       g.badgeText = '空闲';
     }
 
-    const first = live[0];
-    g.span = first && last
-        ? `${hhmm(first.plannedStartTime)}–${hhmm(last.plannedEndTime)}`
-        : '';
     g.no = roomNo(g.roomName);
     g.rank = roomRank(g);
   }
@@ -340,6 +419,50 @@ const stats = computed(() => {
 const roomCount = computed(() => (roomList.value.length || roomGroups.value.filter(r => !r.unregistered).length || 0));
 const inUseCount = computed(() => roomGroups.value.filter(r => r.total > 0).length);
 const progressPct = computed(() => (stats.value.total ? Math.round((stats.value.done / stats.value.total) * 100) : 0));
+
+// ---------- 台次详情弹框 ----------
+// 屏上每张卡只放得下患者、术式、术者、麻醉；家属最常问的是「谁给我做、谁是麻醉、
+// 谁在手术间里转」，这些字段列表接口本来就带回来了，点开就地展示，不再跳手术申请列表。
+const detailOpen = ref(false);
+const detail = ref(null);
+
+/** 点开时把卡片状态、间位置一起带上：卡片是排台的快照，15 秒后 load 会换新对象 */
+function openCase(card, room) {
+  detail.value = {
+    ...card,
+    roomName: room?.roomName || card.operationRoom || '',
+    roomLocation: room?.location || '',
+    stateText: caseLabel(card),
+    tone: caseTone(card),
+  };
+  detailOpen.value = true;
+}
+
+/** 助手只存了 id 串与姓名字串，姓名字串里多人用「、」分隔 */
+const personNames = (raw) => {
+  if (!raw) return '';
+  return String(raw).split(/[、,，]/).map(s => s.trim()).filter(Boolean).join('、');
+};
+
+const assistantNames = computed(() => personNames(detail.value?.assistantName));
+
+const nurseLine = (row) => [
+  `巡回 ${row?.circulatingNurseName || '待派'}`,
+  `器械 ${row?.scrubNurseName || '待派'}`
+].join(' / ');
+
+/** 时刻只到分钟：屏上不需要秒，秒会让同一台在两次刷新间看起来变了个时间 */
+const shortTime = (text) => (text ? String(text).replace('T', ' ').slice(0, 16) : '');
+
+const actualTimeText = computed(() => {
+  const d = detail.value;
+  if (!d) return '未开台';
+  const start = shortTime(d.operationStartTime);
+  const end = shortTime(d.operationEndTime);
+  if (start && end) return `${start} — ${end.slice(11)}`;
+  if (start) return `${start} 开始，未结束`;
+  return '未开台';
+});
 
 async function load({silent = false} = {}) {
   if (!silent) {
@@ -417,16 +540,19 @@ onUnmounted(() => {
 
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  /* 工作区内按页面可视高度铺满；墙屏直开在下面改回整屏 */
-  min-height: calc(100vh - var(--his-header-h) - 24px);
-  padding: 16px 20px 18px;
+  gap: 10px;
+  /* 整块按可视高度定死，滚动条只出现在台次区，页头和列头永远可见 */
+  height: calc(100vh - var(--his-header-h, 0px) - 24px);
+  min-height: 480px;
+  overflow: hidden;
+  padding: 14px 20px 16px;
   color: var(--ink);
   background: #EEF2F7;
 }
 
 .board.board--wall {
-  min-height: 100vh;
+  height: 100vh;
+  min-height: 0;
 }
 
 .board-head {
@@ -502,36 +628,39 @@ onUnmounted(() => {
 }
 
 .kpi-row {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(220px, 1.4fr);
-  gap: 10px;
-}
-
-.kpi {
-  padding: 8px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 22px;
+  padding: 7px 14px;
   background: #FFFFFF;
   border: 1px solid var(--line);
   border-radius: 10px;
   box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
 }
 
+.kpi {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
 .kpi span {
-  display: block;
   font-size: 12px;
   color: var(--ink-3);
 }
 
 .kpi b {
-  font-size: 26px;
+  font-size: 19px;
   font-weight: 700;
-  line-height: 1.25;
+  line-height: 1.2;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
 
 .kpi b em {
   margin-left: 2px;
-  font-size: 14px;
+  font-size: 12px;
   font-style: normal;
   font-weight: 500;
   color: var(--ink-3);
@@ -542,25 +671,28 @@ onUnmounted(() => {
 .kpi--wait b { color: var(--wait); }
 
 .kpi--progress {
+  flex: 1;
+  min-width: 220px;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
+  align-items: center;
+  gap: 12px;
 }
 
 .bar-head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  gap: 6px;
+  flex: none;
 }
 
 .bar-head b {
-  font-size: 18px;
+  font-size: 14px;
   color: var(--brand);
 }
 
 .bar {
-  height: 8px;
+  flex: 1;
+  height: 6px;
   overflow: hidden;
   background: #E7EDF4;
   border-radius: 99px;
@@ -575,163 +707,237 @@ onUnmounted(() => {
 }
 
 .board-main {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
-}
-
-.room-grid {
-  /* 二十个手术间按屏宽自适应，一屏尽量铺全，不用滑屏找间号 */
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 12px;
-  align-content: start;
-}
-
-.room-tile {
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  background: #FFFFFF;
-  border: 1px solid var(--line);
-  border-left: 4px solid #D8DFE8;
+}
+
+/* 一条滚动容器同时管横纵：列头 sticky 在顶部，往下滚看得见间号，往右滚一起走 */
+.board-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  background: #FFFFFF;
 }
 
-.room-tile.is-run {
-  border-left-color: var(--run);
-  box-shadow: 0 0 0 1px rgba(14, 148, 136, .18), 0 2px 8px rgba(14, 148, 136, .12);
+.board-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
 }
 
-.room-tile.is-wait { border-left-color: #E4A33B; }
-.room-tile.is-done { border-left-color: #94A3B8; }
-
-.room-tile.is-idle {
-  border-left-color: #D8DFE8;
-  border-style: dashed;
-  background: #FAFCFE;
+.board-scroll::-webkit-scrollbar-thumb {
+  background: #C3CDDA;
+  border: 2px solid #EEF2F7;
+  border-radius: 6px;
 }
 
-.tile-head {
+.board-scroll::-webkit-scrollbar-track {
+  background: #EEF2F7;
+}
+
+.matrix {
+  display: grid;
+  grid-auto-flow: row;
+  grid-template-columns: repeat(var(--cols, 20), 252px);
+  /* 列头一行按内容，台次区吃满剩余高度：空间也留一条到底的车道，不出现半截白块 */
+  grid-template-rows: auto 1fr;
+  align-items: stretch;
+  min-width: min-content;
+  min-height: 100%;
+}
+
+.board--wall .matrix {
+  grid-template-columns: repeat(var(--cols, 20), 280px);
+}
+
+.col-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px 6px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: #F4F7FB;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
-.tile-no {
+.col-head.is-run { background: #EAF8F6; }
+.col-head.is-wait { background: #FDF6E9; }
+
+.ch-line {
   display: flex;
   align-items: baseline;
-  gap: 2px;
-  min-width: 44px;
-  color: var(--ink);
+  gap: 3px;
 }
 
-.tile-no b {
-  font-size: 26px;
+.ch-no {
+  font-size: 22px;
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   letter-spacing: -1px;
+  color: var(--ink);
 }
 
-.tile-no small {
+.ch-unit {
   font-size: 11px;
   color: var(--ink-3);
 }
 
-.tile-loc {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--ink-3);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.tile-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  padding: 0 12px 7px;
-  font-size: 11px;
-  color: #8A99AC;
-  border-bottom: 1px solid #F1F5F9;
-}
-
-.tile-counts b {
-  font-size: 13px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-2);
-}
-
-.tile-counts .tc-run b { color: var(--run); }
-.tile-counts .tc-done b { color: #64748B; }
-.tile-counts .tc-wait b { color: var(--wait); }
-
-.tile-counts--none { color: #A9B6C6; }
-
-.tile-badge {
+.ch-badge {
+  margin-left: auto;
   flex: none;
-  padding: 2px 8px;
+  padding: 1px 7px;
   font-size: 11px;
   font-style: normal;
   font-weight: 600;
   color: #64748B;
-  background: #F1F5F9;
+  background: #FFFFFF;
   border-radius: 99px;
 }
 
 .badge-run { color: #0B7C72; background: #D5F5F0; }
 .badge-wait { color: #9A5B06; background: #FDF0DA; }
 .badge-done { color: #51607A; background: #EDF1F6; }
-.badge-idle { color: #8A99AC; background: #F4F7FA; }
+.badge-idle { color: #8A99AC; background: #FFFFFF; }
 
-.tile-body {
-  flex: 1;
-  padding: 10px 12px 8px;
+.ch-loc {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.focus-label {
+.ch-note {
+  overflow: hidden;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: .5px;
-  color: var(--ink-3);
+  color: #8A99AC;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.is-run .focus-label { color: var(--run); }
-.is-wait .focus-label { color: var(--wait); }
-
-.focus-line {
+.ch-counts {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-top: 2px;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: 11px;
+  color: #8A99AC;
 }
 
-.focus-time {
-  font-size: 15px;
-  font-weight: 600;
+.ch-counts b {
+  font-size: 12px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
 
-.focus-name {
-  font-size: 20px;
+.ch-counts .cc-run b { color: var(--run); }
+.ch-counts .cc-wait b { color: var(--wait); }
+.ch-counts.is-none { color: #A9B6C6; }
+
+.col-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  min-height: 132px;
+  background: #FAFCFE;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.col-idle {
+  padding: 30px 0;
+  font-size: 13px;
+  text-align: center;
+  color: #A9B6C6;
+}
+
+.case {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px 10px;
+  background: #FFFFFF;
+  border: 1px solid #E4EBF3;
+  border-left: 3px solid #D8DFE8;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: box-shadow .15s ease, transform .15s ease;
+}
+
+.case:hover,
+.case:focus-visible {
+  outline: none;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .12);
+  transform: translateY(-1px);
+}
+
+.case.is-run {
+  border-left-color: var(--run);
+  box-shadow: 0 0 0 1px rgba(14, 148, 136, .16);
+}
+
+.case.is-wait { border-left-color: #E4A33B; }
+.case.is-done { border-left-color: #94A3B8; background: #F7F9FC; }
+.case.is-cancel { border-left-color: #E3C7C7; background: #FBF8F8; opacity: .72; }
+
+.case-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.case-time {
+  font-size: 14px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.case-state {
+  flex: none;
+  padding: 1px 7px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  border-radius: 99px;
+}
+
+.st-run { color: #0B7C72; background: #D5F5F0; }
+.st-wait { color: #9A5B06; background: #FDF0DA; }
+.st-done { color: #51607A; background: #EDF1F6; }
+.st-cancel { color: #8A99AC; background: #F1F1F1; }
+
+.case-name {
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: .2px;
   color: var(--ink);
 }
 
-.focus-sex {
+.case-sex {
+  margin-left: 3px;
   font-size: 12px;
+  font-weight: 400;
   color: var(--ink-3);
 }
 
-.focus-tag {
-  padding: 0 5px;
-  font-size: 11px;
+.case-emg {
+  margin-left: 4px;
+  padding: 0 4px;
+  font-size: 10px;
   font-style: normal;
   font-weight: 600;
   color: #B91C1C;
@@ -739,34 +945,46 @@ onUnmounted(() => {
   border-radius: 3px;
 }
 
-.focus-op {
-  margin-top: 2px;
+.case-op {
+  display: -webkit-box;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
   color: var(--ink-2);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
-.focus-sub {
-  margin-top: 4px;
+.case-sub {
   overflow: hidden;
-  font-size: 12px;
+  font-size: 12.5px;
+  line-height: 1.4;
   color: #64748B;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
+.case-sub b {
+  margin-left: 2px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.case-extra {
+  margin-left: 10px;
+}
+
 .run-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 6px;
+  margin-top: 5px;
 }
 
 .run-bar-track {
   flex: 1;
-  height: 5px;
+  height: 4px;
   overflow: hidden;
   background: #E2E8F0;
   border-radius: 99px;
@@ -784,46 +1002,12 @@ onUnmounted(() => {
 
 .run-bar span {
   flex: none;
-  font-size: 11px;
+  font-size: 10px;
   font-variant-numeric: tabular-nums;
   color: #0B7C72;
 }
 
 .run-bar span.is-over { color: #DC2626; }
-
-.tile-idle {
-  padding: 16px 0;
-  font-size: 13px;
-  text-align: center;
-  color: #A9B6C6;
-}
-
-.tile-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 12px;
-  font-size: 11px;
-  color: #7C8DA3;
-  background: #F8FAFC;
-  border-top: 1px solid #F1F5F9;
-  border-radius: 0 0 8px 0;
-}
-
-.foot-next {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.foot-next.muted { color: #A9B6C6; }
-
-.foot-span {
-  flex: none;
-  font-variant-numeric: tabular-nums;
-  color: #94A3B8;
-}
 
 .board-foot {
   display: flex;
@@ -867,19 +1051,154 @@ onUnmounted(() => {
   text-align: center;
 }
 
-@media (max-width: 1279px) {
-  .kpi-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+@media (max-width: 1023px) {
+  .matrix {
+    grid-template-columns: repeat(var(--cols, 20), 224px);
   }
 }
 
-@media (max-width: 1023px) {
-  .room-grid {
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  }
+/* ---------- 台次详情弹框 ---------- */
+.dt {
+  font-size: 13px;
+  color: var(--ink-2);
+}
 
-  .kpi-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.dt-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dt-pname {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.dt-sex {
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.dt-state {
+  padding: 1px 8px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  border-radius: 99px;
+}
+
+.dt-emg {
+  padding: 1px 6px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  color: #B91C1C;
+  background: #FEE2E2;
+  border-radius: 3px;
+}
+
+.dt-slot {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.dt-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dt-block--sub {
+  gap: 5px;
+  border-bottom: none;
+}
+
+.dt-line {
+  display: flex;
+  gap: 10px;
+  line-height: 1.5;
+}
+
+.dt-line label {
+  flex: none;
+  width: 60px;
+  font-size: 12.5px;
+  color: #8A99AC;
+}
+
+.dt-line span {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  word-break: break-all;
+}
+
+.dt-strong {
+  font-size: 15px !important;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.dt-code {
+  margin-left: 6px;
+  padding: 0 5px;
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 600;
+  color: #51607A;
+  background: #EDF1F6;
+  border-radius: 3px;
+}
+
+.dt-sep {
+  margin: 0 6px;
+  font-style: normal;
+  color: #CFD8E3;
+}
+
+.dt-team {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dt-member {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: #F7F9FC;
+  border-radius: 6px;
+}
+
+.dt-member.is-lead {
+  background: #EAF6F4;
+}
+
+.dt-member label {
+  font-size: 11.5px;
+  color: #8A99AC;
+}
+
+.dt-member b {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.dt-hint {
+  font-size: 12px;
+  color: #A9B6C6;
 }
 </style>
+

@@ -195,73 +195,94 @@
 
       <!-- ============ 页签二：入出科台账 ============ -->
       <el-tab-pane label="入出科台账" name="stays">
-        <div class="flex flex-wrap items-center gap-2 mb-3">
-          <el-input v-model="stayQuery.stayNo" class="w-40" clearable data-testid="icu-st-no" placeholder="入科单号"/>
-          <el-input v-model="stayQuery.patientName" class="w-36" clearable data-testid="icu-st-name"
-                    placeholder="患者姓名"/>
-          <el-date-picker v-model="stayQuery.startDate" class="w-36" placeholder="入科开始" type="date"
-                          value-format="YYYY-MM-DD"/>
-          <el-date-picker v-model="stayQuery.endDate" class="w-36" placeholder="入科结束" type="date"
-                          value-format="YYYY-MM-DD"/>
-          <el-select v-model="stayQuery.careLevel" :fit-input-width="false" class="w-36" clearable
-                     placeholder="监护等级">
-            <el-option v-for="d in dicts.careLevel" :key="d.dictValue" :label="d.dictLabel"
-                       :value="Number(d.dictValue)"/>
-          </el-select>
-          <el-select v-model="stayQuery.status" :fit-input-width="false" class="w-28" clearable placeholder="状态">
-            <el-option v-for="d in dicts.stayStatus" :key="d.dictValue" :label="d.dictLabel"
-                       :value="Number(d.dictValue)"/>
-          </el-select>
-          <el-button :icon="Search" data-testid="icu-st-search" type="primary"
-                     @click="stayQuery.pageNum = 1; loadStay()">查询
-          </el-button>
-          <el-button :icon="Refresh" @click="resetStayQuery">重置</el-button>
-          <el-button v-perm="'ipd:icu:add'" :icon="Plus" data-testid="icu-st-add-btn" type="primary"
-                     @click="openAdmit()">入科登记
-          </el-button>
-        </div>
+        <el-card class="query-card mb-3" shadow="never">
+          <div class="flex items-start justify-between gap-4">
+            <el-form :model="stayQuery" inline @submit.prevent>
+              <el-form-item label="关键字">
+                <el-input v-model="stayQuery.keyword" :prefix-icon="Search" class="!w-56" clearable size="small"
+                          data-testid="icu-st-keyword" placeholder="入科单号 / 患者姓名"
+                          @keyup.enter="searchStay"/>
+              </el-form-item>
+              <el-form-item class="is-daterange" label="入科日期">
+                <el-date-picker v-model="stayQuery.dateRange" end-placeholder="结束日期" range-separator="至"
+                                size="small" start-placeholder="开始日期" type="daterange"
+                                value-format="YYYY-MM-DD"/>
+              </el-form-item>
+              <el-form-item label="监护等级">
+                <el-select v-model="stayQuery.careLevel" :fit-input-width="false" class="!w-36" clearable
+                           placeholder="全部" size="small">
+                  <el-option v-for="d in dicts.careLevel" :key="d.dictValue" :label="d.dictLabel"
+                             :value="Number(d.dictValue)"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item label="状态">
+                <el-select v-model="stayQuery.status" :fit-input-width="false" class="!w-32" clearable placeholder="全部"
+                           size="small">
+                  <el-option v-for="d in dicts.stayStatus" :key="d.dictValue" :label="d.dictLabel"
+                             :value="Number(d.dictValue)"/>
+                </el-select>
+              </el-form-item>
+              <el-form-item>
+                <el-button :icon="Search" data-testid="icu-st-search" size="small" type="primary"
+                           @click="searchStay">查询
+                </el-button>
+                <el-button :icon="Refresh" size="small" @click="resetStayQuery">重置</el-button>
+              </el-form-item>
+            </el-form>
+            <div class="flex shrink-0 items-start">
+              <el-button v-perm="'ipd:icu:add'" :icon="Plus" data-testid="icu-st-add-btn" plain size="small"
+                         type="primary" @click="openAdmit()">入科登记
+              </el-button>
+            </div>
+          </div>
+        </el-card>
 
         <el-table v-loading="stayLoading" :data="stayRows" border data-testid="icu-stay-table" data-fill-table :height="tableMaxHeight">
-          <el-table-column label="入科单号" prop="stayNo" width="170"/>
-          <el-table-column label="患者" width="150">
+          <el-table-column label="入科单号" prop="stayNo" width="160"/>
+          <el-table-column label="患者" width="140">
             <template #default="{ row }">
               <div>{{ row.patientName }}</div>
               <div class="text-xs text-slate-500">{{ row.patientNo }}</div>
             </template>
           </el-table-column>
-          <el-table-column label="来源科室" prop="fromDeptName" show-overflow-tooltip width="120"/>
-          <el-table-column label="ICU 床位" width="110">
-            <template #default="{ row }">{{ row.wardName || '' }} {{ row.bedNo }}</template>
-          </el-table-column>
-          <el-table-column label="监护等级" width="100">
+          <el-table-column label="来源科室" prop="fromDeptName" show-overflow-tooltip width="100"/>
+          <!-- 床号列只显示「病区 床号」末段，完整病区+床位放 tooltip；入科GCS 与转归说明进「详情」弹框 -->
+          <el-table-column label="ICU 床位" width="96">
             <template #default="{ row }">
-              <el-tag :type="careLevelTag(row.careLevel)" size="small">{{
+              <div class="truncate" :title="`${row.wardName || ''} ${row.bedNo || ''}`.trim()">{{ row.bedNo || '—' }}</div>
+            </template>
+          </el-table-column>
+          <el-table-column label="监护等级" width="96">
+            <template #default="{ row }">
+              <el-tag :type="careLevelTag(row.careLevel)" disable-transitions size="small">{{
                   dictText('careLevel', row.careLevel)
                 }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="入科时间" prop="inTime" width="160"/>
-          <el-table-column label="入科GCS" prop="inGcs" width="90"/>
-          <el-table-column label="状态" width="90">
+          <el-table-column label="入科时间" width="150">
+            <template #default="{ row }">{{ (row.inTime || '').slice(0, 16) }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="84">
             <template #default="{ row }">
-              <el-tag :type="stayStatusTag(row.status)" size="small">{{ dictText('stayStatus', row.status) }}</el-tag>
+              <el-tag :type="stayStatusTag(row.status)" disable-transitions size="small">{{
+                  dictText('stayStatus', row.status)
+                }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="出科时间" prop="outTime" width="160">
-            <template #default="{ row }">{{ row.outTime || '' }}</template>
+          <el-table-column label="出科时间" width="150">
+            <template #default="{ row }">{{ (row.outTime || '').slice(0, 16) || '—' }}</template>
           </el-table-column>
-          <el-table-column label="去向" width="110">
-            <template #default="{ row }">{{ row.outDest ? dictText('outDest', row.outDest) : '' }}</template>
+          <el-table-column label="去向" width="92">
+            <template #default="{ row }">{{ row.outDest ? dictText('outDest', row.outDest) : '—' }}</template>
           </el-table-column>
-          <el-table-column label="转归说明" min-width="160" prop="outReason" show-overflow-tooltip/>
-          <el-table-column label="记录数" width="90">
-            <template #default="{ row }">{{ row.monitorCount ?? 0 }}</template>
+          <el-table-column label="滞留 / 记录" width="110">
+            <template #default="{ row }">
+              <div>{{ row.stayHours ?? 0 }}h</div>
+              <div class="text-xs text-slate-500">{{ row.monitorCount ?? 0 }} 条</div>
+            </template>
           </el-table-column>
-          <el-table-column label="滞留" width="90">
-            <template #default="{ row }">{{ row.stayHours ?? 0 }}h</template>
-          </el-table-column>
-          <el-table-column fixed="right" label="操作" width="230">
+          <el-table-column fixed="right" label="操作" width="170">
             <template #default="{ row }">
               <el-button :icon="View" data-testid="icu-st-view-btn" link type="primary"
                          @click.stop="openStayView(row.id)">详情
@@ -487,8 +508,8 @@ import {
   getIcuBedBoard,
   getIcuMonitorTrend,
   getIcuStats,
-  listIcuAdmissions,
   listIcuMonitorPage,
+  listIcuPendingAdmissions,
   listIcuStayPage,
 } from '@/api/icu';
 import {iotDeviceSelectList, iotLatestList, iotWaveformList} from '@/api/iot';
@@ -666,10 +687,8 @@ const stayLoading = ref(false);
 const stayRows = ref([]);
 const stayTotal = ref(0);
 const stayQuery = reactive({
-  stayNo: '',
-  patientName: '',
-  startDate: '',
-  endDate: '',
+  keyword: '',
+  dateRange: [],
   careLevel: null,
   status: null,
   pageNum: 1,
@@ -679,10 +698,9 @@ const loadStay = async () => {
   stayLoading.value = true;
   try {
     const res = await listIcuStayPage({
-      stayNo: stayQuery.stayNo.trim() || undefined,
-      patientName: stayQuery.patientName.trim() || undefined,
-      startDate: stayQuery.startDate || undefined,
-      endDate: stayQuery.endDate || undefined,
+      keyword: stayQuery.keyword.trim() || undefined,
+      startDate: stayQuery.dateRange?.[0] || undefined,
+      endDate: stayQuery.dateRange?.[1] || undefined,
       careLevel: stayQuery.careLevel ?? undefined,
       status: stayQuery.status ?? undefined,
       pageNum: stayQuery.pageNum,
@@ -698,11 +716,13 @@ const loadStay = async () => {
     stayLoading.value = false;
   }
 };
+const searchStay = () => {
+  stayQuery.pageNum = 1;
+  loadStay();
+};
 const resetStayQuery = () => {
-  stayQuery.stayNo = '';
-  stayQuery.patientName = '';
-  stayQuery.startDate = '';
-  stayQuery.endDate = '';
+  stayQuery.keyword = '';
+  stayQuery.dateRange = [];
   stayQuery.careLevel = null;
   stayQuery.status = null;
   stayQuery.pageNum = 1;
@@ -729,13 +749,12 @@ const openAdmit = (bed, row, admission) => {
   admitAdmission.value = admission ?? null;
   admitDialog.value = true;
 };
-// ---------------- 待入科患者（急诊转住院到 ICU 病区、尚未分床；同口径复用入科候选接口）----------------
+// ---------------- 待入科患者（目标病区是 ICU 病区、尚未分床；后端按授权病区出队）----------------
 const pendingAdmissions = ref([]);
 const loadPendingAdmissions = async () => {
   try {
-    const res = await listIcuAdmissions({limit: 100});
-    const rows = res?.data || [];
-    pendingAdmissions.value = rows.filter((a) => !a.bedNo && /ICU|重症/i.test(a.deptName || ''));
+    const res = await listIcuPendingAdmissions({limit: 100});
+    pendingAdmissions.value = res?.data || [];
   } catch (e) {
     console.error(e);
   }

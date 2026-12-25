@@ -32,6 +32,14 @@ public interface IcuService {
     List<IcuVO.AdmissionVO> admissionsForIcu(String keyword, Long deptId, Integer limit);
 
     /**
+     * 待入科患者：已办理住院、目标病区是 ICU 病区、尚未分床。
+     * 收口口径是「授权病区」，不再按科室名称猜。
+     *
+     * @param limit 条数上限（默认 100，最大 200）
+     */
+    List<IcuVO.AdmissionVO> pendingAdmissionsForIcu(Integer limit);
+
+    /**
      * 入科登记 / 在科期间修改（床位、监护等级、入科时间）
      */
     IcuVO.StayVO stayUpsert(IcuStayUpsertDTO dto);

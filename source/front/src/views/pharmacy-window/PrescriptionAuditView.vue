@@ -61,6 +61,17 @@
             </span>
           </template>
         </el-table-column>
+        <el-table-column align="center" label="长处方" width="126">
+          <template #default="{ row }">
+            <div v-if="Number(row.isLongPrescription) === 1" class="leading-4">
+              <span class="text-xs font-medium text-amber-700">{{ row.longPrescriptionDays }} 天</span>
+              <!-- 患者签字是纸质知情同意书（医生打印交患者签署归档），系统内无笔迹可查，这里不做缺失标记 -->
+              <span v-if="Number(row.longPrescriptionDays) > 28" class="block text-[10px] text-slate-400">超 4 周</span>
+              <span v-else class="block text-[10px] text-slate-400">4 周内</span>
+            </div>
+            <span v-else class="text-slate-300">—</span>
+          </template>
+        </el-table-column>
         <el-table-column align="center" label="开方签名" width="110">
           <template #default="{ row }">
             <span v-if="row.doctorSignId" class="inline-flex items-center gap-1 text-emerald-600">
@@ -264,12 +275,13 @@ const openDetail = (row) => {
 /** 审方通过：确认后由后端签署药师签名并把处方置为「已审核」 */
 const handleAudit = async (row) => {
   try {
-    // 长处方专项核对（超过 4 周=28 天）：药师是这张长处方唯一的责任节点，
-    // 未确认时后端同样会拒（longRxEvalConfirmed），前端先把要核对的东西讲清楚再取签名 PIN。
+    // 长处方专项核对（超过 4 周=28 天，《湖南省长期处方管理实施细则》第五条）：
+    // 患者签字是纸质知情同意书，由医生打印交患者签署后随病历归档，系统内不采集患者笔迹，
+    // 所以药师这里只核对评估与随访记录，不按「系统内有无签字」判能否签发。
     let longRxEvalConfirmed = false;
     if (Number(row.isLongPrescription) === 1 && Number(row.longPrescriptionDays) > 28) {
       await ElMessageBox.confirm(
-          `处方 ${row.prescriptionNo}（${row.patientName || ''}）为长处方，用药 ${row.longPrescriptionDays} 天，超过 4 周。\n\n按《长期处方管理规范（试行）》第十一条，超过 4 周的长期处方须在病历中记录评估、由患者签字确认。签发前请核对：① 首诊评估记录齐全；② 患者签字确认在案；③ 3 个月内有复诊/随访记录。\n\n确认齐全后继续签发，该结论会写入审方流水。`,
+          `处方 ${row.prescriptionNo}（${row.patientName || ''}）为长处方，用药 ${row.longPrescriptionDays} 天，超过 4 周。\n\n签发前请核对：① 病历已记录首诊评估；② 3 个月内有复诊/随访记录；③ 纸质知情同意书已由患者签署并归档。\n\n确认齐全后继续签发，该结论会写入审方流水。`,
           '长处方专项核对', {
             confirmButtonText: '已核对，继续签发',
             cancelButtonText: '取消',

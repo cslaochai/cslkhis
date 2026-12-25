@@ -28,7 +28,7 @@
           <span class="text-xs text-slate-400">只读 · 来源门诊排班</span>
         </div>
       </template>
-      <div v-if="stopNotices.length" class="space-y-2">
+      <div v-if="stopNotices.length" class="notice-scroll max-h-72 space-y-2 overflow-y-auto pr-1">
         <div v-for="(n, i) in stopNotices" :key="i"
              class="flex flex-wrap items-center gap-x-4 gap-y-1 rounded border px-3 py-2 text-sm"
              :class="n.noticeType === 1 ? 'border-rose-100 bg-rose-50' : 'border-amber-100 bg-amber-50'">

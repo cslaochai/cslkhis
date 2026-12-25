@@ -23,8 +23,10 @@ import com.his.medicaltech.entity.SysEmployeeTechAuth;
 import com.his.medicaltech.mapper.SysEmployeeTechAuthMapper;
 import com.his.spi.service.DictCacheService;
 import com.his.medicaltech.service.EmployeeTechAuthService;
+import com.his.medicaltech.service.OperationCatalogService;
 import com.his.common.utils.UserUtils;
 import com.his.medicaltech.vo.EmployeeTechAuthVO;
+import com.his.medicaltech.vo.TechAuthBackfillVO;
 import com.his.medicaltech.vo.TechAuthCheckVO;
 import com.his.medicaltech.vo.TechAuthOverrideVO;
 import lombok.RequiredArgsConstructor;
@@ -35,8 +37,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * 技术授权台账与准入闸实现。
@@ -48,11 +52,18 @@ public class EmployeeTechAuthServiceImpl extends ServiceImpl<SysEmployeeTechAuth
 
     private static final int REASON_MAX = 500;
     private static final int BASIS_MAX = 200;
+    /**
+     * 三、四级手术逐项授权的分界线。
+     * <p>《医疗机构手术分级管理办法》（国卫医政发〔2022〕18 号）第十三条：三、四级手术应当
+     * 逐项授予术者手术权限；一、二级可以按级别授予。低于这条线仍按级别上限判定。
+     */
+    private static final int ITEM_AUTH_FROM_LEVEL = 3;
 
     private final DictCacheService dictCacheService;
     private final SysEmployeeTechAuthMapper sysEmployeeTechAuthMapper;
     private final BizTechAuthOverrideMapper bizTechAuthOverrideMapper;
     private final SystemFacadeService systemFacadeService;
+    private final OperationCatalogService operationCatalogService;
 
     // 一、台账查询
 
@@ -151,7 +162,7 @@ public class EmployeeTechAuthServiceImpl extends ServiceImpl<SysEmployeeTechAuth
         entity.setTitle(emp.getTitle());
         entity.setAuthCategory(dto.getAuthCategory());
         entity.setTechLevel(dto.getTechLevel());
-        entity.setItemScope(TextUtil.cutToNull(TextUtil.trimToNull(dto.getItemScope()), 500));
+        entity.setItemScope(normalizeItemScope(dto, emp.getEmpName()));
         entity.setAuthType(dto.getAuthType() == null ? 1 : dto.getAuthType());
         entity.setAuthBasis(TextUtil.cutToNull(dto.getAuthBasis(), BASIS_MAX));
         entity.setValidFrom(dto.getValidFrom());
@@ -277,10 +288,29 @@ public class EmployeeTechAuthServiceImpl extends ServiceImpl<SysEmployeeTechAuth
                     + "，低于本次要求的" + TechLevelEnum.getLabel(requiredLevel) + "，不能开展");
             return vo;
         }
-        if (TextUtil.hasText(held.getItemScope()) && TextUtil.hasText(itemCode)
-                && !scopeContains(held.getItemScope(), itemCode)) {
+        String code = TextUtil.trimToNull(itemCode);
+        boolean itemAuthRequired = itemAuthRequired(authCategory, requiredLevel);
+        boolean scopeBlank = !TextUtil.hasText(held.getItemScope());
+        if (scopeBlank) {
+            if (itemAuthRequired) {
+                vo.setMessage(emp.getEmpName() + " 的「" + TechAuthCategoryEnum.getLabel(authCategory)
+                        + "」只授到" + TechLevelEnum.getLabel(held.getTechLevel())
+                        + "整体，没有登记可做哪些术式；按《医疗机构手术分级管理办法》三、四级手术须"
+                        + "逐项授权，请医务科在技术授权里为该医师勾选术式明细后再排台");
+                return vo;
+            }
+        } else if (code == null) {
+            if (itemAuthRequired) {
+                vo.setMessage("本次" + TechLevelEnum.getLabel(requiredLevel) + "手术没有填术式编码，"
+                        + "无法核对" + emp.getEmpName() + " 的逐项授权明细；请先在申请单上从手术分级目录里选术式");
+                return vo;
+            }
+        } else if (!scopeContains(held.getItemScope(), code)) {
+            String itemName = itemNameOf(code);
             vo.setMessage(emp.getEmpName() + " 的「" + TechAuthCategoryEnum.getLabel(authCategory)
-                    + "」为限制授权，仅限术式【" + held.getItemScope() + "】，不含本次的 " + itemCode);
+                    + "」为逐项授权，明细里没有本次术式 "
+                    + (itemName == null ? code : itemName + "（" + code + "）")
+                    + "（已授 " + scopeCount(held.getItemScope()) + " 项，明细见技术授权台账）");
             return vo;
         }
         vo.setAuthorized(true);
@@ -301,7 +331,8 @@ public class EmployeeTechAuthServiceImpl extends ServiceImpl<SysEmployeeTechAuth
         String code = TextUtil.trimToNull(itemCode);
         return sysEmployeeTechAuthMapper.selectList(wrapper).stream()
                 .filter(row -> requiredLevel == null || (row.getTechLevel() != null && row.getTechLevel() >= requiredLevel))
-                .filter(row -> !TextUtil.hasText(row.getItemScope()) || code == null || scopeContains(row.getItemScope(), code))
+                // 与 checkAuthorized 同一口径：三、四级手术必须先有术式明细且明细里含本次术式
+                .filter(row -> itemScopePasses(authCategory, requiredLevel, row.getItemScope(), code))
                 .map(SysEmployeeTechAuth::getEmployeeId)
                 .filter(Objects::nonNull)
                 .distinct()
@@ -354,6 +385,60 @@ public class EmployeeTechAuthServiceImpl extends ServiceImpl<SysEmployeeTechAuth
     }
 
     // 五、内部工具
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public List<TechAuthBackfillVO> backfillItemScope(TechAuthBackfillDTO dto) {
+        TechAuthBackfillDTO query = dto == null ? new TechAuthBackfillDTO() : dto;
+        int fromLevel = query.getFromLevel() == null ? ITEM_AUTH_FROM_LEVEL : query.getFromLevel();
+        boolean dryRun = Boolean.TRUE.equals(query.getDryRun());
+        LambdaQueryWrapper<SysEmployeeTechAuth> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(SysEmployeeTechAuth::getAuthCategory, TechAuthCategoryEnum.SURGERY.getCode())
+                .eq(SysEmployeeTechAuth::getAuthStatus, TechAuthStatusEnum.GRANTED.getCode())
+                .ge(SysEmployeeTechAuth::getTechLevel, fromLevel)
+                .eq(query.getEmployeeId() != null, SysEmployeeTechAuth::getEmployeeId, query.getEmployeeId())
+                .and(w -> w.isNull(SysEmployeeTechAuth::getItemScope).or().eq(SysEmployeeTechAuth::getItemScope, ""))
+                .orderByDesc(SysEmployeeTechAuth::getTechLevel)
+                .orderByAsc(SysEmployeeTechAuth::getEmployeeId);
+        List<SysEmployeeTechAuth> rows = sysEmployeeTechAuthMapper.selectList(wrapper);
+
+        List<TechAuthBackfillVO> result = new java.util.ArrayList<>();
+        for (SysEmployeeTechAuth row : rows) {
+            List<String> codes = operationCatalogService.codesForDept(row.getDeptId(), row.getTechLevel());
+            TechAuthBackfillVO vo = new TechAuthBackfillVO();
+            vo.setAuthId(row.getId());
+            vo.setEmployeeId(row.getEmployeeId());
+            vo.setEmployeeName(row.getEmployeeName());
+            vo.setDeptName(row.getDeptName());
+            vo.setTechLevel(row.getTechLevel());
+            vo.setTechLevelText(TechLevelEnum.getLabelOrUnknown(row.getTechLevel()));
+            vo.setItemCount(codes.size());
+            vo.setApplied(false);
+            if (codes.isEmpty()) {
+                vo.setSkipReason("本科室目录里没有级别不超过" + vo.getTechLevelText() + "的术式");
+                result.add(vo);
+                continue;
+            }
+            String joined = String.join(",", codes);
+            if (joined.length() > 500) {
+                vo.setSkipReason("明细超出 500 字符（" + codes.size() + " 项），请人工收窄后单独登记");
+                result.add(vo);
+                continue;
+            }
+            if (!dryRun) {
+                sysEmployeeTechAuthMapper.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<SysEmployeeTechAuth>()
+                        .eq(SysEmployeeTechAuth::getId, row.getId())
+                        .set(SysEmployeeTechAuth::getItemScope, joined)
+                        .set(SysEmployeeTechAuth::getRemark, TextUtil.cutToNull(
+                                (TextUtil.hasText(row.getRemark()) ? row.getRemark() + "｜" : "")
+                                        + "按科室目录回填术式明细（" + codes.size() + " 项）", REASON_MAX)));
+                vo.setApplied(true);
+            }
+            result.add(vo);
+        }
+        log.info("存量手术授权回填术式明细：命中 {} 条，{}", result.size(), dryRun ? "仅试算未落库" : "已落库");
+        return result;
+    }
 
     @Override
     public PageResult<TechAuthOverrideVO> overrideListPage(TechAuthOverridePageQueryDTO query) {
@@ -433,6 +518,101 @@ public class EmployeeTechAuthServiceImpl extends ServiceImpl<SysEmployeeTechAuth
         return Arrays.stream(itemScope.split(","))
                 .map(String::trim)
                 .anyMatch(s -> s.equalsIgnoreCase(itemCode.trim()));
+    }
+
+    /**
+     * 是否走「逐项授权」：只有手术类别、且本次要求级别达到三、四级才逐项判。
+     * <p>麻醉按级别授（一台手术的麻醉级别由术式级别带来，不存在「这台麻醉能做、那台不能做」的术式白名单），
+     * 介入另按目录管理，都不套手术的术式明细规则。
+     */
+    private boolean itemAuthRequired(Integer authCategory, Integer requiredLevel) {
+        return Objects.equals(TechAuthCategoryEnum.SURGERY.getCode(), authCategory)
+                && requiredLevel != null && requiredLevel >= ITEM_AUTH_FROM_LEVEL;
+    }
+
+    /**
+     * 批量候选用的逐项判定（与 {@link #checkAuthorized} 同口径的布尔版）。
+     */
+    private boolean itemScopePasses(Integer authCategory, Integer requiredLevel, String itemScope, String itemCode) {
+        boolean needItem = itemAuthRequired(authCategory, requiredLevel);
+        boolean scopeBlank = !TextUtil.hasText(itemScope);
+        if (scopeBlank) {
+            return !needItem;
+        }
+        if (!TextUtil.hasText(itemCode)) {
+            return !needItem;
+        }
+        return scopeContains(itemScope, itemCode);
+    }
+
+    private String itemNameOf(String itemCode) {
+        return operationCatalogService.nameOf(itemCode);
+    }
+
+    /**
+     * 术式明细落库前的收口。
+     *
+     * <p>规则（《医疗机构手术分级管理办法》第十三条 + 本院目录口径）：
+     * <ol>
+     *   <li>只有「手术」类别谈术式明细；麻醉按级别授、介入按目录另管，明细列留空；</li>
+     *   <li>授到<b>三、四级</b>必须逐项选术式——不选就退，不允许再用「授到几级就等于能做该级全部术式」；</li>
+     *   <li>明细里的每个编码都必须在手术分级管理目录里存在且启用（自己编编码=绕过闸门）；</li>
+     *   <li>明细术式的级别不得超过本次授权上限（否则等于借三级授权做四级台）。</li>
+     * </ol>
+     * 一级、二级可以留空，表示该级别术式整级可做。
+     */
+    private String normalizeItemScope(TechAuthUpsertDTO dto, String empName) {
+        String raw = TextUtil.trimToNull(dto.getItemScope());
+        boolean surgery = Objects.equals(TechAuthCategoryEnum.SURGERY.getCode(), dto.getAuthCategory());
+        if (!surgery) {
+            // 非手术类别不套术式明细：已有值原样保留，避免编辑时把历史备注冲掉
+            return TextUtil.cutToNull(raw, 500);
+        }
+        Integer level = dto.getTechLevel();
+        if (raw == null) {
+            if (level != null && level >= ITEM_AUTH_FROM_LEVEL) {
+                throw new BusinessException("授到「" + TechLevelEnum.getLabel(level) + "」必须逐项选择术式明细"
+                        + "（三、四级手术按《医疗机构手术分级管理办法》逐项授予，不再整级授权）；"
+                        + "请从手术分级目录里勾选该医师实际能做的术式");
+            }
+            return null;
+        }
+        Set<String> codes = new LinkedHashSet<>();
+        for (String part : raw.split("[,，;；\\s]+")) {
+            String code = part.trim();
+            if (!code.isEmpty()) {
+                codes.add(code);
+            }
+        }
+        if (codes.isEmpty()) {
+            if (level != null && level >= ITEM_AUTH_FROM_LEVEL) {
+                throw new BusinessException("授到「" + TechLevelEnum.getLabel(level) + "」的术式明细不能为空");
+            }
+            return null;
+        }
+        for (String code : codes) {
+            Integer itemLevel = operationCatalogService.levelOf(code);
+            if (itemLevel == null) {
+                throw new BusinessException("术式编码 " + code + " 不在手术分级管理目录内（或已停用），"
+                        + "不能授给" + empName + "：授权明细只能填目录里的术式，否则闸门判不出它的级别");
+            }
+            if (level != null && itemLevel > level) {
+                throw new BusinessException("术式 " + code + "（" + operationCatalogService.nameOf(code) + "）是"
+                        + TechLevelEnum.getLabel(itemLevel) + "，高于本次授权上限"
+                        + TechLevelEnum.getLabel(level) + "，不能授（要授请先把级别上限提到"
+                        + TechLevelEnum.getLabel(itemLevel) + "）");
+            }
+        }
+        String joined = String.join(",", codes);
+        if (joined.length() > 500) {
+            throw new BusinessException("术式明细过长（" + joined.length() + " 字符，上限 500）：共 " + codes.size()
+                    + " 项，请只保留该医师实际独立开展的术式");
+        }
+        return joined;
+    }
+
+    private long scopeCount(String itemScope) {
+        return Arrays.stream(itemScope.split(",")).map(String::trim).filter(s -> !s.isEmpty()).count();
     }
 
     private SysEmployeeTechAuth mustGet(Long id) {

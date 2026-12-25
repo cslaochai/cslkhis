@@ -75,6 +75,13 @@ const routes = [
                 component: () => import('@/views/today-visits/TodayVisitsView.vue')
             },
             {
+                // 我的就诊：门诊医生当天本人接诊患者的回看台账（病历 / 我开的处置 / 整改与更正入口）
+                path: 'my-visits',
+                name: 'MyVisits',
+                component: () => import('@/views/my-visits/MyVisitsView.vue'),
+                meta: {title: '我的就诊'}
+            },
+            {
                 path: 'outpatient-log',
                 name: 'OutpatientLog',
                 component: () => import('@/views/outpatient-log/OutpatientLogView.vue'),
@@ -84,7 +91,14 @@ const routes = [
                 path: 'my-unreported',
                 name: 'MyUnreported',
                 component: () => import('@/views/outpatient-log/MyUnreportedView.vue'),
-                meta: {title: '我的未报'}
+                meta: {title: '传染病待报自查'}
+            },
+            {
+                // 我开的处置：门诊医生台账，结诊离院后仍可回溯（医生站里的同名弹框只管接诊中那一位患者）
+                path: 'my-treatment-applies',
+                name: 'MyTreatmentApplies',
+                component: () => import('@/views/treatment/MyTreatmentAppliesView.vue'),
+                meta: {title: '我开的处置'}
             },
             {
                 path: 'emergency',
@@ -528,6 +542,12 @@ const routes = [
                 meta: {title: '财务管理', standalone: true}
             },
             {path: 'insurance', name: 'Insurance', component: () => import('@/views/insurance/InsuranceView.vue')},
+            {
+                // 对账差异台账：账期差异逐笔留存（待办只是提醒，本页是底账）
+                path: 'insurance/reconcile-diffs',
+                name: 'InsuranceReconcileDiff',
+                component: () => import('@/views/insurance/InsuranceReconcileDiffView.vue')
+            },
             {
                 path: 'insurance-mapping',
                 name: 'InsuranceMapping',
@@ -1040,6 +1060,12 @@ const routes = [
                 path: 'system/techAuth',
                 name: 'SystemTechAuth',
                 component: () => import('@/views/system/techAuth/TechAuthView.vue')
+            },
+            {
+                // 手术分级管理目录：术式级别唯一口径，三、四级逐项授权从这里选术式（sys_menu 9190000000000000001）
+                path: 'system/operationCatalog',
+                name: 'SystemOperationCatalog',
+                component: () => import('@/views/system/operationCatalog/OperationCatalogView.vue')
             },
             {
                 // 手术间主数据：排台总表的列取自这里（sys_menu 8930000000000000001，手术管理下）

@@ -21,6 +21,7 @@ import com.his.clinical.support.QcOperator;
 import com.his.clinical.support.QcSnapshot;
 import com.his.clinical.vo.*;
 import com.his.common.base.PageResult;
+import com.his.common.constant.LongPrescriptionConst;
 import com.his.common.constant.SystemConfigKeyConst;
 import com.his.common.config.UploadProperties;
 import com.his.common.entity.CurrentUser;
@@ -97,6 +98,7 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
     private final RedisSequenceService redisSequenceService;
     private final QueueFacadeService queueFacadeService;
     private final BizMedicalRecordArchiveMapper bizMedicalRecordArchiveMapper;
+    private final BizRecordQcFlowMapper bizRecordQcFlowMapper;
     private final QualityControlService qualityControlService;
     private final BizFollowupTaskMapper bizFollowupTaskMapper;
     private final FollowupTaskService followupTaskService;
@@ -1820,9 +1822,10 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                 Integer longRxDays = null;
                 if (longRx) {
                     Integer days = prescriptionDTO.getLongPrescriptionDays();
-                    // 《长期处方管理规范（试行）》第十一条：处方量一般 4 周内，最长不超过 12 周（84 天）
-                    if (days == null || days < 1 || days > 84) {
-                        throw new BusinessException("长处方用药天数必须在 1~84 天之间（最长 12 周）");
+                    // 处方量一般 4 周内，最长不超过 12 周（84 天）
+                    if (days == null || days < 1 || days > LongPrescriptionConst.MAX_DAYS) {
+                        throw new BusinessException("长处方用药天数必须在 1~" + LongPrescriptionConst.MAX_DAYS
+                                + " 天之间（最长 12 周）");
                     }
                     longRxDays = days;
                     // 病种口径：本次诊断必须命中该患者已认定的慢病病种（不是「有任一档案就放行」）。
@@ -1834,6 +1837,9 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                     prescription.setLongPrescriptionDays(days);
                     prescription.setLongPrescriptionDiseaseCode(chronicDisease.getDiseaseCode());
                     prescription.setLongPrescriptionDiseaseName(chronicDisease.getDiseaseName());
+                    // 超过 4 周须患者本人签字确认（湘卫医发〔2024〕1 号第五条）——
+                    // 这一步走纸质：《长期处方患者知情同意书》由医生打印交患者签署后随病历归档，
+                    // 系统不采集患者笔迹、也不以「系统内有无签字」拦开方。
                 } else {
                     prescription.setIsLongPrescription(YesOrNoEnum.NO.getCode());
                 }
@@ -1844,6 +1850,12 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
                 prescription.setPrescriptionNo(redisSequenceService.generatePrescriptionNo());
                 prescription.setDoctorSignature(validateDoctorSignature(prescriptionDTO.getDoctorSignature()));
                 this.bizPrescriptionMapper.insert(prescription);
+                if (longRx) {
+                    // 终止后再开出长处方 = 湖南细则第二十二条的「再次使用」，资格恢复，下次续开不再按首次卡职称。
+                    // 必须放在 insert 之后：开方失败绝不能把终止标志清掉，否则「停用后再用按首次管理」直接漏判。
+                    chronicRecordService.clearLongRxStop(patientInfo.getId(),
+                            prescription.getLongPrescriptionDiseaseCode());
+                }
 
                 // L7 重提流水（只增）：仅当旧单里存在被退回的处方，本次保存才视为「退回后重提」
                 if (!returnedOld.isEmpty()) {
@@ -3235,9 +3247,10 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
         if (record == null) {
             throw new BusinessException("病历不存在");
         }
-        // 闸门①：只有草稿能补交。已提交/已归档走更正申请（EmrCorrectionService），
+        // 闸门①：只有草稿、或质控退回的「待整改」能补交。已提交/已归档走更正申请（EmrCorrectionService），
         // 在这里放行等于给了一条绕过更正审批改定稿病历的旁路。
-        if (!Objects.equals(RecordStatusEnum.DRAFT.getCode(), record.getRecordStatus())) {
+        boolean reworking = Objects.equals(RecordStatusEnum.REWORK.getCode(), record.getRecordStatus());
+        if (!Objects.equals(RecordStatusEnum.DRAFT.getCode(), record.getRecordStatus()) && !reworking) {
             throw new BusinessException("病历 " + record.getRecordNo() + " 当前为「"
                     + RecordStatusEnum.getLabelOrUnknown(record.getRecordStatus())
                     + "」，已不是草稿，无需补交；如需修改已定稿病历，请走更正申请");
@@ -3290,6 +3303,11 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
         // 先落库再签名：签名服务从库里读对象状态做放行判断，只改内存对象没用
         this.updateById(record);
 
+        // 质控退回后的重新提交：流转单送回原级重审，整改待办就地闭环（不在别处再点一次）
+        if (reworking) {
+            returnReworkFlowToReview(record);
+        }
+
         boolean signSkipped = !Boolean.TRUE.equals(signCheck.getSignable());
         if (signSkipped) {
             record.setSignStatus(ObjectSignStatusEnum.UNSIGNED.getCode());
@@ -3330,5 +3348,37 @@ public class EmrServiceImpl extends ServiceImpl<BizMedicalRecordMapper, BizMedic
             asyncAfterSubmit(submittedRecordId, submittedOperator);
         }
         return record.getId();
+    }
+
+    /**
+     * 质控退回整改后的重新提交收尾：
+     * 流转单从「整改中」回到退回发生的那一级重审，整改待办同时闭环。
+     * 放在提交事务里一起走——流转单和病历状态必须是同一时刻的事实，不能一个回了待审、一个还挂在整改中。
+     */
+    private void returnReworkFlowToReview(BizMedicalRecord record) {
+        try {
+            BizRecordQcFlow flow = bizRecordQcFlowMapper.selectReworkingByRecordId(record.getId());
+            if (flow != null) {
+                int level = flow.getReturnLevel() == null
+                        ? RecordQcLevelEnum.DEPT.getCode() : flow.getReturnLevel();
+                flow.setCurrentLevel(level);
+                flow.setFlowStatus(statusOfQcLevel(level));
+                flow.setUpdateBy(UserUtils.getCurrentUser() == null ? null : UserUtils.getCurrentUser().getRealName());
+                bizRecordQcFlowMapper.updateById(flow);
+            }
+            sysMessageService.closeTodoByBiz(BizTypeEnum.EMR_REWORK.getType(), record.getId(), 1);
+        } catch (Exception ex) {
+            log.warn("[整改提交] 流转单回退/待办闭环失败 recordId={}", record.getId(), ex);
+        }
+    }
+
+    private int statusOfQcLevel(int level) {
+        if (level == RecordQcLevelEnum.ARCHIVE.getCode()) {
+            return RecordQcFlowStatusEnum.ARCHIVE_PENDING.getCode();
+        }
+        if (level == RecordQcLevelEnum.MEDAFFAIRS.getCode()) {
+            return RecordQcFlowStatusEnum.MEDAFFAIRS_PENDING.getCode();
+        }
+        return RecordQcFlowStatusEnum.DEPT_PENDING.getCode();
     }
 }

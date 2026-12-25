@@ -5,7 +5,7 @@
         data-testid="p1-admission-list"
     >
       <div class="flex items-center justify-between border-b border-slate-100 px-3 py-2">
-        <span class="text-sm font-medium text-slate-700">{{ isNurse ? '本病区在院患者' : '本科室在院患者' }}</span>
+        <span class="text-sm font-medium text-slate-700">{{ admissionListTitle }}</span>
         <span class="text-xs text-slate-400" data-testid="p1-admission-total">{{ admissionTotal }} 人</span>
       </div>
 
@@ -51,7 +51,7 @@
           <p data-testid="p1-admission-empty">{{
               !myDeptId
                   ? '当前账号未绑定科室，请在系统管理中维护所属科室'
-                  : (admissionKeyword.trim() ? '本科室没有符合条件的在院患者' : '本科室暂无在院患者')
+                  : (admissionKeyword.trim() ? '没有符合条件的在院患者' : admissionEmptyText)
             }}</p>
         </div>
       </div>
@@ -96,7 +96,7 @@
             </div>
 
             <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
-              <span>主治医生 <b class="font-medium text-slate-800">{{ currentAdmission?.doctorName || '' }}</b></span>
+              <span>主管医师 <b class="font-medium text-slate-800">{{ currentAdmission?.doctorName || '' }}</b></span>
               <span class="text-slate-300">·</span>
               <span>
                 入院 {{ fmtTime(currentAdmission?.admitTime) }}
@@ -258,7 +258,7 @@
             <el-button type="primary" @click="loadOrders">查询</el-button>
             <!-- 开立是医生动作：护士站（mode=nurse）不渲染入口，码固定 ipd:order:add。
                  双重闸门：mode 先排除护士站，v-perm 再按按钮码收敛（未拿到集合时默认不显示）。 -->
-            <el-button v-if="!isNurse" v-perm="'ipd:order:add'" :icon="Plus" class="!ml-auto"
+            <el-button v-if="canWriteCurrentOrders" v-perm="'ipd:order:add'" :icon="Plus" class="!ml-auto"
                        data-testid="p1-open-order" type="primary" @click="openCreate">
               开立医嘱
             </el-button>
@@ -361,22 +361,22 @@
                 </el-button>
                 <!-- 修改只对医生开放，且读后端 canEdit（=待校对）：后端 updateOne 早就支持单条改，
                      原先页面上没有入口，医生开错只能作废重开，白留一条作废记录。 -->
-                <el-button :icon="Edit" v-if="!isNurse && row.canEdit" v-perm="'ipd:order:edit'" data-testid="p1-edit-order" link
+                <el-button :icon="Edit" v-if="canWriteCurrentOrders && row.canEdit" v-perm="'ipd:order:edit'" data-testid="p1-edit-order" link
                            type="primary" @click="openEdit(row)">修改
                 </el-button>
-                <el-button :icon="VideoPause" v-if="!isNurse && row.canStop" v-perm="'ipd:order:edit'" link type="warning"
+                <el-button :icon="VideoPause" v-if="canWriteCurrentOrders && row.canStop" v-perm="'ipd:order:edit'" link type="warning"
                            @click="doStop(row)">停止
                 </el-button>
-                <el-button :icon="CircleClose" v-if="!isNurse && row.canCancel" v-perm="'ipd:order:delete'" link type="danger"
+                <el-button :icon="CircleClose" v-if="canWriteCurrentOrders && row.canCancel" v-perm="'ipd:order:delete'" link type="danger"
                            @click="doCancel(row)">作废
                 </el-button>
-                <span v-if="isNurse ? !row.canVerify : (!row.canEdit && !row.canStop && !row.canCancel)"
+                <span v-if="isNurse ? !row.canVerify : (!canWriteCurrentOrders || (!row.canEdit && !row.canStop && !row.canCancel))"
                       class="text-xs text-slate-400">—</span>
               </template>
             </el-table-column>
             <template #empty>
               <div class="py-6 text-sm text-slate-400">
-                {{ isNurse ? '该患者暂无医嘱' : '该患者暂无医嘱，点右上「开立医嘱」新建' }}
+                {{ isNurse || !canWriteCurrentOrders ? '该患者暂无医嘱' : '该患者暂无医嘱，点右上「开立医嘱」新建' }}
               </div>
             </template>
           </el-table>
@@ -1041,7 +1041,7 @@
 
       <!-- ============== 开立 / 修改医嘱弹窗 ============== -->
       <el-dialog v-model="openDialog"
-                 :title="isEditing ? '修改待校对医嘱（仅本条项目，组套共享字段不可改）' : '开立住院医嘱（一次提交 = 一个组套）'"
+                 :title="isEditing ? '修改医嘱' : '开立住院医嘱'"
                  top="6vh" width="1000px">
         <el-form label-width="90px">
           <div class="grid grid-cols-1 gap-x-4 md:grid-cols-3">
@@ -1108,6 +1108,30 @@
                   </el-option>
                   <template #empty>
                     <div class="px-3 py-2 text-xs text-slate-400">还没有模板：填好下面的明细后点「另存为模板」</div>
+                  </template>
+                </el-select>
+                <!-- 科室/全院组套：个人模板下拉只出本人建的，共享组套走这里（与模板互斥，后套的覆盖明细） -->
+                <el-select
+                    v-if="!isEditing"
+                    v-model="applyOrderSetId"
+                    v-perm="'ipd:orderSet:list'"
+                    :fit-input-width="false"
+                    :loading="orderSetLoading"
+                    class="!w-52"
+                    clearable
+                    data-testid="p1-apply-order-set"
+                    filterable
+                    placeholder="套用组套"
+                    size="small"
+                    @change="applyOrderSet"
+                    @visible-change="(v) => { if (v && !orderSetOptions.length) loadOrderSetOptions() }"
+                >
+                  <el-option v-for="s in orderSetOptions" :key="s.id" :label="s.templateName" :value="String(s.id)">
+                    <span>{{ s.templateName }}</span>
+                    <span class="float-right text-xs text-slate-400">{{ s.itemCount }} 条 · {{ s.scopeText }}</span>
+                  </el-option>
+                  <template #empty>
+                    <div class="px-3 py-2 text-xs text-slate-400">没有可套用的组套</div>
                   </template>
                 </el-select>
                 <el-button v-if="!isEditing" v-perm="'ipd:order:list'" :icon="Collection" data-testid="p1-template-manager"
@@ -1214,15 +1238,7 @@
             </div>
           </div>
 
-          <el-alert
-              :closable="false"
-              :title="isEditing
-            ? '修改会把原开立签名作废并按新内容重签（绑的是旧内容），护士那边重新按「待校对」处理。'
-            : '药品/检查/检验请从字典选择（自动带出编码·规格·单位·单价，计费与审方靠它对齐）；药品医嘱必须填全「单次剂量 / 剂量单位 / 给药途径」，缺一个护士执行时只能靠猜，这是后端硬规则。填好后可「另存为模板」，下次在上方「套用我的模板」一键带出（模板只存项目与用法，价格按现价重取）。'
-          "
-              show-icon
-              type="info"
-          />
+          <!-- 字典选择、剂量/途径必填、修改后重签等规则由表单校验与后端硬校验兜底，不在界面堆说明文案 -->
         </el-form>
         <template #footer>
           <el-button v-perm="orderPerm('add')" :loading="saving" data-testid="p1-submit-order" type="primary"
@@ -1385,9 +1401,6 @@
              data-testid="cp-ws-admit-hint">
           {{ enrollAdmitHint.text }}
         </div>
-        <div class="pl-[90px] text-xs text-slate-400">
-          共 {{ enrollPathways.length }} 张使用中模板（{{ myDeptName || '全院' }}）；入径时点＝诊断明确后 24h 内，由经治医师操作
-        </div>
       </el-form>
       <template #footer>
         <el-button @click="enrollDlgVisible = false">取消</el-button>
@@ -1462,6 +1475,8 @@ import {
   getInpatientOrderPendingVerifyCount,
   getOrderExecList,
   getOrderExecPendingList,
+  getOrderSetDetailById,
+  getOrderSetSelectList,
   getOrderTemplateById,
   getOrderTemplateListPage,
   getOrderTemplateSelectList,
@@ -1480,6 +1495,14 @@ const isNurse = computed(() => props.mode === 'nurse');
 const currentRole = localStorage.getItem('currentRole') || '';
 // 系统管理员没有挂科室：左栏退回全院在院患者，否则进医生站永远空列表、连出院评估都看不到
 const isAdmin = computed(() => (localStorage.getItem('currentRole') || '') === '10012');
+const admissionListTitle = computed(() => {
+  if (isNurse.value) return '本病区在院患者';
+  return currentRole === CHIEF_DOCTOR_ROLE ? '本科室在院患者' : '我的在院患者';
+});
+const admissionEmptyText = computed(() => {
+  if (isNurse.value) return '本病区暂无在院患者';
+  return currentRole === CHIEF_DOCTOR_ROLE ? '本科室暂无在院患者' : '暂无主管或同组患者';
+});
 // 只有「校对/执行」按 mode 切码：护士站用 ipd:nurse:edit（后端 /verify、/exec/complete 两侧都认）。
 // 开立、停止、作废是医生动作，码固定 ipd:order:*——历史上把它们映射成 ipd:nurse:edit，
 // 护士点了必 403（护士站没有 ipd:order:edit，两个码不是一回事）。
@@ -1502,6 +1525,9 @@ const measureWorkspace = () => {
 const admissions = ref([]);
 const admissionId = ref('');
 const currentAdmission = ref(null);
+// 后端按主管/医疗组/科主任计算 writable；旧响应没有该字段时不前置隐藏，写操作仍由后端兜底。
+const canWriteCurrentOrders = computed(() => !isNurse.value && !isAdmin.value
+  && currentAdmission.value?.writable !== false);
 const dischargeAssessVisible = ref(false);
 const dischargeAssessRow = ref(null);
 /** assess=只签评估与文书；full=连确认出院一起办 */
@@ -1567,7 +1593,6 @@ const admissionTotal = ref(0);
 /** 左栏单次拉取上限。超出时页面显式提示「仅显示前 N 人」，不静默截断 */
 const ADMISSION_PAGE_SIZE = 200;
 const myDeptId = ref('');
-const myDeptName = ref('');
 const orderTypeMap = [
   {value: 1, label: '长期'},
   {value: 2, label: '临时'},
@@ -1598,7 +1623,6 @@ const loadMyDept = async () => {
   try {
     const res = await getUserInfo();
     myDeptId.value = res.data?.deptId ? String(res.data.deptId) : '';
-    myDeptName.value = res.data?.deptName || '';
   } catch (error) {
     console.warn('获取当前用户科室失败:', error);
   }
@@ -2108,8 +2132,10 @@ const form = ref({
   remark: '',
   items: [emptyItem()],
 });
-/** 本次表单内容来自哪个模板（空=手开）。提交时映射成医嘱的 source：2-模板 1-医生 */
+/** 本次表单内容来自哪个个人模板（空=手开）。提交时映射成医嘱的 source：2-模板 1-医生 */
 const appliedTemplateId = ref('');
+/** 本次表单内容来自哪个医嘱组套（个人/科室/全院，同一张表 scope=2/3）。与模板互斥，提交时同样记 source=2 */
+const appliedOrderSetId = ref('');
 const isEditing = computed(() => !!form.value.id);
 /** 后端 DATETIME 出参 → el-date-picker 的 value-format（空格分隔，绝不传 ISO T） */
 const toPickerTime = (v) => (v ? String(v).replace('T', ' ').slice(0, 19) : '');
@@ -2125,9 +2151,11 @@ const openCreate = () => {
     items: [emptyItem()]
   };
   appliedTemplateId.value = '';
+  appliedOrderSetId.value = '';
   // 下拉的 v-model 也要一起清：不然上次套过的模板还显示在框里，
   // 明细却是空的，再点同一个模板也不触发 change（值没变）→ 医生以为套过了
   applyTemplateId.value = '';
+  applyOrderSetId.value = '';
   openDialog.value = true;
   loadOrderItemDicts().then(resolveDictIds);
   loadTemplateOptions();
@@ -2158,6 +2186,7 @@ const openEdit = (row) => {
     }],
   };
   appliedTemplateId.value = '';
+  appliedOrderSetId.value = '';
   openDialog.value = true;
   loadOrderItemDicts().then(resolveDictIds);
 };
@@ -2292,62 +2321,107 @@ const applyTemplate = async (id) => {
   }
   try {
     const res = await getOrderTemplateById(id);
-    const tpl = res?.data;
-    const rows = tpl?.items || [];
-    if (!rows.length) {
-      ElMessage.warning('该模板没有明细');
-      applyTemplateId.value = '';
-      return;
-    }
-    const items = [];
-    const repriced = [];
-    const delisted = [];
-    rows.forEach((row) => {
-      const item = {
-        ...emptyItem(),
-        orderClass: row.orderClass ?? 9,
-        itemCode: row.itemCode || '',
-        itemName: row.itemName || '',
-        spec: row.spec || '',
-        unit: row.unit || '',
-        dosage: row.dosage ?? undefined,
-        dosageUnit: row.dosageUnit || '',
-        route: row.route || '',
-        frequency: row.frequency || '',
-        quantity: row.quantity ?? 1,
-        price: row.price ?? undefined,
-      };
-      const hit = findDictByCode(item.orderClass, item.itemCode);
-      if (hit) {
-        item.dictId = String(hit.id);
-        // 价格以**现价**为准：医嘱价是开立快照，模板里的旧价只是参考
-        const now = Number(hit.retailPrice ?? hit.price);
-        if (Number.isFinite(now) && now !== Number(item.price ?? 0)) {
-          item.price = now;
-          repriced.push(item.itemName);
-        }
-      } else if (optionsOfClass(item.orderClass).length) {
-        // 该项目所在类别有字典，但编码已查不到（多半是下架了）：
-        // 退回手输把名字如实显示出来，让医生自己确认或重选，而不是留一个空下拉让他猜
-        item.manual = true;
-        delisted.push(item.itemName);
-      }
-      items.push(item);
-    });
-    form.value.items = items;
-    if (tpl.orderType)
-      form.value.orderType = tpl.orderType;
-    appliedTemplateId.value = String(id);
-    ElMessage.success(`已套用模板「${tpl.templateName}」，${items.length} 条明细`);
-    if (repriced.length) {
-      ElMessage.warning(`${repriced.length} 条已按当前价改价（模板存的是录入时参考价）：${repriced.slice(0, 3).join('、')}${repriced.length > 3 ? ' …' : ''}`);
-    }
-    if (delisted.length) {
-      ElMessage.warning(`${delisted.length} 条项目字典里已查不到，请核对名称或重新选择：${delisted.slice(0, 3).join('、')}${delisted.length > 3 ? ' …' : ''}`);
-    }
+    fillItemsFromDetail(res?.data, '模板');
+    // 两个下拉互斥：套了模板就把组套框清空，免得框里留着上一次的组套让人以为明细来自它
+    applyOrderSetId.value = '';
   } catch (error) {
     
     applyTemplateId.value = '';
+  }
+};
+// ---------------- 医嘱组套（个人/科室/全院共享，与个人模板同一张表 scope=2/3） ----------------
+// 组套维护页在过去只能建、不能套；这里把组套接进开立弹窗，套用口径与模板完全一致：
+// 只回填明细，价格按现价重取，开始时间/加急仍由医生现场定。
+const orderSetOptions = ref([]);
+const orderSetLoading = ref(false);
+const applyOrderSetId = ref('');
+const loadOrderSetOptions = async () => {
+  orderSetLoading.value = true;
+  try {
+    const res = await getOrderSetSelectList();
+    orderSetOptions.value = res?.data || [];
+  } catch (error) {
+    console.error('加载医嘱组套失败:', error);
+    orderSetOptions.value = [];
+  } finally {
+    orderSetLoading.value = false;
+  }
+};
+const applyOrderSet = async (id) => {
+  if (!id)
+    return;
+  if (isEditing.value) {
+    ElMessage.warning('修改单条医嘱时不能套用组套（一次只能改一条项目）');
+    applyOrderSetId.value = '';
+    return;
+  }
+  try {
+    const res = await getOrderSetDetailById(id);
+    fillItemsFromDetail(res?.data, '组套');
+    applyTemplateId.value = '';
+  } catch (error) {
+    applyOrderSetId.value = '';
+  }
+};
+/** 模板/组套共用回填：只填明细与医嘱类型，不动开始时间、加急、备注 */
+const fillItemsFromDetail = (detail, kind) => {
+  const rows = detail?.items || [];
+  if (!rows.length) {
+    ElMessage.warning(`该${kind}没有明细`);
+    return;
+  }
+  const items = [];
+  const repriced = [];
+  const delisted = [];
+  rows.forEach((row) => {
+    const item = {
+      ...emptyItem(),
+      orderClass: row.orderClass ?? 9,
+      itemCode: row.itemCode || '',
+      itemName: row.itemName || '',
+      spec: row.spec || '',
+      unit: row.unit || '',
+      dosage: row.dosage ?? undefined,
+      dosageUnit: row.dosageUnit || '',
+      route: row.route || '',
+      frequency: row.frequency || '',
+      quantity: row.quantity ?? 1,
+      price: row.price ?? undefined,
+    };
+    const hit = findDictByCode(item.orderClass, item.itemCode);
+    if (hit) {
+      item.dictId = String(hit.id);
+      // 价格以**现价**为准：医嘱价是开立快照，模板/组套里的旧价只是参考
+      const now = Number(hit.retailPrice ?? hit.price);
+      if (Number.isFinite(now) && now !== Number(item.price ?? 0)) {
+        item.price = now;
+        repriced.push(item.itemName);
+      }
+    } else if (optionsOfClass(item.orderClass).length) {
+      // 该项目所在类别有字典，但编码已查不到（多半是下架了）：
+      // 退回手输把名字如实显示出来，让医生自己确认或重选，而不是留一个空下拉让他猜
+      item.manual = true;
+      delisted.push(item.itemName);
+    }
+    items.push(item);
+  });
+  form.value.items = items;
+  if (detail.orderType)
+    form.value.orderType = detail.orderType;
+  // 模板与组套互斥：记下来源只决定 source=2，两处不能同时挂
+  if (kind === '组套') {
+    appliedOrderSetId.value = String(detail.id);
+    appliedTemplateId.value = '';
+  } else {
+    appliedTemplateId.value = String(detail.id);
+    appliedOrderSetId.value = '';
+  }
+  ElMessage.success(`已套用${kind}「${detail.templateName}」，${items.length} 条明细`);
+  if (repriced.length) {
+    ElMessage.warning(`${repriced.length} 条已按当前价改价（${kind}存的是录入时参考价）：${repriced.slice(0, 3).join('、')}${repriced.length > 3 ? ' …' : ''}`);
+  }
+  if (delisted.length) {
+    ElMessage.warning(`${delisted.length} 条项目字典里已查不到，请核对名称或重新选择：${delisted.slice(0, 3).join('、')}${delisted.length > 3 ? ' …' : ''}`);
   }
 };
 const saveAsTemplate = async () => {
@@ -2508,7 +2582,7 @@ const submitOrder = async () => {
       planEndTime: form.value.planEndTime || undefined,
       remark: form.value.remark || undefined,
       // 来自模板的医嘱一律记 source=2，事后能统计"模板开立的医嘱"是哪些
-      source: isEditing.value ? undefined : (appliedTemplateId.value ? 2 : 1),
+      source: isEditing.value ? undefined : (appliedTemplateId.value || appliedOrderSetId.value ? 2 : 1),
       items,
       pin: '',
     });

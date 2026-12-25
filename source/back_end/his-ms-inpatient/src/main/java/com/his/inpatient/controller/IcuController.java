@@ -65,6 +65,19 @@ public class IcuController {
     }
 
     /**
+     * 待入科患者：已办理住院、目标病区是 ICU 病区、尚未分床。
+     * 用于床位看板顶部的「待入科患者」卡片（按授权病区收口）。
+     *
+     * @param limit 条数上限，默认 100
+     */
+    @PreAuthorize("hasAuthority('ipd:icu:list')")
+    @Operation(summary = "待入科患者（ICU 病区、未分床，按授权病区收口）")
+    @GetMapping("/stay/pending")
+    public Result<List<IcuVO.AdmissionVO>> pendingAdmissions(@RequestParam(required = false) Integer limit) {
+        return Result.success(icuService.pendingAdmissionsForIcu(limit));
+    }
+
+    /**
      * 入科登记以及在科期间修改：患者与床位快照由服务端重查，不采信前端传值。
      * 用于入科登记弹框提交。
      */

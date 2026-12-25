@@ -5,6 +5,7 @@ import com.his.common.base.Result;
 import com.his.medicaltech.dto.*;
 import com.his.medicaltech.service.EmployeeTechAuthService;
 import com.his.medicaltech.vo.EmployeeTechAuthVO;
+import com.his.medicaltech.vo.TechAuthBackfillVO;
 import com.his.medicaltech.vo.TechAuthOverrideVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -133,11 +134,28 @@ public class EmployeeTechAuthController {
      * 上级确认急诊越权登记：本人确认自己被拦下，后端拒绝自批。
      * 用于「技术授权」页越权登记行的确认操作。
      */
+    /**
+     * 上级确认急诊越权登记：本人确认自己被拦下，后端拒绝自批。
+     * 用于「技术授权」页越权登记行的确认操作。
+     */
     @Operation(summary = "越权登记上级确认")
     @PreAuthorize("hasAuthority('org:techAuth:override')")
     @PostMapping("/overrideConfirm")
     public Result<Void> overrideConfirm(@RequestBody @Valid TechAuthOverrideConfirmDTO dto) {
         employeeTechAuthService.confirmOverride(dto);
         return Result.success("已确认", null);
+    }
+
+    /**
+     * 存量三、四级手术授权回填术式明细：按「本科室可开展且级别不超上限」的目录术式铺一遍基线。
+     * 用于「技术授权」页台账上方的「回填术式明细」按钮（dryRun=1 先试算不落库）。
+     */
+    @Operation(summary = "存量三、四级授权回填术式明细")
+    @PreAuthorize("hasAuthority('org:techAuth:edit')")
+    @PostMapping("/backfillItemScope")
+    public Result<List<TechAuthBackfillVO>> backfillItemScope(@RequestBody(required = false) TechAuthBackfillDTO dto) {
+        List<TechAuthBackfillVO> rows = employeeTechAuthService.backfillItemScope(dto);
+        boolean dryRun = dto != null && Boolean.TRUE.equals(dto.getDryRun());
+        return Result.success(dryRun ? "试算完成（未落库）" : "回填完成", rows);
     }
 }

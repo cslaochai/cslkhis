@@ -72,4 +72,14 @@ public interface BizRecordQcFlowMapper extends BaseMapper<BizRecordQcFlow> {
      */
     @Select("SELECT * FROM biz_record_qc_flow WHERE id = #{id} AND del_flag = 0 FOR UPDATE")
     BizRecordQcFlow selectByIdForUpdate(@Param("id") Long id);
+
+    /**
+     * 该病历当前「整改中」的流转单（医生改完提交时据此把流转单送回原级重审）
+     */
+    @Select("""
+            SELECT * FROM biz_record_qc_flow
+            WHERE del_flag = 0 AND record_id = #{recordId} AND record_source = 'OUTPATIENT' AND flow_status = 5
+            ORDER BY id DESC LIMIT 1
+            """)
+    BizRecordQcFlow selectReworkingByRecordId(@Param("recordId") Long recordId);
 }

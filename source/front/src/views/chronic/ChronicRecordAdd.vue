@@ -11,8 +11,8 @@
       <el-form-item label="慢病病种" required>
         <el-select v-model="form.diseaseCode" data-testid="chronic-form-disease" filterable style="width:100%"
                    @change="onDiseaseChange">
-          <el-option v-for="d in diseaseDict" :key="d.dictValue" :value="d.dictValue"
-                     :label="`${d.dictLabel}（${d.dictValue}）${regularSet.has(d.dictValue) ? '' : ' · 非本科室常规'}`"/>
+          <el-option v-for="d in diseaseList" :key="d.primaryCode" :value="d.primaryCode"
+                     :label="`${d.diseaseName}（${d.primaryCode}）`"/>
         </el-select>
       </el-form-item>
       <el-form-item label="慢病名称" required>
@@ -44,14 +44,14 @@
  *    依据《长期处方管理规范（试行）》：规范只规定「长期处方由谁开」，没有「建档由谁建」的职称限制，
  *    慢病专员、公卫医师、护士都能建；职称闸在首次开长处方时由后端把。
  *  - 同患者同一慢病编码只允许一条有效档案 —— 重复建档会被服务端拒绝，前端不拦、不静默。
- *  - 慢病字典 his_chronic_disease 的 dict_value 就是 ICD-10 编码，选中即回填 code+name；
- *    该字典只在建档表单里用，按拆分规范由本组件自行加载。
+ *  - 病种下拉读省长期处方适用病种目录（98 种，sys_long_rx_disease），不再读 his_chronic_disease 字典：
+ *    字典只有 17 条国家基本公卫监测病种，慢阻肺以外的呼吸病、冠心病、银屑病、青光眼等目录病种建不了档。
+ *    目录病种的 primaryCode 就是建档的 diseaseCode（无可靠 ICD 对照的给 LRXnn 内部码）。
  */
 import {computed, onMounted, reactive, ref, watch} from 'vue'
 import {ElMessage} from 'element-plus'
 import PatientSelect from '@/components/his/PatientSelect.vue'
-import {upsertChronicRecord, getEnrollQualification} from '@/api/chronic'
-import {DICT_TYPE, loadDictDataList} from '@/lib/dict-cache'
+import {upsertChronicRecord, getEnrollQualification, getLongRxDiseaseSelectList} from '@/api/chronic'
 
 const props = defineProps({
   // v-model 控制显隐
@@ -66,16 +66,21 @@ const visible = computed({
   set: (v) => emit('update:modelValue', v),
 })
 
-const diseaseDict = ref([])
+const diseaseList = ref([])
 onMounted(async () => {
-  diseaseDict.value = await loadDictDataList(DICT_TYPE.CHRONIC_DISEASE)
+  try {
+    const res = await getLongRxDiseaseSelectList()
+    diseaseList.value = res.data || []
+  } catch (e) {
+    console.error('加载长期处方适用病种目录失败', e)
+    diseaseList.value = []
+  }
 })
 
 // ---------- 长处方开具资质（职称 + 本科室常规病种）----------
-// 服务端 upsert/review 各自复核；这里只负责提示 + 病种是否标注非本科室常规，不拦按钮。
+// 服务端 upsert/review 各自复核；这里只负责提示，不拦按钮。
 // 拿不到资格（接口异常）时按「未限制」放行，不因一次网络抖动挡住建档。
 const qualification = ref(null)
-const regularSet = computed(() => new Set(qualification.value?.regularDiseaseCodes || []))
 const loadQualification = async () => {
   try {
     const res = await getEnrollQualification()
@@ -119,8 +124,8 @@ const onPatientSelect = (p) => {
   form.patientNo = p?.patientNo || p?.patientNoStr || ''
 }
 const onDiseaseChange = (code) => {
-  const d = diseaseDict.value.find((x) => String(x.dictValue) === String(code))
-  form.diseaseName = d?.dictLabel || ''
+  const d = diseaseList.value.find((x) => String(x.primaryCode) === String(code))
+  form.diseaseName = d?.diseaseName || ''
 }
 const onSubmit = async () => {
   if (!form.patientId) return ElMessage.warning('请选择患者')

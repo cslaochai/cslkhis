@@ -47,14 +47,14 @@ public class AttendingRelationController {
         return Result.success(attendingRelationService.listByAdmission(admissionId, status));
     }
 
-    @PreAuthorize("hasAuthority('ipd:inpatient:edit') and " + PatientTeamRoles.TEAM_EDIT_EXPR)
+    @PreAuthorize("hasAuthority('ipd:inpatient:edit') and " + PatientTeamRoles.ATTENDING_EDIT_EXPR)
     @Operation(summary = "建立/转交管床关系（主管/主诊组长/协作）")
     @PostMapping("/attending/bind")
     public Result<String> attendingBind(@RequestBody @Valid AttendingBindDTO dto) {
         return Result.success("管床关系已保存", String.valueOf(attendingRelationService.bind(dto)));
     }
 
-    @PreAuthorize("hasAuthority('ipd:inpatient:edit') and " + PatientTeamRoles.TEAM_EDIT_EXPR)
+    @PreAuthorize("hasAuthority('ipd:inpatient:edit') and " + PatientTeamRoles.ATTENDING_EDIT_EXPR)
     @Operation(summary = "结束管床关系（置失效留痕）")
     @PostMapping("/attending/end")
     public Result<Void> attendingEnd(@RequestParam Long id) {
@@ -62,7 +62,7 @@ public class AttendingRelationController {
         return Result.success("管床关系已结束", null);
     }
 
-    @PreAuthorize("hasAuthority('ipd:inpatient:edit') and " + PatientTeamRoles.TEAM_EDIT_EXPR)
+    @PreAuthorize("hasAuthority('ipd:inpatient:edit') and " + PatientTeamRoles.ATTENDING_EDIT_EXPR)
     @Operation(summary = "删除误建管床关系（物理删）")
     @DeleteMapping("/attending/delete")
     public Result<Void> attendingDelete(@RequestParam Long id) {

@@ -64,16 +64,45 @@ public interface BizAdmissionMapper extends BaseMapper<BizAdmission> {
                      LEFT JOIN biz_admission_order o ON o.id = a.admission_order_id AND o.del_flag = 0
                      LEFT JOIN biz_inpatient_summary s ON s.admission_id = a.admission_id AND s.del_flag = 0
             WHERE a.del_flag = 0
-              AND (#{q.admitStatus} IS NULL OR a.admit_status = #{q.admitStatus})
-              AND (#{q.deptId} IS NULL OR a.dept_id = #{q.deptId})
+              <if test="q.admitStatus != null">
+                AND a.admit_status = #{q.admitStatus}
+              </if>
+              <if test="q.deptId != null">
+                AND a.dept_id = #{q.deptId}
+              </if>
               <if test="q.scopeDeptIds != null and q.scopeDeptIds.size() > 0">
                 AND a.dept_id IN
                 <foreach collection="q.scopeDeptIds" item="sd" open="(" separator="," close=")">#{sd}</foreach>
               </if>
-              AND (#{q.wardId} IS NULL OR a.ward_id = #{q.wardId})
-              AND (#{q.patientName} IS NULL OR #{q.patientName} = ''
-                   OR p.patient_name LIKE CONCAT('%', #{q.patientName}, '%')
-                   OR a.admission_no LIKE CONCAT('%', #{q.patientName}, '%'))
+              <if test="q.deptIds != null and q.deptIds.size() > 0">
+                AND a.dept_id IN
+                <foreach collection="q.deptIds" item="did" open="(" separator="," close=")">#{did}</foreach>
+              </if>
+              <if test="q.wardId != null">
+                AND a.ward_id = #{q.wardId}
+              </if>
+              <if test="q.careOnly != null and q.careOnly">
+                AND (
+                <choose>
+                  <when test="q.careDoctorId != null">
+                    a.admit_doctor_id = #{q.careDoctorId}
+                    <if test="q.careAdmissionIds != null and q.careAdmissionIds.size() > 0">
+                      OR a.admission_id IN
+                      <foreach collection="q.careAdmissionIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+                    </if>
+                  </when>
+                  <when test="q.careAdmissionIds != null and q.careAdmissionIds.size() > 0">
+                    a.admission_id IN
+                    <foreach collection="q.careAdmissionIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+                  </when>
+                  <otherwise>1 = 0</otherwise>
+                </choose>
+                )
+              </if>
+              <if test="q.patientName != null and q.patientName != ''">
+                AND (p.patient_name LIKE CONCAT('%', #{q.patientName}, '%')
+                     OR a.admission_no LIKE CONCAT('%', #{q.patientName}, '%'))
+              </if>
             ORDER BY a.admit_status DESC, a.admit_time DESC
             </script>
             """)
@@ -94,13 +123,41 @@ public interface BizAdmissionMapper extends BaseMapper<BizAdmission> {
               LEFT JOIN biz_patient p ON p.id = a.patient_id AND p.del_flag = 0
             </if>
             WHERE a.del_flag = 0
-              AND (#{q.admitStatus} IS NULL OR a.admit_status = #{q.admitStatus})
-              AND (#{q.deptId} IS NULL OR a.dept_id = #{q.deptId})
+              <if test="q.admitStatus != null">
+                AND a.admit_status = #{q.admitStatus}
+              </if>
+              <if test="q.deptId != null">
+                AND a.dept_id = #{q.deptId}
+              </if>
               <if test="q.scopeDeptIds != null and q.scopeDeptIds.size() > 0">
                 AND a.dept_id IN
                 <foreach collection="q.scopeDeptIds" item="sd" open="(" separator="," close=")">#{sd}</foreach>
               </if>
-              AND (#{q.wardId} IS NULL OR a.ward_id = #{q.wardId})
+              <if test="q.deptIds != null and q.deptIds.size() > 0">
+                AND a.dept_id IN
+                <foreach collection="q.deptIds" item="did" open="(" separator="," close=")">#{did}</foreach>
+              </if>
+              <if test="q.wardId != null">
+                AND a.ward_id = #{q.wardId}
+              </if>
+              <if test="q.careOnly != null and q.careOnly">
+                AND (
+                <choose>
+                  <when test="q.careDoctorId != null">
+                    a.admit_doctor_id = #{q.careDoctorId}
+                    <if test="q.careAdmissionIds != null and q.careAdmissionIds.size() > 0">
+                      OR a.admission_id IN
+                      <foreach collection="q.careAdmissionIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+                    </if>
+                  </when>
+                  <when test="q.careAdmissionIds != null and q.careAdmissionIds.size() > 0">
+                    a.admission_id IN
+                    <foreach collection="q.careAdmissionIds" item="cid" open="(" separator="," close=")">#{cid}</foreach>
+                  </when>
+                  <otherwise>1 = 0</otherwise>
+                </choose>
+                )
+              </if>
               <if test="q.patientName != null and q.patientName != ''">
                 AND (p.patient_name LIKE CONCAT('%', #{q.patientName}, '%')
                      OR a.admission_no LIKE CONCAT('%', #{q.patientName}, '%'))

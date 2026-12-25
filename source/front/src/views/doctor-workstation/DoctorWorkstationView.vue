@@ -246,8 +246,9 @@
               <span :class="recordCollapsed ? '[writing-mode:vertical-rl] text-xs tracking-widest' : ''"
                     class="text-sm font-bold text-slate-700">病历</span>
               <span v-if="!recordCollapsed && isRecordSubmitted"
-                    class="truncate text-xs font-medium text-amber-600">已提交 · 修改走病历修改流程</span>
-              <span v-else-if="!recordCollapsed" class="truncate text-xs text-slate-400">主诉 / 查体 / 诊断</span>
+                    class="truncate text-xs font-medium text-amber-600">{{ recordStateHint }}</span>
+              <span v-else-if="!recordCollapsed"
+                    :class="recordForm.recordStatus === 5 ? 'truncate text-xs font-medium text-red-600' : 'truncate text-xs text-slate-400'">{{ recordStateHint }}</span>
               <el-icon class="shrink-0 text-slate-400">
                 <ArrowRight v-if="recordCollapsed"/>
                 <ArrowLeft v-else/>
@@ -256,8 +257,8 @@
             <div v-else
                  class="flex w-full shrink-0 items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2">
               <span class="text-sm font-bold text-slate-700">病历</span>
-              <span v-if="isRecordSubmitted" class="text-xs font-medium text-amber-600">已提交 · 修改走病历修改流程</span>
-              <span v-else class="text-xs text-slate-400">主诉 / 查体 / 诊断</span>
+              <span v-if="isRecordSubmitted" class="text-xs font-medium text-amber-600">{{ recordStateHint }}</span>
+              <span v-else :class="recordForm.recordStatus === 5 ? 'text-xs font-medium text-red-600' : 'text-xs text-slate-400'">{{ recordStateHint }}</span>
             </div>
             <div v-if="!recordColCollapsed" class="flex min-h-0 flex-1">
               <div class="relative flex w-10 shrink-0 flex-col border-r border-slate-200 bg-slate-50 px-1.5 py-3">
@@ -715,19 +716,19 @@
 
           <!-- 病历已提交水印：覆盖整个工作区（病历栏 + 处方/检查/检验右栏），absolute 随主容器定位，
                左上→中央→右下斜向三枚。病历栏折叠时仍覆盖右栏，不按 recordColCollapsed 隐藏。 -->
-          <div v-if="recordForm.recordStatus === 2"
+          <div v-if="isRecordSubmitted"
                class="pointer-events-none absolute inset-0 z-50 overflow-hidden">
             <div
                 class="absolute left-[8%] top-[10%] rotate-[-30deg] whitespace-nowrap text-4xl font-black text-red-500/40 select-none">
-              病历已提交
+              {{ recordForm.recordStatus === 3 ? '病历已归档' : '病历已提交' }}
             </div>
             <div
                 class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-[-30deg] whitespace-nowrap text-4xl font-black text-red-500/40 select-none">
-              病历已提交
+              {{ recordForm.recordStatus === 3 ? '病历已归档' : '病历已提交' }}
             </div>
             <div
                 class="absolute bottom-[10%] right-[8%] rotate-[-30deg] whitespace-nowrap text-4xl font-black text-red-500/40 select-none">
-              病历已提交
+              {{ recordForm.recordStatus === 3 ? '病历已归档' : '病历已提交' }}
             </div>
           </div>
           <!-- 已审核水印 -->
@@ -764,7 +765,7 @@
                   </el-radio-group>
                 </div>
                 <div v-if="currentPatient.queueStatus === 3 && currentPrescriptionType !== 3"
-                     class="mb-2 mt-2 flex items-center justify-end gap-2 rounded-md bg-slate-50 px-3 py-2">
+                     class="mb-2 mt-2 flex flex-wrap items-center justify-end gap-2 rounded-md bg-slate-50 px-3 py-2">
                   <label class="text-xs text-slate-600" data-testid="ws-longrx-label">慢病长处方</label>
                   <el-switch v-model="prescriptionForm.isLongPrescription" :disabled="!chronicQualified"
                              data-testid="ws-longrx-switch" size="small"/>
@@ -774,6 +775,13 @@
                                      controls-position="right" data-testid="ws-longrx-days" size="small"
                                      style="width: 100px"/>
                     <span class="text-[10px] text-slate-400">1~84 天（最长 12 周）；数量须按规格够这些天，否则保存被退回</span>
+                    <!-- 超 4 周须患者签字确认（湘卫医发〔2024〕1 号第五条）：走纸质留痕——
+                         医生打印知情同意书交患者本人签署，随病历归档；系统不采集患者笔迹、不拦开方。 -->
+                    <el-button v-if="Number(prescriptionForm.longPrescriptionDays) > 28"
+                               v-perm="'opd:doctorWorkstation:add'" size="small" plain type="primary"
+                               data-testid="ws-longrx-consent-print" @click="handlePrintLongRxConsent">
+                      打印知情同意书
+                    </el-button>
                   </template>
                   <span v-else-if="chronicQualified" class="text-[10px] text-slate-400">
                       已认定：{{ chronicDiseaseText }}
@@ -1421,7 +1429,7 @@
                 开处置
               </el-button>
               <!-- 我开的处置：只回看执行进度（做到第几次），打卡/改期/计费都在治疗室 -->
-              <el-button v-if="currentPatient.queueStatus == 3" v-perm="'opd:treatmentApply:add'" plain
+              <el-button v-if="currentPatient.queueStatus == 3" v-perm="'opd:treatmentApply:myList'" plain
                          @click="treatmentListVisible = true">
                 我开的处置
               </el-button>
@@ -1430,8 +1438,23 @@
                 结诊
               </el-button>
             </div>
-            <!-- 结诊后：打印指引 + 撤回结诊（已提交可撤，已归档后端拒） -->
+            <!-- 结诊后：回看本次处置 + 打印指引 + 撤回结诊（已提交可撤，已归档后端拒） -->
             <div v-else class="flex items-center gap-3">
+              <el-button v-perm="'opd:treatmentApply:myList'" plain @click="treatmentListVisible = true">
+                我开的处置
+              </el-button>
+              <!-- 待整改 / 更正已批准：病历已放开编辑，这里给提交出口（只定稿病历，不动挂号收费） -->
+              <el-button v-if="canSubmitRecordNow" :loading="submitting" type="primary" @click="handleResubmitRecord">
+                {{ Number(recordForm.recordStatus) === 5 ? '提交整改' : '提交病历' }}
+              </el-button>
+              <!-- 已定稿要改只能走更正申请；在途单未结时按钮不出现，避免撞「同一病历在途单唯一」 -->
+              <el-button v-if="canApplyCorrection" v-perm="'emr:correction:apply'" plain type="warning"
+                         @click="correctionApplyVisible = true">
+                申请更正
+              </el-button>
+              <el-tag v-if="activeCorrection && Number(activeCorrection.status) < 3" effect="plain" type="warning">
+                {{ activeCorrection.requestNo }} · {{ activeCorrection.statusText || '审批中' }}
+              </el-tag>
               <el-button v-if="isRecordSubmitted" v-perm="'opd:doctorWorkstation:edit'" :loading="revoking" plain
                          type="danger" @click="handleRevokeRecord">
                 <el-icon class="mr-1">
@@ -2335,7 +2358,14 @@
   <DoctorWorkstationAdmissionList v-model="myAdmissionListVisible"/>
 
   <!-- ================= 我开的处置（只读回看执行进度） ================= -->
-  <DoctorWorkstationTreatmentList v-model="treatmentListVisible"/>
+  <DoctorWorkstationTreatmentList v-model="treatmentListVisible"
+                                  :patient-id="currentPatient?.patientId"
+                                  :patient-name="currentPatient?.patientName"/>
+
+  <!-- ================= 申请病历更正（已定稿病历改内容的唯一出口） ================= -->
+  <EmrCorrectionApplyDialog v-model="correctionApplyVisible"
+                            :record="{id: recordForm.id, recordNo: recordForm.recordNo, patientName: recordForm.patientName, doctorName: recordForm.doctorName}"
+                            @saved="loadActiveCorrection"/>
 
   <!-- ================= 开处置单（门诊治疗室） ================= -->
   <TreatmentApplyEdit
@@ -2508,11 +2538,14 @@ import {
   searchLaboratoryItem
 } from '@/api/system';
 import {DICT_TYPE, loadDictDataList} from '@/lib/dict-cache';
-import {getByRegistId, getEmrRecordList, printVisitDocs} from '@/api/emr';
+import {getByRegistId, getEmrRecordList, printVisitDocs, submitOverdueRecord} from '@/api/emr';
+import {getActiveCorrection} from '@/api/emrCorrection';
+import EmrCorrectionApplyDialog from '@/views/medical-record/EmrCorrectionApplyDialog.vue';
 import {draftEmrText, extractEmrText, predictIcd10 as predictIcd10Ai, transcribeVoice} from '@/api/ai';
 import {localDateStr, shortQueueNo} from '@/lib/utils';
 import {QUEUE_STATUS, queueVisitBadgeOf} from '@/lib/statusColor';
 import {handleEmrSubmitVeto} from '@/lib/emrSubmit';
+import {printLongRxConsent} from '@/lib/longRxConsent';
 import {
   deleteDiagTemplate,
   deleteDrugPackage,
@@ -2707,6 +2740,28 @@ const onChronicEnrolled = async () => {
   // 本次诊断命中的就是刚认定的病种时，顺手把开关打开——医生刚做完认定本来就是要开方；
   // 不命中（补历史认定）时不开，否则保存会因「诊断不属于已认定病种」被后端退回
   if (longRxDiagnosisIsChronic.value) prescriptionForm.isLongPrescription = true;
+};
+// ========== 长处方知情同意书（超 4 周）：打印纸质件交患者签署，系统不留患者笔迹 ==========
+const handlePrintLongRxConsent = () => {
+  if (!currentPatient.value?.patientId) return ElMessage.warning('请先选择患者');
+  // 同意书要随病历归档，病种与药品范围必须是这张处方上真实的一版；
+  // 空明细/空诊断打出来就是一张没有内容可签的单子，因此先拦在打印前，不做「（无药品明细）」兜底。
+  if (!(recordForm.diagnosisName || recordForm.diagnosis)) return ElMessage.warning('请先填写临床诊断再打印');
+  if (!(prescriptionForm.details || []).length) return ElMessage.warning('请先录入药品明细再打印');
+  const ok = printLongRxConsent({
+    patientName: currentPatient.value.patientName,
+    gender: currentPatient.value.gender,
+    age: currentPatient.value.age,
+    patientNo: currentPatient.value.patientNo,
+    deptName: currentPatient.value.deptName,
+    doctorName: currentPatient.value.doctorName || userInfo.value?.realName,
+    diagnosis: recordForm.diagnosisName || recordForm.diagnosis,
+    diseaseName: chronicDiseaseText.value,
+    days: prescriptionForm.longPrescriptionDays,
+    drugs: prescriptionForm.details || [],
+    prescriptionNo: prescriptionList.value.find((p) => p.prescriptionType === currentPrescriptionType.value)?.prescriptionNo,
+  });
+  if (!ok) ElMessage.warning('打印窗口被浏览器拦截，请允许本站弹出窗口');
 };
 const activeTab = ref('record');
 const queueSearch = ref('');
@@ -4644,6 +4699,8 @@ const selectPatient = async (row) => {
   // 尝试加载已有的病历
   const res = await getByRegistId(params);
   Object.assign(recordForm, res.data);
+  // 在途更正单决定这份已定稿病历能不能改：医务批准后前端要放开输入框（后端授权闸认同一张单）
+  trackPatientLoad(loadActiveCorrection());
   // 切换患者：病历定位 tab 重置回「主诉与病史」，不带上一个患者的高亮状态
   activeRecordSection.value = 'chief';
   // 病史带入：本次病历未写的字段，按「上次门诊病历 > 患者健康档案」预填（异步，不阻塞接诊区其他加载）
@@ -5445,6 +5502,10 @@ const handleRemoveDrug = (index) => {
 };
 const handleAddEmptyDrug = () => {
   const type = currentPrescriptionType.value;
+  // 长处方在开状态下天数列置灰，新行必须随处方头天数初始化，否则空/7 天且不可填（保存时天数对不上）
+  const newRowDuration = type !== 3 && prescriptionForm.isLongPrescription
+      ? (Number(prescriptionForm.longPrescriptionDays) || 7)
+      : 7;
   // 如果该类型没有处方，先创建一个
   if (!hasPrescriptionType(type)) {
     const newPrescription = {
@@ -5470,12 +5531,12 @@ const handleAddEmptyDrug = () => {
   } else if (type === 2) {
     // 中成药
     prescriptionForm.details.push({
-      ...base, singleDosage: '', frequency: '一日三次', route: '口服', duration: 7,
+      ...base, singleDosage: '', frequency: '一日三次', route: '口服', duration: newRowDuration,
     });
   } else {
     // 西药
     prescriptionForm.details.push({
-      ...base, singleDosage: '', frequency: '一日三次', route: '口服', duration: 7,
+      ...base, singleDosage: '', frequency: '一日三次', route: '口服', duration: newRowDuration,
     });
   }
 };
@@ -6362,7 +6423,117 @@ onUnmounted(() => window.removeEventListener('resize', syncCompactViewport));
 // 真正的折叠态 = 窄屏 + 用户点了收起；宽屏下恒为展开
 const recordColCollapsed = computed(() => compactViewport.value && recordCollapsed.value);
 // 病历已提交（终态）：整个病历/诊断/处方/申请单只读，要改走修改申请流程
-const isRecordSubmitted = computed(() => Number(recordForm.recordStatus) === 2);
+// 病历锁定口径：已提交(2)/已归档(3) 默认只读；两个例外——质控退回的「待整改」(5) 本来就该改，
+// 更正申请已获批准（correctionStatus=3）也是医务放开的窗口。两条例外的授权校验都在服务端
+// （EmrServiceImpl 的 isOwner / isCorrectionAuthorized），前端只决定输入框要不要放开。
+const activeCorrection = ref(null);
+const correctionApproved = computed(() => Number(activeCorrection.value?.status) === 3);
+const isRecordSubmitted = computed(() => {
+  const status = Number(recordForm.recordStatus);
+  const lockedByState = status === 2 || status === 3;
+  return lockedByState && !correctionApproved.value;
+});
+// 病历区头部的状态说明：只说现在是什么、下一步点哪
+const recordStateHint = computed(() => {
+  const status = Number(recordForm.recordStatus);
+  if (correctionApproved.value) return '更正已批准 · 改完重新提交';
+  if (status === 5) return '质控退回 · 待整改';
+  if (status === 3) return '已归档 · 修改走更正申请';
+  if (status === 2) return '已提交 · 修改走更正申请';
+  return '主诉 / 查体 / 诊断';
+});
+// 未定稿状态（草稿/待整改）才允许提交；已批准更正的病历先改再提交
+const canSubmitRecordNow = computed(() => {
+  const status = Number(recordForm.recordStatus);
+  return status === 1 || status === 5 || correctionApproved.value;
+});
+/** 已定稿且没有在途更正单，才给「申请更正」（在途时点在途那张，避免撞唯一约束） */
+const canApplyCorrection = computed(() => {
+  const status = Number(recordForm.recordStatus);
+  return [2, 3].includes(status) && !activeCorrection.value;
+});
+const correctionApplyVisible = ref(false);
+
+/** 待整改 / 更正已批准后的重新提交：走补交接口，只定稿病历，不动挂号、队列、收费 */
+const handleResubmitRecord = async () => {
+  if (!recordForm.id) return;
+  submitting.value = true;
+  let pin = null;
+  try {
+    pin = await pinDialogRef.value?.askPin();
+    if (pin == null) {
+      ElMessage.info('已取消签名，本次未提交');
+      return;
+    }
+    await submitOverdueRecord({
+      recordId: recordForm.id,
+      chiefComplaint: recordForm.chiefComplaint,
+      presentIllness: recordForm.presentIllness,
+      allergyHistory: recordForm.allergyHistory,
+      pastHistory: recordForm.pastHistory,
+      personalHistory: recordForm.personalHistory,
+      familyHistory: recordForm.familyHistory,
+      marriageHistory: recordForm.marriageHistory,
+      temperature: recordForm.temperature,
+      pulse: recordForm.pulse,
+      respiration: recordForm.respiration,
+      systolicPressure: recordForm.systolicPressure,
+      diastolicPressure: recordForm.diastolicPressure,
+      generalCondition: recordForm.generalCondition,
+      specialistExam: recordForm.specialistExam,
+      auxiliaryExam: recordForm.auxiliaryExam,
+      diagnosis: recordForm.diagnosis,
+      diagnosisCode: recordForm.diagnosisCode,
+      diagnosisName: recordForm.diagnosisName,
+      treatmentPlan: recordForm.treatmentPlan,
+      forceSubmit: false,
+      pin,
+    }, {silent: true});
+    ElMessage.success('病历已提交');
+    await refreshRecordState();
+    await loadActiveCorrection();
+    await loadData();
+  } catch (error) {
+    const message = String(error?.message || '');
+    const vetoAction = await handleEmrSubmitVeto(error);
+    if (vetoAction === 'force') {
+      await submitOverdueRecord({recordId: recordForm.id, forceSubmit: true, pin}, {silent: true});
+      await refreshRecordState();
+      await loadActiveCorrection();
+      await loadData();
+      return;
+    }
+    if (vetoAction === 'cancel') return;
+    ElMessage.error(message || '提交失败');
+    console.error('提交病历失败', error);
+  } finally {
+    submitting.value = false;
+  }
+};
+// 提交/整改成功后回读档位：只覆盖状态字段，不重挂表单（否则医生刚写的字被接口值冲掉）
+const refreshRecordState = async () => {
+  const registId = currentPatient.value?.registId;
+  if (!registId) return;
+  try {
+    const res = await getByRegistId({registId});
+    if (!res.data) return;
+    recordForm.recordStatus = res.data.recordStatus;
+    recordForm.signStatus = res.data.signStatus;
+    recordForm.submitTime = res.data.submitTime;
+  } catch (error) {
+    console.error('回读病历状态失败', error);
+  }
+};
+const loadActiveCorrection = async () => {
+  activeCorrection.value = null;
+  if (!recordForm.id) return;
+  try {
+    const res = await getActiveCorrection(recordForm.id);
+    activeCorrection.value = res.data || null;
+  } catch (error) /* 取不到就当没有在途单，按钮照旧按病历状态走 */ {
+    console.error('加载在途更正单失败', error);
+  }
+};
 // 历史就诊：患者级跨就诊次，用弹窗打开（不打断接诊），内嵌 CDR 全景时间轴
 const showPatientDetail = ref(false);
 // 患者条上的到达时间（队列里有 arriveTime 才有值）
@@ -6433,3 +6604,4 @@ const arriveText = computed(() => {
   background: #94a3b8;
 }
 </style>
+

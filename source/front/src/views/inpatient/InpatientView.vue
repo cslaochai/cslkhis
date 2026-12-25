@@ -254,8 +254,8 @@
             <div class="text-xs text-slate-400">{{ row.admissionOrderNo || '直接入院' }}</div>
           </template>
         </el-table-column>
-        <el-table-column label="入院时间" width="150">
-          <template #default="{ row }">{{ row.admitTime || '' }}</template>
+        <el-table-column label="入院日期" width="110">
+          <template #default="{ row }">{{ dayText(row.admitTime) }}</template>
         </el-table-column>
         <el-table-column align="center" label="住院天数" width="90">
           <template #default="{ row }">{{ row.inpatientDays ?? 0 }} 天</template>
@@ -263,7 +263,7 @@
         <el-table-column label="主要诊断" min-width="150" show-overflow-tooltip>
           <template #default="{ row }">{{ row.mainDiagnosisName || row.diagnosis || '' }}</template>
         </el-table-column>
-        <el-table-column label="主管医生" width="100">
+        <el-table-column label="主管医师" width="100">
           <template #default="{ row }">{{ row.doctorName || '' }}</template>
         </el-table-column>
         <el-table-column v-if="canWardOperate" align="center" label="病案首页" width="100">
@@ -312,6 +312,9 @@
     <!-- ================= 换床 ================= -->
     <InpatientBedTransferEdit v-model="transferVisible" :row="transferRow" @saved="onTransferSaved"/>
 
+    <!-- ================= ICU 入科登记（转入 ICU 病区、尚未分床的在院患者） ================= -->
+    <IcuAdmitEdit v-model="icuAdmitVisible" :admission="icuAdmitRow" @saved="onIcuAdmitSaved"/>
+
     <!-- ================= 出院办理 ================= -->
     <InpatientDischargeEdit v-model="dischargeVisible" :row="dischargeRow"
                             :employees="employees" @saved="onDischargeSaved"/>
@@ -339,6 +342,8 @@ import InpatientBedTransferEdit from './InpatientBedTransferEdit.vue';
 import InpatientDischargeEdit from './InpatientDischargeEdit.vue';
 import InpatientWristband from '@/components/his/InpatientWristband.vue';
 import InpatientDailyBill from './InpatientDailyBill.vue';
+import IcuAdmitEdit from '@/views/icu/IcuAdmitEdit.vue';
+import {getIcuBedBoard} from '@/api/icu';
 import {hasPerm} from '@/lib/perm';
 import {isSystemAdminRole} from '@/lib/role-workspace';
 import {
@@ -358,6 +363,8 @@ import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
 const {tableMaxHeight} = useTableMaxHeight({anchor: 'auto'});
 // 性别文案统一走 lib/patientGender：0 是历史脏码值，渲染成「未知(0)」而不是"女"
 const genderText = (g) => patientGenderText(g);
+// 入院只按日展示：后端 DATETIME/ISO 都截前 10 位，不显示时分秒
+const dayText = (v) => (v ? String(v).replace('T', ' ').slice(0, 10) : '');
 // 住院处/病区护士站口径：
 // - auto：护士/护士长进来是病区视角，管理员进来是入院办理视角
 // - admission：只做住院证收治/入院登记，不碰临床出院
@@ -398,8 +405,43 @@ const opColumnWidth = computed(() => {
   let width = 236;
   if (canTransfer.value) width += 66;
   if (canDischarge.value) width += 66;
+  if (hasPerm('ipd:icu:add')) width += 66;
   return width;
 });
+// ------------------------------------------------------------------
+// ICU 入科登记：转入 ICU 病区、尚未分床的在院患者，就地登记入科
+// 「哪些病区算 ICU」按病区实际配置的 ICU 床位判断，不看科室名称
+// ------------------------------------------------------------------
+const icuWardIds = ref(new Set());
+const icuAdmitVisible = ref(false);
+const icuAdmitRow = ref(null);
+const loadIcuWards = async () => {
+  // 床位看板接口要 ipd:icu:list：没这个码的住院处账号不必打这一枪
+  if (!hasPerm('ipd:icu:list')) return;
+  try {
+    const res = await getIcuBedBoard();
+    icuWardIds.value = new Set((res?.data || []).map((b) => String(b.wardId)).filter((v) => v && v !== 'null'));
+  } catch (e) {
+    console.error('ICU 病区加载失败', e);
+  }
+};
+const canIcuAdmit = (row) =>
+    row.admitStatus === 1 && !row.bedId && icuWardIds.value.has(String(row.wardId));
+const openIcuAdmit = (row) => {
+  icuAdmitRow.value = {
+    admissionId: row.id,
+    patientId: row.patientId,
+    patientNo: row.patientNo,
+    patientName: row.patientName,
+    deptId: row.deptId,
+    deptName: row.deptName,
+  };
+  icuAdmitVisible.value = true;
+};
+const onIcuAdmitSaved = () => {
+  ElMessage.success('入科登记成功');
+  loadList();
+};
 // ------------------------------------------------------------------
 // 列表
 // ------------------------------------------------------------------
@@ -626,7 +668,7 @@ const confirmDischargeFromList = (row) => {
   });
 };
 onMounted(async () => {
-  await Promise.all([loadWards(), loadEmployees()]);
+  await Promise.all([loadWards(), loadEmployees(), loadIcuWards()]);
   await Promise.all([loadList(), loadStats(), loadPending()]);
 });
 
@@ -636,6 +678,7 @@ const opActions = (row) => [
   {label: '日清单', icon: Document, type: 'primary', on: () => openDailyBill(row)},
   {label: '腕带', icon: Printer, type: 'primary', disabled: row.admitStatus !== 1, on: () => openWristband(row)},
   {label: '换床', icon: Warning, show: (canTransfer) && hasPerm('ipd:inpatient:edit'), disabled: row.admitStatus !== 1, on: () => openTransfer(row)},
+  {label: '入科', icon: Suitcase, show: hasPerm('ipd:icu:add') && canIcuAdmit(row), on: () => openIcuAdmit(row)},
   {label: '出院', icon: Check, show: (canDischarge) && hasPerm('ipd:inpatient:edit'), disabled: !!dischargeBlockReason(row), title: dischargeBlockReason(row), on: () => confirmDischargeFromList(row)},
 ];
 </script>

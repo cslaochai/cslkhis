@@ -14,6 +14,12 @@ public class DischargeDraftVO {
 
     private String diseaseCode;
 
+    /**
+     * true = 该病种未配置专项出院标准，items 是通用评估清单（全部人工项）。
+     * 专项项与通用项不要混着看：专项项带「系统取值」，通用项只能靠医师确认。
+     */
+    private Boolean generic;
+
     private List<DischargeCriteriaItemVO> items;
 
     /** 预判结论：1-符合 2-不符合 3-需人工/上级确认 */

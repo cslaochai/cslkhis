@@ -283,9 +283,9 @@
                 <el-table-column label="入院病情" width="96">
                   <template #default="{ row }">{{ admitConditionText(row.admitCondition) }}</template>
                 </el-table-column>
-                <el-table-column align="center" label="CC/MCC" width="86">
+                <el-table-column align="center" label="并发症分级" width="110">
                   <template #default="{ row }">
-                    <span v-if="row.ccLevel" class="text-xs font-medium">{{ row.ccLevel }}</span>
+                    <span v-if="row.ccLevel" class="text-xs font-medium">{{ ccLevelText(row.ccLevel) }}</span>
                     <span v-else class="text-xs text-slate-300">-</span>
                   </template>
                 </el-table-column>
@@ -541,7 +541,7 @@
                   </el-select>
                 </template>
               </el-table-column>
-              <el-table-column label="CC/MCC" width="110">
+              <el-table-column label="并发症分级" width="110">
                 <template #default="{ row }">
                   <el-select v-model="row.ccLevel" clearable size="small" style="width: 100%">
                     <el-option v-for="o in ccLevelOptions" :key="o.value" :label="o.label" :value="o.value"/>
@@ -813,13 +813,13 @@
         <el-button v-perm="'finance:insurance:edit'" :loading="reconcileLoading" data-testid="reconcile-run"
                    type="primary" @click="runReconcile">对账
         </el-button>
-        <span class="text-xs text-slate-400">口径：报文发出日（bill_date）</span>
+        <span class="text-xs text-slate-400">口径：结算账单日（bill_date）</span>
       </div>
       <div v-loading="reconcileLoading">
         <template v-if="reconcileResult">
           <div class="grid grid-cols-2 gap-3 text-sm">
             <div class="rounded border border-slate-200 p-3">
-              <p class="mb-1 text-xs text-slate-400">本地口径（当日已上传/已审核清单）</p>
+              <p class="mb-1 text-xs text-slate-400">本地口径（当日医保结算账单）</p>
               <p class="font-medium">{{ reconcileResult.localCount }} 笔 ·
                 总费用 ¥{{ money(reconcileResult.localTotal) }} ·
                 统筹支付 ¥{{ money(reconcileResult.localInsurancePay) }}</p>
@@ -838,7 +838,8 @@
             <span>当日报文：上传成功 {{ reconcileResult.uploadSuccess }} · 失败 {{ reconcileResult.uploadFail }}
               · 被撤销 {{ reconcileResult.uploadCancelled }} · 撤销报文 {{ reconcileResult.cancelSent }}</span>
           </div>
-          <el-table v-if="reconcileResult.diffs?.length" :data="reconcileResult.diffs" border class="mt-3" size="small">
+          <el-table v-if="reconcileResult.diffs?.length" :data="reconcileResult.diffs" border class="mt-3" max-height="320"
+                    size="small">
             <el-table-column label="结算清单号" min-width="200" prop="settlementNo">
               <template #default="{ row }"><span class="font-mono text-xs">{{ row.settlementNo || '' }}</span>
               </template>
@@ -875,6 +876,7 @@ import {
 } from '@/api/settlement';
 import {auditSettlementCompliance, getSettlementCoding, saveSettlementCoding,} from '@/api/compliance';
 import {patientGenderText} from '@/lib/patientGender';
+import {CC_LEVEL_OPTIONS, ccLevelText} from '@/lib/drg';
 import IcdDiagnosisSelect from '@/components/his/IcdDiagnosisSelect.vue';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import {useTableMaxHeight} from '@/lib/useTableMaxHeight';
@@ -993,7 +995,7 @@ const admitConditionOptions = [
 ];
 // 入院病情缺失就显示 `—`：这一列由编码员在病案首页维护，缺了不能留白，否则看不出是"没填"还是"没取到"
 const admitConditionText = (code) => admitConditionOptions.find((o) => o.value === code)?.label || '—';
-const ccLevelOptions = [{label: 'NONE', value: 'NONE'}, {label: 'CC', value: 'CC'}, {label: 'MCC', value: 'MCC'}];
+const ccLevelOptions = CC_LEVEL_OPTIONS;
 const openCompliance = async (row) => {
   complianceRow.value = row;
   auditResult.value = null;

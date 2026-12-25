@@ -1,6 +1,5 @@
 package com.his.medicaltech.service;
 
-import com.his.medicaltech.dto.ExamImageMockImportDTO;
 import com.his.medicaltech.dto.ExamImageUploadDTO;
 import com.his.medicaltech.vo.ExamImageVO;
 import org.springframework.web.multipart.MultipartFile;
@@ -16,11 +15,6 @@ public interface ExamImageService {
      * 工作站上传一张影像（seq 由服务端 max+1 递增）
      */
     ExamImageVO upload(MultipartFile file, ExamImageUploadDTO uploadDTO);
-
-    /**
-     * 模拟 DICOM 导入：后端生成 frameCount 帧灰阶测试图
-     */
-    List<ExamImageVO> mockImport(ExamImageMockImportDTO importDTO);
 
     /**
      * 按申请单取全部帧（seq 升序，阅片器直接铺）

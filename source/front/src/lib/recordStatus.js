@@ -27,6 +27,8 @@ export const RECORD_STATUS_DRAFT = 1
 export const RECORD_STATUS_SUBMITTED = 2
 export const RECORD_STATUS_ARCHIVED = 3
 export const RECORD_STATUS_VOIDED = 4
+// 5-待整改：质控退回整改中，医生可改，改完重新提交回「已提交」
+export const RECORD_STATUS_REWORK = 5
 
 /** 病历状态下拉选项（筛选 + 渲染共用） */
 export const RECORD_STATUS_OPTIONS = [
@@ -34,6 +36,7 @@ export const RECORD_STATUS_OPTIONS = [
   { label: '已提交', value: RECORD_STATUS_SUBMITTED, tagType: 'warning' },
   { label: '已归档', value: RECORD_STATUS_ARCHIVED, tagType: 'success' },
   { label: '已作废', value: RECORD_STATUS_VOIDED, tagType: 'danger' },
+  { label: '待整改', value: RECORD_STATUS_REWORK, tagType: 'danger' },
 ]
 
 /** 审核状态下拉选项 */

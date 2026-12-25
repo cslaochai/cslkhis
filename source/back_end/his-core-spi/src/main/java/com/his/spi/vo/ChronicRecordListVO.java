@@ -106,6 +106,43 @@ public class ChronicRecordListVO {
     private LocalDateTime lastReviewTime;
 
     /**
+     * 长处方终止标志（0-正常 1-已终止；终止后再次开具按首次管理）
+     */
+    private Integer longRxStopFlag;
+
+    /**
+     * 终止长处方时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime longRxStopTime;
+
+    /**
+     * 终止长处方原因
+     */
+    private String longRxStopReason;
+
+    /**
+     * 终止长处方操作人姓名
+     */
+    private String longRxStopBy;
+
+    /**
+     * 作废原因
+     */
+    private String cancelReason;
+
+    /**
+     * 作废操作人姓名
+     */
+    private String cancelBy;
+
+    /**
+     * 作废时间
+     */
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    private LocalDateTime cancelTime;
+
+    /**
      * 备注
      */
     private String remark;

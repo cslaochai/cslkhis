@@ -61,10 +61,27 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
     private static final int TYPE_COURSE = 2;
     private static final int TYPE_ROUTE = 3;
     private static final int TYPE_SCORE = 6;
+    private static final int TYPE_MANUAL = 7;
 
     private static final int CONCLUSION_MATCH = 1;
     private static final int CONCLUSION_NOT_MATCH = 2;
     private static final int CONCLUSION_NEED_SENIOR = 3;
+
+    /**
+     * 通用出院评估清单：病种未配置专项标准时用它兜底。
+     *
+     * <p>真实医院里出院标准是按病种（临床路径）逐个配的，配置不全才是常态；没配到的病种
+     * 不能因此不让患者出院。通用项全部是人工项（met=null），系统一个字不判，由医师逐项确认，
+     * 与「取不到数就返回 met=null、不猜、不默认通过」同一口径。
+     */
+    private static final List<GenericItem> GENERIC_ITEMS = List.of(
+            new GenericItem("GEN-VITAL", "生命体征平稳（体温≤37.3℃，心率、血压、血氧在科室允许区间）", 1),
+            new GenericItem("GEN-SYMPTOM", "主要症状缓解，病情稳定，无需继续住院处理", 1),
+            new GenericItem("GEN-MED", "用药方案已转为口服或出院带药，无需持续静脉用药", 1),
+            new GenericItem("GEN-COMPLICATION", "无需要继续住院处理的新发并发症", 0));
+
+    private record GenericItem(String code, String name, int required) {
+    }
 
     /**
      * 可以签「医师签名」的岗位：医生 / 急诊医生 / 科主任。
@@ -86,15 +103,23 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
     @Override
     public List<DischargeCriteriaItemVO> criteria(Long admissionId) {
         BizAdmission admission = requireAdmission(admissionId);
-        return matchCriteria(admission).stream().map(this::toItem).toList();
+        List<BizDischargeCriteria> matched = matchCriteria(admission);
+        if (matched.isEmpty()) {
+            assertMainDiagnosisPresent(admission);
+            return genericItems();
+        }
+        return matched.stream().map(this::toItem).toList();
     }
 
     @Override
     public DischargeDraftVO draft(Long admissionId) {
         BizAdmission admission = requireAdmission(admissionId);
         List<BizDischargeCriteria> matched = matchCriteria(admission);
+        // 两种情况必须分开：诊断真的没录，是要医生补数据；病种没配专项标准，不是医生的错，
+        // 退回通用清单让医师逐项确认，不能让患者卡在「没标准就永远出不了院」。
         if (matched.isEmpty()) {
-            throw new BusinessException("入院诊断未录入或未匹配到该病种的出院标准，请先补录主要诊断");
+            assertMainDiagnosisPresent(admission);
+            return genericDraft(admissionId);
         }
 
         List<DischargeCriteriaItemVO> items = new ArrayList<>(matched.size());
@@ -106,10 +131,63 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
         DischargeDraftVO vo = new DischargeDraftVO();
         vo.setAdmissionId(admissionId);
         vo.setDiseaseCode(matched.get(0).getDiseaseCode());
+        vo.setGeneric(false);
         vo.setItems(items);
         vo.setSuggestedConclusion(suggested);
         vo.setSummary(summarize(items, suggested));
         return vo;
+    }
+
+    /** 通用清单草稿：无病种标准可判，全部待人工确认，结论由医师定。 */
+    private DischargeDraftVO genericDraft(Long admissionId) {
+        List<DischargeCriteriaItemVO> items = genericItems();
+        int suggested = suggest(items);
+        DischargeDraftVO vo = new DischargeDraftVO();
+        vo.setAdmissionId(admissionId);
+        vo.setGeneric(true);
+        vo.setItems(items);
+        vo.setSuggestedConclusion(suggested);
+        vo.setSummary("该病种未配置专项出院标准，按通用清单逐项确认；" + summarize(items, suggested));
+        return vo;
+    }
+
+    private List<DischargeCriteriaItemVO> genericItems() {
+        List<DischargeCriteriaItemVO> items = new ArrayList<>(GENERIC_ITEMS.size());
+        for (GenericItem generic : GENERIC_ITEMS) {
+            DischargeCriteriaItemVO item = new DischargeCriteriaItemVO();
+            item.setCode(generic.code());
+            item.setName(generic.name());
+            item.setItemType(TYPE_MANUAL);
+            item.setIsRequired(generic.required());
+            item.setMet(null);
+            item.setValue("待人工确认");
+            item.setEvidence("该病种未配置专项出院标准，由医师按通用清单确认");
+            items.add(item);
+        }
+        return items;
+    }
+
+    private void assertMainDiagnosisPresent(BizAdmission admission) {
+        if (TextUtil.hasText(primaryDiagnosisCode(admission))) {
+            return;
+        }
+        // 名称有、编码空 = 诊断录了但没编 ICD-10（病案首页与 DRG 都要编码），与「一条都没录」分开提示
+        throw new BusinessException(400, hasMainDiagnosisName(admission)
+                ? "入院主要诊断缺 ICD-10 编码，先补编码再生成评估"
+                : "入院主要诊断未录入，先补录主要诊断");
+    }
+
+    private boolean hasMainDiagnosisName(BizAdmission admission) {
+        if (TextUtil.hasText(admission.getAdmitDiagnosisName())) {
+            return true;
+        }
+        List<BizInpatientDiagnosis> mainDiagnoses = diagnosisMapper.selectList(
+                new LambdaQueryWrapper<BizInpatientDiagnosis>()
+                        .eq(BizInpatientDiagnosis::getAdmissionId, admission.getAdmissionId())
+                        .eq(BizInpatientDiagnosis::getDiagType, 1)
+                        .orderByAsc(BizInpatientDiagnosis::getSeqNo)
+                        .last("LIMIT 1"));
+        return !mainDiagnoses.isEmpty() && TextUtil.hasText(mainDiagnoses.get(0).getIcdName());
     }
 
     @Override
@@ -247,17 +325,28 @@ public class DischargeAssessmentServiceImpl extends ServiceImpl<BizDischargeAsse
         }
         // 入院主诊断码为空，或住院期间主要诊断已细化/更正但入院诊断码未同步时，
         // 退到诊断明细里的主要诊断（diag_type=1、seq_no 最小）
+        return matchByCode(all, mainDiagnosisDetailCode(admission));
+    }
+
+    /**
+     * 本次住院的主要诊断码：入院诊断码优先，缺失时退到诊断明细主诊断。
+     * 两处都空才算「真没录」，此时匹配不到标准是诊断缺口，不是标准缺口。
+     */
+    private String primaryDiagnosisCode(BizAdmission admission) {
+        if (TextUtil.hasText(admission.getAdmitDiagnosisCode())) {
+            return admission.getAdmitDiagnosisCode().trim();
+        }
+        return mainDiagnosisDetailCode(admission);
+    }
+
+    private String mainDiagnosisDetailCode(BizAdmission admission) {
         List<BizInpatientDiagnosis> mainDiagnoses = diagnosisMapper.selectList(
                 new LambdaQueryWrapper<BizInpatientDiagnosis>()
                         .eq(BizInpatientDiagnosis::getAdmissionId, admission.getAdmissionId())
                         .eq(BizInpatientDiagnosis::getDiagType, 1)
                         .orderByAsc(BizInpatientDiagnosis::getSeqNo)
                         .last("LIMIT 1"));
-        String detailCode = mainDiagnoses.isEmpty() ? null : mainDiagnoses.get(0).getIcdCode();
-        if (!TextUtil.hasText(detailCode)) {
-            return List.of();
-        }
-        return matchByCode(all, detailCode);
+        return mainDiagnoses.isEmpty() ? null : mainDiagnoses.get(0).getIcdCode();
     }
 
     private List<BizDischargeCriteria> matchByCode(List<BizDischargeCriteria> all, String diagnosisCode) {

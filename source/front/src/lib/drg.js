@@ -8,3 +8,13 @@ export const profitColor = (v) => {
   const n = Number(v || 0);
   return n >= 0 ? 'text-green-600' : 'text-red-600';
 };
+
+/** CC/MCC 级别（与后端 DrgCcLevelEnum 同源码值）：NONE-无 CC-并发症合并症 MCC-严重并发症合并症 */
+export const CC_LEVEL_OPTIONS = [
+  { label: '无', value: 'NONE' },
+  { label: '并发症合并症', value: 'CC' },
+  { label: '严重并发症合并症', value: 'MCC' },
+];
+
+/** CC/MCC 级别码值 → 中文文案；空或脏码返回空串 */
+export const ccLevelText = (code) => CC_LEVEL_OPTIONS.find((o) => o.value === code)?.label || '';

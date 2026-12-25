@@ -20,6 +20,11 @@ export function listIcuAdmissions(params) {
   return request({ url: '/patient/icu/stay/admissions', method: 'get', params })
 }
 
+/** 待入科患者（目标病区是 ICU 病区、尚未分床；后端按授权病区收口） */
+export function listIcuPendingAdmissions(params) {
+  return request({ url: '/patient/icu/stay/pending', method: 'get', params })
+}
+
 /** 入科登记 / 在科期间修改 */
 export function upsertIcuStay(data) {
   return request({ url: '/patient/icu/stay/upsert', method: 'post', data })

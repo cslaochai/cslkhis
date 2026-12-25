@@ -15,14 +15,9 @@ import java.time.LocalDate;
 public class IcuStayPageQueryDTO extends PageParam {
 
     /**
-     * 入科单号
+     * 关键字：入科单号或患者姓名，模糊匹配
      */
-    private String stayNo;
-
-    /**
-     * 患者姓名
-     */
-    private String patientName;
+    private String keyword;
 
     /**
      * 开始日期

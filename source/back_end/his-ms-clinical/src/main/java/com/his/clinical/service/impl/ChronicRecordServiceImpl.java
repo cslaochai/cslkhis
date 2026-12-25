@@ -10,19 +10,32 @@ import com.his.common.util.TextUtil;
 import com.his.clinical.dto.ChronicCancelDTO;
 import com.his.clinical.dto.ChronicPageQueryDTO;
 import com.his.clinical.dto.ChronicReviewDTO;
+import com.his.clinical.dto.ChronicTerminateDTO;
 import com.his.clinical.dto.ChronicUpsertDTO;
 import com.his.clinical.entity.BizChronicRecord;
+import com.his.clinical.entity.BizChronicReview;
+import com.his.clinical.entity.BizFollowupTask;
 import com.his.clinical.entity.BizPrescription;
+import com.his.clinical.entity.SysLongRxDisease;
+import com.his.common.enums.ChronicComplianceEnum;
 import com.his.common.enums.ChronicConfirmStatusEnum;
+import com.his.common.enums.ChronicControlStatusEnum;
+import com.his.common.enums.ChronicReviewConclusionEnum;
+import com.his.common.enums.EnableStatusEnum;
+import com.his.common.enums.FollowupTaskStatusEnum;
 import com.his.common.enums.PrescriptionStatusEnum;
 import com.his.common.enums.YesOrNoEnum;
 import com.his.clinical.mapper.BizChronicRecordMapper;
+import com.his.clinical.mapper.BizChronicReviewMapper;
 import com.his.clinical.mapper.BizPrescriptionMapper;
 import com.his.clinical.service.ChronicRecordService;
 import com.his.clinical.service.FollowupTaskService;
+import com.his.clinical.service.LongRxDiseaseService;
 import com.his.clinical.support.ChronicEnrollScope;
+import com.his.clinical.support.LongRxIcdMatcher;
 import com.his.common.constant.DictTypeConst;
 import com.his.clinical.vo.ChronicEnrollQualificationVO;
+import com.his.clinical.vo.ChronicReviewVO;
 import com.his.clinical.vo.ChronicStatDiseaseVO;
 import com.his.clinical.vo.ChronicStatVO;
 import com.his.common.enums.YbChronicDisplayStatusEnum;
@@ -43,6 +56,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -52,6 +69,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.apache.commons.lang3.StringUtils;
 import cn.hutool.json.JSONUtil;
 
 /**
@@ -68,6 +86,7 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
     private static final int VALID_MONTHS = 12;
 
     private final BizChronicRecordMapper bizChronicRecordMapper;
+    private final BizChronicReviewMapper bizChronicReviewMapper;
     private final BizPrescriptionMapper bizPrescriptionMapper;
     private final RedisSequenceService redisSequenceService;
     private final DeptScopeService deptScopeService;
@@ -75,6 +94,8 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
     private final YbChronicRegFacadeService ybChronicRegFacadeService;
     private final FollowupTaskService followupTaskService;
     private final SystemFacadeService systemFacadeService;
+    private final LongRxDiseaseService longRxDiseaseService;
+    private final PlatformTransactionManager transactionManager;
 
     @Override
     public ChronicRecordListVO upsert(ChronicUpsertDTO dto) {
@@ -138,18 +159,17 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void cancel(ChronicCancelDTO dto) {
         BizChronicRecord record = bizChronicRecordMapper.selectById(dto.getRecordId());
         if (record == null) {
             throw new BusinessException("慢病档案不存在");
         }
         deptScopeService.assertDeptAccessible(record.getDeptId());
-        if (record.getConfirmStatus() != 1) {
+        if (!Objects.equals(record.getConfirmStatus(), ChronicConfirmStatusEnum.CONFIRMED.getCode())) {
             throw new BusinessException("仅「已认定」的慢病档案可作废");
         }
-        record.setConfirmStatus(ChronicConfirmStatusEnum.CANCELLED.getCode());
-        record.setConfirmTime(LocalDateTime.now());
-        bizChronicRecordMapper.updateById(record);
+        doCancel(record, dto.getReason());
     }
 
     @Override
@@ -350,6 +370,7 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public ChronicRecordListVO review(ChronicReviewDTO dto) {
         BizChronicRecord record = bizChronicRecordMapper.selectById(dto.getRecordId());
         if (record == null) {
@@ -359,32 +380,266 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
         if (!Objects.equals(record.getConfirmStatus(), ChronicConfirmStatusEnum.CONFIRMED.getCode())) {
             throw new BusinessException("仅「已认定」的慢病档案可复审");
         }
-        // 复审 = 更新档案有效期 + 重新纳入年度随访，仍是管理动作（规范要求「长期处方患者每 3 个月复诊随访」），
-        // 不设职称门槛；开方时的资质校验在 assertLongPrescriptionEligible 里按首次/再次分别判。
-        LocalDate today = LocalDate.now();
-        LocalDate validTo = dto.getValidTo() != null ? dto.getValidTo() : today.plusMonths(VALID_MONTHS);
-        if (!validTo.isAfter(today)) {
-            throw new BusinessException("复审后有效期必须晚于今天");
+        assertReviewSubject(record);
+        ChronicReviewConclusionEnum conclusion = ChronicReviewConclusionEnum.fromCode(dto.getConclusion());
+        if (conclusion == null) {
+            throw new BusinessException("复审结论取值不合法");
         }
-        record.setValidTo(validTo);
+        // 复审 = 一次评估 + 一个结论。结论要联动档案状态（停长处方/作废），就必须和有效期写在同一事务里，
+        // 否则会出现「明细已落、结论没执行」的半截状态，只能人工去补
+        LocalDate today = LocalDate.now();
+        LocalDate validBefore = record.getValidTo();
+        LocalDate validAfter = null;
+        if (conclusion == ChronicReviewConclusionEnum.RENEW) {
+            validAfter = dto.getValidTo() != null ? dto.getValidTo() : today.plusMonths(VALID_MONTHS);
+            if (!validAfter.isAfter(today)) {
+                throw new BusinessException("复审后有效期必须晚于今天");
+            }
+            record.setValidTo(validAfter);
+        }
         record.setLastReviewTime(LocalDateTime.now());
         record.setReviewCount(record.getReviewCount() == null ? 1 : record.getReviewCount() + 1);
         bizChronicRecordMapper.updateById(record);
-        // 到期提醒待办随复审闭环；联动失败不回滚复审（提醒是催办手段，不是业务单据）
-        try {
-            sysMessageService.closeTodoByBiz(BizTypeEnum.CHRONIC_REVIEW.getType(), record.getId(), 1);
-        } catch (Exception e) {
-            log.warn("[慢病] 复审后关闭到期待办失败 recordNo={}：{}", record.getRecordNo(), e.getMessage());
-        }
-        // 复审 = 新一轮年度评估，重新纳入慢病随访计划（已有待随访/随访中则被幂等闸拦下，不重复建）
-        try {
-            followupTaskService.createChronicFollowupIfAbsent(record.getPatientId(), record.getPatientNo(),
-                    record.getPatientName(), record.getDiseaseName(), record.getDeptId(), record.getDeptName(),
-                    30, UserUtils.getCurrentUser().getRealName());
-        } catch (Exception e) {
-            log.warn("[慢病] 复审后生成慢病随访任务失败 patientId={}：{}", record.getPatientId(), e.getMessage());
+
+        saveReviewDetail(record, dto, conclusion, validBefore, validAfter);
+
+        switch (conclusion) {
+            case RENEW -> {
+                // 到期提醒待办随复审闭环；联动失败不回滚复审（提醒是催办手段，不是业务单据）
+                runInNewTx("复审后关闭到期待办", () ->
+                        sysMessageService.closeTodoByBiz(BizTypeEnum.CHRONIC_REVIEW.getType(), record.getId(), 1));
+                // 复审 = 新一轮年度评估，重新纳入慢病随访计划（已有待随访/随访中则被幂等闸拦下，不重复建）
+                runInNewTx("复审后生成慢病随访任务", () -> {
+                    var cur = UserUtils.getCurrentUser();
+                    followupTaskService.createChronicFollowupIfAbsent(record.getPatientId(), record.getPatientNo(),
+                            record.getPatientName(), record.getDiseaseName(), record.getDeptId(), record.getDeptName(),
+                            30, cur == null ? null : cur.getRealName());
+                });
+            }
+            case STOP_LONG_RX -> doTerminateLongRx(record, reviewReason(dto, "复审结论：终止长处方"));
+            case CANCEL_RECORD -> doCancel(record, reviewReason(dto, "复审结论：作废档案"));
         }
         return toVO(record);
+    }
+
+    @Override
+    public List<ChronicReviewVO> listReviews(Long recordId) {
+        if (recordId == null) {
+            return List.of();
+        }
+        BizChronicRecord record = bizChronicRecordMapper.selectById(recordId);
+        if (record == null) {
+            throw new BusinessException("慢病档案不存在");
+        }
+        deptScopeService.assertDeptAccessible(record.getDeptId());
+        List<BizChronicReview> rows = bizChronicReviewMapper.selectList(new LambdaQueryWrapper<BizChronicReview>()
+                .eq(BizChronicReview::getRecordId, recordId)
+                .orderByDesc(BizChronicReview::getReviewTime)
+                .orderByDesc(BizChronicReview::getId));
+        return rows.stream().map(this::toReviewVO).toList();
+    }
+
+    @Override
+    public ChronicRecordListVO terminateLongRx(ChronicTerminateDTO dto) {
+        BizChronicRecord record = bizChronicRecordMapper.selectById(dto.getRecordId());
+        if (record == null) {
+            throw new BusinessException("慢病档案不存在");
+        }
+        deptScopeService.assertDeptAccessible(record.getDeptId());
+        if (!Objects.equals(record.getConfirmStatus(), ChronicConfirmStatusEnum.CONFIRMED.getCode())) {
+            throw new BusinessException("仅「已认定」的慢病档案可终止长处方");
+        }
+        return doTerminateLongRx(record, dto.getReason());
+    }
+
+    /**
+     * 终止长处方（内部）：复审结论=终止也走这里，档案与资质校验只在入口做一次。
+     */
+    private ChronicRecordListVO doTerminateLongRx(BizChronicRecord record, String reason) {
+        if (Objects.equals(YesOrNoEnum.YES.getCode(), record.getLongRxStopFlag())) {
+            throw new BusinessException("该档案的长处方已于 " + record.getLongRxStopTime() + " 终止，无需重复终止");
+        }
+        var current = UserUtils.getCurrentUser();
+        // 终止是「停长处方资格」，不是作废档案：随访、复审、到期提醒照旧，只是这张档案下次开方按首次管理
+        record.setLongRxStopFlag(YesOrNoEnum.YES.getCode());
+        record.setLongRxStopTime(LocalDateTime.now());
+        record.setLongRxStopReason(TextUtil.cut(reason, 500));
+        record.setLongRxStopBy(current == null ? null : current.getRealName());
+        record.setLongRxStopById(current == null ? null : current.getEmployeeId());
+        bizChronicRecordMapper.updateById(record);
+        log.info("[慢病] 终止长处方 recordNo={} patient={} disease={} by={} reason={}",
+                record.getRecordNo(), record.getPatientName(), record.getDiseaseName(),
+                record.getLongRxStopBy(), record.getLongRxStopReason());
+        return toVO(record);
+    }
+
+    /**
+     * 作废档案（内部）：单向 1→2，同时收口两个下游 —— 到期复审待办与在跑的慢病随访任务，
+     * 否则系统会追着患者复审一条已经不存在的档案。
+     */
+    private void doCancel(BizChronicRecord record, String reason) {
+        var current = UserUtils.getCurrentUser();
+        record.setConfirmStatus(ChronicConfirmStatusEnum.CANCELLED.getCode());
+        record.setConfirmTime(LocalDateTime.now());
+        record.setCancelReason(TextUtil.cut(reason, 500));
+        record.setCancelBy(current == null ? null : current.getRealName());
+        record.setCancelById(current == null ? null : current.getEmployeeId());
+        record.setCancelTime(LocalDateTime.now());
+        bizChronicRecordMapper.updateById(record);
+        runInNewTx("作废后关闭到期待办", () ->
+                sysMessageService.closeTodoByBiz(BizTypeEnum.CHRONIC_REVIEW.getType(), record.getId(), 1));
+        runInNewTx("作废后关闭慢病随访", () -> closeChronicFollowup(record, "慢病档案已作废"));
+        log.info("[慢病] 作废档案 recordNo={} patient={} disease={} by={} reason={}",
+                record.getRecordNo(), record.getPatientName(), record.getDiseaseName(),
+                record.getCancelBy(), record.getCancelReason());
+    }
+
+    /**
+     * 关掉该患者该病种在跑的慢病随访任务（待随访/随访中）。随访表没有档案ID，按患者 + 病种名对齐。
+     */
+    private void closeChronicFollowup(BizChronicRecord record, String reason) {
+        try {
+            List<BizFollowupTask> tasks = followupTaskService.lambdaQuery()
+                    .eq(BizFollowupTask::getPatientId, record.getPatientId())
+                    .eq(BizFollowupTask::getDiagnosis, record.getDiseaseName())
+                    .in(BizFollowupTask::getFollowupStatus,
+                            FollowupTaskStatusEnum.PENDING.getCode(), FollowupTaskStatusEnum.DOING.getCode())
+                    .list();
+            for (BizFollowupTask task : tasks) {
+                followupTaskService.cancelFollowup(task.getId(), reason);
+            }
+        } catch (Exception e) {
+            log.warn("[慢病] 关闭慢病随访任务失败 patientId={} disease={}：{}",
+                    record.getPatientId(), record.getDiseaseName(), e.getMessage());
+        }
+    }
+
+    /**
+     * 跑「收口」联动（关待办、建/关随访），放进独立新事务，失败只记日志。
+     *
+     * <p>不能用 try/catch 直接吞：被调的 service 方法本身带事务，一旦在里面抛业务异常，
+     * 事务已被标记 rollback-only，外层再提交就炸 UnexpectedRollbackException，
+     * 现象是「档案明明作废成功却报系统内部错误」。REQUIRES_NEW 让失败只回滚自己那一小段，
+     * 已经落库的档案状态不受影响。
+     */
+    private void runInNewTx(String label, Runnable action) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        try {
+            template.executeWithoutResult(status -> action.run());
+        } catch (Exception e) {
+            log.warn("[慢病] {}失败：{}", label, e.getMessage());
+        }
+    }
+
+    /**
+     * 复审资质：认定科室本人复审始终放行；跨科室代审要求该病种属于本科室诊疗科目。
+     *
+     * <p>刻意不卡职称 —— 复审是管理动作，卡职称只会把档案卡过期、患者断药；
+     * 开方时的职称门槛在 assertLongPrescriptionEligible 里按首次/再次分别判。
+     */
+    private void assertReviewSubject(BizChronicRecord record) {
+        var current = UserUtils.getCurrentUser();
+        if (current == null) {
+            return;
+        }
+        if (Objects.equals(current.getDeptId(), record.getDeptId())) {
+            return;
+        }
+        DeptBriefVO dept = current.getDeptId() == null
+                ? null : systemFacadeService.findDepartment(current.getDeptId());
+        String subject = dept == null ? "" : dept.getSubjectCode();
+        if (!ChronicEnrollScope.subjectAllows(record.getDiseaseCode(), subject)) {
+            String deptName = dept == null ? "未维护科室" : TextUtil.trimToEmpty(dept.getDeptName());
+            throw new BusinessException("「" + record.getDiseaseName() + "」不属于本科室（" + deptName
+                    + "）诊疗科目，需由认定科室或疾病相关专业复审");
+        }
+    }
+
+    /**
+     * 落一条复审明细：评估四项 + 复审前后有效期 + 结论。档案上的 review_count 只回答「审过几次」，
+     * 检查要看的是「这一次凭什么」。
+     */
+    private void saveReviewDetail(BizChronicRecord record, ChronicReviewDTO dto,
+                                  ChronicReviewConclusionEnum conclusion,
+                                  LocalDate validBefore, LocalDate validAfter) {
+        var current = UserUtils.getCurrentUser();
+        BizChronicReview detail = new BizChronicReview();
+        detail.setRecordId(record.getId());
+        detail.setRecordNo(record.getRecordNo());
+        detail.setPatientId(record.getPatientId());
+        detail.setPatientName(record.getPatientName());
+        detail.setDiseaseCode(record.getDiseaseCode());
+        detail.setDiseaseName(record.getDiseaseName());
+        detail.setReviewTime(LocalDateTime.now());
+        // review_by 列 NOT NULL：非登录上下文（内部调用）兜「系统」，不塞 null 让整条 insert 失败
+        String operator = current == null ? "" : TextUtil.trimToEmpty(current.getRealName());
+        detail.setReviewBy(operator.isEmpty() ? "系统" : operator);
+        detail.setReviewById(current == null ? null : current.getEmployeeId());
+        detail.setReviewDeptId(current == null ? null : current.getDeptId());
+        detail.setReviewDeptName(current == null ? null : current.getDeptName());
+        detail.setValidBefore(validBefore);
+        detail.setValidAfter(validAfter);
+        detail.setCompliance(dto.getCompliance());
+        detail.setControlStatus(dto.getControlStatus());
+        detail.setAdverseFlag(dto.getAdverseFlag());
+        detail.setPlanAdjusted(dto.getPlanAdjusted());
+        detail.setConclusion(conclusion.getCode());
+        detail.setRemark(TextUtil.cut(dto.getRemark(), 500));
+        bizChronicReviewMapper.insert(detail);
+    }
+
+    /**
+     * 结论为终止/作废时，复审意见即原因；没写意见时用默认文案兜底，保证留痕不为空。
+     */
+    private String reviewReason(ChronicReviewDTO dto, String defaultReason) {
+        return TextUtil.hasText(dto.getRemark()) ? dto.getRemark().trim() : defaultReason;
+    }
+
+    private ChronicReviewVO toReviewVO(BizChronicReview row) {
+        ChronicReviewVO vo = new ChronicReviewVO();
+        vo.setId(row.getId());
+        vo.setRecordNo(row.getRecordNo());
+        vo.setPatientName(row.getPatientName());
+        vo.setDiseaseName(row.getDiseaseName());
+        vo.setReviewTime(row.getReviewTime());
+        vo.setReviewBy(row.getReviewBy());
+        vo.setReviewDeptName(row.getReviewDeptName());
+        vo.setValidBefore(row.getValidBefore());
+        vo.setValidAfter(row.getValidAfter());
+        vo.setCompliance(row.getCompliance());
+        vo.setComplianceLabel(ChronicComplianceEnum.getLabel(row.getCompliance()));
+        vo.setControlStatus(row.getControlStatus());
+        vo.setControlStatusLabel(ChronicControlStatusEnum.getLabel(row.getControlStatus()));
+        vo.setAdverseFlag(row.getAdverseFlag());
+        vo.setAdverseLabel(row.getAdverseFlag() == null ? StringUtils.EMPTY
+                : YesOrNoEnum.getLabel(row.getAdverseFlag(), "有"));
+        vo.setPlanAdjusted(row.getPlanAdjusted());
+        vo.setPlanAdjustedLabel(row.getPlanAdjusted() == null ? StringUtils.EMPTY
+                : YesOrNoEnum.getLabel(row.getPlanAdjusted(), "已调整"));
+        vo.setConclusion(row.getConclusion());
+        vo.setConclusionLabel(ChronicReviewConclusionEnum.getLabel(row.getConclusion()));
+        vo.setRemark(row.getRemark());
+        return vo;
+    }
+
+    @Override
+    public void clearLongRxStop(Long patientId, String diseaseCode) {
+        if (patientId == null || !TextUtil.hasText(diseaseCode)) {
+            return;
+        }
+        // 终止后再开出长处方 = 规范说的「再次使用」，资格恢复，下次续开不再按首次卡职称。
+        // 终止时间/原因/操作人保留不删：那是「曾经停过」的留痕，事后要能追。
+        List<BizChronicRecord> rows = bizChronicRecordMapper.selectList(new LambdaQueryWrapper<BizChronicRecord>()
+                .eq(BizChronicRecord::getPatientId, patientId)
+                .eq(BizChronicRecord::getDiseaseCode, diseaseCode)
+                .eq(BizChronicRecord::getLongRxStopFlag, YesOrNoEnum.YES.getCode()));
+        for (BizChronicRecord row : rows) {
+            row.setLongRxStopFlag(YesOrNoEnum.NO.getCode());
+            bizChronicRecordMapper.updateById(row);
+            log.info("[慢病] 终止后再次开出长处方，资格恢复 recordNo={} patient={} disease={}",
+                    row.getRecordNo(), row.getPatientName(), row.getDiseaseName());
+        }
     }
 
     @Override
@@ -420,10 +675,12 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
      * 中级以上专业技术职务任职资格的医师开具……再次开具长期处方时，应由二级以上医疗机构疾病相关专业医师，
      * 或基层医疗卫生机构医师开具。」——门槛只在「首次」，再次不卡职称。
      */
-    private void assertFirstLongRxQualified() {
+    private void assertFirstLongRxQualified(boolean restartAfterStop) {
         ChronicEnrollQualificationVO q = enrollQualification();
         if (!Boolean.TRUE.equals(q.getQualified())) {
-            throw new BusinessException(q.getReason());
+            // 停用后再用的场景要把「为什么这次又按首次卡」说清楚，否则医师会以为系统记错了他的职称
+            String prefix = restartAfterStop ? "该患者该病种的长处方上次已终止，再次开具按首次管理：" : "";
+            throw new BusinessException(prefix + q.getReason());
         }
     }
 
@@ -508,8 +765,29 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
             throw new BusinessException("开慢病长处方必须先填写诊断，且诊断需对应已认定的慢病病种");
         }
         String nameAndText = name + " " + text;
+        // ① 政策范围先于患者资格：诊断本身必须落在省目录（湘卫医发〔2024〕1 号附件 98 种）内。
+        //    这一层与「患者有没有建档」无关——没在目录里的病种，建了档也不能开。
+        SysLongRxDisease diagCat = longRxDiseaseService.matchDiagnosis(code, nameAndText);
+        if (diagCat == null) {
+            throw new BusinessException("本次诊断「" + (name.isEmpty() ? text : name)
+                    + "」不在我省长期处方适用病种目录（98 种）内，不能开长期处方");
+        }
+        if (!Objects.equals(EnableStatusEnum.ENABLED.getCode(), diagCat.getEnabled())) {
+            throw new BusinessException("病种「" + diagCat.getDiseaseName() + "」已停用长期处方，不能再开");
+        }
         for (ChronicRecordListVO record : actives) {
-            if (matchesDisease(record, code, nameAndText)) {
+            if (matchesDisease(record, code, nameAndText) || sameCatalogDisease(diagCat, record)) {
+                // ② 档案病种也要在目录内且未停用：目录按省份版本整体替换后，历史档案可能落在已删病种上
+                SysLongRxDisease recordCat = longRxDiseaseService.matchRecord(
+                        record.getDiseaseCode(), record.getDiseaseName());
+                if (recordCat == null) {
+                    throw new BusinessException("该患者认定的病种「" + record.getDiseaseName()
+                            + "」不在我省长期处方适用病种目录（98 种）内，不能开长期处方");
+                }
+                if (!Objects.equals(EnableStatusEnum.ENABLED.getCode(), recordCat.getEnabled())) {
+                    throw new BusinessException("该患者认定的病种「" + recordCat.getDiseaseName()
+                            + "」已停用长期处方，不能再开");
+                }
                 // 首张 vs 续开：《长期处方管理规范（试行）》只对「首次」要求与疾病相关专业的中级以上职称，
                 // 再次开具由疾病相关专业医师即可。判据取「该患者该病种是否已有未作废的长处方」，
                 // 不另立一张「是否首次」的标记——处方本身就是证据，标记只会跟处方脱节。
@@ -518,8 +796,11 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
                         .eq(BizPrescription::getIsLongPrescription, YesOrNoEnum.YES.getCode())
                         .eq(BizPrescription::getLongPrescriptionDiseaseCode, record.getDiseaseCode())
                         .ne(BizPrescription::getPrescriptionStatus, PrescriptionStatusEnum.CANCELLED.getCode()));
-                if (opened == 0) {
-                    assertFirstLongRxQualified();
+                // ③ 湖南细则第二十二条：不符合条件的终止使用长期处方，停用后再次使用按首次管理。
+                //    终止标志在再次开出长处方时由 clearLongRxStop 置回 0，与「续开不卡职称」不冲突。
+                boolean restartAfterStop = Objects.equals(YesOrNoEnum.YES.getCode(), record.getLongRxStopFlag());
+                if (opened == 0 || restartAfterStop) {
+                    assertFirstLongRxQualified(restartAfterStop);
                 }
                 return record;
             }
@@ -556,6 +837,20 @@ public class ChronicRecordServiceImpl extends ServiceImpl<BizChronicRecordMapper
             }
         }
         return false;
+    }
+
+    /**
+     * 本次诊断与档案病种是否同一条省目录病种。
+     *
+     * <p>补的是 code 对不上的场景：档案存的是目录主码（如 I20），诊断写 I24.9，
+     * 主码比较不过，但两者落在同一条目录（I20-I25 冠心病）里，就是同一病种。
+     */
+    private boolean sameCatalogDisease(SysLongRxDisease diagCat, ChronicRecordListVO record) {
+        if (diagCat == null) {
+            return false;
+        }
+        SysLongRxDisease recordCat = longRxDiseaseService.matchRecord(record.getDiseaseCode(), record.getDiseaseName());
+        return recordCat != null && Objects.equals(recordCat.getSeqNo(), diagCat.getSeqNo());
     }
 
     @Override

@@ -19,7 +19,8 @@ public class ReconcileResultVO {
     private String billDate;
 
     /**
-     * 本地口径：当日报盘成功的结算清单笔数
+     * 本地口径：当日医保联网结算账单笔数（含已支付 / 已作废 / 已退费，
+     * 与 3202 撤销结果逐笔对得上；不按报盘清单，上传延后或失败不代表这笔结算没发生）
      */
     private Integer localCount;
     private BigDecimal localTotal;
@@ -49,7 +50,6 @@ public class ReconcileResultVO {
 
     @Data
     @NoArgsConstructor
-    @AllArgsConstructor
     public static class Diff {
         private String settlementNo;
         private String tradeNo;
@@ -59,5 +59,24 @@ public class ReconcileResultVO {
         private String issue;
         private BigDecimal localAmount;
         private BigDecimal remoteAmount;
+        /**
+         * 差异类型（见 InsuranceReconcileDiffTypeEnum；落台账用）
+         */
+        private Integer diffType;
+
+        public Diff(String settlementNo, String tradeNo, String issue,
+                    BigDecimal localAmount, BigDecimal remoteAmount) {
+            this(settlementNo, tradeNo, issue, localAmount, remoteAmount, null);
+        }
+
+        public Diff(String settlementNo, String tradeNo, String issue,
+                    BigDecimal localAmount, BigDecimal remoteAmount, Integer diffType) {
+            this.settlementNo = settlementNo;
+            this.tradeNo = tradeNo;
+            this.issue = issue;
+            this.localAmount = localAmount;
+            this.remoteAmount = remoteAmount;
+            this.diffType = diffType;
+        }
     }
 }

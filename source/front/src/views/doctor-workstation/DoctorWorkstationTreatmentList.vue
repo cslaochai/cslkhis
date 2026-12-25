@@ -1,6 +1,10 @@
 <template>
   <el-dialog v-model="visible" destroy-on-close title="我开的处置" width="960px">
     <div class="mb-3 flex flex-wrap items-center gap-2">
+      <!-- 从医生站某位患者点进来：默认只看这位患者，点 × 放开成「我今天开的全部」 -->
+      <el-tag v-if="scopePatientId" closable @close="clearScope">
+        仅看 {{ props.patientName || '本患者' }}
+      </el-tag>
       <el-select v-model="query.applyStatus" clearable class="!w-32" placeholder="全部状态">
         <el-option v-for="s in statusOptions" :key="s.value" :label="s.label" :value="s.value"/>
       </el-select>
@@ -59,12 +63,17 @@ import {execTag} from '@/lib/treatment';
 // ------------------------------------------------------------------
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
+  // 从医生站点进来时带当前患者：默认只看这位患者，可点标签 × 放开
+  patientId: {default: null},
+  patientName: {type: String, default: ''},
 });
 const emit = defineEmits(['update:modelValue']);
 const visible = computed({
   get: () => props.modelValue,
   set: (v) => emit('update:modelValue', v),
 });
+// 患者范围（null = 我今天开的全部）
+const scopePatientId = ref(null);
 
 const statusOptions = [
   {label: '待执行', value: 0},
@@ -85,6 +94,7 @@ const load = async () => {
   loading.value = true;
   try {
     const res = await getMyTreatmentApplyListPage({
+      patientId: scopePatientId.value ?? undefined,
       applyStatus: query.applyStatus ?? undefined,
       keyword: query.keyword || undefined,
       pageNum: query.pageNum,
@@ -109,9 +119,18 @@ const handleReset = () => {
   query.pageNum = 1;
   load();
 };
+// 放开患者范围，回到「我今天开的全部」
+const clearScope = () => {
+  scopePatientId.value = null;
+  query.pageNum = 1;
+  load();
+};
 
 watch(() => props.modelValue, (v) => {
   if (v) {
+    // 每次打开都跟随当前选中的患者
+    scopePatientId.value = props.patientId || null;
+    query.pageNum = 1;
     load();
   }
 });

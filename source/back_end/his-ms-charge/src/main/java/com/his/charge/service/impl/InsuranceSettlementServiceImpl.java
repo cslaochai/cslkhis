@@ -12,6 +12,8 @@ import com.his.spi.service.PatientFacadeService;
 import com.his.spi.service.InpatientFacadeService;
 import com.his.common.enums.InsuranceReportStatusEnum;
 import com.his.common.enums.InsuranceReportTypeEnum;
+import com.his.charge.dto.InsuranceReconcileDiffHandleDTO;
+import com.his.charge.dto.InsuranceReconcileDiffPageQueryDTO;
 import com.his.charge.mapper.*;
 import com.his.charge.service.ComplianceAuditService;
 import com.his.charge.service.InsuranceChannelService;
@@ -28,6 +30,8 @@ import com.his.spi.vo.MedicalRecordBriefVO;
 import com.his.spi.vo.PatientBriefVO;
 import com.his.spi.vo.RegistBriefVO;
 import com.his.common.base.PageResult;
+import com.his.common.entity.CurrentUser;
+import com.his.common.utils.UserUtils;
 import com.his.common.enums.*;
 import com.his.common.exception.BusinessException;
 import com.his.spi.service.RedisSequenceService;
@@ -43,6 +47,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -72,6 +77,7 @@ public class InsuranceSettlementServiceImpl
     private final BizPaymentTxnMapper bizPaymentTxnMapper;
     private final BizInvoiceMapper bizInvoiceMapper;
     private final BizInsuranceReportMapper bizInsuranceReportMapper;
+    private final BizInsuranceReconcileDiffMapper bizInsuranceReconcileDiffMapper;
     private final InsuranceChannelService insuranceChannelService;
     private final RedisSequenceService redisSequenceService;
     private final ObjectMapper objectMapper;
@@ -1142,7 +1148,7 @@ public class InsuranceSettlementServiceImpl
                 || (sum.getTotalAmount() != null && sum.getTotalAmount().compareTo(detailTotal) != 0)) {
             sumDiffs.add(new ReconcileResultVO.Diff("总账(3201)", null,
                     "医保端总账与明细不符：总账 " + sum.getCount() + " 笔 / ¥" + NumUtil.plain(sum.getTotalAmount()),
-                    detailTotal, sum.getTotalAmount()));
+                    detailTotal, sum.getTotalAmount(), InsuranceReconcileDiffTypeEnum.SUM_MISMATCH.getCode()));
         }
 
         ReconcileResultVO vo = new ReconcileResultVO();
@@ -1175,18 +1181,109 @@ public class InsuranceSettlementServiceImpl
             InsuranceChannelService.RemoteSettlement remote = remoteByBillNo.remove(local.getBillNo());
             if (remote == null) {
                 diffs.add(new ReconcileResultVO.Diff(local.getBillNo(), null,
-                        "本地已结算但医保侧无对应结算（可能已撤销或丢单）", local.getTotalAmount(), null));
+                        "本地已结算但医保侧无对应结算（可能已撤销或丢单）", local.getTotalAmount(), null,
+                        InsuranceReconcileDiffTypeEnum.LOCAL_ONLY.getCode()));
             } else if (remote.getTotalAmount() == null || local.getTotalAmount() == null
                     || remote.getTotalAmount().compareTo(local.getTotalAmount()) != 0) {
                 diffs.add(new ReconcileResultVO.Diff(local.getBillNo(), remote.getTradeNo(),
-                        "金额不符", local.getTotalAmount(), remote.getTotalAmount()));
+                        "金额不符", local.getTotalAmount(), remote.getTotalAmount(),
+                        InsuranceReconcileDiffTypeEnum.AMOUNT_MISMATCH.getCode()));
             }
         }
         remoteByBillNo.values().forEach(remote -> diffs.add(new ReconcileResultVO.Diff(remote.getBillNo(),
-                remote.getTradeNo(), "医保侧多出差笔（本地无对应结算或已回滚）", null, remote.getTotalAmount())));
+                remote.getTradeNo(), "医保侧多出差笔（本地无对应结算或已回滚）", null, remote.getTotalAmount(),
+                InsuranceReconcileDiffTypeEnum.REMOTE_ONLY.getCode())));
         vo.setDiffs(diffs);
         vo.setMatched(diffs.isEmpty() && vo.getLocalCount().equals(vo.getRemoteCount()));
+        // 差异落账期台账：待办只是提醒，台账才是底账（人工结论不被重跑覆盖）
+        persistReconcileDiffs(billDate, diffs);
         return vo;
+    }
+
+    /**
+     * 把一轮对账的差异写进账期台账。
+     * 幂等键（账期 + 结算单号 + 差异类型）：本轮仍复现的刷新金额与批次，人工结论不动；
+     * 上轮有、本轮没了的，若还挂「待处理」就置「已消除」—— 下一轮勾对已平，不该继续占人工。
+     */
+    private void persistReconcileDiffs(LocalDate billDate, List<ReconcileResultVO.Diff> diffs) {
+        String batchNo = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        if (!CollectionUtils.isEmpty(diffs)) {
+            // 对账既可能由前端按钮触发（有登录态），也可能由定时任务触发（无线程用户），
+            // create_by 是 NOT NULL 列，这里按来源给操作人
+            CurrentUser currentUser = UserUtils.getCurrentUser();
+            String operator = currentUser == null ? "系统对账" : currentUser.getEmployeeName();
+            List<BizInsuranceReconcileDiff> rows = new ArrayList<>(diffs.size());
+            for (ReconcileResultVO.Diff diff : diffs) {
+                BizInsuranceReconcileDiff row = new BizInsuranceReconcileDiff();
+                row.setBillDate(billDate);
+                row.setSettleNo(TextUtil.hasText(diff.getSettlementNo()) ? diff.getSettlementNo() : "");
+                row.setTradeNo(diff.getTradeNo());
+                row.setDiffType(diff.getDiffType() == null
+                        ? InsuranceReconcileDiffTypeEnum.LOCAL_ONLY.getCode() : diff.getDiffType());
+                row.setDiffDesc(TextUtil.cut(diff.getIssue(), 500));
+                row.setLocalAmount(diff.getLocalAmount());
+                row.setRemoteAmount(diff.getRemoteAmount());
+                row.setHandleStatus(InsuranceReconcileHandleStatusEnum.PENDING.getCode());
+                row.setBatchNo(batchNo);
+                row.setCreateBy(operator);
+                row.setUpdateBy(operator);
+                rows.add(row);
+            }
+            bizInsuranceReconcileDiffMapper.upsertBatch(rows);
+        }
+        int resolved = bizInsuranceReconcileDiffMapper.resolveMissing(billDate, batchNo);
+        if (resolved > 0) {
+            log.info("医保对账台账：账期 {} 有 {} 条上期差异本轮未复现，已置为已消除", billDate, resolved);
+        }
+    }
+
+    @Override
+    public PageResult<InsuranceReconcileDiffVO> pageReconcileDiff(InsuranceReconcileDiffPageQueryDTO query) {
+        LambdaQueryWrapper<BizInsuranceReconcileDiff> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(query.getBillDate() != null, BizInsuranceReconcileDiff::getBillDate, query.getBillDate())
+                .eq(query.getHandleStatus() != null, BizInsuranceReconcileDiff::getHandleStatus, query.getHandleStatus())
+                .eq(query.getDiffType() != null, BizInsuranceReconcileDiff::getDiffType, query.getDiffType())
+                .like(TextUtil.hasText(query.getSettleNo()), BizInsuranceReconcileDiff::getSettleNo, query.getSettleNo())
+                .orderByDesc(BizInsuranceReconcileDiff::getBillDate)
+                .orderByAsc(BizInsuranceReconcileDiff::getHandleStatus)
+                .orderByAsc(BizInsuranceReconcileDiff::getSettleNo);
+        Page<BizInsuranceReconcileDiff> page = bizInsuranceReconcileDiffMapper.selectPage(
+                new Page<>(query.getPageNum(), query.getPageSize()), wrapper);
+        List<InsuranceReconcileDiffVO> records = new ArrayList<>(page.getRecords().size());
+        for (BizInsuranceReconcileDiff row : page.getRecords()) {
+            InsuranceReconcileDiffVO vo = new InsuranceReconcileDiffVO();
+            BeanUtils.copyProperties(row, vo);
+            vo.setBillDate(row.getBillDate() == null ? null : row.getBillDate().toString());
+            vo.setDiffTypeText(InsuranceReconcileDiffTypeEnum.getLabel(row.getDiffType()));
+            vo.setHandleStatusText(InsuranceReconcileHandleStatusEnum.getLabel(row.getHandleStatus()));
+            records.add(vo);
+        }
+        return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void handleReconcileDiff(InsuranceReconcileDiffHandleDTO dto) {
+        BizInsuranceReconcileDiff row = bizInsuranceReconcileDiffMapper.selectById(dto.getId());
+        if (row == null) {
+            throw new BusinessException("差异记录不存在");
+        }
+        // 系统态（待处理 0 / 已消除 4）只能由对账流程推进，不接受人工改写
+        if (!InsuranceReconcileHandleStatusEnum.isManualCode(dto.getHandleStatus())) {
+            throw new BusinessException("处理结论取值不合法");
+        }
+        // 业务规则：判「无需处理」必须写清理由，否则台账上这条等于没交代
+        if (InsuranceReconcileHandleStatusEnum.IGNORED.getCode().equals(dto.getHandleStatus())
+                && !TextUtil.hasText(dto.getHandleRemark())) {
+            throw new BusinessException("选「无需处理」必须填写处理说明");
+        }
+        row.setHandleStatus(dto.getHandleStatus());
+        row.setHandleRemark(TextUtil.cut(dto.getHandleRemark(), 500));
+        CurrentUser operator = UserUtils.getCurrentUser();
+        row.setHandleBy(operator == null ? null : operator.getEmployeeName());
+        row.setHandleById(operator == null ? null : operator.getEmployeeId());
+        row.setHandleTime(LocalDateTime.now());
+        bizInsuranceReconcileDiffMapper.updateById(row);
     }
 
     @Override

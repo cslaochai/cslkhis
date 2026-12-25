@@ -81,7 +81,7 @@ public class BizEcgWaveform extends BaseEntity {
     private String waveData;
 
     /**
-     * 采集设备号（模拟采集=SIM）
+     * 采集设备号（真实设备编号；历史模拟数据可能为 SIM）
      */
     private String deviceNo;
 

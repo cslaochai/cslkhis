@@ -47,12 +47,12 @@ CREATE TABLE `biz_admission` (
   KEY `idx_patient_id` (`patient_id`),
   KEY `idx_bed_id` (`bed_id`),
   KEY `idx_admit_time` (`admit_time`),
-  KEY `idx_adm_status` (`admit_status`),
-  KEY `idx_adm_patient` (`patient_id`),
-  KEY `idx_adm_bed` (`bed_id`),
+  KEY `idx_adm_status_time` (`admit_status`,`admit_time`),
   KEY `idx_adm_regist` (`regist_id`),
   KEY `idx_adm_admit_order` (`admission_order_id`),
-  KEY `idx_admit_ward_level` (`admit_status`,`ward_id`,`nursing_level`)
+  KEY `idx_admit_ward_level` (`admit_status`,`ward_id`,`nursing_level`),
+  KEY `idx_adm_dept_status_time` (`dept_id`,`admit_status`,`admit_time`),
+  KEY `idx_adm_doctor_status_time` (`admit_doctor_id`,`admit_status`,`admit_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='入院记录';
 
 -- ----------------------------

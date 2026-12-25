@@ -24,7 +24,7 @@ public class EcgCollectWaveDTO {
     private Integer ecgType;
 
     /**
-     * 波形数据 JSON（必填；为空请走 /simulateWave）
+     * 波形数据 JSON（必填，由检查设备推送）
      */
     private String waveData;
 

@@ -254,7 +254,7 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
         admission.setAdmitTime(admitTime);
         admission.setAdmitWay(admitWay);
         admission.setDiagnosis(dto.getDiagnosis());
-        admission.setAdmitDiagnosisCode(dto.getAdmitDiagnosisCode());
+        admission.setAdmitDiagnosisCode(resolveAdmitDiagnosisCode(dto.getAdmitDiagnosisName(), dto.getAdmitDiagnosisCode()));
         admission.setAdmitDiagnosisName(dto.getAdmitDiagnosisName());
         admission.setAdmitStatus(AdmitStatusEnum.IN_HOSPITAL.getCode());
         admission.setRemark(dto.getRemark());
@@ -645,6 +645,43 @@ public class InpatientFacadeServiceImpl implements InpatientFacadeService {
 
     private Long ensureVisit(Long patientId, Long registId) {
         return patientVisitFacadeService.ensureOpenVisit(patientId, registId);
+    }
+
+    /**
+     * 入院诊断只带了名称、没带编码时，按名称在 ICD-10 码表里做精确同名匹配补码。
+     *
+     * <p>只认同名，不做前缀/包含/相似匹配：编码要进病案首页主诊断、DRG 入组与医保结算清单，
+     * 按「看着差不多」的名字套码比留空更难查；留空时出院预审会明确驳回，由临床补真诊断。
+     * 同名多条优先贯标码（codeStd=1），与开单页下拉排序同口径。
+     *
+     * @param name 入院诊断名称（可空）
+     * @param code 已带过来的编码（非空直接沿用）
+     * @return 解析到的编码；名称为空或字典无同名条目时返回 null
+     */
+    private String resolveAdmitDiagnosisCode(String name, String code) {
+        if (TextUtil.hasText(code)) {
+            return code;
+        }
+        if (!TextUtil.hasText(name)) {
+            return null;
+        }
+        String target = name.trim();
+        Icd10BriefVO hit = null;
+        for (Icd10BriefVO vo : systemFacadeService.searchIcd10(target, 30)) {
+            if (!target.equals(vo.getIcdName() == null ? null : vo.getIcdName().trim())) {
+                continue;
+            }
+            if (hit == null) {
+                hit = vo;
+                continue;
+            }
+            boolean hitStd = hit.getCodeStd() != null && hit.getCodeStd() == 1;
+            boolean voStd = vo.getCodeStd() != null && vo.getCodeStd() == 1;
+            if (voStd && !hitStd) {
+                hit = vo;
+            }
+        }
+        return hit == null ? null : hit.getIcdCode();
     }
 
     private void occupyBed(SysBed bed, Long patientId, Long wardId) {

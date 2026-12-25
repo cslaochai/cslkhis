@@ -48,6 +48,11 @@ public interface EmrCorrectionService {
     BizEmrCorrectionRequest findApprovedByRecord(Long recordId);
 
     /**
+     * 按病历取在途或已批准待修改的更正单（医生端展示用，含申请单号与状态）；无则返回 null。
+     */
+    EmrCorrectionVO getActiveByRecord(Long recordId);
+
+    /**
      * 病历回写完成闭环：置已完成，记实际修改人与时间，并写病历日志留痕。
      */
     void markCompleted(Long recordId, Long modifierId, String modifierName);

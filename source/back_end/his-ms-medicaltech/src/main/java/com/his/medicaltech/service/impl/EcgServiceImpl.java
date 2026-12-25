@@ -14,7 +14,6 @@ import com.his.medicaltech.dto.*;
 import com.his.medicaltech.entity.*;
 import com.his.medicaltech.mapper.*;
 import com.his.medicaltech.service.EcgService;
-import com.his.medicaltech.support.EcgWaveSimulator;
 import com.his.medicaltech.vo.EcgDetailVO;
 import com.his.medicaltech.vo.EcgListVO;
 import com.his.medicaltech.vo.EcgTemplateVO;
@@ -66,8 +65,6 @@ public class EcgServiceImpl extends ServiceImpl<BizInspectionRecordMapper, BizIn
     private final BizEcgHolterMapper bizEcgHolterMapper;
 
     private final BizEcgTemplateMapper bizEcgTemplateMapper;
-
-    private final EcgWaveSimulator waveSimulator;
 
     private final RadioReportMapper radioReportMapper;
     private final RedisSequenceService redisSequenceService;
@@ -122,22 +119,10 @@ public class EcgServiceImpl extends ServiceImpl<BizInspectionRecordMapper, BizIn
     public EcgDetailVO collectWave(EcgCollectWaveDTO dto) {
         BizInspectionRecord record = loadCollectableRecord(dto.getRecordId());
         if (!TextUtil.hasText(dto.getWaveData())) {
-            throw new BusinessException("波形数据为空：设备推送内容缺失，请重新采集或走模拟采集");
+            throw new BusinessException("波形数据为空：等待检查设备推送波形");
         }
         return persistWave(record, dto.getEcgType(), dto.getWaveData(),
                 TextUtil.hasText(dto.getDeviceNo()) ? dto.getDeviceNo() : "DEV");
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public EcgDetailVO simulateWave(EcgSimulateDTO dto) {
-        BizInspectionRecord record = loadCollectableRecord(dto.getRecordId());
-        // ecg_type 判定：24小时动态心电图（ECG002）按 Holter 采集，其余按常规
-        int ecgType = record.getInspectionItemCode() != null
-                && record.getInspectionItemName() != null
-                && record.getInspectionItemName().contains("动态") ? 2 : 1;
-        String waveData = waveSimulator.simulate(dto.getRhythmCode());
-        return persistWave(record, ecgType, waveData, "SIM");
     }
 
     private EcgDetailVO persistWave(BizInspectionRecord record, Integer ecgType, String waveData, String deviceNo) {

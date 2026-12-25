@@ -693,6 +693,29 @@ CREATE TABLE `sys_laboratory_item_detail` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='检验项目组套明细';
 
 -- ----------------------------
+-- sys_long_rx_disease  长期处方适用慢性病病种目录（湘卫医发〔2024〕1号附件，98 种）
+-- ----------------------------
+CREATE TABLE `sys_long_rx_disease` (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `seq_no` int NOT NULL COMMENT '序号（省目录 1-98）',
+  `system_name` varchar(32) NOT NULL COMMENT '系统分类（呼吸系统/循环系统/…/其他）',
+  `disease_name` varchar(100) NOT NULL COMMENT '病种名称',
+  `icd_codes` varchar(255) DEFAULT NULL COMMENT 'ICD-10 对照码（逗号分隔，单码或区间；空=仅按病种名匹配）',
+  `enabled` tinyint NOT NULL DEFAULT '1' COMMENT '状态（1-启用 0-停用）',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `create_by` varchar(64) NOT NULL DEFAULT '' COMMENT '创建人',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_by` varchar(64) NOT NULL DEFAULT '' COMMENT '更新人',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '更新时间',
+  `create_by_id` bigint NOT NULL DEFAULT '0' COMMENT '创建人ID',
+  `update_by_id` bigint NOT NULL DEFAULT '0' COMMENT '更新人ID',
+  `del_flag` tinyint NOT NULL DEFAULT '0' COMMENT '删除标志（0-正常 1-删除）',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_long_rx_disease_seq` (`seq_no`,`del_flag`),
+  KEY `idx_long_rx_disease_name` (`disease_name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='长期处方适用慢性病病种目录（湘卫医发〔2024〕1号附件，98 种）';
+
+-- ----------------------------
 -- sys_patient_tag  患者标签
 -- ----------------------------
 CREATE TABLE `sys_patient_tag` (

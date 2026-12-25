@@ -21,16 +21,9 @@
           </el-button>
         </div>
 
-        <div v-else class="flex flex-wrap items-center gap-3">
-          <span class="text-sm text-slate-600">演示/联调采集（真实设备走 POST /medicaltech/ecg/collectWave）</span>
-          <el-select v-model="rhythmCode" :disabled="collectDetail.recordStatus >= 5" class="!w-40">
-            <el-option v-for="o in RHYTHM_OPTIONS" :key="o.value" :label="o.label" :value="o.value"/>
-          </el-select>
-          <el-button v-perm="'medtech:ecg:collect'" :disabled="collectDetail.recordStatus >= 5" :loading="collectSubmitting"
-                     type="primary" @click="doSimulate">
-            {{ collectDetail.waveId ? '重新采集（覆盖）' : '模拟采集 12 导联' }}
-          </el-button>
-          <span v-if="collectDetail.recordStatus >= 5" class="text-xs text-slate-400">
+        <div v-else class="text-sm text-slate-500">
+          等待检查设备推送波形。
+          <span v-if="collectDetail.recordStatus >= 5" class="ml-2 text-xs text-slate-400">
             报告已进入审核/发布流程，波形锁定不能重采
           </span>
         </div>
@@ -44,7 +37,7 @@
 <script setup>
 import {computed, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
-import {ecgCheckIn, ecgSimulateWave, getEcgDetailByRecordId} from '@/api/medicaltech';
+import {ecgCheckIn, getEcgDetailByRecordId} from '@/api/medicaltech';
 import {patientGenderText} from '@/lib/patientGender';
 import EcgWavePanel from '@/components/his/EcgWavePanel.vue';
 
@@ -62,18 +55,10 @@ const visible = computed({
   set: (v) => emit('update:modelValue', v),
 });
 
-// ========== 签到 / 波形采集（技师岗） ==========
-const RHYTHM_OPTIONS = [
-  {value: 1, label: '窦性心律'},
-  {value: 2, label: '窦性心动过速'},
-  {value: 3, label: '窦性心动过缓'},
-  {value: 4, label: '心房颤动'},
-  {value: 5, label: '室性早搏'},
-];
+// ========== 签到（技师岗） ==========
 const collectRow = ref(null);
 const collectDetail = ref(null);
 const collectSubmitting = ref(false);
-const rhythmCode = ref(1);
 
 watch(visible, (v) => {
   if (v) openCollect();
@@ -81,7 +66,6 @@ watch(visible, (v) => {
 
 const openCollect = async () => {
   collectRow.value = props.row;
-  rhythmCode.value = 1;
   collectDetail.value = null;
   try {
     const res = await getEcgDetailByRecordId(props.row?.recordId);
@@ -97,19 +81,6 @@ const doCheckIn = async () => {
     collectDetail.value = res.data;
     collectRow.value = {...collectRow.value, recordStatus: 2, recordStatusText: '已签到'};
     ElMessage.success('已签到');
-    emit('saved');
-  } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
-    
-  } finally {
-    collectSubmitting.value = false;
-  }
-};
-const doSimulate = async () => {
-  collectSubmitting.value = true;
-  try {
-    const res = await ecgSimulateWave({recordId: collectRow.value?.recordId, rhythmCode: rhythmCode.value});
-    collectDetail.value = res.data;
-    ElMessage.success('波形已入库（该检查已出结果）');
     emit('saved');
   } catch (e)  /* 错误已由全局拦截器统一提示，无需在此弹窗 */{
     

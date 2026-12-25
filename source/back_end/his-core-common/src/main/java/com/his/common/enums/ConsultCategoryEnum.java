@@ -9,7 +9,7 @@ import org.apache.commons.lang3.StringUtils;
 @Getter
 public enum ConsultCategoryEnum {
 
-    NORMAL(1, "普通科间会诊"),
+    NORMAL(1, "普通会诊"),
     NUTRITION(2, "营养会诊"),
     PHARMACY(3, "药学会诊"),
     OTHER(4, "其他专科会诊");

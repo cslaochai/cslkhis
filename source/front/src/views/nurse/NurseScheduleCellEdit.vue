@@ -33,7 +33,7 @@
                    placeholder="不兼派则留空"
                    style="width: 100%" data-testid="ns-cell-station">
           <el-option v-for="s in stationOptions" :key="s.id"
-                     :label="s.stationName" :value="s.id"/>
+                     :label="s.deptId ? `${s.deptName} / ${s.stationName}` : s.stationName" :value="s.id"/>
         </el-select>
       </el-form-item>
       <el-form-item label="备注">

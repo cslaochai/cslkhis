@@ -177,7 +177,7 @@ public class BizPrescription extends BaseEntity {
     private Integer isLongPrescription;
 
     /**
-     * 长处方用药天数（≤90）
+     * 长处方用药天数（1~84，最长 12 周）
      */
     private Integer longPrescriptionDays;
 

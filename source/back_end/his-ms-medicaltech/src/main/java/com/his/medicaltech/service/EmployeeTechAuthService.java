@@ -5,6 +5,7 @@ import com.his.common.base.PageResult;
 import com.his.medicaltech.dto.*;
 import com.his.medicaltech.entity.SysEmployeeTechAuth;
 import com.his.medicaltech.vo.EmployeeTechAuthVO;
+import com.his.medicaltech.vo.TechAuthBackfillVO;
 import com.his.medicaltech.vo.TechAuthCheckVO;
 import com.his.medicaltech.vo.TechAuthOverrideVO;
 
@@ -93,4 +94,16 @@ public interface EmployeeTechAuthService {
      * 用于「技术授权」页「急诊越权登记」标签页的确认动作，由上级或医务科完成。
      */
     void confirmOverride(TechAuthOverrideConfirmDTO dto);
+
+    /**
+     * 存量三、四级手术授权回填术式明细（一次性治理动作，医务科执行）。
+     *
+     * <p>口径：该医师<b>本科室可开展、且级别不超过其授权上限</b>的术式全集。按历史实做回填会漏掉
+     * 从没开过台的人（授权是新铺的），那批人三、四级台会被闸门整批拦死；按科室目录回填是
+     * 「科室已备案术式 = 该科室可授范围」的基线，之后由医务科在页面上按人加减。
+     *
+     * @param dto 回填范围：可只回填某个人；dryRun=true 只算不写
+     * @return 每条授权的回填结果（含跳过原因）
+     */
+    List<TechAuthBackfillVO> backfillItemScope(TechAuthBackfillDTO dto);
 }

@@ -97,6 +97,10 @@
               <el-select v-model="stationSearch.stationKind" class="!w-44" clearable placeholder="工位类别">
                 <el-option v-for="o in STATION_KIND_OPTIONS" :key="o.value" :label="o.label" :value="o.value"/>
               </el-select>
+              <el-select v-model="stationSearch.deptId" class="!w-48" clearable filterable placeholder="归属科室">
+                <el-option :value="0" label="跨科公共"/>
+                <el-option v-for="d in stationDeptOptions" :key="d.id" :label="d.deptName" :value="d.id"/>
+              </el-select>
               <el-select v-model="stationSearch.status" class="!w-36" clearable placeholder="状态">
                 <el-option :value="1" label="启用"/>
                 <el-option :value="0" label="停用"/>
@@ -114,6 +118,7 @@
               <el-table-column label="工位编码" prop="stationCode" width="150"/>
               <el-table-column label="工位名称" prop="stationName" min-width="150"/>
               <el-table-column align="center" label="类别" prop="stationKindText" width="110"/>
+              <el-table-column label="归属科室" prop="deptName" min-width="130" show-overflow-tooltip/>
               <el-table-column align="center" label="应到岗位" prop="requiredStaffTypeName" width="100"/>
               <el-table-column align="center" label="在岗人数" prop="capacity" width="90"/>
               <el-table-column align="center" label="电话" prop="phone" width="120"/>
@@ -285,14 +290,25 @@ const shiftLabel = SCHEDULE_TYPE_TEXT;
 const stationLoading = ref(false);
 const stationData = ref([]);
 const stationPage = ref({pageNum: 1, pageSize: DEFAULT_PAGE_SIZE, total: 0});
-const stationSearch = ref({stationKind: null, status: null, keyword: ''});
+const stationSearch = ref({stationKind: null, deptId: null, status: null, keyword: ''});
 const stationDialog = ref(false);
 const stationEditRow = ref(null);
+// 工位归属科室候选：与 OpdStationEdit 同口径（全量、末级业务科室，片区/行政由服务端标 disabled）
+const stationDeptOptions = ref([]);
+const loadStationDepts = async () => {
+  if (stationDeptOptions.value.length) return;
+  try {
+    stationDeptOptions.value = flattenDeptTree(await loadDeptTreeOptions({scope: 'ALL', mode: 'LEAF'}));
+  } catch (error) {
+    console.error('加载工位归属科室失败:', error);
+  }
+};
 const loadStation = async () => {
   stationLoading.value = true;
   try {
     const res = await getOpdStationPage({
       ...stationSearch.value,
+      deptId: stationSearch.value.deptId === '' || stationSearch.value.deptId == null ? undefined : stationSearch.value.deptId,
       pageNum: stationPage.value.pageNum,
       pageSize: stationPage.value.pageSize,
     });
@@ -309,7 +325,7 @@ const searchStation = () => {
   loadStation();
 };
 const resetStation = () => {
-  stationSearch.value = {stationKind: null, status: null, keyword: ''};
+  stationSearch.value = {stationKind: null, deptId: null, status: null, keyword: ''};
   searchStation();
 };
 const handleStationPageChange = (val) => {
@@ -363,6 +379,7 @@ onMounted(() => {
 // tab 切换：工位字典每次切入重拉，保证派岗台改动后本页也新鲜
 const handleDictTabChange = (name) => {
   if (name === 'station') {
+    loadStationDepts();
     loadStation();
   }
 };

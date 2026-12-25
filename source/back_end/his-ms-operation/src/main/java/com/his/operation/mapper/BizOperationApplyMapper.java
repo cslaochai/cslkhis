@@ -205,16 +205,22 @@ public interface BizOperationApplyMapper extends BaseMapper<BizOperationApply> {
                                                 @Param("excludeId") Long excludeId);
 
     /**
-     * 跨手术间人力冲突：同一人（主刀/麻醉/巡回/洗手护士）在同一时段已排在其他手术间。
+     * 跨手术间人力冲突：同一人（主刀/麻醉/巡回/洗手护士/助手）在同一时段已排在其他手术间。
      *
      * <p>同一人同一时段分身两台，比同间冲突更隐蔽——不同手术间各自不撞，
-     * 排台却同时占用了同一个人。主刀/麻醉/巡回/洗手四列全查；
-     * 助手是逗号分隔文本无法精确比，不查。
+     * 排台却同时占用了同一个人。主刀/麻醉/巡回/洗手四列直查；
+     * 助手是逗号分隔的员工ID串，用「首尾补逗号 + LIKE %,id,%」精确比。
+     * 不用 {@code FIND_IN_SET}：它把 CAST 出来的字符串与列比较会撞 collation
+     * （utf8mb4_0900_ai_ci vs utf8mb4_unicode_ci，报 Illegal mix of collations）；
+     * 也不能直接 LIKE '%id%'，89700111 会命中 897001113。
+     *
+     * <p>时间窗由调用方按「接台间隔」外扩后传入，本查询只负责把落在窗内的台次捞出来，
+     * 重叠还是仅仅间隔不足由 service 侧分流，错误文案各自不同。
      */
     @Select("""
             SELECT id, apply_no, operation_room, patient_name, planned_operation_name,
                    planned_start_time, planned_end_time, operation_status,
-                   surgeon_id, anesthetist_id, circulating_nurse_id, scrub_nurse_id
+                   surgeon_id, anesthetist_id, circulating_nurse_id, scrub_nurse_id, assistant_ids
             FROM biz_operation_apply
             WHERE del_flag = 0
               AND operation_status IN (1, 2, 3)
@@ -224,7 +230,8 @@ public interface BizOperationApplyMapper extends BaseMapper<BizOperationApply> {
               AND planned_end_time > #{startTime}
               AND (#{excludeId} IS NULL OR id <> #{excludeId})
               AND (surgeon_id = #{employeeId} OR anesthetist_id = #{employeeId}
-                   OR circulating_nurse_id = #{employeeId} OR scrub_nurse_id = #{employeeId})
+                   OR circulating_nurse_id = #{employeeId} OR scrub_nurse_id = #{employeeId}
+                   OR CONCAT(',', assistant_ids, ',') LIKE CONCAT('%,', #{employeeId}, ',%'))
             ORDER BY planned_start_time ASC
             """)
     List<BizOperationApply> selectPersonConflicts(@Param("employeeId") Long employeeId,

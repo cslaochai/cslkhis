@@ -26,6 +26,9 @@
             <el-button v-perm="'org:techAuth:add'" :icon="Plus" data-testid="ta-create-btn" type="success"
                        @click="openCreate">登记授权
             </el-button>
+            <el-button v-perm="'org:techAuth:edit'" :icon="MagicStick" :loading="backfilling"
+                       data-testid="ta-backfill-btn" @click="handleBackfill">回填术式明细
+            </el-button>
           </div>
 
           <el-table v-loading="loading" :data="list" data-testid="ta-ledger-table" style="width: 100%" data-fill-table :height="tableMaxHeight">
@@ -46,9 +49,13 @@
             <el-table-column align="center" label="授权方式" width="100">
               <template #default="{ row }">{{ row.authTypeText }}</template>
             </el-table-column>
-            <el-table-column label="限定术式" min-width="100" show-overflow-tooltip>
+            <el-table-column label="术式明细" min-width="180" show-overflow-tooltip>
               <template #default="{ row }">
-                <span :class="row.itemScope ? '' : 'text-slate-400'">{{ row.itemScope || '不限' }}</span>
+                <span v-if="row.itemScope">{{ scopeText(row) }}</span>
+                <span v-else-if="row.authCategory === 1 && row.techLevel >= 3" class="text-xs font-medium text-rose-600">
+                  未登记（三、四级不可开单）
+                </span>
+                <span v-else class="text-slate-400">不限</span>
               </template>
             </el-table-column>
             <el-table-column align="center" label="有效期" width="300">
@@ -100,9 +107,13 @@
             <el-table-column align="center" label="授权方式" width="120">
               <template #default="{ row }">{{ row.authTypeText }}</template>
             </el-table-column>
-            <el-table-column label="限定术式" min-width="150">
+            <el-table-column label="术式明细" min-width="150">
               <template #default="{ row }">
-                <span :class="row.itemScope ? '' : 'text-slate-400'">{{ row.itemScope || '不限' }}</span>
+                <span v-if="row.itemScope">{{ scopeText(row) }}</span>
+                <span v-else-if="row.authCategory === 1 && row.techLevel >= 3" class="text-xs font-medium text-rose-600">
+                  未登记（三、四级不可开单）
+                </span>
+                <span v-else class="text-slate-400">不限</span>
               </template>
             </el-table-column>
             <el-table-column align="center" label="有效期" width="220">
@@ -194,10 +205,11 @@
 
 <script setup>
 import {onMounted, ref} from 'vue';
-import {Check, CircleClose, Close, Delete, Edit, Plus, Refresh, Search} from '@element-plus/icons-vue'
+import {Check, CircleClose, Close, Delete, Edit, MagicStick, Plus, Refresh, Search} from '@element-plus/icons-vue'
 import {ElMessage, ElMessageBox} from 'element-plus';
 import {
   approveTechAuth,
+  backfillTechAuthItemScope,
   confirmTechAuthOverride,
   deleteTechAuth,
   getMyTechAuth,
@@ -205,6 +217,7 @@ import {
   getTechAuthOverrideListPage,
   revokeTechAuth,
 } from '@/api/employeeTechAuth';
+import {getOperationCatalogSelectList} from '@/api/operationCatalog';
 import {loadDictDataMap} from '@/lib/dict-cache';
 import {DEFAULT_PAGE_SIZE, PAGE_SIZES} from '@/lib/pagination';
 import TechAuthEdit from './TechAuthEdit.vue';
@@ -241,6 +254,26 @@ const levelColor = {
   4: 'bg-rose-100 text-rose-700',
 };
 const pillClass = (map, v) => (v != null && map[v]) || 'bg-slate-100 text-slate-500';
+
+// ========== 术式明细回显：编码 → 名称（目录一次拉齐，授权台账只按编码存） ==========
+const catalogNameByCode = ref(new Map());
+const loadCatalogNames = async () => {
+  try {
+    const res = await getOperationCatalogSelectList({authCategory: 1, includeStopped: true});
+    const m = new Map();
+    (res.data || []).forEach((c) => m.set(c.itemCode, c.itemName));
+    catalogNameByCode.value = m;
+  } catch (e) {
+    console.error('加载术式目录失败:', e);
+  }
+};
+// 明细列：2 项以内列全名，多了给「N 项」并把全名放进 tooltip
+const scopeText = (row) => {
+  const codes = String(row.itemScope || '').split(',').filter(Boolean);
+  if (!codes.length) return '';
+  const names = codes.map((c) => catalogNameByCode.value.get(c) || c);
+  return names.length <= 2 ? names.join('、') : `已授 ${names.length} 项：${names.join('、')}`;
+};
 // ========== 台账 ==========
 const list = ref([]);
 const filters = ref({
@@ -291,6 +324,52 @@ const openCreate = () => {
 const openEdit = (row) => {
   editRow.value = row;
   editVisible.value = true;
+};
+// ========== 存量治理：回填术式明细 ==========
+// 历史授权只登记了级别上限、没有术式明细，逐项闸门一开这批人三、四级台会被整批拦死。
+// 先试算给医务科看会回填多少条，确认后再落库。
+const backfilling = ref(false);
+const handleBackfill = async () => {
+  let preview;
+  try {
+    backfilling.value = true;
+    const res = await backfillTechAuthItemScope({dryRun: true});
+    preview = res.data || [];
+  } catch (e) {
+    backfilling.value = false;
+    return;
+  } finally {
+    backfilling.value = false;
+  }
+  if (!preview.length) {
+    ElMessage.info('没有需要回填的三、四级手术授权');
+    return;
+  }
+  const filled = preview.filter((r) => r.applied === false && !r.skipReason);
+  const skipped = preview.filter((r) => r.skipReason);
+  const msg = `待回填 ${filled.length} 条（按「本科室可开展且不超上限」的目录术式铺基线）`
+      + (skipped.length ? `；${skipped.length} 条无法回填，如 ${skipped[0].employeeName}：${skipped[0].skipReason}` : '')
+      + '。已有明细的授权不动。';
+  try {
+    await ElMessageBox.confirm(msg, '回填术式明细', {
+      confirmButtonText: '确认回填',
+      cancelButtonText: '取消',
+      type: 'warning',
+    });
+  } catch {
+    return;
+  }
+  backfilling.value = true;
+  try {
+    const res = await backfillTechAuthItemScope({dryRun: false});
+    const done = (res.data || []).filter((r) => r.applied).length;
+    ElMessage.success(`已回填 ${done} 条授权`);
+    loadList();
+  } catch (e) {
+    /* 错误已由全局拦截器统一提示 */
+  } finally {
+    backfilling.value = false;
+  }
 };
 // ========== 审批 / 驳回 / 收回 / 删除 ==========
 const handleApprove = async (row, approved) => {
@@ -410,6 +489,7 @@ const onTabChange = (name) => {
 };
 onMounted(async () => {
   loadList();
+  loadCatalogNames();
   try {
     const map = await loadDictDataMap('his_tech_auth_category,his_tech_auth_type,his_tech_auth_status,his_tech_override_status');
     categoryOptions.value = map.his_tech_auth_category || [];

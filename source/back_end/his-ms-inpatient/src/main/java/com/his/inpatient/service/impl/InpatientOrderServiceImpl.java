@@ -31,6 +31,7 @@ import com.his.common.enums.OrderTypeEnum;
 import com.his.inpatient.mapper.*;
 import com.his.inpatient.service.DietPlanService;
 import com.his.inpatient.service.InpatientOrderService;
+import com.his.inpatient.support.InpatientCareAuthSupport;
 import com.his.inpatient.support.InpatientOrderItemRules;
 import com.his.inpatient.support.OrderChargeInvoker;
 import com.his.inpatient.vo.InpatientOrderExecVO;
@@ -106,6 +107,8 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
 
     private final ClinicalVetoService clinicalVetoService;
 
+    private final InpatientCareAuthSupport inpatientCareAuthSupport;
+
     private static String orderClassDesc(Integer orderClass) {
         String text = OrderClassEnum.getLabel(orderClass);
         return "—".equals(text) ? "" : text;
@@ -176,6 +179,7 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
         if (!Objects.equals(AdmitStatusEnum.IN_HOSPITAL.getCode(), admission.getAdmitStatus())) {
             throw new BusinessException("该患者已出院，不能再开立医嘱");
         }
+        inpatientCareAuthSupport.assertOrderWritable(admission);
 
         // G20 欠费管控：策略启用且欠费达停费线时，拦截新增的择期类医嘱（检查/检验/治疗）。
         // 药品/手术/急救类永不拦截——急救被欠费卡住是医疗事故；修改/停嘱不拦（欠费管控为编译期强依赖，his-charge 已引入）。
@@ -613,6 +617,7 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
         if (target == null) {
             throw new BusinessException("医嘱不存在");
         }
+        assertOrderAdmissionWritable(target.getAdmissionId());
         if (Objects.equals(InpatientOrderStatusEnum.STOPPED.getCode(), target.getOrderStatus())) {
             throw new BusinessException("医嘱 " + target.getOrderNo() + " 已停止，不能重复停止");
         }
@@ -682,6 +687,7 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
         if (target == null) {
             throw new BusinessException("医嘱不存在");
         }
+        assertOrderAdmissionWritable(target.getAdmissionId());
 
         List<BizInpatientOrder> targets;
         if (TextUtil.hasText(target.getOrderGroup())) {
@@ -1123,6 +1129,17 @@ public class InpatientOrderServiceImpl extends ServiceImpl<BizInpatientOrderMapp
      * 医嘱的医生/护士留痕一律用**员工ID**（不是用户的ID），与站内信收件人同一口径。
      * 入参必须是入口处已判空抛错的当前登录人，这里不做任何兜底；员工ID缺失说明当前登录人不是内部员工，直接拒绝。
      */
+    private void assertOrderAdmissionWritable(Long admissionId) {
+        if (admissionId == null) {
+            throw new BusinessException("医嘱缺少住院记录，不能处理");
+        }
+        BizAdmission admission = bizAdmissionMapper.selectById(admissionId);
+        if (admission == null) {
+            throw new BusinessException("入院记录不存在");
+        }
+        inpatientCareAuthSupport.assertOrderWritable(admission);
+    }
+
     private Long currentEmpId(CurrentUser user) {
         if (user.getEmployeeId() == null) {
             throw new BusinessException("当前登录人员不是内部员工，无法记录医嘱操作人");

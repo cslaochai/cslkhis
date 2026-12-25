@@ -34,10 +34,6 @@ export function examImageUpload({file, bizType, applyId, modality}) {
     })
 }
 
-export function examImageMockImport(data) {
-    return request.post('/medicaltech/examImage/mockImport', data)
-}
-
 export function examImageDeleteById(id, reason) {
     return request.delete('/medicaltech/examImage/deleteById', {params: {id, reason}})
 }

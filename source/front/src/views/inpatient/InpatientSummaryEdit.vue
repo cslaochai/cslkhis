@@ -81,12 +81,10 @@
                 </el-select>
               </template>
             </el-table-column>
-            <el-table-column label="CC/MCC" width="105">
+            <el-table-column label="并发症分级" width="105">
               <template #default="{ row }">
                 <el-select v-model="row.ccLevel" size="small">
-                  <el-option label="NONE" value="NONE"/>
-                  <el-option label="CC" value="CC"/>
-                  <el-option label="MCC" value="MCC"/>
+                  <el-option v-for="o in CC_LEVEL_OPTIONS" :key="o.value" :label="o.label" :value="o.value"/>
                 </el-select>
               </template>
             </el-table-column>
@@ -270,6 +268,7 @@ import {
   summaryStatusMap,
   textOf
 } from '@/lib/inpatient';
+import {CC_LEVEL_OPTIONS} from '@/lib/drg';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},

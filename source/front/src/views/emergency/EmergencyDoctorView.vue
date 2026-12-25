@@ -403,6 +403,13 @@
                           <el-input-number v-model="rxDraft.longPrescriptionDays" :min="1" :max="84" size="small"
                                            class="!w-24" data-testid="emg-doc-longrx-days"/>
                           <span class="text-[10px] text-slate-400">1~84 天（最长 12 周）；数量须够这些天</span>
+                          <!-- 超 4 周须患者签字确认（湘卫医发〔2024〕1 号第五条）：走纸质留痕，
+                               医生打印知情同意书交患者签署归档；系统不采集患者笔迹、不拦开方 -->
+                          <el-button v-if="Number(rxDraft.longPrescriptionDays) > 28"
+                                     v-perm="'opd:emergencyDoctor:edit'" size="small" plain type="primary"
+                                     data-testid="emg-doc-longrx-consent-print" @click="handlePrintLongRxConsent">
+                            打印知情同意书
+                          </el-button>
                         </template>
                         <el-tooltip v-else-if="!chronicQualified" effect="dark"
                                     :content="longRxDiagnosisIsChronic
@@ -634,6 +641,8 @@
     <!-- 慢病就地建档：诊断命中慢病病种、患者又无有效档案时由此认定，保存后立即刷新长处方资格 -->
     <ChronicRecordAdd v-model="chronicEnrollVisible" :preset="chronicEnrollPreset" @saved="onChronicEnrolled"/>
 
+    <!-- 长处方知情同意书在打印窗口生成，页面内不再有患者签字弹框 -->
+
     <!-- ========== 医嘱套（复用门诊「药品/耗材套餐」数据；套用=药品进当前处方页签，检查/检验直接提交急诊申请单）========== -->
     <el-dialog v-model="pkgVisible" title="医嘱套" width="640px" destroy-on-close
                data-testid="emg-doc-pkg-dialog">
@@ -772,6 +781,7 @@ import PatientBriefBar from '@/components/his/PatientBriefBar.vue';
 import PatientDetailDialog from '@/components/his/PatientDetailDialog.vue';
 import PageActionBar from '@/components/his/PageActionBar.vue';
 import SignPinDialog from '@/components/his/SignPinDialog.vue';
+import {printLongRxConsent} from '@/lib/longRxConsent';
 import RxSignDialog from '@/views/doctor-workstation/RxSignDialog.vue';
 import EmergencyTransferEdit from '@/views/emergency/EmergencyTransferEdit.vue';
 import EmergencyTimeline from '@/views/emergency/EmergencyTimeline.vue';
@@ -1491,7 +1501,7 @@ const rxLoaded = reactive([]); // 已从服务端加载的处方列表（三个�
 const rxDraft = reactive({
   doseCount: 7, decoctFlag: null, details: [],
   // 慢病长处方（处方级）：患者有对应病种的有效慢病档案才允许开；天数 1~84（12 周），服务端强校验
-  isLongPrescription: false, longPrescriptionDays: 28
+  longPrescriptionDays: 28
 });
 const drugResults = ref([]);
 const drugLoading = ref(false);
@@ -1554,7 +1564,10 @@ const addRxRow = () => {
     frequency: currentRxType.value === 3 ? '每日一剂' : '一日三次',
     route: currentRxType.value === 3 ? '' : '口服',
     quantity: '',
-    duration: '',
+    // 长处方在开状态下天数列置灰，新行必须随处方头天数初始化，否则空且不可填（保存时天数对不上）
+    duration: rxDraft.isLongPrescription && currentRxType.value !== 3
+        ? String(Number(rxDraft.longPrescriptionDays) || '')
+        : '',
     remark: ''
   });
 };
@@ -1740,6 +1753,28 @@ const buildRxPayload = () => {
 
 const saving = ref(false);
 const rxSignVisible = ref(false);
+// ========== 长处方知情同意书（超 4 周）：打印纸质件交患者签署，系统不留患者笔迹 ==========
+const handlePrintLongRxConsent = () => {
+  const c = current.value;
+  if (!c?.patientId) return ElMessage.warning('请先选择患者');
+  // 病种与药品范围取当前处方草稿；空明细/空诊断打出来是一张没内容可签的单子，先拦在打印前。
+  if (!(recordForm.diagnosisName || recordForm.diagnosis)) return ElMessage.warning('请先填写临床诊断再打印');
+  if (!(rxDraft.details || []).length) return ElMessage.warning('请先录入药品明细再打印');
+  const ok = printLongRxConsent({
+    patientName: c?.patientName,
+    gender: c?.gender,
+    age: c?.age,
+    patientNo: c?.patientNo,
+    deptName: c?.deptName,
+    doctorName: c?.doctorName,
+    diagnosis: recordForm.diagnosisName || recordForm.diagnosis,
+    diseaseName: chronicDiseaseText.value,
+    days: rxDraft.longPrescriptionDays,
+    drugs: rxDraft.details || [],
+    prescriptionNo: rxLoaded.find((p) => p.prescriptionType === currentRxType.value)?.prescriptionNo,
+  });
+  if (!ok) ElMessage.warning('打印窗口被浏览器拦截，请允许本站弹出窗口');
+};
 const pendingRxCount = ref(0);
 let pendingSubmitData = null;
 // 软签二次确认：PIN 由签名人本人输入，服务端校验通过才解密私钥

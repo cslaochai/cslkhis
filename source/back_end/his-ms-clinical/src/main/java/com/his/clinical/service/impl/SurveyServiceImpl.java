@@ -528,10 +528,11 @@ public class SurveyServiceImpl extends ServiceImpl<BizSurveyAnswerMapper, BizSur
         vo.setByChannel(byChannel);
 
         List<SurveyStatItemVO> byDay = new ArrayList<>();
-        for (SurveyDayTrendVO row : bizSurveyAnswerMapper.statByDay(templateId, scope)) {
-            SurveyStatItemVO item = new SurveyStatItemVO(row.getStatDate(),
-                    row.getStatDate(), NumUtil.orZero(row.getCnt()));
-            item.setAvgScore(row.getAvgScore100());
+        for (SurveyDayDispatchVO row : bizSurveyDispatchMapper.statByDay(templateId, scope)) {
+            String day = row.getStatDate();
+            long dayTotal = NumUtil.orZero(row.getCnt());
+            SurveyStatItemVO item = new SurveyStatItemVO(day, day, dayTotal);
+            item.setRate(rate(NumUtil.orZero(row.getRecycled()), dayTotal));
             byDay.add(item);
         }
         vo.setByDay(byDay);

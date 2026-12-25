@@ -67,17 +67,6 @@ public class EcgController {
         return Result.success("波形已入库", ecgService.collectWave(dto));
     }
 
-    /**
-     * 由服务端按指定节律合成 12 导联波形入库，效果与设备推送一致。
-     * 用于心电工作站采集弹框在没有真机联调时补出波形（联调与演示路径）。
-     */
-    @Operation(summary = "模拟采集（联调/演示路径）：服务端按节律合成 12 导联波形")
-    @PostMapping("/simulateWave")
-    @PreAuthorize("hasAuthority('medtech:ecg:collect')")
-    public Result<EcgDetailVO> simulateWave(@Valid @RequestBody EcgSimulateDTO dto) {
-        return Result.success("波形已入库", ecgService.simulateWave(dto));
-    }
-
     // 书写（医师岗）
 
     @Operation(summary = "保存测量参数（心率/PR/QRS/QT/电轴等，upsert）")

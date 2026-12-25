@@ -112,7 +112,7 @@ public class EcgDetailVO {
     /** 心电类型文案（由字典渲染） */
     private String ecgTypeText;
 
-    /** 采集设备号（模拟采集固定为 SIM） */
+    /** 采集设备号（真实设备编号；历史模拟数据可能为 SIM） */
     private String deviceNo;
 
     /** 采集人 */

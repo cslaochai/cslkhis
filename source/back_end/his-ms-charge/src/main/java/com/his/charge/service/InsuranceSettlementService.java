@@ -1,6 +1,8 @@
 package com.his.charge.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.his.charge.dto.InsuranceReconcileDiffHandleDTO;
+import com.his.charge.dto.InsuranceReconcileDiffPageQueryDTO;
 import com.his.charge.entity.BizInsuranceSettlement;
 import com.his.charge.entity.BizSettlementBill;
 import com.his.charge.entity.BizSettlementBillItem;
@@ -119,9 +121,20 @@ public interface InsuranceSettlementService extends IService<BizInsuranceSettlem
     BizInsuranceReportVO getReportDetail(Long reportId);
 
     /**
-     * 日对账：本地当日已报盘清单 vs 医保侧账单，输出汇总与差异
+     * 日对账：本地当日已报盘清单 vs 医保侧账单，输出汇总与差异；
+     * 差异逐笔落 biz_insurance_reconcile_diff（已处理的不覆盖结论）
      */
     ReconcileResultVO reconcile(LocalDate billDate);
+
+    /**
+     * 对账差异台账分页查询
+     */
+    PageResult<InsuranceReconcileDiffVO> pageReconcileDiff(InsuranceReconcileDiffPageQueryDTO query);
+
+    /**
+     * 对账差异逐笔处理（1-已补传 2-已冲正 3-无需处理）
+     */
+    void handleReconcileDiff(InsuranceReconcileDiffHandleDTO dto);
 
     /**
      * 审核结算清单：仅 3-已上传 → 4-已审核（驳回则留在已上传，等修正后重新报盘）

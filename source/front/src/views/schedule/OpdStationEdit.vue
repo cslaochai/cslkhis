@@ -12,6 +12,12 @@
           <el-option v-for="o in STATION_KIND_OPTIONS" :key="o.value" :label="o.label" :value="o.value"/>
         </el-select>
       </el-form-item>
+      <el-form-item label="归属科室">
+        <el-select v-model="formData.deptId" clearable filterable placeholder="留空=跨科公共（总导诊/分诊台/采血室）"
+                   style="width: 100%">
+          <el-option v-for="d in deptOptions" :key="d.id" :label="d.fullPath || d.deptName" :value="d.id"/>
+        </el-select>
+      </el-form-item>
       <el-form-item label="应到岗位">
         <el-select v-model="formData.requiredStaffType" clearable placeholder="默认护理" style="width: 100%">
           <el-option v-for="o in STAFF_TYPE_OPTIONS" :key="o.value" :label="o.label" :value="o.value"/>
@@ -48,6 +54,7 @@
 import {computed, reactive, ref, watch} from 'vue'
 import {ElMessage} from 'element-plus'
 import {opdStationUpsert} from '@/api/opdStation'
+import {loadDeptTreeOptions, flattenDeptTree} from '@/lib/deptOptions'
 import {STATION_KIND_OPTIONS} from '@/lib/opdStation'
 import {STAFF_TYPE_OPTIONS} from '@/lib/scheduleShift'
 
@@ -65,8 +72,19 @@ const visible = computed({
 const submitLoading = ref(false)
 const dialogTitle = ref('新增工位')
 const formRef = ref(null)
+// 归属科室候选：工位字典维护必须看全量（药房/医技/辅助科室都要能挂），不走按人过滤的 CURRENT。
+// 片区与行政后勤由服务端标 disabled，flattenDeptTree 拍平时剔除，与后端 resolveDeptId 同一口径。
+const deptOptions = ref([])
+const loadDeptOptions = async () => {
+  if (deptOptions.value.length) return
+  try {
+    deptOptions.value = flattenDeptTree(await loadDeptTreeOptions({scope: 'ALL', mode: 'LEAF'}))
+  } catch (error) {
+    console.error('加载归属科室失败:', error)
+  }
+}
 const formData = reactive({
-  id: null, stationCode: '', stationName: '', stationKind: 1, requiredStaffType: 2,
+  id: null, stationCode: '', stationName: '', stationKind: 1, deptId: null, requiredStaffType: 2,
   capacity: 1, phone: '', sortNo: 0, status: 1, remark: '',
 })
 const rules = {
@@ -77,7 +95,7 @@ const rules = {
 
 const resetForm = () => {
   Object.assign(formData, {
-    id: null, stationCode: '', stationName: '', stationKind: 1, requiredStaffType: 2,
+    id: null, stationCode: '', stationName: '', stationKind: 1, deptId: null, requiredStaffType: 2,
     capacity: 1, phone: '', sortNo: 0, status: 1, remark: '',
   })
 }
@@ -85,6 +103,7 @@ const resetForm = () => {
 watch(visible, (open) => {
   if (!open) return
   resetForm()
+  loadDeptOptions()
   const row = props.row
   if (row) {
     dialogTitle.value = '修改工位'
@@ -93,6 +112,7 @@ watch(visible, (open) => {
       stationCode: row.stationCode,
       stationName: row.stationName,
       stationKind: row.stationKind,
+      deptId: row.deptId ?? null,
       requiredStaffType: row.requiredStaffType ?? 2,
       capacity: row.capacity ?? 1,
       phone: row.phone || '',
@@ -114,7 +134,9 @@ const handleSubmit = async () => {
   }
   submitLoading.value = true
   try {
-    const res = await opdStationUpsert({...formData})
+    // clearable 清空后是 ''，直接提交会让后端 Long 反序列化失败：统一归一成 null（=跨科公共）
+    const payload = {...formData, deptId: formData.deptId === '' || formData.deptId == null ? null : formData.deptId}
+    const res = await opdStationUpsert(payload)
     if (res.code === 200) {
       ElMessage.success(formData.id ? '修改成功' : '新增成功')
       visible.value = false

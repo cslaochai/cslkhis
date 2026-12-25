@@ -32,42 +32,33 @@
         <span class="ml-2 text-[11px] text-slate-400">申请科室取患者当前科室，服务端写入，不需要填</span>
       </el-form-item>
       <el-form-item label="拟施手术" required>
-        <!-- 术式取自 ICD-9-CM-3 码表（13,000+ 条），选中即带出编码；码表未收录的术式仍可手输，
-             但手输行没有编码锚点，病案首页与医保上传只能按名称比对 -->
+        <!-- 术式只能开「手术分级管理目录」里的条目：名称、编码、级别一律取目录值，
+             不在目录的术式不接受开单（否则级别可以自己填，四级台降成二级就绕过审批与逐项授权） -->
         <el-select
-            v-model="applyForm.plannedOperationName"
-            allow-create
+            v-model="applyForm.plannedOperationCode"
             class="!w-full"
             data-testid="p4-op-apply-name"
-            default-first-option
             filterable
-            :loading="opDictLoading"
-            placeholder="输入术式名称或编码搜索，未收录可直接输入"
-            remote
-            :remote-method="searchOperationDict"
-            @change="onOperationPicked"
+            :loading="catalogLoading"
+            placeholder="输入术式名称或编码搜索"
+            @change="onCatalogPicked"
         >
           <el-option
-              v-for="o in opDictOptions"
-              :key="o.opCode"
-              :label="o.opName"
-              :value="o.opName"
+              v-for="o in catalogOptions"
+              :key="o.itemCode"
+              :label="o.itemName"
+              :value="o.itemCode"
           >
-            <span>{{ o.opName }}</span>
-            <span class="float-right text-[11px] text-slate-400">{{ o.opCode }}</span>
+            <span>{{ o.itemName }}</span>
+            <span class="float-right text-[11px] text-slate-400">{{ o.itemCode }} · {{ o.operationLevelText }}</span>
           </el-option>
         </el-select>
       </el-form-item>
       <el-form-item label="手术编码">
-        <el-input v-model="applyForm.plannedOperationCode" placeholder="选术式自动带出 ICD-9-CM-3，也可手填"/>
+        <el-input v-model="applyForm.plannedOperationCode" disabled placeholder="选术式自动带出"/>
       </el-form-item>
       <el-form-item label="手术级别">
-        <el-select v-model="applyForm.operationLevel" class="!w-full" clearable placeholder="选择级别">
-          <el-option :value="1" label="一级"/>
-          <el-option :value="2" label="二级"/>
-          <el-option :value="3" label="三级"/>
-          <el-option :value="4" label="四级"/>
-        </el-select>
+        <el-input :model-value="levelText" disabled placeholder="选术式自动带出"/>
       </el-form-item>
       <el-form-item label="切口等级">
         <el-select v-model="applyForm.incisionLevel" class="!w-full" clearable placeholder="选择切口等级">
@@ -140,7 +131,7 @@ import {computed, reactive, ref, watch} from 'vue';
 import {ElMessage} from 'element-plus';
 import {Warning} from '@element-plus/icons-vue';
 import {saveOperationApply} from '@/api/inpatientOperation';
-import {searchOperationIcd} from '@/api/system';
+import {getOperationCatalogSelectList} from '@/api/operationCatalog';
 
 const props = defineProps({
   modelValue: {type: Boolean, default: false},
@@ -177,30 +168,31 @@ const applyForm = reactive({
 });
 const currentAdmission = computed(() => props.admissions.find((a) => String(a.admissionId) === String(applyForm.admissionId)));
 
-/** 术式候选：远端检索（码表 13,000+ 条，不一次性拉全量） */
-const opDictOptions = ref([]);
-const opDictLoading = ref(false);
-// 输入很快时多次请求会乱序返回，只认最后一次，避免旧结果盖掉新关键词的候选
-let opDictSeq = 0;
-const searchOperationDict = async (keyword) => {
-  const seq = ++opDictSeq;
-  opDictLoading.value = true;
+/** 术式候选：手术分级管理目录（全院账，量级百条，一次拉齐即可）；级别由目录决定，前端不再让人选 */
+const catalogOptions = ref([]);
+const catalogLoading = ref(false);
+const loadCatalog = async () => {
+  if (catalogOptions.value.length || catalogLoading.value)
+    return;
+  catalogLoading.value = true;
   try {
-    const res = await searchOperationIcd(keyword || '', 50);
-    if (seq === opDictSeq)
-      opDictOptions.value = res.data || [];
-  } catch (e) /* 检索失败不阻断手输术式 */{
-    console.error('手术操作编码检索失败', e);
+    const res = await getOperationCatalogSelectList({authCategory: 1});
+    catalogOptions.value = res.data || [];
+  } catch (e) {
+    console.error('加载手术分级目录失败', e);
   } finally {
-    if (seq === opDictSeq)
-      opDictLoading.value = false;
+    catalogLoading.value = false;
   }
 };
-/** 选中码表项才带出编码；手输术式不动已填的编码（历史申请可能只有手输名称） */
-const onOperationPicked = (name) => {
-  const hit = opDictOptions.value.find((o) => o.opName === name);
-  if (hit && hit.opCode)
-    applyForm.plannedOperationCode = hit.opCode;
+const LEVEL_TEXT = {1: '一级手术', 2: '二级手术', 3: '三级手术', 4: '四级手术'};
+const levelText = computed(() => LEVEL_TEXT[applyForm.operationLevel] || '');
+/** 选中目录术式：名称与级别都按目录回填（编码本身由 v-model 承载） */
+const onCatalogPicked = (code) => {
+  const hit = catalogOptions.value.find((o) => o.itemCode === code);
+  if (!hit)
+    return;
+  applyForm.plannedOperationName = hit.itemName;
+  applyForm.operationLevel = hit.operationLevel;
 };
 
 watch(visible, (open) => {
@@ -234,17 +226,27 @@ watch(visible, (open) => {
     applyForm.isMain = 1;
     applyForm.remark = '';
   }
-  // 修改时把当前术式塞进候选（allow-create 只保证显示，不回填编码）；新申请先拉一批常用术式
-  opDictOptions.value = applyForm.plannedOperationName
-      ? [{opCode: applyForm.plannedOperationCode || '', opName: applyForm.plannedOperationName}]
-      : [];
-  if (!applyForm.plannedOperationName)
-    searchOperationDict('');
+  // 修改历史单时把已填术式补进候选（老单可能只有名称没编码，编码为空时下拉显示为空，需重选）
+  if (applyForm.plannedOperationCode && catalogOptions.value.length
+      && !catalogOptions.value.some((o) => o.itemCode === applyForm.plannedOperationCode)) {
+    catalogOptions.value.unshift({
+      itemCode: applyForm.plannedOperationCode,
+      itemName: applyForm.plannedOperationName || applyForm.plannedOperationCode,
+      operationLevel: applyForm.operationLevel,
+      operationLevelText: LEVEL_TEXT[applyForm.operationLevel] || '',
+      stale: true,
+    });
+  }
+  loadCatalog();
 });
 
 const submitApply = async () => {
   if (!applyForm.admissionId) {
     ElMessage.warning('请选择在院患者');
+    return;
+  }
+  if (!applyForm.plannedOperationCode) {
+    ElMessage.warning('请从手术分级目录中选拟施手术（没有该术式请先请医务科登记）');
     return;
   }
   if (!applyForm.plannedOperationName.trim()) {

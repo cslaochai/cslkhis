@@ -409,6 +409,11 @@ body {
     margin-bottom: 0;
 }
 
+/* 住院详情页签少、表格短时弹框会缩成一团；给固定高度让诊断/手术/管床表铺开，内部仍走 .dialog-scroll */
+.inpatient-detail-dialog {
+    height: 84vh;
+}
+
 .patient-detail-dialog .el-dialog__header,
 .patient-detail-dialog .el-dialog__footer {
     flex: none;

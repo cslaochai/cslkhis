@@ -29,3 +29,8 @@ export function getCorrectionPage(params) {
 export function getCorrectionDetail(id) {
     return request.get('/emr/correction/getById', {params: {id}})
 }
+
+// 按病历取在途/已批准待修改的更正单（无则 data 为 null）
+export function getActiveCorrection(recordId) {
+    return request.get('/emr/correction/activeByRecord', {params: {recordId}})
+}

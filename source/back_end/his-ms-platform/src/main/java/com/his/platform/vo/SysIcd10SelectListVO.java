@@ -75,4 +75,9 @@ public class SysIcd10SelectListVO {
      * 状态：0-停用 1-启用
      */
     private Integer status;
+
+    /**
+     * 编码口径（1-医保版贯标码 0-历史缩写码）：同名多码时调用方按它取贯标码
+     */
+    private Integer codeStd;
 }

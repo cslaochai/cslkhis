@@ -42,3 +42,10 @@ export function getTechAuthOverrideListPage(data) {
 export function confirmTechAuthOverride(data) {
   return request.post('/system/techAuth/overrideConfirm', data)
 }
+
+// ========== 存量治理 ==========
+
+// 存量三、四级手术授权回填术式明细（按本科室可开展且不超上限的目录术式铺基线；dryRun 只试算）
+export function backfillTechAuthItemScope(data) {
+  return request.post('/system/techAuth/backfillItemScope', data || {})
+}

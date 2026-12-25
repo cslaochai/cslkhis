@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.his.common.constant.DictTypeConst;
+import com.his.common.constant.SystemConfigKeyConst;
 import com.his.common.enums.*;
 import com.his.common.enums.YesOrNoEnum;
 import com.his.common.exception.BusinessException;
@@ -58,6 +59,7 @@ import com.his.spi.dto.TechAuthGateDTO;
 import com.his.common.entity.CurrentUser;
 import com.his.spi.service.DictCacheService;
 import com.his.spi.service.EmployeeTechAuthFacadeService;
+import com.his.spi.service.OperationCatalogFacadeService;
 import com.his.common.utils.UserUtils;
 import com.his.spi.service.DeptScopeService;
 import com.his.spi.service.RedisSequenceService;
@@ -150,6 +152,13 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     private final SystemFacadeService systemFacadeService;
 
     /**
+     * 手术分级管理目录端口：术式级别与「本科室能不能做」的唯一口径来源。
+     * <p>开单时按它回填级别与名称（不允许申请单自己写级别，否则四级台能填成二级绕过审批层级），
+     * 目录维护归医务科，手术域只读。
+     */
+    private final OperationCatalogFacadeService operationCatalogFacadeService;
+
+    /**
      * 清点登记权限码（手术室护士角色持有）：排台未指派洗手/巡回护士时，按此权限找清点待办的兜底收件人。
      */
     private static final String COUNT_EDIT_PERMISSION = "ipd:operationCount:edit";
@@ -183,6 +192,27 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
      * 手术间单日运营窗口分钟数（08:00~18:00 = 600 分钟；利用率口径常量，如需按院方上下班配置改为读字典）。
      */
     private static final long ROOM_DAILY_CAPACITY_MINUTES = 600L;
+
+    /**
+     * 同一个人（主刀/助手/麻醉/巡回/洗手）相邻两台之间默认要留的接台间隔（分钟）。
+     *
+     * <p>「端点相接就算不冲突」只解决了不重叠，落到手术室是排不出来的：上一台关腹缝皮、清点器械、
+     * 拔管送恢复室，下一台要下台、更衣、跨楼转运、重新外科洗手消毒再上台。三级医院实际口径 30~60 分钟，
+     * 取 45 分钟（同楼层）；跨楼转运更久，需要时调大本参数而不是改代码。
+     * 实际取值读系统参数 {@link SystemConfigKeyConst#OPERATION_PERSON_HANDOVER_MINUTES}，这里只是兜底。
+     */
+    private static final int FALLBACK_PERSON_HANDOVER_MINUTES = 45;
+
+    /**
+     * 同一手术间相邻两台之间默认要留的清场周转（分钟）：撤台、终末清洁消毒、层流自净、铺台、
+     * 下一台器械与患者入室、麻醉诱导。
+     *
+     * <p>洁净手术室自净时间本身就要 15 分钟以上（GB 50333 对Ⅰ级洁净手术室的要求），叠加清洁与物表消毒、
+     * 器械敷料更换，实测量级 45~60 分钟，取 60 分钟。与「人」的接台间隔分开取值——同一术者跨间受「人」约束，
+     * 同一间连台受「房间清场」约束。急诊台不套这个间隔（由手术室现场协调）。实际取值读系统参数
+     * {@link SystemConfigKeyConst#OPERATION_ROOM_TURNOVER_MINUTES}，这里只是兜底。
+     */
+    private static final int FALLBACK_ROOM_TURNOVER_MINUTES = 60;
 
     /**
      * 排台总表「待排期」池子一次最多返回多少条。
@@ -622,6 +652,10 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         List<Long> deptIds = deptScopeService.scopedDeptIds(null);
         LocalDateTime dayFrom = day.atStartOfDay();
         LocalDateTime dayTo = day.plusDays(1).atStartOfDay();
+        // 建议时段必须与 schedule() 的落库校验同口径：只按「不重叠」推出来的空档，保存时会被间隔校验打回。
+        // 口径只有一处来源（sys_config），这里不另写默认值。
+        int roomGap = configMinutes(SystemConfigKeyConst.OPERATION_ROOM_TURNOVER_MINUTES, FALLBACK_ROOM_TURNOVER_MINUTES);
+        int personGap = configMinutes(SystemConfigKeyConst.OPERATION_PERSON_HANDOVER_MINUTES, FALLBACK_PERSON_HANDOVER_MINUTES);
 
         // 手术间：roomIds 空=全部启用，否则在启用里过滤
         List<SysOperationRoom> rooms = sysOperationRoomMapper.selectList(new LambdaQueryWrapper<SysOperationRoom>()
@@ -667,9 +701,9 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                 List<LocalDateTime[]> spans = byRoom.getOrDefault(room.getRoomName(), List.of());
                 // 该房间当天全部可用空档逐个试人力：最早空档撞主刀/麻醉/护士时段分身时，
                 // 继续试该房间后续空档（贪心取全局最早可行档，而不是一撞就弃房）
-                for (LocalDateTime slotStart : availableSlots(day, open, close, spans, duration)) {
+                for (LocalDateTime slotStart : availableSlots(day, open, close, spans, duration, roomGap)) {
                     LocalDateTime slotEnd = slotStart.plusMinutes(duration);
-                    if (!personFree(byPerson, op, slotStart, slotEnd)) {
+                    if (!personFree(byPerson, op, slotStart, slotEnd, personGap)) {
                         continue;
                     }
                     if (best == null || slotStart.isBefore(best.getSuggestedStart())) {
@@ -690,7 +724,8 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                 addPersonSpan(byPerson, op.getScrubNurseId(), best.getSuggestedStart(), best.getSuggestedEnd());
             } else {
                 AiSuggestionVO blocked = toSuggestion(op, duration, null, null, null, null);
-                blocked.setReason("当日全部手术间在营业时段（08:00~18:00）内均无 ≥ " + duration + " 分钟的连续空档（或已定主刀/麻醉/护士时段分身）");
+                blocked.setReason("当日全部手术间在营业时段（08:00~18:00）内均无 ≥ " + duration
+                        + " 分钟的连续空档（已扣除 " + roomGap + " 分钟清场周转，或已定主刀/麻醉/护士时段分身）");
                 result.getBlocked().add(blocked);
             }
         }
@@ -705,15 +740,20 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         }
     }
 
-    /** 同手术间当天全部可用空档（营业窗口内，与已排区间不重叠，每段至少 duration 分钟） */
+    /**
+     * 同手术间当天全部可用空档（营业窗口内，与已排区间不重叠且扣掉清场周转，每段至少 duration 分钟）。
+     *
+     * <p>gap 是同一手术间的清场周转：已排台次前后各让出 gap 分钟，与 {@code schedule()} 的落库校验同口径，
+     * 否则建议出来的"紧接上一台"的时段保存时必被拒。
+     */
     private static List<LocalDateTime> availableSlots(LocalDate day, LocalTime open, LocalTime close,
-                                                      List<LocalDateTime[]> spans, int duration) {
+                                                      List<LocalDateTime[]> spans, int duration, int gap) {
         List<LocalDateTime> out = new ArrayList<>();
         LocalDateTime cursor = LocalDateTime.of(day, open);
         LocalDateTime dayEnd = LocalDateTime.of(day, close);
-        for (LocalDateTime[] span : spans) {
-            LocalDateTime s = span[0] == null ? cursor : span[0];
-            LocalDateTime e = span[1] == null ? cursor : span[1];
+        for (LocalDateTime[] raw : spans) {
+            LocalDateTime s = raw[0] == null ? cursor : raw[0].minusMinutes(gap);
+            LocalDateTime e = raw[1] == null ? cursor : raw[1].plusMinutes(gap);
             if (s.isBefore(cursor)) {
                 // 与当前游标重叠/跨段：游标推到该段之后（若该段已开始）
                 if (e.isAfter(cursor)) {
@@ -743,23 +783,27 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         return out;
     }
 
-    /** 已定主刀/麻醉/护士是否与建议时段分身（未定人不受限） */
+    /**
+     * 已定主刀/麻醉/护士是否与建议时段分身（未定人不受限）。
+     *
+     * <p>gap 是同一个人的接台间隔：两台之间的空档不足 gap 也算分身，与 {@code schedule()} 的落库校验同口径。
+     */
     private static boolean personFree(Map<Long, List<LocalDateTime[]>> byPerson, OperationApplyVO op,
-                                      LocalDateTime start, LocalDateTime end) {
-        return spanFree(byPerson, op.getSurgeonId(), start, end)
-                && spanFree(byPerson, op.getAnesthetistId(), start, end)
-                && spanFree(byPerson, op.getCirculatingNurseId(), start, end)
-                && spanFree(byPerson, op.getScrubNurseId(), start, end);
+                                      LocalDateTime start, LocalDateTime end, int gap) {
+        return spanFree(byPerson, op.getSurgeonId(), start, end, gap)
+                && spanFree(byPerson, op.getAnesthetistId(), start, end, gap)
+                && spanFree(byPerson, op.getCirculatingNurseId(), start, end, gap)
+                && spanFree(byPerson, op.getScrubNurseId(), start, end, gap);
     }
 
     private static boolean spanFree(Map<Long, List<LocalDateTime[]>> byPerson, Long employeeId,
-                                    LocalDateTime start, LocalDateTime end) {
+                                    LocalDateTime start, LocalDateTime end, int gap) {
         if (employeeId == null) {
             return true;
         }
         for (LocalDateTime[] span : byPerson.getOrDefault(employeeId, List.of())) {
             if (span[0] != null && span[1] != null
-                    && start.isBefore(span[1]) && span[0].isBefore(end)) {
+                    && start.isBefore(span[1].plusMinutes(gap)) && span[0].minusMinutes(gap).isBefore(end)) {
                 return false;
             }
         }
@@ -1011,9 +1055,14 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                     + "（首页主要手术只能有 1 条，与本条并存会导致首页出现两条主手术）");
         }
 
+        // 术式必须是手术分级管理目录里的条目：级别以目录为准，不允许申请单自己填
+        // （否则四级台填成二级就能绕过「四级必须医务科审批」和逐项授权两道闸）
+        CatalogResolved resolved = resolveCatalog(dto, entity);
+
         entity.setPlannedOperationCode(dto.getPlannedOperationCode());
-        entity.setPlannedOperationName(dto.getPlannedOperationName());
-        entity.setOperationLevel(dto.getOperationLevel());
+        entity.setPlannedOperationName(resolved != null && TextUtil.hasText(resolved.name())
+                ? resolved.name() : dto.getPlannedOperationName());
+        entity.setOperationLevel(resolved == null ? dto.getOperationLevel() : resolved.level());
         entity.setIncisionLevel(dto.getIncisionLevel());
         entity.setAnesthesiaType(dto.getAnesthesiaType());
         entity.setPreopDiagnosis(dto.getPreopDiagnosis());
@@ -1063,6 +1112,27 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         return entity.getApplyNo();
     }
 
+    /**
+     * 排台、术前核对、开台前按患者主档最新性别复核。
+     * 申请保存后患者性别可能被更正，或历史/外部链路绕过保存接口写入了矛盾台次；
+     * 状态继续推进前必须再次收口，并把申请单上的性别/年龄快照同步为最新值。
+     */
+    private void assertLatestGenderAllowed(BizOperationApply entity) {
+        PatientMasterVO patient = patientFacadeService.getPatient(entity.getPatientId());
+        Integer gender = patient == null ? entity.getGender() : patient.getGender();
+        String operationName = entity.getPlannedOperationName();
+        String conflictWord = operationGenderRule.conflictWord(gender, operationName);
+        if (conflictWord != null) {
+            throw new BusinessException(operationGenderRule.conflictMessage(gender, operationName, conflictWord));
+        }
+        if (patient != null) {
+            entity.setGender(patient.getGender());
+            if (patient.getAge() != null) {
+                entity.setAge(patient.getAge());
+            }
+        }
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void schedule(OperationScheduleDTO dto) {
@@ -1092,32 +1162,48 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
             throw new BusinessException("手术单 " + entity.getApplyNo()
                     + " 已被驳回，不能占台。请申请人按审批意见补齐资料后重新提交");
         }
+        assertLatestGenderAllowed(entity);
 
-        // 排台冲突：同手术间、时间区间重叠、在途/已完成的手术
+        // 急诊台不套固定周转/接台间隔（由手术室现场协调），但重叠仍然拦
+        boolean emergency = Objects.equals(1, entity.getIsEmergency());
+        int roomGap = emergency ? 0
+                : configMinutes(SystemConfigKeyConst.OPERATION_ROOM_TURNOVER_MINUTES, FALLBACK_ROOM_TURNOVER_MINUTES);
+        int personGap = emergency ? 0
+                : configMinutes(SystemConfigKeyConst.OPERATION_PERSON_HANDOVER_MINUTES, FALLBACK_PERSON_HANDOVER_MINUTES);
+
+        // 排台冲突：先按「周转间隔外扩」捞同一手术间的邻台，再分「重叠」与「间隔不足」两种说法
         List<BizOperationApply> conflicts = bizOperationApplyMapper.selectRoomConflicts(
-                dto.getOperationRoom(), start, end, entity.getId());
+                dto.getOperationRoom(), start.minusMinutes(roomGap), end.plusMinutes(roomGap), entity.getId());
         if (!conflicts.isEmpty()) {
             BizOperationApply c = conflicts.get(0);
-            throw new BusinessException("「" + dto.getOperationRoom() + "」在 "
-                    + c.getPlannedStartTime().format(DateFormats.TIME_MINUTE) + "~" + c.getPlannedEndTime().format(DateFormats.TIME_MINUTE)
-                    + " 已被 " + c.getApplyNo() + "（" + c.getPatientName() + " "
-                    + c.getPlannedOperationName() + "）占用，请换手术间或换时段");
+            String range = c.getPlannedStartTime().format(DateFormats.TIME_MINUTE) + "~"
+                    + c.getPlannedEndTime().format(DateFormats.TIME_MINUTE);
+            if (overlaps(c, start, end)) {
+                throw new BusinessException("「" + dto.getOperationRoom() + "」在 " + range
+                        + " 已被 " + c.getApplyNo() + "（" + c.getPatientName() + " "
+                        + c.getPlannedOperationName() + "）占用，请换手术间或换时段");
+            }
+            throw new BusinessException("「" + dto.getOperationRoom() + "」"
+                    + (c.getPlannedStartTime().isBefore(start) ? "上一台 " : "下一台 ")
+                    + c.getApplyNo() + " 在 " + range + (c.getPlannedStartTime().isBefore(start) ? " 结束" : " 开始")
+                    + "，与本次仅隔 " + intervalGapMinutes(c, start, end) + " 分钟，同一手术间至少需 "
+                    + roomGap + " 分钟清场周转，请顺延或换手术间");
         }
 
-        // 跨手术间人力冲突：主刀/麻醉/巡回/洗手护士同一时段不能分身两台（不同间各自不撞，却占用了同一个人）
+        // 跨手术间人力冲突：主刀/助手/麻醉/巡回/洗手护士同一时段不能分身两台（不同间各自不撞，却占用了同一个人）
         String surgeonName = employeeNameOf(dto.getSurgeonId());
-        assertNoPersonConflict(dto.getSurgeonId(), "主刀医师", surgeonName, start, end, entity.getId());
+        assertNoPersonConflict(dto.getSurgeonId(), "主刀医师", surgeonName, start, end, entity.getId(), personGap);
         if (dto.getAnesthetistId() != null) {
             assertNoPersonConflict(dto.getAnesthetistId(), "麻醉医师", employeeNameOf(dto.getAnesthetistId()),
-                    start, end, entity.getId());
+                    start, end, entity.getId(), personGap);
         }
         if (dto.getCirculatingNurseId() != null) {
             assertNoPersonConflict(dto.getCirculatingNurseId(), "巡回护士", employeeNameOf(dto.getCirculatingNurseId()),
-                    start, end, entity.getId());
+                    start, end, entity.getId(), personGap);
         }
         if (dto.getScrubNurseId() != null) {
             assertNoPersonConflict(dto.getScrubNurseId(), "洗手护士", employeeNameOf(dto.getScrubNurseId()),
-                    start, end, entity.getId());
+                    start, end, entity.getId(), personGap);
         }
         entity.setOperationRoom(dto.getOperationRoom());
         entity.setPlannedStartTime(start);
@@ -1153,6 +1239,17 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         } else {
             entity.setAssistantIds(null);
             entity.setAssistantName(TextUtil.trimToNull(dto.getAssistantName()));
+        }
+        // 助手也要查分身：助手是本台实打实占住的人，之前只在 SQL 里跳过（逗号文本 LIKE 会串号），现按 FIND_IN_SET 精确比
+        if (TextUtil.hasText(entity.getAssistantIds())) {
+            for (String rawId : entity.getAssistantIds().split(",")) {
+                if (!TextUtil.hasText(rawId)) {
+                    continue;
+                }
+                Long assistantId = Long.valueOf(rawId.trim());
+                assertNoPersonConflict(assistantId, "助手", employeeNameOf(assistantId),
+                        start, end, entity.getId(), personGap);
+            }
         }
         entity.setAnesthetistId(dto.getAnesthetistId());
         entity.setAnesthetistName(employeeNameOf(dto.getAnesthetistId()));
@@ -1560,6 +1657,7 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
                     + " 目前是「" + OperationScheduleStageEnum.getLabelOrUnknown(entity.getScheduleStage())
                     + "」，未定版不能做术前核对（避免核对完占位被释放、台不存在）");
         }
+        assertLatestGenderAllowed(entity);
 
         Set<Integer> codes;
         try {
@@ -1672,6 +1770,7 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         if (entity.getOperationStartTime() != null) {
             return;
         }
+        assertLatestGenderAllowed(entity);
         LocalDateTime start = dto.getOperationStartTime() == null
                 ? TimeUtil.nowSeconds() : TimeUtil.toSeconds(dto.getOperationStartTime());
         entity.setOperationStartTime(start);
@@ -2135,28 +2234,99 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
     }
 
     /**
-     * 跨手术间人力冲突校验：同一人（主刀/麻醉/巡回/洗手护士）目标时段已排在其他手术间则拒绝。
+     * 跨手术间人力冲突校验：同一人（主刀/助手/麻醉/巡回/洗手护士）目标时段已排在其他手术间则拒绝。
      *
      * <p>同手术间冲突拦得住"资源"，拦不住"人"——两台在不同手术间各自合法，
      * 但同一人同时跟两台是事故级错误（医生开两台、护士跟两台都不成立）。
-     * 端点相接不算冲突（连台是常态）。命中台以本人实际担任的角色出文案。
+     *
+     * <p>两种情况分开说：区间重叠 = 分身两台，直接拒绝；只是间隔不足（端点相接及以上 gapMinutes 之内）
+     * = 下台更衣转运来不及，同样拒绝但文案要点出「差多少分钟」，让排台人知道往后推多久能排上。
+     * gapMinutes 传 0 时只拦重叠（急诊台走这条）。
      */
     private void assertNoPersonConflict(Long employeeId, String roleLabel, String empName,
-                                        LocalDateTime start, LocalDateTime end, Long excludeId) {
-        List<BizOperationApply> hits = bizOperationApplyMapper.selectPersonConflicts(employeeId, start, end, excludeId);
+                                        LocalDateTime start, LocalDateTime end, Long excludeId, int gapMinutes) {
+        List<BizOperationApply> hits = bizOperationApplyMapper.selectPersonConflicts(employeeId,
+                start.minusMinutes(gapMinutes), end.plusMinutes(gapMinutes), excludeId);
         if (hits.isEmpty()) {
             return;
         }
-        BizOperationApply c = hits.get(0);
-        String roleInHit = personRoleLabel(c, employeeId);
-        throw new BusinessException(roleLabel + " " + empName + " 在「" + c.getOperationRoom() + "」"
-                + c.getPlannedStartTime().format(DateFormats.TIME_MINUTE) + "~" + c.getPlannedEndTime().format(DateFormats.TIME_MINUTE)
-                + " 已排 " + c.getApplyNo() + "（" + c.getPatientName() + " " + c.getPlannedOperationName()
-                + "，" + roleInHit + "），同一时段不能分身两台，请先处理该台或改时段");
+        BizOperationApply overlap = null;
+        BizOperationApply nearest = null;
+        long nearestGap = Long.MAX_VALUE;
+        for (BizOperationApply hit : hits) {
+            if (overlaps(hit, start, end)) {
+                overlap = hit;
+                break;
+            }
+            long gap = intervalGapMinutes(hit, start, end);
+            if (gap < nearestGap) {
+                nearestGap = gap;
+                nearest = hit;
+            }
+        }
+        if (overlap != null) {
+            throw new BusinessException(roleLabel + " " + empName + " 在「" + overlap.getOperationRoom() + "」"
+                    + overlap.getPlannedStartTime().format(DateFormats.TIME_MINUTE) + "~"
+                    + overlap.getPlannedEndTime().format(DateFormats.TIME_MINUTE)
+                    + " 已排 " + overlap.getApplyNo() + "（" + overlap.getPatientName() + " "
+                    + overlap.getPlannedOperationName() + "，" + personRoleLabel(overlap, employeeId)
+                    + "），同一时段不能分身两台，请先处理该台或改时段");
+        }
+        if (nearest == null || gapMinutes <= 0) {
+            return;
+        }
+        throw new BusinessException(roleLabel + " " + empName + " 在「" + nearest.getOperationRoom() + "」"
+                + nearest.getPlannedStartTime().format(DateFormats.TIME_MINUTE) + "~"
+                + nearest.getPlannedEndTime().format(DateFormats.TIME_MINUTE)
+                + " 已排 " + nearest.getApplyNo() + "（" + nearest.getPatientName() + " "
+                + nearest.getPlannedOperationName() + "），与本台仅隔 " + nearestGap
+                + " 分钟，接台至少需 " + gapMinutes + " 分钟下台更衣转运，请顺延时段");
+    }
+
+    /** 两个计划时段是否真重叠（端点相接不算重叠）。 */
+    private static boolean overlaps(BizOperationApply row, LocalDateTime start, LocalDateTime end) {
+        return row.getPlannedStartTime().isBefore(end) && row.getPlannedEndTime().isAfter(start);
     }
 
     /**
-     * 命中冲突台里，employeeId 是以什么身份被占用的（按四列逐一比对，主刀优先于麻醉优先于巡回优先于洗手）。
+     * 取分钟级系统参数（排台最小间隔）；未配置、非数字、负数一律按兜底值。
+     *
+     * <p>0 是合法值（等于只拦重叠，给院区自己关掉间隔校验留口子），所以只有负数和脏值才回落。
+     */
+    private int configMinutes(String configKey, int fallback) {
+        String raw = systemFacadeService.findConfigValue(configKey);
+        if (!TextUtil.hasText(raw)) {
+            return fallback;
+        }
+        try {
+            int minutes = Integer.parseInt(raw.trim());
+            if (minutes >= 0) {
+                return minutes;
+            }
+            log.warn("系统参数 {} = {} 为负数，按兜底值 {} 分钟", configKey, raw, fallback);
+        } catch (NumberFormatException e) {
+            log.warn("系统参数 {} = {} 不是数字，按兜底值 {} 分钟", configKey, raw, fallback);
+        }
+        return fallback;
+    }
+
+    /**
+     * 两个计划时段之间的空档分钟数；重叠返回 0。
+     *
+     * <p>只用于文案，不参与判定——判定看的是外扩后的查询窗口。
+     */
+    private static long intervalGapMinutes(BizOperationApply row, LocalDateTime start, LocalDateTime end) {
+        if (overlaps(row, start, end)) {
+            return 0L;
+        }
+        if (!row.getPlannedEndTime().isAfter(start)) {
+            return Math.max(0L, Duration.between(row.getPlannedEndTime(), start).toMinutes());
+        }
+        return Math.max(0L, Duration.between(end, row.getPlannedStartTime()).toMinutes());
+    }
+
+    /**
+     * 命中冲突台里，employeeId 是以什么身份被占用的（按五列逐一比对，主刀优先于麻醉优先于巡回优先于洗手优先于助手）。
      */
     private String personRoleLabel(BizOperationApply row, Long employeeId) {
         if (row.getSurgeonId() != null && row.getSurgeonId().equals(employeeId)) {
@@ -2171,11 +2341,67 @@ public class OperationApplyServiceImpl extends ServiceImpl<BizOperationApplyMapp
         if (row.getScrubNurseId() != null && row.getScrubNurseId().equals(employeeId)) {
             return "洗手护士";
         }
+        String assistantIds = row.getAssistantIds();
+        if (TextUtil.hasText(assistantIds)) {
+            for (String id : assistantIds.split(",")) {
+                if (String.valueOf(employeeId).equals(id.trim())) {
+                    return "助手";
+                }
+            }
+        }
         return "跟台人员";
     }
 
     private String nextApplyNo() {
         return redisSequenceService.generateOperationApplyNo();
+    }
+
+    /**
+     * 目录定级结果：级别与名称都以目录为准。
+     */
+    private record CatalogResolved(Integer level, String name) {
+    }
+
+    /**
+     * 开单时按手术分级管理目录核对术式。
+     *
+     * <p>规则（《医疗机构手术分级管理办法》第十三条 + 本院目录口径）：
+     * <ol>
+     *   <li>填了术式编码：编码必须在目录里且启用，否则拒单——编码随便填等于闸门判不出级别；</li>
+     *   <li>申请科室必须在术式的「可开展科室」范围内，否则拒（本科室未备案该术式）；</li>
+     *   <li>级别与名称一律取目录值，传入不一致只记 WARN（级别错填会把四级台降成二级，绕过审批层级）；</li>
+     *   <li>没填编码：不动它，按传入级别走。这类老单据会在排台时被三、四级逐项授权闸门拦下，
+     *       逼着回填编码——而不是在这里直接把历史口径打死。</li>
+     * </ol>
+     *
+     * @return 目录定级结果；未填编码时返回 null（表示沿用传入值）
+     */
+    private CatalogResolved resolveCatalog(OperationApplyUpsertDTO dto, BizOperationApply entity) {
+        String code = TextUtil.trimToNull(dto.getPlannedOperationCode());
+        if (code == null) {
+            return null;
+        }
+        Integer level = operationCatalogFacadeService.levelOf(code);
+        if (level == null) {
+            throw new BusinessException("术式编码 " + code + " 不在手术分级管理目录内（或已停用），不能开单："
+                    + "请先由医务科在「手术分级目录」登记该术式，再开手术申请");
+        }
+        String catalogName = operationCatalogFacadeService.nameOf(code);
+        if (catalogName != null && TextUtil.hasText(dto.getPlannedOperationName())
+                && !catalogName.equals(dto.getPlannedOperationName().trim())) {
+            log.warn("术式名称与目录不一致，按目录回填：code={} 传入={} 目录={}",
+                    code, dto.getPlannedOperationName(), catalogName);
+        }
+        if (dto.getOperationLevel() != null && !Objects.equals(dto.getOperationLevel(), level)) {
+            log.warn("申请单级别与目录不一致，按目录定级：code={} 传入={} 目录={}",
+                    code, dto.getOperationLevel(), level);
+        }
+        if (!operationCatalogFacadeService.deptAllowed(code, entity.getApplyDeptId())) {
+            throw new BusinessException("「" + textOr(catalogName, code) + "」（" + code + "）未在"
+                    + textOr(entity.getApplyDeptName(), "本科室")
+                    + "备案，不能由该科室开单（手术分级管理目录里可开展科室不含本科室，需医务科先备案）");
+        }
+        return new CatalogResolved(level, catalogName);
     }
 
     /**

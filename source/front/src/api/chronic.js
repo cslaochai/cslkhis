@@ -19,9 +19,9 @@ export function upsertChronicRecord(data) {
     return request.post('/chronic/upsert', data)
 }
 
-// 慢病档案作废（单向：已认定 → 已取消）
-export function cancelChronicRecord(recordId) {
-    return request.post('/chronic/cancel', { recordId })
+// 慢病档案作废（单向：已认定 → 已取消）；reason 必填，落 cancel_reason 留痕
+export function cancelChronicRecord(recordId, reason) {
+    return request.post('/chronic/cancel', { recordId, reason })
 }
 
 // 慢病与长处方运营统计（档案侧 + 长处方侧，口径全在服务端SQL）
@@ -29,13 +29,33 @@ export function getChronicStatistics() {
     return request.get('/chronic/statistics')
 }
 
-// 慢病档案复审（续期）：到期前续 12 个月，恢复长处方资格；validTo 不传按服务端默认
-export function reviewChronicRecord(recordId, validTo) {
-    return request.post('/chronic/review', { recordId, validTo })
+// 慢病档案复审：评估四项 + 结论（1-续期 2-终止长处方 3-作废档案），结论联动在服务端同一事务完成
+export function reviewChronicRecord(data) {
+    return request.post('/chronic/review', data)
+}
+
+// 某档案历次复审明细（只读，按复审时间倒序）
+export function getChronicReviewList(recordId) {
+    return request.get('/chronic/reviewList', { params: { recordId } })
 }
 
 // 当前登录人的认定资格自检（职称是否达主治及以上、本科室诊疗科目与常规病种）
 // 只读；服务端 upsert/review 仍各自复核，前端结果不构成授权
 export function getEnrollQualification() {
     return request.get('/chronic/enrollQualification')
+}
+
+// 长期处方适用病种（98 种，启用项）：建档病种下拉的唯一来源，value 用 primaryCode
+export function getLongRxDiseaseSelectList() {
+    return request.get('/chronic/diseaseSelectList')
+}
+
+// 长期处方适用病种全量目录（含停用）：只读查阅
+export function getLongRxDiseaseCatalog() {
+    return request.get('/chronic/diseaseCatalog')
+}
+
+// 终止长期处方（湘卫医发〔2024〕1 号第二十二条）：停该档案病种的长处方资格，档案与随访不废
+export function terminateLongRx(recordId, reason) {
+    return request.post('/chronic/terminateLongRx', { recordId, reason })
 }

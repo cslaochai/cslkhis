@@ -10,7 +10,7 @@ import org.apache.commons.lang3.StringUtils;
 public enum ExamImageSourceEnum {
 
     UPLOAD(1, "工作站上传"),
-    MOCK_DICOM(2, "模拟DICOM导入");
+    MOCK_DICOM(2, "历史模拟导入");
 
     private final Integer code;
     private final String label;

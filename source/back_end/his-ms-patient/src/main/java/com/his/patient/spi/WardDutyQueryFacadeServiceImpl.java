@@ -13,11 +13,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 病区责任归属取数端口实现（叶子：只注入本模块两张关系表 mapper，不注入编排 Service）。
@@ -68,6 +70,60 @@ public class WardDutyQueryFacadeServiceImpl implements WardDutyQueryFacadeServic
             addName(vo.getNurseNames(), row.getNurseName());
         }
         return new ArrayList<>(byPatient.values());
+    }
+
+    @Override
+    public Set<Long> listActiveDoctorIds(Long admissionId) {
+        if (admissionId == null || admissionId == 0L) {
+            return Set.of();
+        }
+        return bizAttendingRelationMapper.selectList(activeDoctorQuery()
+                        .eq(BizAttendingRelation::getAdmissionId, admissionId))
+                .stream()
+                .map(BizAttendingRelation::getEmployeeId)
+                .filter(id -> id != null && id != 0L)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    @Override
+    public List<Long> listActiveAdmissionIdsByDoctor(Long employeeId) {
+        if (employeeId == null || employeeId == 0L) {
+            return List.of();
+        }
+        return bizAttendingRelationMapper.selectList(activeDoctorQuery()
+                        .eq(BizAttendingRelation::getEmployeeId, employeeId))
+                .stream()
+                .map(BizAttendingRelation::getAdmissionId)
+                .filter(id -> id != null && id != 0L)
+                .distinct()
+                .toList();
+    }
+
+    @Override
+    public Map<Long, Set<Long>> mapActiveDoctorIds(Collection<Long> admissionIds) {
+        if (admissionIds == null || admissionIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Set<Long>> result = new LinkedHashMap<>();
+        bizAttendingRelationMapper.selectList(activeDoctorQuery()
+                        .in(BizAttendingRelation::getAdmissionId, admissionIds))
+                .forEach(row -> {
+                    if (row.getAdmissionId() == null || row.getEmployeeId() == null) {
+                        return;
+                    }
+                    result.computeIfAbsent(row.getAdmissionId(), k -> new LinkedHashSet<>())
+                            .add(row.getEmployeeId());
+                });
+        return result;
+    }
+
+    private LambdaQueryWrapper<BizAttendingRelation> activeDoctorQuery() {
+        return new LambdaQueryWrapper<BizAttendingRelation>()
+                .eq(BizAttendingRelation::getStatus, AttendingRelationStatusEnum.ACTIVE.getCode())
+                .in(BizAttendingRelation::getRelationType,
+                        AttendingRelationTypeEnum.ATTENDING.getCode(),
+                        AttendingRelationTypeEnum.GROUP_LEADER.getCode(),
+                        AttendingRelationTypeEnum.ASSIST.getCode());
     }
 
     private WardPatientDutyVO newVo(Long patientId) {

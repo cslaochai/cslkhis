@@ -24,7 +24,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/emr")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyAuthority('opd:doctorWorkstation:list', 'emr:medicalRecord:list', 'emr:medicalReview:list', 'opd:todayVisits:list', 'opd:emergencyDoctor:list')")
+@PreAuthorize("hasAnyAuthority('opd:doctorWorkstation:list', 'emr:medicalRecord:list', 'emr:medicalReview:list', 'opd:todayVisits:list', 'opd:emergencyDoctor:list', 'opd:myVisit:list')")
 public class EmrController {
 
     private final EmrService emrService;

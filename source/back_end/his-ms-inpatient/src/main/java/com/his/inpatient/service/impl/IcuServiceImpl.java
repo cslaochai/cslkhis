@@ -85,7 +85,7 @@ public class IcuServiceImpl extends ServiceImpl<BizIcuStayMapper, BizIcuStay> im
         Page<IcuVO.StayVO> page = new Page<>(query.getPageNum(), query.getPageSize());
         List<Long> wardIds = scopedWardIds(query.getWardId());
         List<IcuVO.StayVO> records = bizIcuStayMapper.selectStayPage(page,
-                TextUtil.trimToNull(query.getStayNo()), TextUtil.trimToNull(query.getPatientName()),
+                TextUtil.trimToNull(query.getKeyword()),
                 query.getStartDate(), query.getEndDate(), query.getWardId(), wardIds,
                 query.getCareLevel(), query.getStatus());
         return PageResult.of(page.getTotal(), page.getCurrent(), page.getSize(), page.getPages(), records);
@@ -112,6 +112,13 @@ public class IcuServiceImpl extends ServiceImpl<BizIcuStayMapper, BizIcuStay> im
         // deptId 不是权限收口而是业务筛选：ICU 分床只需要「已转入本科室、等床」的队列。
         return bizIcuStayMapper.selectAdmissionCandidates(TextUtil.trimToNull(keyword),
                 deptId == null ? null : List.of(deptId), size);
+    }
+
+    @Override
+    public List<IcuVO.AdmissionVO> pendingAdmissionsForIcu(Integer limit) {
+        int size = limit == null || limit <= 0 || limit > 200 ? 100 : limit;
+        // 待入科队列按授权病区收口：能看到几条，取决于本位科室绑了哪些 ICU 病区
+        return bizIcuStayMapper.selectPendingAdmissions(scopedWardIds(null), size);
     }
 
     @Override

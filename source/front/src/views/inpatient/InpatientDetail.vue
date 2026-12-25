@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" class="patient-detail-dialog" destroy-on-close title="住院详情" top="4vh" width="880px">
+  <el-dialog v-model="visible" class="patient-detail-dialog inpatient-detail-dialog" destroy-on-close title="住院详情" top="4vh" width="880px">
     <div v-loading="detailLoading" class="patient-detail-shell space-y-4">
       <template v-if="detail">
         <div class="patient-detail-fixed rounded-lg border border-slate-200 p-4">
@@ -24,10 +24,10 @@
             </div>
             <div><span class="text-slate-400">入院途径</span>：{{ textOf(admitWayMap, detail.admission?.admitWay) }}
             </div>
-            <div><span class="text-slate-400">入院时间</span>：{{ detail.admission?.admitTime || '' }}</div>
-            <div><span class="text-slate-400">出院时间</span>：{{ detail.admission?.dischargeTime || '' }}</div>
+            <div><span class="text-slate-400">入院日期</span>：{{ dayText(detail.admission?.admitTime) }}</div>
+            <div><span class="text-slate-400">出院日期</span>：{{ dayText(detail.admission?.dischargeTime) }}</div>
             <div><span class="text-slate-400">住院天数</span>：{{ detail.admission?.inpatientDays ?? 0 }} 天</div>
-            <div class="col-span-2"><span class="text-slate-400">主管医生</span>：{{ detail.admission?.doctorName || '' }}</div>
+            <div class="col-span-2"><span class="text-slate-400">主管医师</span>：{{ detail.admission?.doctorName || '' }}</div>
             <div class="col-span-3"><span class="text-slate-400">医保核验</span>：{{
                 insuranceText(detail.admission?.insuranceCheckMsg, detail.admission?.mdtrtId)
               }}
@@ -44,14 +44,14 @@
             <div class="dialog-scroll">
             <div class="mb-3 flex items-center gap-2">
               <span class="font-semibold text-slate-800">主管医师</span>
-              <el-button v-if="detail.admission?.admitStatus === 1 && canEditTeam" size="small" type="primary" plain
+              <el-button v-if="detail.admission?.admitStatus === 1 && canEditAttending" size="small" type="primary" plain
                          @click="openBind">变更主管医师</el-button>
             </div>
             <el-table :data="attendingList" border size="small">
               <el-table-column label="角色" width="100">
                 <template #default="{ row }">{{ row.relationTypeText }}</template>
               </el-table-column>
-              <el-table-column label="医生" prop="employeeName" min-width="100"/>
+              <el-table-column label="医师" prop="employeeName" min-width="100"/>
               <el-table-column label="科室" prop="deptName" min-width="120"/>
               <el-table-column label="生效时间" prop="effectiveTime" width="160"/>
               <el-table-column label="失效时间" width="160">
@@ -66,9 +66,9 @@
               </el-table-column>
               <el-table-column label="操作" width="140" align="center">
                 <template #default="{ row }">
-                  <el-button :icon="CircleCheck" v-if="row.status === 1 && canEditTeam" link type="warning"
+                  <el-button :icon="CircleCheck" v-if="row.status === 1 && canEditAttending" link type="warning"
                              @click="onEndAttending(row)">结束</el-button>
-                  <el-button :icon="Delete" v-if="canEditTeam" link type="danger" @click="onDeleteAttending(row)">删除</el-button>
+                  <el-button :icon="Delete" v-if="canEditAttending" link type="danger" @click="onDeleteAttending(row)">删除</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -82,7 +82,7 @@
             <div class="dialog-scroll">
             <div class="mb-3 flex items-center gap-2">
               <span class="font-semibold text-slate-800">责任护士</span>
-              <el-button v-if="detail.admission?.admitStatus === 1 && canEditTeam" size="small" type="primary" plain
+              <el-button v-if="detail.admission?.admitStatus === 1 && canEditNurse" size="small" type="primary" plain
                          @click="openNurseBind">变更责任护士</el-button>
             </div>
             <el-table :data="nurseList" border size="small">
@@ -101,9 +101,9 @@
               </el-table-column>
               <el-table-column label="操作" width="140" align="center">
                 <template #default="{ row }">
-                  <el-button :icon="CircleCheck" v-if="row.status === 1 && canEditTeam" link type="warning"
+                  <el-button :icon="CircleCheck" v-if="row.status === 1 && canEditNurse" link type="warning"
                              @click="onEndNurse(row)">结束</el-button>
-                  <el-button :icon="Delete" v-if="canEditTeam" link type="danger" @click="onDeleteNurse(row)">删除</el-button>
+                  <el-button :icon="Delete" v-if="canEditNurse" link type="danger" @click="onDeleteNurse(row)">删除</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -166,7 +166,9 @@
               <el-table-column label="入院病情" width="100">
                 <template #default="{ row }">{{ textOf(admitConditionMap, row.admitCondition) }}</template>
               </el-table-column>
-              <el-table-column label="CC/MCC" prop="ccLevel" width="90"/>
+              <el-table-column label="并发症分级" width="110">
+                <template #default="{ row }">{{ ccText(row.ccLevel) }}</template>
+              </el-table-column>
               <el-table-column label="诊断依据" min-width="180" prop="diagnosisBasis" show-overflow-tooltip/>
             </el-table>
             <p v-if="!(detail.diagnoses || []).length" class="py-4 text-center text-xs text-slate-400">
@@ -218,7 +220,7 @@
             <el-radio :value="3">协作</el-radio>
           </el-radio-group>
         </el-form-item>
-        <el-form-item label="医生">
+        <el-form-item label="医师">
           <el-select v-model="bindForm.employeeId" filterable placeholder="搜索姓名或科室"
                      :fit-input-width="false" style="width: 100%">
             <el-option v-for="e in doctorOptions" :key="e.id"
@@ -287,6 +289,7 @@ import {getEmployeeList} from '@/api/system';
 import {hasPerm} from '@/lib/perm';
 import {patientGenderText} from '@/lib/patientGender';
 import {staffOptionLabel, STAFF_TYPE_DOCTOR, STAFF_TYPE_NURSE} from '@/lib/staffLabel';
+import {ccLevelText} from '@/lib/drg';
 import {
   admitConditionMap,
   admitWayMap,
@@ -327,12 +330,17 @@ const insuranceText = (msg, mdtrtId) => {
   return text.replace('医保已登记', `医保已登记（${mdtrtId}）`);
 };
 
-// 管床团队（主管医师 / 责任护士）维护岗：医生与护士长。与后端 PatientTeamRoles 同一口径——
-// ipd:inpatient:edit 还承担入院登记、换床、出院办理（住院处与护士站都要用），
-// 系统管理员也持有它，但「变更主管医师」「结束管床关系」是临床科室的作业动作，运维岗与普通护士只读。
-const TEAM_EDITOR_ROLES = ['10013', '10021'];
+// 管床两条线分权，与后端 PatientTeamRoles 同一口径：
+// 主管医师的变更/结束归科主任（10037）；责任护士的变更/结束归病区护士长（10021）。
+// 普通医师、护士与系统管理员在本弹框只读；ipd:inpatient:edit 同时承担入出院/换床，不能单凭它放行。
+const ATTENDING_EDIT_ROLES = ['10037'];
+const NURSE_EDIT_ROLES = ['10021'];
 const currentRole = localStorage.getItem('currentRole') || '';
-const canEditTeam = computed(() => TEAM_EDITOR_ROLES.includes(currentRole) && hasPerm('ipd:inpatient:edit'));
+const canEditAttending = computed(() => ATTENDING_EDIT_ROLES.includes(currentRole) && hasPerm('ipd:inpatient:edit'));
+const canEditNurse = computed(() => NURSE_EDIT_ROLES.includes(currentRole) && hasPerm('ipd:inpatient:edit'));
+// 日期只到日；CC/MCC 仅在确有分级时显示中文文案，NONE/空一律留白
+const dayText = (v) => (v ? String(v).replace('T', ' ').slice(0, 10) : '');
+const ccText = (v) => (v === 'CC' || v === 'MCC' ? ccLevelText(v) : '');
 
 // ===== 主管医生管床关系 =====
 const attendingList = ref([]);
@@ -374,7 +382,7 @@ const openBind = () => {
 
 const submitBind = async () => {
   if (!bindForm.employeeId) {
-    ElMessage.warning('请选择医生');
+    ElMessage.warning('请选择医师');
     return;
   }
   bindLoading.value = true;

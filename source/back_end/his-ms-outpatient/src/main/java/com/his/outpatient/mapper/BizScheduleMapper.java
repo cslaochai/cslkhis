@@ -376,6 +376,19 @@ public interface BizScheduleMapper extends BaseMapper<BizSchedule> {
                    @Param("keepId") Long keepId);
 
     /**
+     * 「人 × 日 × 班」这个键上有没有行，<b>不看单元</b>。
+     *
+     * <p>{@code uk_emp_date_shift} 不含 org 列，而护理页按单元铺班/复制（{@link #selectUnitCell}
+     * 只认本单元）：不先问这一句，INSERT 会直接撞唯一键，兜成 500。
+     * 本表删除走物理删（del_flag 恒 0），故不过滤删除标志——真留了墓碑行，它同样占着这个键。
+     */
+    @Select("SELECT COUNT(*) FROM biz_schedule WHERE employee_id = #{employeeId} "
+            + "AND schedule_date = #{scheduleDate} AND shift_id = #{shiftId}")
+    int countKeyRow(@Param("employeeId") Long employeeId,
+                    @Param("scheduleDate") LocalDate scheduleDate,
+                    @Param("shiftId") Long shiftId);
+
+    /**
      * 在岗人次聚合（日期 × 单元 × 班次 × 岗位）：总览矩阵与人力缺口对比共用一次扫描。
      */
     @Select("SELECT schedule_date AS scheduleDate, org_type AS orgType, org_id AS orgId, "

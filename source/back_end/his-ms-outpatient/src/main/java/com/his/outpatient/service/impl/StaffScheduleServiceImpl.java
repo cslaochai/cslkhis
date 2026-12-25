@@ -589,7 +589,30 @@ public class StaffScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, Biz
     public BizSchedule ensureForUnit(StaffScheduleUpsertDTO dto, StaffScheduleSourceEnum source) {
         requireOwnedRow(dto);
         BizSchedule schedule = compose(dto, source);
-        return reuseOrSave(dto, schedule, sameUnitShiftRow(schedule));
+        BizSchedule sameUnit = sameUnitShiftRow(schedule);
+        assertKeyNotTakenByOtherUnit(schedule, sameUnit, dto.getId());
+        return reuseOrSave(dto, schedule, sameUnit);
+    }
+
+    /**
+     * 唯一键 {@code uk_emp_date_shift} 是「人 × 日 × 班」，<b>不含单元</b>；而本方法的查重
+     * （{@link #sameUnitShiftRow}）和改格前的清场（{@code BizScheduleMapper#purgeByDay}）都按单元走。
+     * 同一个人当天在别的单元已排同一班次时，插进来就是撞唯一键（500 兜不出来）。
+     *
+     * <p>同单元内的同键行不算冲突：交给 {@link #reuseOrSave} 复用。休息/请假行 shift_id 为 0
+     * 也走这条键，所以「病区填休 + 门诊再填休」同样会被拦在这里（一天只需要一条休息事实）。
+     */
+    private void assertKeyNotTakenByOtherUnit(BizSchedule schedule, BizSchedule sameUnit, Long editingId) {
+        if (sameUnit != null) {
+            return;
+        }
+        BizSchedule taken = sameShiftRow(schedule);
+        if (taken == null || Objects.equals(taken.getId(), editingId)) {
+            return;
+        }
+        throw new BusinessException("「" + schedule.getEmployeeName() + "」在 " + schedule.getScheduleDate()
+                + " 的「" + shiftLabelOf(taken) + "」已排在「" + taken.getOrgName()
+                + "」，同一时段只能排一个单元；要调过来请先删掉原单元那一格");
     }
 
     /**

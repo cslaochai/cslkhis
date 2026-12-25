@@ -30,11 +30,9 @@ public interface BizIcuStayMapper extends BaseMapper<BizIcuStay> {
             SELECT """ + STAY_COLUMNS + """
               FROM biz_icu_stay s
              WHERE s.del_flag = 0
-               <if test="stayNo != null and stayNo != ''">
-                 AND s.stay_no LIKE CONCAT('%', #{stayNo}, '%')
-               </if>
-               <if test="patientName != null and patientName != ''">
-                 AND s.patient_name LIKE CONCAT('%', #{patientName}, '%')
+               <if test="keyword != null and keyword != ''">
+                 AND (s.stay_no LIKE CONCAT('%', #{keyword}, '%')
+                   OR s.patient_name LIKE CONCAT('%', #{keyword}, '%'))
                </if>
                <if test="startDate != null"> AND s.in_time &gt;= #{startDate}</if>
                <if test="endDate != null"> AND s.in_time &lt;= CONCAT(#{endDate}, ' 23:59:59')</if>
@@ -46,8 +44,7 @@ public interface BizIcuStayMapper extends BaseMapper<BizIcuStay> {
             </script>
             """)
     List<IcuVO.StayVO> selectStayPage(IPage<IcuVO.StayVO> page,
-                                      @Param("stayNo") String stayNo,
-                                      @Param("patientName") String patientName,
+                                      @Param("keyword") String keyword,
                                       @Param("startDate") LocalDate startDate,
                                       @Param("endDate") LocalDate endDate,
                                       @Param("wardId") Long wardId,
@@ -116,6 +113,40 @@ public interface BizIcuStayMapper extends BaseMapper<BizIcuStay> {
     List<IcuVO.AdmissionVO> selectAdmissionCandidates(@Param("keyword") String keyword,
                                                       @Param("deptIds") List<Long> deptIds,
                                                       @Param("limit") int limit);
+
+    /**
+     * 待入科患者：已办理住院、目标病区是 ICU 病区（该病区配了 bed_type='ICU' 的床）、尚未分床。
+     * 判断依据是「目标病区有没有 ICU 床」，不看科室名称——科室改名不影响这里。
+     */
+    @Select("""
+            <script>
+            SELECT a.admission_id   AS admissionId,
+                   a.admission_no   AS admissionNo,
+                   a.patient_id     AS patientId,
+                   p.patient_no     AS patientNo,
+                   p.patient_name   AS patientName,
+                   p.gender         AS gender,
+                   p.age            AS age,
+                   a.dept_id        AS deptId,
+                   (SELECT d.dept_name FROM sys_department d WHERE d.id = a.dept_id) AS deptName,
+                   a.diagnosis      AS diagnosis,
+                   a.admit_way      AS admitWay,
+                   a.admit_time     AS admitTime
+              FROM biz_admission a
+              JOIN biz_patient p ON p.id = a.patient_id AND p.del_flag = 0
+             WHERE a.del_flag = 0 AND a.admit_status = 1
+               AND (a.bed_id IS NULL OR a.bed_id = 0)
+               AND EXISTS (SELECT 1 FROM sys_bed b
+                            WHERE b.ward_id = a.ward_id AND b.del_flag = 0 AND b.bed_type = 'ICU')
+               AND NOT EXISTS (SELECT 1 FROM biz_icu_stay s
+                                WHERE s.del_flag = 0 AND s.status = 1 AND s.admission_id = a.admission_id)
+               <if test="wardIds != null"> AND a.ward_id IN <foreach collection="wardIds" item="w" open="(" separator="," close=")">#{w}</foreach></if>
+             ORDER BY a.admit_time DESC
+             LIMIT #{limit}
+            </script>
+            """)
+    List<IcuVO.AdmissionVO> selectPendingAdmissions(@Param("wardIds") List<Long> wardIds,
+                                                    @Param("limit") int limit);
 
     /**
      * 入院快照（写库前按 admissionId 重查，不信前端传来的患者信息）

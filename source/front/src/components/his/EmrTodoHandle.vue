@@ -23,6 +23,10 @@
         <el-tag v-if="overdueDays" size="small" type="danger">超时 {{ overdueDays }} 天</el-tag>
       </div>
 
+      <div v-if="reworkTip" class="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+        {{ reworkTip }}
+      </div>
+
       <!-- 草稿且能补写：直接改、直接交。字段范围就是结诊必填那几项 + 门诊病历正文 -->
       <el-form v-if="editable" :model="form" class="mt-3" label-width="84px" size="small">
         <div class="grid grid-cols-2 gap-x-4">
@@ -111,7 +115,7 @@
 
       <div class="mt-3 flex items-center gap-3 border-t pt-3">
         <el-button v-if="editable" :loading="submitting" type="primary" @click="doSubmit">
-          补交提交
+          {{ submitLabel }}
         </el-button>
         <!-- 业务已在别处办完（已提交/已归档），这条催办只是存量：就地办结，不再让人跑去业务页找它 -->
         <el-button v-if="canCloseTodo" :loading="closing" type="primary" plain @click="doClose">
@@ -142,8 +146,9 @@ import {ElMessage} from 'element-plus';
 import {getRecordDetail, submitOverdueRecord} from '@/api/emr';
 import {closeTodoMessage, getUserInfo} from '@/api/system';
 import {handleEmrSubmitVeto} from '@/lib/emrSubmit';
-import {recordStatusTagType, recordStatusText, RECORD_STATUS_DRAFT} from '@/lib/recordStatus';
-import {hasPermission} from '@/lib/permission';
+import {recordStatusTagType, recordStatusText, RECORD_STATUS_DRAFT, RECORD_STATUS_REWORK} from '@/lib/recordStatus';
+// 按钮码取自 /auth/info 的权限集（含 is_visible=0 的按钮菜单）；菜单树口径不含按钮，会把整改入口永久判成无权
+import {hasPerm} from '@/lib/perm';
 import SignPinDialog from '@/components/his/SignPinDialog.vue';
 
 const props = defineProps({
@@ -208,15 +213,37 @@ const isOwner = computed(() => {
 });
 const isHandoverReceiver = computed(() => record.value?.handoverFlag === true);
 
-const editable = computed(() => Number(record.value?.recordStatus) === RECORD_STATUS_DRAFT
-    && hasPermission('opd:doctorWorkstation:add')
-    && (isOwner.value || isHandoverReceiver.value));
+const isRework = computed(() => Number(record.value?.recordStatus) === RECORD_STATUS_REWORK);
+
+const editable = computed(() => {
+  if (!hasPerm('opd:doctorWorkstation:add')) return false;
+  // 待整改是质控给这份病历退回的，只有经治医生本人能改（移交代补只针对草稿）
+  if (isRework.value) return isOwner.value;
+  return Number(record.value?.recordStatus) === RECORD_STATUS_DRAFT
+      && (isOwner.value || isHandoverReceiver.value);
+});
 
 /** 草稿但当前人不是经治医生：催办发给了科室上级/质控岗，他们只能看、只能督办 */
-const othersDraft = computed(() => Number(record.value?.recordStatus) === RECORD_STATUS_DRAFT && !editable.value);
+const othersDraft = computed(() => {
+  const status = Number(record.value?.recordStatus);
+  return (status === RECORD_STATUS_DRAFT || status === RECORD_STATUS_REWORK) && !editable.value;
+});
+
+/** 质控退回的要求与截止（payload 由 RecordQcFlowServiceImpl 退回时写入） */
+const reworkTip = computed(() => {
+  const p = payload();
+  if (!p.requirement && !p.deadline) return '';
+  const parts = [];
+  if (p.requirement) parts.push(`整改要求：${p.requirement}`);
+  if (p.deadline) parts.push(`截止 ${String(p.deadline).slice(0, 10)}`);
+  return parts.join('，');
+});
 
 const hint = computed(() => {
   if (!record.value) return '';
+  if (isRework.value) {
+    return editable.value ? '改完提交后回到原级重审。' : `仅「${record.value.doctorName || '经治医生'}」本人可整改。`;
+  }
   if (Number(record.value.recordStatus) === RECORD_STATUS_DRAFT) {
     if (editable.value) {
       return isHandoverReceiver.value && !isOwner.value ? '该草稿已移交本人代补，经治医生不变。' : '';
@@ -229,11 +256,19 @@ const hint = computed(() => {
   return '该病历已提交定稿，直接办结即可。';
 });
 
-const canCloseTodo = computed(() => props.message?.handleStatus === 0 && record.value
-    && Number(record.value.recordStatus) !== RECORD_STATUS_DRAFT);
+const canCloseTodo = computed(() => {
+  if (props.message?.handleStatus !== 0 || !record.value) return false;
+  const status = Number(record.value.recordStatus);
+  // 待整改必须改完提交才算办完，不能只点办结把待办关掉
+  return status !== RECORD_STATUS_DRAFT && status !== RECORD_STATUS_REWORK;
+});
+
+const submitLabel = computed(() => (isRework.value ? '提交整改' : '补交提交'));
 
 const actionHint = computed(() => {
-  if (editable.value) return '仅定稿病历，不改挂号、收费、处方。';
+  if (editable.value) {
+    return isRework.value ? '仅改病历内容，不动挂号、收费、处方。' : '仅定稿病历，不改挂号、收费、处方。';
+  }
   if (canCloseTodo.value) return '仅办结本条待办。';
   return '';
 });

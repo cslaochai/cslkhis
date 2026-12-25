@@ -5,7 +5,6 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.clinical.entity.BizSurveyAnswer;
 import com.his.clinical.vo.SurveyAnswerStatVO;
 import com.his.clinical.vo.SurveyAnswerVO;
-import com.his.clinical.vo.SurveyDayTrendVO;
 import com.his.clinical.vo.SurveyDeptScoreVO;
 import com.his.clinical.vo.SurveyDimensionStatVO;
 import org.apache.ibatis.annotations.Mapper;
@@ -172,25 +171,4 @@ public interface BizSurveyAnswerMapper extends BaseMapper<BizSurveyAnswer> {
                                                   @Param("dateFrom") String dateFrom,
                                                   @Param("dateTo") String dateTo,
                                                   @Param("scopeDeptIds") List<Long> scopeDeptIds);
-
-    /**
-     * 近 30 日趋势（按提交日聚合，只认有效卷）
-     */
-    @Select("""
-            <script>
-            SELECT DATE_FORMAT(a.fill_time, '%Y-%m-%d') AS statDate, COUNT(*) AS cnt,
-                   ROUND(AVG(a.score_100), 2) AS avgScore100
-              FROM biz_survey_answer a
-             WHERE a.del_flag = 0 AND a.answer_status = 1
-               AND a.fill_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
-               <if test="templateId != null"> AND a.template_id = #{templateId}</if>
-               <if test="scopeDeptIds != null and scopeDeptIds.size() > 0">
-                 AND a.dept_id IN
-                 <foreach collection="scopeDeptIds" item="sd" open="(" separator="," close=")">#{sd}</foreach>
-               </if>
-             GROUP BY DATE_FORMAT(a.fill_time, '%Y-%m-%d') ORDER BY statDate ASC
-            </script>
-            """)
-    List<SurveyDayTrendVO> statByDay(@Param("templateId") Long templateId,
-                                     @Param("scopeDeptIds") List<Long> scopeDeptIds);
 }

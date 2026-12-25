@@ -110,4 +110,55 @@ public class BizChronicRecord extends BaseEntity {
      * 最近一次复审时间
      */
     private LocalDateTime lastReviewTime;
+
+    /**
+     * 长处方终止标志（0-正常 1-已终止）。
+     *
+     * <p>《湖南省长期处方管理实施细则》第二十二条：不符合条件的终止使用长期处方，
+     * 停用后再次使用按首次开具管理。终止只停长处方资格，档案（随访、复审）继续有效 ——
+     * 与「作废(confirmStatus=2)」的区别就在这里。再次开出长处方后由开方侧置回 0。
+     */
+    private Integer longRxStopFlag;
+
+    /**
+     * 终止长处方时间
+     */
+    private LocalDateTime longRxStopTime;
+
+    /**
+     * 终止长处方原因
+     */
+    private String longRxStopReason;
+
+    /**
+     * 终止长处方操作人姓名
+     */
+    private String longRxStopBy;
+
+    /**
+     * 终止长处方操作人ID
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long longRxStopById;
+
+    /**
+     * 作废原因：作废是「这条档案不该存在」的管理动作，与终止长处方一样要能追溯
+     */
+    private String cancelReason;
+
+    /**
+     * 作废操作人姓名
+     */
+    private String cancelBy;
+
+    /**
+     * 作废操作人ID
+     */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long cancelById;
+
+    /**
+     * 作废时间
+     */
+    private LocalDateTime cancelTime;
 }

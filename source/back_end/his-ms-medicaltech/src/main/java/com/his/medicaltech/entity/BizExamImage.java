@@ -94,7 +94,7 @@ public class BizExamImage extends BaseEntity {
     private String mimeType;
 
     /**
-     * 来源（1-工作站上传 2-模拟 DICOM 导入），见 ExamImageSourceEnum
+     * 来源（1-工作站上传 2-历史模拟导入，生成入口已下线），见 ExamImageSourceEnum
      */
     private Integer source;
 }

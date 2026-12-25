@@ -118,7 +118,7 @@ export const PLAN_SOURCE_TEXT = {
 
 /** 会诊类别（后端 ConsultationLabels.categoryText 同口径） */
 export const CONSULT_CATEGORY_TEXT = {
-  1: '普通科间会诊',
+  1: '普通会诊',
   2: '营养会诊',
   3: '药学会诊',
   4: '其他专科会诊',

@@ -761,6 +761,7 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
         int skippedFilled = 0;
         int blankSource = 0;
         int skippedLeft = 0;
+        int skippedElsewhere = 0;
         for (NurseScheduleVO.Nurse nurse : nurses) {
             // 复制到的是目标周：这里按「目标周起始日」重判归属，
             // 来源周还在本病区、目标周已转走的人不能整周搬过去
@@ -796,7 +797,13 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
                         remark = "复制上周：原班次「" + from.getShiftName() + "」已停用，按休息落";
                     }
                 }
-                // 复制 = 直接落底座事实（护理格没有独立存储）
+                // 复制 = 直接落底座事实（护理格没有独立存储）。
+                // 键是人 × 日 × 班（不含单元）：目标周这天在别的单元已有同一班次就插不进来，跳过
+                if (bizScheduleMapper.countKeyRow(nurse.getEmployeeId(), date,
+                        status == StaffDutyStatusEnum.WORK && shiftId != null ? shiftId : 0L) > 0) {
+                    skippedElsewhere++;
+                    continue;
+                }
                 syncDayAttendance(ward, nurse.getEmployeeId(), date, status, shiftId, remark,
                         StaffScheduleSourceEnum.COPY, null);
                 copied++;
@@ -808,7 +815,8 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
         result.setSkippedCount(skippedFilled);
         result.setMessage("已复制 " + copied + " 格；目标周已有 " + skippedFilled + " 格未覆盖；来源周空白 "
                 + blankSource + " 格无内容可复制"
-                + (skippedLeft > 0 ? "；" + skippedLeft + " 人目标周已不属于本病区，未复制" : ""));
+                + (skippedLeft > 0 ? "；" + skippedLeft + " 人目标周已不属于本病区，未复制" : "")
+                + (skippedElsewhere > 0 ? "；" + skippedElsewhere + " 格当天在别的单元已有同一班次，未复制" : ""));
         nurseScheduleLogService.record(null, NurseScheduleChangeTypeEnum.COPY_WEEK, copied,
                 result.getMessage(), weekSnapshot(ward), null, null);
         return result;
@@ -856,8 +864,11 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
 
         String remark = TextUtil.cut(TextUtil.trimToNull(dto.getRemark()), REMARK_MAX);
         String toSnap = cellSnapshot(status, shift == null ? null : shift.getShiftName());
+        // 键（uk_emp_date_shift）只认人 × 日 × 班，不含单元：本轮铺的是同一个班次，用一次算好
+        Long keyShiftId = shift == null ? 0L : shift.getShiftId();
         int created = 0;
         int skipped = 0;
+        int skippedElsewhere = 0;
         for (NurseScheduleVO.Nurse nurse : nurseMap.values()) {
             for (LocalDate date : dto.getScheduleDates()) {
                 // 只填空缺格：已排的跳过不覆盖（批量铺是「补位」，不是改他人已定的班）
@@ -865,6 +876,12 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
                         nurse.getEmployeeId(), date, coreOrgTypeOf(ward), ward.getWardId());
                 if (exist != null) {
                     skipped++;
+                    continue;
+                }
+                // 这人当天在别的单元已有同一班次：再插一条必撞唯一键（改名格也救不了，键里没有单元），
+                // 铺班是补位，跳过计入跳过数，不整批失败
+                if (bizScheduleMapper.countKeyRow(nurse.getEmployeeId(), date, keyShiftId) > 0) {
+                    skippedElsewhere++;
                     continue;
                 }
                 BizSchedule fact = syncDayAttendance(ward, nurse.getEmployeeId(), date, status,
@@ -885,7 +902,8 @@ public class BizScheduleServiceImpl extends ServiceImpl<BizScheduleMapper, BizSc
         result.setSkippedCount(skipped);
         result.setMessage("已铺 " + created + " 格（" + nurseMap.size() + " 位护士 × "
                 + dto.getScheduleDates().size() + " 天）"
-                + (skipped > 0 ? "；已有排班跳过 " + skipped + " 格（不覆盖）" : "；无跳过"));
+                + (skipped > 0 ? "；已有排班跳过 " + skipped + " 格（不覆盖）" : "；无跳过")
+                + (skippedElsewhere > 0 ? "；另有 " + skippedElsewhere + " 格在其他单元已排同一班次，未覆盖" : ""));
         return result;
     }
 

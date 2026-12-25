@@ -1,7 +1,6 @@
 package com.his.medicaltech.controller;
 
 import com.his.common.base.Result;
-import com.his.medicaltech.dto.ExamImageMockImportDTO;
 import com.his.medicaltech.dto.ExamImageUploadDTO;
 import com.his.medicaltech.service.ExamImageService;
 import com.his.medicaltech.vo.ExamImageVO;
@@ -47,17 +46,6 @@ public class ExamImageController {
     public Result<ExamImageVO> upload(@RequestPart("file") MultipartFile file,
                                       @Valid ExamImageUploadDTO uploadDTO) {
         return Result.success("上传成功", examImageService.upload(file, uploadDTO));
-    }
-
-    /**
-     * 服务端生成测试影像帧，模拟真设备接入后的导入效果。
-     * 用于联调学习阶段影像面板的「模拟 DICOM 导入」入口，不接真设备。
-     */
-    @Operation(summary = "模拟 DICOM 导入（后端生成测试帧，学习阶段不接真设备）")
-    @PostMapping("/mockImport")
-    @PreAuthorize("hasAuthority('medtech:inspectionWorkstation:imageAdd')")
-    public Result<List<ExamImageVO>> mockImport(@RequestBody @Valid ExamImageMockImportDTO importDTO) {
-        return Result.success("导入成功", examImageService.mockImport(importDTO));
     }
 
     /**

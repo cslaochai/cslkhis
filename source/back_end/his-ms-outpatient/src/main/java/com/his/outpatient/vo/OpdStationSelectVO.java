@@ -24,6 +24,12 @@ public class OpdStationSelectVO {
     /** 工位类别文案 */
     private String stationKindText;
 
+    /** 归属科室ID（空=跨科公共工位） */
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long deptId;
+    /** 归属科室名称（空科室回「跨科公共」） */
+    private String deptName;
+
     /** 建议同时在岗人数 */
     private Integer capacity;
     /** 工位电话 */

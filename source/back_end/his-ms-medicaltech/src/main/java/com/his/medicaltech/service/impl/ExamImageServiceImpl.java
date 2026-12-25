@@ -11,7 +11,6 @@ import com.his.spi.service.EmrApplyFacadeService;
 import com.his.spi.vo.InspectionApplyBriefVO;
 import com.his.spi.vo.LaboratoryApplyBriefVO;
 import com.his.medicaltech.config.ExamImageProperties;
-import com.his.medicaltech.dto.ExamImageMockImportDTO;
 import com.his.medicaltech.dto.ExamImageUploadDTO;
 import com.his.medicaltech.entity.BizExamImage;
 import com.his.medicaltech.entity.BizInspectionRecord;
@@ -25,7 +24,6 @@ import com.his.medicaltech.mapper.BizInspectionRecordMapper;
 import com.his.medicaltech.mapper.BizLaboratoryRecordMapper;
 import com.his.medicaltech.mapper.BizReportMapper;
 import com.his.medicaltech.service.ExamImageService;
-import com.his.medicaltech.support.MockExamImageSource;
 import com.his.medicaltech.vo.ExamImageVO;
 import com.his.spi.service.DictCacheService;
 import com.his.spi.service.SysAuditLogService;
@@ -71,8 +69,6 @@ public class ExamImageServiceImpl extends ServiceImpl<BizExamImageMapper, BizExa
 
     private final EmrApplyFacadeService emrApplyFacadeService;
 
-    private final MockExamImageSource mockExamImageSource;
-
     private final DictCacheService dictCacheService;
 
     private final SysAuditLogService sysAuditLogService;
@@ -109,42 +105,6 @@ public class ExamImageServiceImpl extends ServiceImpl<BizExamImageMapper, BizExa
         row.setSource(ExamImageSourceEnum.UPLOAD.getCode());
         bizExamImageMapper.insert(row);
         return toVO(row);
-    }
-
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public List<ExamImageVO> mockImport(ExamImageMockImportDTO importDTO) {
-        Anchor anchor = resolveAnchor(importDTO.getBizType(), importDTO.getApplyId());
-        int frames = importDTO.getFrameCount() == null || importDTO.getFrameCount() <= 0
-                ? examImageProperties.getDefaultFrameCount()
-                : Math.min(importDTO.getFrameCount(), examImageProperties.getMaxFrameCount());
-        int startSeq = nextSeq(importDTO.getBizType(), importDTO.getApplyId());
-        String modalityText = importDTO.getModality() == null ? null
-                : dictCacheService.getDicDataLabel(DictTypeConst.EXAM_DEVICE_TYPE, importDTO.getModality());
-
-        List<ExamImageVO> created = new ArrayList<>();
-        try {
-            for (int i = 0; i < frames; i++) {
-                int seq = startSeq + i;
-                byte[] png = mockExamImageSource.frame(anchor.applyNo, seq, startSeq + frames - 1,
-                        modalityText, anchor.itemName, anchor.patientName);
-                BizExamImage row = newAnchorRow(anchor, importDTO.getBizType(), importDTO.getApplyId(),
-                        importDTO.getModality());
-                row.setSeq(seq);
-                row.setFileName("sim_" + anchor.applyNo + "_" + seq + ".png");
-                row.setFileUrl(saveBytes("sim_" + safeNo(anchor.applyNo()) + "_" + seq + "_"
-                        + UUID.randomUUID().toString().replace("-", "").substring(0, 8) + ".png", png));
-                row.setFileSize((long) png.length);
-                row.setMimeType("image/png");
-                row.setSource(ExamImageSourceEnum.MOCK_DICOM.getCode());
-                row.setRemark(TextUtil.cut("模拟 DICOM 导入（非真实影像）", 500));
-                bizExamImageMapper.insert(row);
-                created.add(toVO(row));
-            }
-        } catch (IOException e) {
-            throw new BusinessException("生成模拟影像失败：" + e.getMessage());
-        }
-        return created;
     }
 
     @Override

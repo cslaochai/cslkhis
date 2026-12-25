@@ -642,6 +642,7 @@ public class SystemFacadeServiceImpl implements SystemFacadeService {
             vo.setIcdName(code.getIcdName());
             vo.setIcdCategory(code.getIcdCategory());
             vo.setSortOrder(code.getSortOrder());
+            vo.setCodeStd(code.getCodeStd());
             result.add(vo);
         }
         return result;

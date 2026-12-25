@@ -514,10 +514,6 @@ export function getEcgDetailByRecordId(recordId) {
 export function ecgCheckIn(recordId) {
   return request.post('/medicaltech/ecg/checkIn', null, { params: { recordId } })
 }
-// 模拟采集（演示/联调）：rhythmCode 1窦性 2窦速 3窦缓 4房颤 5室早
-export function ecgSimulateWave(data) {
-  return request.post('/medicaltech/ecg/simulateWave', data)
-}
 // 保存测量参数（心率/PR/QRS/QT/QTc/电轴/节律，upsert）
 export function ecgSaveMeasure(data) {
   return request.post('/medicaltech/ecg/saveMeasure', data)

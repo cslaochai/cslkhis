@@ -36,11 +36,6 @@ public interface EcgService {
     EcgDetailVO collectWave(EcgCollectWaveDTO dto);
 
     /**
-     * 模拟采集（联调/演示路径）：服务端合成 12 导联波形并落库
-     */
-    EcgDetailVO simulateWave(EcgSimulateDTO dto);
-
-    /**
      * 保存测量参数（upsert）
      */
     EcgDetailVO saveMeasure(EcgMeasureUpsertDTO dto);

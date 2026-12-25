@@ -46,6 +46,10 @@ public class OpdStationServiceImpl extends ServiceImpl<BizOpdStationMapper, BizO
     private final ShiftService shiftService;
     private final SystemFacadeService systemFacadeService;
 
+    /** 能承载工位（诊室/窗口）的科室节点类型：临床 2 / 医技 3 / 药剂 4 / 医疗辅助 6 / 其他 7。
+     *  片区 1 与行政后勤 5 不是真人坐诊的位置，不能挂工位（与 deptNodeType 的 BUSINESS_NODE_TYPES 同口径）。 */
+    private static final Set<String> STATION_HOST_NODE_TYPES = Set.of("2", "3", "4", "6", "7");
+
     // ---------------------------------------------------------------------
     // 工位字典
     // ---------------------------------------------------------------------
@@ -57,6 +61,7 @@ public class OpdStationServiceImpl extends ServiceImpl<BizOpdStationMapper, BizO
                 .eq(stationKind != null, BizOpdStation::getStationKind, stationKind)
                 .orderByAsc(BizOpdStation::getSortNo).orderByAsc(BizOpdStation::getId));
         List<OpdStationSelectVO> vos = new ArrayList<>(rows.size());
+        Map<Long, String> deptNames = new HashMap<>();
         for (BizOpdStation row : rows) {
             OpdStationSelectVO vo = new OpdStationSelectVO();
             vo.setId(row.getId());
@@ -64,6 +69,8 @@ public class OpdStationServiceImpl extends ServiceImpl<BizOpdStationMapper, BizO
             vo.setStationName(row.getStationName());
             vo.setStationKind(row.getStationKind());
             vo.setStationKindText(OpdStationKindEnum.getLabel(row.getStationKind()));
+            vo.setDeptId(row.getDeptId());
+            vo.setDeptName(deptNameOf(deptNames, row.getDeptId()));
             vo.setCapacity(row.getCapacity());
             vo.setPhone(row.getPhone());
             vos.add(vo);
@@ -76,6 +83,14 @@ public class OpdStationServiceImpl extends ServiceImpl<BizOpdStationMapper, BizO
         LambdaQueryWrapper<BizOpdStation> wrapper = new LambdaQueryWrapper<BizOpdStation>()
                 .eq(dto.getStationKind() != null, BizOpdStation::getStationKind, dto.getStationKind())
                 .eq(dto.getStatus() != null, BizOpdStation::getStatus, dto.getStatus());
+        // deptId=0 是「只看跨科公共位」的约定值，不落成 eq(dept_id, 0) 这种查不到任何行的条件
+        if (dto.getDeptId() != null) {
+            if (dto.getDeptId() == 0L) {
+                wrapper.isNull(BizOpdStation::getDeptId);
+            } else {
+                wrapper.eq(BizOpdStation::getDeptId, dto.getDeptId());
+            }
+        }
         if (TextUtil.hasText(dto.getKeyword())) {
             String kw = dto.getKeyword().trim();
             wrapper.and(w -> w.like(BizOpdStation::getStationName, kw)
@@ -84,6 +99,7 @@ public class OpdStationServiceImpl extends ServiceImpl<BizOpdStationMapper, BizO
         wrapper.orderByAsc(BizOpdStation::getSortNo).orderByAsc(BizOpdStation::getId);
         Page<BizOpdStation> page = this.page(new Page<>(dto.getPageNum(), dto.getPageSize()), wrapper);
         List<OpdStationVO> vos = new ArrayList<>(page.getRecords().size());
+        Map<Long, String> deptNames = new HashMap<>();
         for (BizOpdStation row : page.getRecords()) {
             OpdStationVO vo = new OpdStationVO();
             vo.setId(row.getId());
@@ -91,6 +107,8 @@ public class OpdStationServiceImpl extends ServiceImpl<BizOpdStationMapper, BizO
             vo.setStationName(row.getStationName());
             vo.setStationKind(row.getStationKind());
             vo.setStationKindText(OpdStationKindEnum.getLabel(row.getStationKind()));
+            vo.setDeptId(row.getDeptId());
+            vo.setDeptName(deptNameOf(deptNames, row.getDeptId()));
             vo.setRequiredStaffType(row.getRequiredStaffType());
             vo.setRequiredStaffTypeName(StaffTypeEnum.getLabel(row.getRequiredStaffType()));
             vo.setCapacity(row.getCapacity());
@@ -116,6 +134,7 @@ public class OpdStationServiceImpl extends ServiceImpl<BizOpdStationMapper, BizO
         station.setStationCode(dto.getStationCode().trim());
         station.setStationName(dto.getStationName().trim());
         station.setStationKind(dto.getStationKind());
+        station.setDeptId(resolveDeptId(dto.getDeptId()));
         station.setRequiredStaffType(dto.getRequiredStaffType() == null ? StaffTypeEnum.NURSE.getCode() : dto.getRequiredStaffType());
         station.setCapacity(dto.getCapacity() == null || dto.getCapacity() < 1 ? 1 : dto.getCapacity());
         station.setPhone(dto.getPhone());
@@ -130,6 +149,12 @@ public class OpdStationServiceImpl extends ServiceImpl<BizOpdStationMapper, BizO
             throw new BusinessException("工位编码「" + station.getStationCode() + "」已存在");
         }
         saveOrUpdate(station);
+        // 归属科室改回「跨科公共」时要真的把列置空：MyBatis-Plus 的 updateById 会跳过 null 字段，
+        // 只靠 saveOrUpdate 会把旧科室留在库里，前端看起来选了「公共」却仍挂在上一个科室下。
+        if (station.getId() != null && station.getDeptId() == null) {
+            lambdaUpdate().set(BizOpdStation::getDeptId, null)
+                    .eq(BizOpdStation::getId, station.getId()).update();
+        }
         return station.getId();
     }
 
@@ -304,8 +329,38 @@ public class OpdStationServiceImpl extends ServiceImpl<BizOpdStationMapper, BizO
     // 内部
     // ---------------------------------------------------------------------
 
-    private BizOpdStation requireStation(Long stationId) {
-        BizOpdStation station = getById(stationId);
+    /** 归属科室校验：0 与空都当「跨科公共」；片区/行政后勤不是坐诊位置，直接拦下。 */
+    private Long resolveDeptId(Long deptId) {
+        if (deptId == null || deptId == 0L) {
+            return null;
+        }
+        DeptBriefVO dept = systemFacadeService.findDepartment(deptId);
+        if (dept == null || isDisabled(dept.getStatus())) {
+            throw new BusinessException("归属科室不存在或已停用，请重新选择");
+        }
+        String nodeType = dept.getNodeType() == null ? null : dept.getNodeType().trim();
+        if (nodeType != null && !nodeType.isEmpty() && !STATION_HOST_NODE_TYPES.contains(nodeType)) {
+            throw new BusinessException("「" + dept.getDeptName()
+                    + "」是片区或行政后勤节点，不能挂工位：请选临床/医技/药剂/医疗辅助科室");
+        }
+        return deptId;
+    }
+
+    /** 归属科室名（空科室回「跨科公共」）；同一次分页内按 deptId 缓存，避免逐行打 SPI。 */
+    private String deptNameOf(Map<Long, String> cache, Long deptId) {
+        if (deptId == null) {
+            return "跨科公共";
+        }
+        if (cache.containsKey(deptId)) {
+            return cache.get(deptId);
+        }
+        DeptBriefVO dept = systemFacadeService.findDepartment(deptId);
+        String name = dept == null ? null : dept.getDeptName();
+        cache.put(deptId, name);
+        return name;
+    }
+
+    private BizOpdStation requireStation(Long stationId) {        BizOpdStation station = getById(stationId);
         if (station == null || isDisabled(station.getStatus())) {
             throw new BusinessException("所选工位不存在或已停用，请重新选择");
         }

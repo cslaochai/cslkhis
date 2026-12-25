@@ -12,7 +12,13 @@ public enum RecordStatusEnum {
     DRAFT(1, "草稿"),
     SUBMITTED(2, "已提交"),
     ARCHIVED(3, "已归档"),
-    VOIDED(4, "已作废");
+    VOIDED(4, "已作废"),
+    /**
+     * 待整改：环节质控（三级质控流转）把已提交病历退回书写医生整改。
+     * 只在运行病历（未归档）上出现——已归档的改写走病历更正申请，不回到这个档位。
+     * 该状态视为「未定稿」：书写医生可改、可提交，提交后回到已提交。
+     */
+    REWORK(5, "待整改");
 
     private final int code;
     private final String label;

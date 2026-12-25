@@ -17,6 +17,9 @@
       <div v-if="!canSign" class="mb-2 rounded bg-amber-50 px-2 py-1.5 text-xs text-amber-700">
         当前岗位不能签「医师签名」：护士可生成草稿并核对评估项；签名须由该患者的主管医生或科主任完成。
       </div>
+      <div v-if="draft.generic" class="mb-2 rounded bg-slate-50 px-2 py-1.5 text-xs text-slate-600">
+        该病种未配置专项出院标准，按通用清单逐项确认。
+      </div>
       <el-table :data="draft.items || []" border max-height="220" size="small">
         <el-table-column label="评估项" min-width="150" prop="name"/>
         <el-table-column label="要求" width="72" align="center">

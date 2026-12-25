@@ -27,6 +27,9 @@ public class OpdStationUpsertDTO {
     @AllowedValues(values = {"1", "2", "3", "4", "5", "6", "7", "9"}, message = "工位类别取值不合法")
     private Integer stationKind;
 
+    /** 归属科室ID（空=跨科公共工位，如总导诊台/分诊台/采血室；片区与行政后勤科室不能作为归属） */
+    private Long deptId;
+
     /** 应到岗位类别（1-医生 2-护理 3-医技 4-药学 5-收费 6-行政其他 7-护工，空=护理） */
     @AllowedValues(values = {"1", "2", "3", "4", "5", "6", "7"}, message = "岗位类别不合法")
     private Integer requiredStaffType;

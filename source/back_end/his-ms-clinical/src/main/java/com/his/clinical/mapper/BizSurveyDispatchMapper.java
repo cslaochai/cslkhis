@@ -3,6 +3,7 @@ package com.his.clinical.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.his.clinical.entity.BizSurveyDispatch;
+import com.his.clinical.vo.SurveyDayDispatchVO;
 import com.his.clinical.vo.SurveyDispatchStatRowVO;
 import com.his.clinical.vo.SurveyDispatchVO;
 import org.apache.ibatis.annotations.Mapper;
@@ -106,4 +107,31 @@ public interface BizSurveyDispatchMapper extends BaseMapper<BizSurveyDispatch> {
                                                 @Param("dateFrom") String dateFrom,
                                                 @Param("dateTo") String dateTo,
                                                 @Param("scopeDeptIds") List<Long> scopeDeptIds);
+
+    /**
+     * 近 30 日发放趋势：按发放日（create_time）分组的发放数与已回收数。
+     *
+     * <p>只扫 {@code biz_survey_dispatch} 一张表、只回 3 列，走
+     * {@code idx_survey_disp_del_create(del_flag, create_time)} 覆盖索引，不回表。
+     * 窗口写死 30 天与看板口径一致，别改成"全时段"——那会把这张表变成增长型全表扫。
+     */
+    @Select("""
+            <script>
+            SELECT DATE_FORMAT(d.create_time, '%Y-%m-%d') AS statDate,
+                   COUNT(*) AS cnt,
+                   COUNT(CASE WHEN d.dispatch_status = 3 THEN 1 END) AS recycled
+              FROM biz_survey_dispatch d
+             WHERE d.del_flag = 0
+               AND d.create_time &gt;= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+               <if test="templateId != null"> AND d.template_id = #{templateId}</if>
+               <if test="scopeDeptIds != null and scopeDeptIds.size() > 0">
+                 AND d.dept_id IN
+                 <foreach collection="scopeDeptIds" item="sd" open="(" separator="," close=")">#{sd}</foreach>
+               </if>
+             GROUP BY DATE_FORMAT(d.create_time, '%Y-%m-%d')
+             ORDER BY statDate ASC
+            </script>
+            """)
+    List<SurveyDayDispatchVO> statByDay(@Param("templateId") Long templateId,
+                                        @Param("scopeDeptIds") List<Long> scopeDeptIds);
 }

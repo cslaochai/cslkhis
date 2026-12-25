@@ -131,7 +131,7 @@
             </span>
           </div>
           <!-- 图例：一眼分清 出诊 / 停诊 / 休息，避免「空白=没排」与「停诊」混淆 -->
-          <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+          <div class="mt-3 mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
             <span class="flex items-center gap-1"><span class="inline-block h-3 w-3 rounded border border-slate-200 bg-white"></span>出诊（白/蓝卡）</span>
             <span class="flex items-center gap-1"><span class="inline-block h-3 w-3 rounded border border-red-300 bg-slate-100"></span>停诊（红色「停诊」标签）</span>
             <span class="flex items-center gap-1"><span class="inline-block h-3 w-3 rounded border border-dashed border-slate-300 bg-slate-50"></span>休息/请假/培训/停班（灰色虚线）</span>

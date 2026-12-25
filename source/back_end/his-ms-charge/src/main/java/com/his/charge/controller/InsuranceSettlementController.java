@@ -2,6 +2,8 @@ package com.his.charge.controller;
 
 
 import com.his.charge.dto.CancelUploadDTO;
+import com.his.charge.dto.InsuranceReconcileDiffHandleDTO;
+import com.his.charge.dto.InsuranceReconcileDiffPageQueryDTO;
 import com.his.charge.dto.ReconcileQueryDTO;
 import com.his.charge.dto.SettlementAuditDTO;
 import com.his.charge.dto.SettlementPageQueryDTO;
@@ -165,5 +167,28 @@ public class InsuranceSettlementController {
     public Result<Void> audit(@Valid @RequestBody SettlementAuditDTO actionDTO) {
         boolean success = insuranceSettlementService.auditSettlement(actionDTO.getId(), actionDTO.getApproved(), actionDTO.getRemark());
         return success ? Result.success("审核成功", null) : Result.error("审核失败");
+    }
+
+    /**
+     * 对账差异台账分页：账期内逐笔差异与处理状态。
+     * 用于医保对账差异台账页（差异底账，待办只是提醒）。
+     */
+    @PreAuthorize("hasAuthority('finance:insuranceReconcile:list')")
+    @Operation(summary = "对账差异台账分页")
+    @GetMapping("/diffListPage")
+    public Result<PageResult<InsuranceReconcileDiffVO>> diffListPage(@Valid InsuranceReconcileDiffPageQueryDTO queryDTO) {
+        return Result.success(insuranceSettlementService.pageReconcileDiff(queryDTO));
+    }
+
+    /**
+     * 对账差异逐笔处理：标已补传 / 已冲正 / 无需处理，留处理人与说明。
+     * 用于医保结算员在台账里把当期差异逐条交代清楚，账期关账前收口。
+     */
+    @PreAuthorize("hasAuthority('finance:insuranceReconcile:edit')")
+    @Operation(summary = "对账差异逐笔处理")
+    @PostMapping("/handleDiff")
+    public Result<Void> handleDiff(@Valid @RequestBody InsuranceReconcileDiffHandleDTO actionDTO) {
+        insuranceSettlementService.handleReconcileDiff(actionDTO);
+        return Result.success("已保存", null);
     }
 }

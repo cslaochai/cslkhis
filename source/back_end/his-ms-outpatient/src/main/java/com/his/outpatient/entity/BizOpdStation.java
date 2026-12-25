@@ -7,10 +7,11 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 门诊公共工位字典
+ * 门诊公共工位字典（诊室 / 窗口）
  *
- * <p>位先定义存在：总导诊/分诊台/输液室/注射室/采血室这些位全院通用、不挂具体科室；
- * 派岗只是把人写进位里，见 {@link BizOpdStationAssignment}。</p>
+ * <p>工位是<b>科室下属的位置</b>：一个科室可有多间诊室/多个窗口（dept_id 指向归属科室）；
+ * 只有总导诊、分诊台、采血室这类由门诊部/护理部跨科统一派人的位置 dept_id 为空，
+ * 表示跨科公共。派岗只是把人写进位里，见 {@link BizOpdStationAssignment}。</p>
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -32,6 +33,9 @@ public class BizOpdStation extends BaseEntity {
 
     /** 工位类别（1-总导诊 2-门诊分诊台 3-输液室 4-注射室 5-采血室 6-发药窗口 7-治疗室 9-其他） */
     private Integer stationKind;
+
+    /** 归属科室ID（空=跨科公共工位，如总导诊台/分诊台/采血室） */
+    private Long deptId;
 
     /** 应到岗位类别（1-医生 2-护理 3-医技 4-药学 5-收费 6-行政其他 7-护工，默认2护理） */
     private Integer requiredStaffType;

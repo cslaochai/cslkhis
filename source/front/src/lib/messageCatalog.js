@@ -269,6 +269,13 @@ const CATALOG = {
         severity: 'warning', kind: 'task',
         owner: '科室主任 / 医务科', permissions: ['emr:correction:deptApprove', 'emr:correction:medicalApprove'],
     },
+    // 接通发送方（RecordQcFlowServiceImpl.notifyDoctorRework）：三级质控退回整改 → 待办投给病历书写医生，
+    // 就地改完提交即闭环（bizId = 病历 id）；提交后流转单自动回到退回那一级重审。
+    'emr-rework': {
+        label: '病历质控退回整改', tagClass: 'bg-red-100 text-red-700',
+        severity: 'urgent', kind: 'task',
+        owner: '书写医生', permissions: ['opd:doctorWorkstation:add'],
+    },
     // 接通发送方（ArchiveBorrowServiceImpl.notifyOverdue）：借阅单应还日期已过仍未归还
     // → 每日一条提醒申请人（定时 08:30 + POST /charge/archiveBorrow/notifyOverdue 补跑）。
     // 整改动作是「去病案室归还」，无消息内闭环接口 → 通知型。
@@ -323,6 +330,14 @@ const CATALOG = {
         label: '欠费提醒', tagClass: 'bg-amber-100 text-amber-700',
         severity: 'warning', kind: 'notify',
         owner: '收费员', permissions: ['portal:messages:view'],
+    },
+    // 接通发送方（InsuranceReconcileTrigger，charge，每小时扫昨天账期）：本地医保结算账单 vs 局端 3201/3202 账不平
+    // → 投给持 finance:insurance:edit 的经办岗。待办型：处置动作是到医保结算页逐笔勾对，账期补平后按同一 bizId 自动闭环；
+    // 24 小时同人同账期判重，同一账期反复告警不会刷屏。
+    'ins-reconcile': {
+        label: '医保对账差异', tagClass: 'bg-rose-100 text-rose-700',
+        severity: 'warning', kind: 'task',
+        owner: '医保结算经办岗', permissions: ['finance:insurance:edit'],
     },
     // 接通发送方（DrgRegroupTrigger，charge，每 5 分钟扫已出院病案）：主诊断未编码 / 编码未命中病组 / 官方歧义组
     // → 投「补编码」待办给持编码处置权的病案编码员（按权限码圈人，排除系统管理员）。
@@ -453,7 +468,49 @@ const PAYLOAD_FIELD_LABELS = {
     doctorName: '告知医师',
     summaryId: '病案首页ID',
     packNo: '器械包条码',
+    billDate: '账期日',
+    localCount: '本地笔数',
+    remoteCount: '医保侧笔数',
+    localTotal: '本地总费用',
+    remoteTotal: '医保侧总费用',
+    diffCount: '差异条数',
+    // 补齐要素键（键名与后端各 *PayloadVO / 手拼 payloadMap 对齐）
+    handlerName: '处理人',
+    allocateNo: '调配单号',
+    applyDeptName: '申请科室',
+    auditBy: '审核人',
+    balance: '账户余额',
+    bizDate: '业务日期',
+    criticalDesc: '危急值说明',
+    deadline: '处理时限',
+    deviceName: '设备名称',
+    dischargeTime: '出院时间',
+    expectReturnDate: '应还日期',
+    lateDays: '超期天数',
+    notGrouped: '未入组例数',
+    obsHours: '留观时长(小时)',
+    observationBed: '留观床号',
+    ownDeptName: '床位科室',
+    requirement: '整改要求',
+    returnCount: '退回次数',
+    scene: '业务场景',
+    score: '评分',
+    uncoded: '未编码例数',
+    useDeptName: '用床科室',
+    waitNo: '等床单号',
+    waitedHours: '已等待(小时)',
 }
+
+/**
+ * 纯内部路由/开关键：只供前端深链定位或后端流转判定，不进「业务要素」表展示。
+ * 新增强路由键在这里登记，避免把主键 ID、布尔开关裸显成英文标签。
+ */
+const PAYLOAD_HIDDEN_KEYS = new Set([
+    'patientId', 'recordId', 'certId',
+    'escalateLevel', 'flowCode', 'nodeName', 'businessId',
+    'taskId', 'taskIds', 'instanceId',
+    'escalate', 'toLeader', 'deadlineMinutes', 'auditResult',
+])
 
 /** payload 是 JSON 字符串（SysMessageVO.payload 为 String），脏数据不能把详情表打断 */
 const payloadOf = (message) => {
@@ -470,16 +527,26 @@ const payloadOf = (message) => {
 
 /**
  * 弹框内「业务要素」表：payload 全量字段 → [{label, text}]。
- * 已知键走中文标签，未知键按原键名渲染（新类型上线不会变成一片空白），对象/数组折叠成 JSON 文本。
+ * 已知键走中文标签；内部路由/开关键直接隐藏；未登记键不裸显英文键名
+ * （新消息类型新增要素键时，须在上表 PAYLOAD_FIELD_LABELS 补中文标签）。
  * 空值不展示——渲染一排「—」比不渲染更像系统坏掉。
  */
 export function messagePayloadFields(payload) {
     const obj = typeof payload === 'string' ? payloadOf({payload}) : payload
     if (!obj || typeof obj !== 'object') return []
     return Object.entries(obj)
-        .filter(([, v]) => v !== undefined && v !== null && v !== '' && !(typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length))
+        .filter(([k, v]) => {
+            if (PAYLOAD_HIDDEN_KEYS.has(k)) return false
+            if (v === undefined || v === null || v === '') return false
+            if (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length) return false
+            if (!PAYLOAD_FIELD_LABELS[k]) {
+                console.warn('[messageCatalog] 未登记的 payload 键已忽略：', k)
+                return false
+            }
+            return true
+        })
         .map(([k, v]) => ({
-            label: PAYLOAD_FIELD_LABELS[k] || k,
+            label: PAYLOAD_FIELD_LABELS[k],
             text: typeof v === 'object' ? JSON.stringify(v) : String(v),
         }))
 }

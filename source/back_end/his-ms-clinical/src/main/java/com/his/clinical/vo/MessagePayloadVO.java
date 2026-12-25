@@ -74,4 +74,24 @@ public class MessagePayloadVO implements Serializable {
      * 催办升级层级（1-书写医生本人 2-科室上级/科室医生 3-质控/医务岗；病历草稿分级催办用）
      */
     private Integer escalateLevel;
+
+    /**
+     * 病历主键（质控退回整改用：待办要能按病历就地打开）
+     */
+    private Long recordId;
+
+    /**
+     * 患者主键（质控退回整改用：深链按患者落地）
+     */
+    private Long patientId;
+
+    /**
+     * 整改要求（质控退回整改用）
+     */
+    private String requirement;
+
+    /**
+     * 整改截止日期（yyyy-MM-dd，质控退回整改用）
+     */
+    private String deadline;
 }
