@@ -121,6 +121,20 @@ public interface StaffScheduleService extends IService<BizSchedule> {
     List<StaffScheduleVO> onDutyAt(LocalDateTime at, Integer orgType, Long orgId, Integer staffType);
 
     /**
+     * 按科室取此刻在岗名单，**跨排班单元类型**：科室单元（org_type=1）与病区单元（org_type=2）一起算。
+     *
+     * <p>为什么要这个重载：急诊科把护理排班全部挂在病区单元上（急诊一/二/三/四病区），
+     * 科室单元只有医生。按 {@code orgType=1} 查「当班护理」会整段查空，
+     * 催办只能一路退到总值班/兜底接收人——那正是「临床待办落到超管」的源头。
+     * 判断口径：「在本科室任何单元上班」都算本科室当班。
+     *
+     * @param at        判定时刻
+     * @param deptId    科室ID（biz_schedule.dept_id，各种单元类型的行都带这个值）
+     * @param staffType 岗位类别（空=全部岗位）
+     */
+    List<StaffScheduleVO> onDutyAtByDept(LocalDateTime at, Long deptId, Integer staffType);
+
+    /**
      * 急诊值班公开视图（满足核心制度「值班表全院公开」）：按日期返回急诊内科/外科/儿科
      * 三个科室已发布（publish_status ∈ 2,4）的医生出勤行，按班次开始时间排序。
      * 只读、无数据范围限制 —— 全院登录职工均可查看当天的急诊值班表。

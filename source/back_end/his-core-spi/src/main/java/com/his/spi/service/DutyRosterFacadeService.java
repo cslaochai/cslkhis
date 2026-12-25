@@ -38,6 +38,18 @@ public interface DutyRosterFacadeService {
     List<StaffScheduleBriefVO> listOnDutyStaff(LocalDateTime at, Integer orgType, Long orgId, Integer staffType);
 
     /**
+     * 按科室取指定时刻在岗人员，**跨排班单元类型**（科室单元 + 该科室下病区单元一并算）。
+     *
+     * <p>急诊科护理排在病区单元上，按 {@code listOnDutyStaff(…, orgType=1, …)} 会整段查空，
+     * 催办只能退到总值班/兜底人。要「催到该催的人」就用这个方法。
+     *
+     * @param at        判定时刻；null 由提供方取当前时刻
+     * @param deptId    科室ID
+     * @param staffType 岗位类别（StaffTypeEnum 码值；空=全部岗位）
+     */
+    List<StaffScheduleBriefVO> listOnDutyStaffByDept(LocalDateTime at, Long deptId, Integer staffType);
+
+    /**
      * 按科室 + 岗位选当班责任人：优先本人，否则此刻在岗，再退当日最近一班。
      *
      * <p>用于分诊记录落当班护士；该科室此刻没人排班时返回的 {@code staffId} 为 null。

@@ -44,7 +44,16 @@ public class DutyRosterFacadeServiceImpl implements DutyRosterFacadeService {
     @Override
     public List<StaffScheduleBriefVO> listOnDutyStaff(LocalDateTime at, Integer orgType, Long orgId, Integer staffType) {
         LocalDateTime moment = at != null ? at : LocalDateTime.now();
-        List<StaffScheduleVO> rows = staffScheduleService.onDutyAt(moment, orgType, orgId, staffType);
+        return toBriefList(staffScheduleService.onDutyAt(moment, orgType, orgId, staffType));
+    }
+
+    @Override
+    public List<StaffScheduleBriefVO> listOnDutyStaffByDept(LocalDateTime at, Long deptId, Integer staffType) {
+        LocalDateTime moment = at != null ? at : LocalDateTime.now();
+        return toBriefList(staffScheduleService.onDutyAtByDept(moment, deptId, staffType));
+    }
+
+    private List<StaffScheduleBriefVO> toBriefList(List<StaffScheduleVO> rows) {
         List<StaffScheduleBriefVO> result = new ArrayList<>(rows.size());
         for (StaffScheduleVO row : rows) {
             // 过滤听班 ON_CALL：待命响应、呼叫到岗，不计入此刻在岗派单名单
